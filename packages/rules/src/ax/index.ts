@@ -38,6 +38,7 @@ export const rules: Rule[] = [
   webmcpRule,
   answerBlocksRule,
   commerceReadinessRule,
+  agentTasksRule,
 ];
 
 export {
