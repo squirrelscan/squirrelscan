@@ -295,6 +295,7 @@
             "pages": [
               "rules/security/index",
               "rules/security/auth-endpoint-disclosure",
+              "rules/security/card-fields-third-party",
               "rules/security/client-side-authz",
               "rules/security/cookie-flags",
               "rules/security/csp-blocks-own-resources",
