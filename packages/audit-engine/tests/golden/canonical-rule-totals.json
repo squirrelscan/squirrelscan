@@ -347,6 +347,7 @@
   "security/token-storage": 500,
   "security/unauthenticated-api": 1,
   "security/unpaginated-api": 1,
+  "security/url-sensitive-params": 500,
   "security/version-disclosure": 1,
   "security/wordpress-exposure": 0,
   "security/x-content-type": 1,

@@ -668,6 +668,7 @@
                   "rules/security/form-captcha",
                   "rules/security/new-tab",
                   "rules/security/password-form-get",
+                  "rules/security/url-sensitive-params",
                   "rules/security/leaked-secrets",
                   "rules/security/html-comment-exposure",
                   "rules/security/token-storage",
