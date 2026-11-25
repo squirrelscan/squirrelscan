@@ -671,6 +671,7 @@
                   "rules/security/leaked-secrets",
                   "rules/security/html-comment-exposure",
                   "rules/security/token-storage",
+                  "rules/security/serialized-account-data",
                   "rules/security/graphql-introspection",
                   "rules/security/json-sensitive-fields",
                   "rules/security/graphql-get-mutations",

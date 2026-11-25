@@ -33,6 +33,7 @@ import { passwordFormGetRule } from "./password-form-get";
 import { permissionsPolicyRule } from "./permissions-policy";
 import { queryErrorFuzzRule } from "./query-error-fuzz";
 import { referrerPolicyRule } from "./referrer-policy";
+import { serializedAccountDataRule } from "./serialized-account-data";
 import { securityTxtRule } from "./security-txt";
 import { sequentialResourceIdsRule } from "./sequential-resource-ids";
 import { sitemapSensitiveUrlsRule } from "./sitemap-sensitive-urls";
@@ -68,6 +69,7 @@ export const rules: Rule[] = [
   leakedSecretsRule,
   htmlCommentExposureRule,
   tokenStorageRule,
+  serializedAccountDataRule,
   thirdPartyCookiesRule,
   sriRule,
   sitemapSensitiveUrlsRule,
@@ -129,6 +131,7 @@ export {
   infoDisclosureRule,
   securityTxtRule,
   sequentialResourceIdsRule,
+  serializedAccountDataRule,
   sriRule,
   sitemapSensitiveUrlsRule,
   supabaseRlsRule,

@@ -98,6 +98,9 @@ describe("runStreamingRules — canonical 518-page v1↔v2 merge gate", () => {
     // 58 -> 59 (#2332): security/html-comment-exposure passes on each of the 500 pages (the fixture holds no
     // sensitive comment, pinned by its tally below), which lifts the weighted overall past one more rounding
     // boundary. Without the rule the number is 58.
+    // 58 -> 59 (#2320): security/serialized-account-data passes on all 500 pages (the fixture serialises no
+    // framework payload, so it is a real pass and never a finding), which lifts the security score past
+    // one more rounding boundary, the same shape as the token-storage move above. Without the rule it is 58.
     expect(v1.healthScore.overall).toBe(59);
     // Per-rule finding totals live in golden/canonical-rule-totals.json, one
     // sorted line per rule, so two new-rule PRs touch different lines and
