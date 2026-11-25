@@ -207,6 +207,7 @@ describe("runStreamingRules — canonical 518-page v1↔v2 merge gate", () => {
       "security/unauthenticated-api",
       "security/unpaginated-api",
       "security/json-sensitive-fields",
+      "security/next-data-exposure",
       "security/exposed-files",
       "security/exposed-backups",
       "security/directory-listing",
