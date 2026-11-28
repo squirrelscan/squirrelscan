@@ -149,8 +149,9 @@ export const ENTITY_MAP_PUBLISH_LIMITS = {
   maxProblemShare: 0.2,
   /**
    * Byte budget for the compact per-page `declares` index (#2117). Inside
-   * `maxBytes` (512,000 for the graph plus this). Without the index the hosted side cannot prove
-   * that every page declaring a broken entity was recrawled.
+   * `maxBytes`, and capped at a fifth of it when a tighter cap binds (#2433).
+   * Without the index the hosted side cannot prove that every page declaring a
+   * broken entity was recrawled.
    */
   maxPageIndexBytes: 128_000,
   /** Summarize structurally identical nodes instead of sampling them (#407). */
