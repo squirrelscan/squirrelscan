@@ -22,7 +22,9 @@
 //     counts are in the tallies). Folding once matters: `foldGroup` appends
 //     "(+N more pages)", so folding an aggregate again stacks the suffix.
 //     Each class's page sample leads with the page it hits hardest, and its
-//     items are ranked by how many pages they are on. Top-level `siteChecks`
+//     items are ranked by how many pages they are on. A class's element and
+//     resource evidence is kept only while it fits one finding's payload, else an
+//     `omitted` marker stands in for it (pub#2430). Top-level `siteChecks`
 //     entries that repeat a site check of `ruleResults` are left out. A rule
 //     whose classes reach pages its largest class does not gets its distinct
 //     page count in `rulePageCounts` (repo#2935).
@@ -994,6 +996,67 @@ function sampleItem(item: CheckItem, caps: SampleCaps): CheckItem {
 }
 
 /**
+ * The most element or resource evidence one published class carries, per kind:
+ * what one stored finding may carry (`REPORT_LIMITS.maxFindingPayload`).
+ *
+ * `componentOccurrences` and `siteResourceOccurrences` are membership evidence,
+ * so the fold concatenates them whole and the page and item caps never touch
+ * them. A link rule that fires on every card of a 25-page website puts one
+ * record per link on its class: 4.5 MB of a 4.7 MB full sample (pub#2430), far
+ * more than the report's sections combined. Past this bound the evidence is
+ * left out and the class says so with an `omitted` marker, the same ladder a
+ * stored finding takes (`stream-findings.ts`), so a reader never mistakes a
+ * clipped list for a complete one.
+ */
+const EVIDENCE_MAX_BYTES = REPORT_LIMITS.maxFindingPayload;
+
+/** Records in an evidence field, in either wire form (a plain list or `{ occurrences }`). */
+function evidenceCount(value: unknown): number {
+  if (Array.isArray(value)) return value.length;
+  if (!isRecord(value)) return 0;
+  return Array.isArray(value.occurrences) ? value.occurrences.length : 0;
+}
+
+/** The `omitted` marker for `dropped` records, folded into one the check already carries. */
+function evidenceMarker(
+  prior: CheckResult["componentEvidence"],
+  dropped: number
+): NonNullable<CheckResult["componentEvidence"]> {
+  return {
+    state: "omitted",
+    reason: "payload-limit",
+    occurrenceCount: dropped + (prior?.occurrenceCount ?? 0),
+  };
+}
+
+/**
+ * A class's evidence at one sample level: kept whole while it fits
+ * {@link EVIDENCE_MAX_BYTES}, otherwise (and always in a counts row) replaced by
+ * its marker. A list that is already empty, or absent, is left as it is.
+ */
+function boundEvidence(out: CheckResult, countsOnly: boolean): void {
+  const components = evidenceCount(out.componentOccurrences);
+  if (
+    components > 0 &&
+    (countsOnly || bytesOf(out.componentOccurrences) > EVIDENCE_MAX_BYTES)
+  ) {
+    delete out.componentOccurrences;
+    out.componentEvidence = evidenceMarker(out.componentEvidence, components);
+  }
+  const resources = evidenceCount(out.siteResourceOccurrences);
+  if (
+    resources > 0 &&
+    (countsOnly || bytesOf(out.siteResourceOccurrences) > EVIDENCE_MAX_BYTES)
+  ) {
+    delete out.siteResourceOccurrences;
+    out.siteResourceEvidence = evidenceMarker(
+      out.siteResourceEvidence,
+      resources
+    );
+  }
+}
+
+/**
  * One check at one sample level: page and item samples (items on the most
  * pages first, see {@link rankItems}), with the true totals kept in
  * `details.pagesTruncated` (preserved if an earlier sample recorded more) and
@@ -1052,6 +1115,8 @@ function sampleCheck(
       details = { ...details, pagesTruncated: Math.max(known, affectedBefore) };
     }
   }
+
+  boundEvidence(out, caps.countsOnly);
 
   if (caps.countsOnly && details) {
     const counts: Record<string, unknown> = {};

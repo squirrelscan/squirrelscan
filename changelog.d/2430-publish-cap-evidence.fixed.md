@@ -1,0 +1,1 @@
+- A published report of a website with many flagged links no longer overshoots its size budget: the per-element evidence a rule records for each link is kept only while it fits one finding, and a marker says when it was left out, so a 25-page report publishes in full instead of losing issue classes and the page map (#2430).
