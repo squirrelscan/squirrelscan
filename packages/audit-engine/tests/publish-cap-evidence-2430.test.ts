@@ -33,6 +33,8 @@ import {
 const PAGES = 25;
 // Generic-text links added to every page: a card grid of "read more" links.
 const GENERIC_LINKS_PER_PAGE = 150;
+// A report whose whole sample fits the budget, with a class past one finding's payload.
+const SMALL_LINKS_PER_PAGE = 3;
 /**
  * The ceiling for the fixture's full sample. Measured at about 240 KB with the
  * evidence bounded and 4.7 MB without; 400 KB leaves headroom for rules added later
@@ -42,13 +44,15 @@ const FULL_SAMPLE_BUDGET_BYTES = 400 * 1024;
 
 const bytesOf = (value: unknown): number => byteLength(JSON.stringify(value));
 
-let dir: string;
-let report: CappableReport;
-let fullChecks: CheckResult[];
+const dirs: string[] = [];
 
-beforeAll(async () => {
+/** The synthetic site with `linksPerPage` generic-text links added to every page. */
+async function buildReport(
+  seed: string,
+  linksPerPage: number
+): Promise<{ report: CappableReport; fullChecks: CheckResult[] }> {
   const model = generateSiteModel({
-    seed: "publish-cap-evidence-2430",
+    seed,
     pageCount: PAGES,
     templateCount: 4,
     minPageSizeBytes: 20_000,
@@ -56,12 +60,13 @@ beforeAll(async () => {
     cleanRatio: 0.35,
   });
   for (const page of model.pages) {
-    for (let i = 0; i < GENERIC_LINKS_PER_PAGE; i++)
+    for (let i = 0; i < linksPerPage; i++)
       page.outgoingLinks.push(
         `/more/${page.path.replaceAll("/", "")}-${i}/read-more`
       );
   }
-  dir = mkdtempSync(join(tmpdir(), "publish-cap-evidence-2430-"));
+  const dir = mkdtempSync(join(tmpdir(), "publish-cap-evidence-2430-"));
+  dirs.push(dir);
   const { storage, crawlId } = await writeCrawlToStorage(
     model,
     join(dir, "crawl.sqlite")
@@ -93,18 +98,38 @@ beforeAll(async () => {
       })),
       "http://synthetic.example.com"
     ) as EntityMap;
-    report = {
-      ...(full as unknown as CappableReport),
-      pageMap,
-      entityMap,
+    return {
+      report: {
+        ...(full as unknown as CappableReport),
+        pageMap,
+        entityMap,
+      },
+      fullChecks: Object.values(full.ruleResults).flatMap((r) => r.checks),
     };
-    fullChecks = Object.values(full.ruleResults).flatMap((r) => r.checks);
   } finally {
     await run(storage.close());
   }
-}, 120_000);
+}
 
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+let report: CappableReport;
+let fullChecks: CheckResult[];
+let smallReport: CappableReport;
+let smallChecks: CheckResult[];
+
+beforeAll(async () => {
+  ({ report, fullChecks } = await buildReport(
+    "publish-cap-evidence-2430",
+    GENERIC_LINKS_PER_PAGE
+  ));
+  ({ report: smallReport, fullChecks: smallChecks } = await buildReport(
+    "publish-cap-evidence-2430-small",
+    SMALL_LINKS_PER_PAGE
+  ));
+}, 240_000);
+
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
 
 describe("publish cap, a 25-page report with a link rule firing on every card (pub#2430)", () => {
   test("the fixture really carries the evidence that was the oversized input", () => {
@@ -128,11 +153,11 @@ describe("publish cap, a 25-page report with a link rule firing on every card (p
     expect(out.pageMap?.truncated).toBe(false);
   });
 
-  test("the full sample stays under its byte budget", () => {
-    // A ceiling no body can reach, so the result is the full sample itself.
-    const sample = capReportForPublish(report, { maxBytes: 256 * 1024 * 1024 });
-    expect(sample.detail.tier).toBe(0);
-    expect(bytesOf(sample)).toBeLessThan(FULL_SAMPLE_BUDGET_BYTES);
+  test("the published body stays under its byte budget", () => {
+    // The bounded full sample: 4.7 MB without the bound.
+    const out = capReportForPublish(report);
+    expect(out.detail.tier).toBe(0);
+    expect(bytesOf(out)).toBeLessThan(FULL_SAMPLE_BUDGET_BYTES);
   });
 
   test("the class that carried the evidence says it was left out", () => {
@@ -147,6 +172,45 @@ describe("publish cap, a 25-page report with a link rule firing on every card (p
       reason: "payload-limit",
       occurrenceCount: PAGES * GENERIC_LINKS_PER_PAGE,
     });
+  });
+});
+
+describe("publish cap, a report that fits whole keeps its evidence (pub#2430)", () => {
+  const genericOf = (checks: CheckResult[]) =>
+    checks.find((c) => c.name === "link-text-generic");
+
+  test("the fixture's class carries more evidence than one finding's payload, yet the report fits", () => {
+    // One check per page before the fold: the class's evidence is their sum.
+    const generic = smallChecks.filter((c) => c.name === "link-text-generic");
+    const records = generic.flatMap((c) => c.componentOccurrences ?? []);
+    expect(records).toHaveLength(PAGES * SMALL_LINKS_PER_PAGE);
+    expect(bytesOf(records)).toBeGreaterThan(REPORT_LIMITS.maxFindingPayload);
+  });
+
+  test("it publishes at tier 0 with every occurrence and no marker", () => {
+    const out = capReportForPublish(smallReport);
+    expect(out.detail.tier).toBe(0);
+    expect(out.detail.fullSampleBytes).toBeUndefined();
+    const checks = (out.ruleResults["a11y/link-text"]?.checks ??
+      []) as CheckResult[];
+    const generic = genericOf(checks);
+    expect(generic).toBeDefined();
+    expect(generic!.componentOccurrences).toHaveLength(
+      PAGES * SMALL_LINKS_PER_PAGE
+    );
+    expect(generic!.componentEvidence).toBeUndefined();
+  });
+
+  test("it publishes byte for byte what the unbounded full sample is", () => {
+    // A ceiling no body can reach takes the same first attempt, which never
+    // bounds a class, so the two bodies match exactly.
+    const roomy = capReportForPublish(smallReport, {
+      maxBytes: 256 * 1024 * 1024,
+    });
+    expect(JSON.stringify(capReportForPublish(smallReport))).toBe(
+      JSON.stringify(roomy)
+    );
+    expect(JSON.stringify(roomy)).not.toContain("payload-limit");
   });
 });
 
@@ -188,6 +252,8 @@ describe("publish cap evidence bound", () => {
       },
     },
   });
+  // A ceiling the unbounded sample of 400 records overruns, so the capper bounds each class.
+  const TIGHT = { maxBytes: 64 * 1024 };
   const classOf = (out: ReturnType<typeof capReportForPublish>) =>
     (out.ruleResults["a11y/link-text"]!.checks as CheckResult[])[0]!;
 
@@ -197,7 +263,13 @@ describe("publish cap evidence bound", () => {
     expect(classOf(out).componentEvidence).toBeUndefined();
   });
 
-  test("evidence past one finding's payload is replaced by a marker", () => {
+  test("evidence past one finding's payload is published whole while the report fits", () => {
+    const out = capReportForPublish(withEvidence(400));
+    expect(classOf(out).componentOccurrences).toHaveLength(400);
+    expect(classOf(out).componentEvidence).toBeUndefined();
+  });
+
+  test("evidence past one finding's payload is replaced by a marker once the report does not fit", () => {
     const n = 400;
     const input = withEvidence(n);
     expect(
@@ -205,7 +277,7 @@ describe("publish cap evidence bound", () => {
         input.ruleResults["a11y/link-text"]!.checks[0]!.componentOccurrences
       )
     ).toBeGreaterThan(REPORT_LIMITS.maxFindingPayload);
-    const out = capReportForPublish(input);
+    const out = capReportForPublish(input, TIGHT);
     expect(classOf(out).componentOccurrences).toBeUndefined();
     expect(classOf(out).componentEvidence).toEqual({
       state: "omitted",
@@ -222,7 +294,8 @@ describe("publish cap evidence bound", () => {
           reason: "page-sample-limit",
           occurrenceCount: 7,
         },
-      })
+      }),
+      TIGHT
     );
     expect(classOf(out).componentEvidence).toEqual({
       state: "omitted",
@@ -232,7 +305,7 @@ describe("publish cap evidence bound", () => {
   });
 
   test("site resource evidence is bounded the same way", () => {
-    const rows = Array.from({ length: 400 }, (_, i) => ({
+    const rows = Array.from({ length: 2000 }, (_, i) => ({
       pageUrl: `https://example.com/p/${i}`,
       kind: "script",
       key: `https://cdn.example.com/${i}.js`,
@@ -244,12 +317,12 @@ describe("publish cap evidence bound", () => {
       siteResourceOccurrences:
         rows as unknown as CheckResult["siteResourceOccurrences"],
     };
-    const out = capReportForPublish(input);
+    const out = capReportForPublish(input, TIGHT);
     expect(classOf(out).siteResourceOccurrences).toBeUndefined();
     expect(classOf(out).siteResourceEvidence).toEqual({
       state: "omitted",
       reason: "payload-limit",
-      occurrenceCount: 400,
+      occurrenceCount: 2000,
     });
   });
 });

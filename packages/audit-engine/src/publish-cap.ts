@@ -22,9 +22,10 @@
 //     counts are in the tallies). Folding once matters: `foldGroup` appends
 //     "(+N more pages)", so folding an aggregate again stacks the suffix.
 //     Each class's page sample leads with the page it hits hardest, and its
-//     items are ranked by how many pages they are on. A class's element and
-//     resource evidence is kept only while it fits one finding's payload, else an
-//     `omitted` marker stands in for it (pub#2430). Top-level `siteChecks`
+//     items are ranked by how many pages they are on. A report whose full
+//     sample fits keeps every class's element and resource evidence whole. Past
+//     the budget each class keeps its evidence only while it fits one finding's
+//     payload, else an `omitted` marker stands in for it (pub#2430). Top-level `siteChecks`
 //     entries that repeat a site check of `ruleResults` are left out. A rule
 //     whose classes reach pages its largest class does not gets its distinct
 //     page count in `rulePageCounts` (repo#2935).
@@ -911,6 +912,12 @@ interface SampleCaps {
   messageChars: number;
   /** Counts only: no samples, and `details` reduced to the count fields. */
   countsOnly: boolean;
+  /**
+   * Bound a class's element and resource evidence (see {@link EVIDENCE_MAX_BYTES}).
+   * Off only for the first, unbounded attempt at the full sample: a report that
+   * fits whole keeps its evidence whole (pub#2430).
+   */
+  boundEvidence: boolean;
 }
 
 /**
@@ -1007,6 +1014,9 @@ function sampleItem(item: CheckItem, caps: SampleCaps): CheckItem {
  * left out and the class says so with an `omitted` marker, the same ladder a
  * stored finding takes (`stream-findings.ts`), so a reader never mistakes a
  * clipped list for a complete one.
+ *
+ * Applied only when the unbounded full sample overruns the budget: a report
+ * that fits whole publishes its evidence whole, as it did before the bound.
  */
 const EVIDENCE_MAX_BYTES = REPORT_LIMITS.maxFindingPayload;
 
@@ -1034,7 +1044,9 @@ function evidenceMarker(
  * {@link EVIDENCE_MAX_BYTES}, otherwise (and always in a counts row) replaced by
  * its marker. A list that is already empty, or absent, is left as it is.
  */
-function boundEvidence(out: CheckResult, countsOnly: boolean): void {
+function boundEvidence(out: CheckResult, caps: SampleCaps): void {
+  if (!caps.boundEvidence) return;
+  const { countsOnly } = caps;
   const components = evidenceCount(out.componentOccurrences);
   if (
     components > 0 &&
@@ -1116,7 +1128,7 @@ function sampleCheck(
     }
   }
 
-  boundEvidence(out, caps.countsOnly);
+  boundEvidence(out, caps);
 
   if (caps.countsOnly && details) {
     const counts: Record<string, unknown> = {};
@@ -1134,13 +1146,18 @@ function affectedPageCount(check: CheckResult): number {
   return check.pageUrl ? 0 : checkAffectedPages(check).size;
 }
 
-function classCaps(tier: ReportCapTier, countsOnly: boolean): SampleCaps {
+function classCaps(
+  tier: ReportCapTier,
+  countsOnly: boolean,
+  bound: boolean
+): SampleCaps {
   return {
     pages: tier.pagesPerClass,
     items: tier.itemsPerClass,
     sourcePages: tier.sourcePagesPerItem,
     messageChars: tier.messageChars,
     countsOnly,
+    boundEvidence: bound,
   };
 }
 
@@ -1148,7 +1165,8 @@ function classCaps(tier: ReportCapTier, countsOnly: boolean): SampleCaps {
 function siteCaps(
   level: number,
   tier: ReportCapTier,
-  countsOnly: boolean
+  countsOnly: boolean,
+  bound: boolean
 ): SampleCaps {
   const first = level === 0;
   return {
@@ -1161,6 +1179,7 @@ function siteCaps(
     sourcePages: tier.sourcePagesPerItem,
     messageChars: tier.messageChars,
     countsOnly,
+    boundEvidence: bound,
   };
 }
 
@@ -1770,6 +1789,7 @@ export function capReportForPublish<T extends CappableReport>(
 
   // A class sampled at one level, with its size, memoized: the fill prices
   // every class at every level.
+  let boundFirstLevel = false;
   const rendered = slots.map(
     () => new Array<{ check: CheckResult; bytes: number }>(tiers.length)
   );
@@ -1782,9 +1802,11 @@ export function capReportForPublish<T extends CappableReport>(
     const slot = slots[index]!;
     const tier = tiers[level]!;
     const countsOnly = level === countsLevel;
+    // Only the first attempt at the full sample keeps evidence whole.
+    const bound = level > 0 || boundFirstLevel;
     const caps = slot.rule
-      ? classCaps(tier, countsOnly)
-      : siteCaps(level, tier, countsOnly);
+      ? classCaps(tier, countsOnly, bound)
+      : siteCaps(level, tier, countsOnly, bound);
     let check = sampleCheck(slot.unit.check, caps, slot.unit.affected);
     if (slot.stamp) check = stampChecksTruncated(check, slot.rule!.total);
     const out = { check, bytes: bytesOf(check) };
@@ -1827,9 +1849,22 @@ export function capReportForPublish<T extends CappableReport>(
     true,
     detailFor(0)
   );
-  const firstBytes = bytesOf(first);
-  if (firstBytes <= budget) return finish(first);
-  fullSampleBytes = firstBytes + transportBytes;
+  if (bytesOf(first) <= budget) return finish(first);
+
+  // Over budget: the full sample is priced again with each class's evidence
+  // bounded, so one class's evidence cannot crowd out the rest of the report.
+  // A report that fits whole above never gets here and keeps its evidence.
+  boundFirstLevel = true;
+  for (const levels of rendered) delete levels[0];
+  const bounded = assemble(
+    slots.map(() => 0),
+    "normal",
+    true,
+    detailFor(0)
+  );
+  const boundedBytes = bytesOf(bounded);
+  if (boundedBytes <= budget) return finish(bounded);
+  fullSampleBytes = boundedBytes + transportBytes;
 
   // 4. Breadth first, then the same with the display sections at their minimum
   // and no entity map.
@@ -1899,7 +1934,7 @@ export function capReportForPublish<T extends CappableReport>(
    * the skeleton does not fit in `minimal` mode; in `empty` mode that throws.
    */
   function admitByBudget(mode: SectionMode): Loose | undefined {
-    const caps = classCaps(tiers[countsLevel]!, true);
+    const caps = classCaps(tiers[countsLevel]!, true, true);
     const rows = slots.map((slot) =>
       sampleCheck(slot.unit.check, caps, slot.unit.affected)
     );

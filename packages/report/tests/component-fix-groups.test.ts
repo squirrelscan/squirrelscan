@@ -220,6 +220,25 @@ describe("component-aware actionable groups (#2307)", () => {
     );
   });
 
+  test("the text report names a site resource evidence omission too", () => {
+    const r = report([
+      {
+        name: "generic-link-text",
+        status: "warn",
+        message: "Generic link text found",
+        pageUrl: "https://example.test/a",
+        siteResourceEvidence: {
+          state: "omitted",
+          reason: "payload-limit",
+          occurrenceCount: 77,
+        },
+      },
+    ]);
+    expect(renderText(r)).toContain(
+      "Resource evidence unavailable for 77 occurrence(s): they exceeded the stored finding payload limit."
+    );
+  });
+
   test("a group id is a short digest, and a digest collision still yields distinct ids", () => {
     const r = report([
       check("https://example.test/a", [occurrence("https://example.test/a")]),

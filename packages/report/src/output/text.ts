@@ -639,6 +639,11 @@ export function renderText(
             `        Component fix evidence unavailable for ${check.componentEvidence.occurrenceCount} occurrence(s): ${componentEvidenceReason(check.componentEvidence.reason)}`
           );
         }
+        if (check.siteResourceEvidence?.state === "omitted") {
+          write(
+            `        Resource evidence unavailable for ${check.siteResourceEvidence.occurrenceCount} occurrence(s): ${componentEvidenceReason(check.siteResourceEvidence.reason)}`
+          );
+        }
 
         // Fully covered: the fix-once lines above already list every page.
         const uncovered =
