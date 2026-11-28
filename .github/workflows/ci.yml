@@ -344,7 +344,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun
-      - run: bun run build
+      - run: make build-ci
       - name: Verify compiled rules version
         run: |
           expected=$(bun -e 'import { fingerprintRuleSources } from "./apps/cli/src/audit/rules-fingerprint"; console.log(fingerprintRuleSources(process.cwd(), undefined, { strict: true }))')
