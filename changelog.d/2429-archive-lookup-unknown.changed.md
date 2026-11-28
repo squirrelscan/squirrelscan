@@ -1,0 +1,1 @@
+- `ax/archive-indexing` now reports the Wayback Machine result when the Common Crawl lookup fails, and says Common Crawl could not be checked instead of reporting the site as not indexed. The archive lookup contract gains an optional `unknown` flag. (#2429)
