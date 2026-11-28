@@ -92,10 +92,10 @@ function fingerprint(spec: Spec): TechFingerprint {
     category: spec.category,
     website: spec.website,
     detectors: [
-      ...spec.urls.flatMap((url) => scriptSrc(url)),
+      ...spec.urls.flatMap((url) => scriptSrc(url, literalOf(url))),
       ...spec.urls.map((url) => inlineLoader(url)),
       ...(spec.links ?? []).map((url) =>
-        resourceAttr("link", "href|src|data-src", url)
+        resourceAttr("link", "href|src|data-src", url, literalOf(url))
       ),
       ...(spec.extra ?? []),
     ],
