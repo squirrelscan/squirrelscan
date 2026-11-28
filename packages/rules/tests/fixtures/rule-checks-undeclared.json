@@ -85,5 +85,5 @@
   "perf/total-byte-weight",
   "perf/ttfb",
   "perf/unminified-css",
-  "perf/unminified-js",
+  "perf/unminified-js"
 ]
