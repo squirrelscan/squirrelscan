@@ -40,6 +40,8 @@ export const organizationSchemaRule: Rule = {
       { name: "organization-logo", outcome: "problem" },
       { name: "organization-social", outcome: "problem" },
       { name: "organization-sameas-missing", outcome: "problem" },
+      { name: "organization-contact-channels", outcome: "problem" },
+      { name: "organization-merchant-identity", outcome: "problem" },
       {
         name: "organization-required",
         outcome: "clean",
