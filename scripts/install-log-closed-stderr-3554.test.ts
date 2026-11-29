@@ -1,6 +1,9 @@
 // log, info and warn must not abort the installer under `set -e` when stderr is closed (#3554).
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
 import { readFileSync } from "node:fs";
+
+// Tests that spawn bash get 30 s, not bun's 5 s default, which a loaded CI host can exhaust (#2436).
+setDefaultTimeout(30_000);
 
 const text = readFileSync(new URL("../install.sh", import.meta.url).pathname, "utf8");
 const lines = text.split("\n");
