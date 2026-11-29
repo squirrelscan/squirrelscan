@@ -271,7 +271,8 @@ function literalEdges(
   text: string,
   files: Set<string>,
   dirs: Map<string, string[]> | undefined,
-  skip: Set<string>
+  skip: Set<string>,
+  ruleFiles: Map<string, string>
 ): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(PATH_LITERAL)) {
@@ -281,6 +282,10 @@ function literalEdges(
     const hasExt = /\.[A-Za-z0-9]{1,8}$/.test(last);
     // An import specifier is already an edge; reading it again as a directory
     // literal would tie a test to everything under a registry it imports.
+    // A rule id ("core/charset") in a test names the file that declares the rule:
+    // tests enable and read rules by id through the registry, with no import.
+    const declaredIn = ruleFiles.get(lit);
+    if (declaredIn !== undefined) out.push(declaredIn);
     if (lit === "." || lit === ".." || (!hasSlash && !hasExt) || skip.has(lit))
       continue;
     // Resolve against the file's directory and each ancestor, so "src/cli.ts" and
@@ -304,6 +309,27 @@ function literalEdges(
   return out;
 }
 
+/** Rule id -> the file whose `meta` declares it, for every rule under packages/rules/src. */
+export function ruleIdFiles(tree: Tree): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const file of tree.files) {
+    if (
+      !file.startsWith("packages/rules/src/") ||
+      !CODE_FILE.test(file) ||
+      TEST_FILE.test(file)
+    )
+      continue;
+    const text = tree.read(file);
+    if (text === undefined || text.length > MAX_SCANNED_BYTES) continue;
+    for (const m of text.matchAll(
+      /\bid:\s*["']([a-z0-9-]{1,40}\/[a-z0-9-]{1,80})["']/g
+    )) {
+      if (!out.has(m[1] as string)) out.set(m[1] as string, file);
+    }
+  }
+  return out;
+}
+
 export function buildGraph(tree: Tree): Graph {
   const files = new Set(tree.files);
   const workspaces = workspacesOf(tree);
@@ -315,6 +341,7 @@ export function buildGraph(tree: Tree): Graph {
       else dirs.set(d, [f]);
     }
   }
+  const ruleFiles = ruleIdFiles(tree);
   const transpilers = new Map<string, Bun.Transpiler>();
   const edges = new Map<string, Set<string>>();
   const imports = new Map<string, Set<string>>();
@@ -363,7 +390,8 @@ export function buildGraph(tree: Tree): Graph {
       text,
       files,
       isTest ? dirs : undefined,
-      specs
+      specs,
+      isTest ? ruleFiles : new Map()
     )) {
       // A source file naming a test (in a comment or message) does not depend on it.
       if (lit !== file && (isTest || !TEST_FILE.test(lit))) out.add(lit);

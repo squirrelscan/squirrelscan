@@ -166,6 +166,22 @@ describe("select: what a diff reaches", () => {
     );
   });
 
+  test("a test that enables a rule by id depends on the file declaring that id", () => {
+    const byId = tree({
+      ...fixture,
+      "packages/rules/src/seo/desc.ts":
+        'export const descRule = { meta: { id: "seo/desc" } };',
+      "packages/audit-engine/tests/by-id.test.ts":
+        'run({ rules: { enable: ["seo/desc"] } });',
+    });
+    expect(files(["packages/rules/src/seo/desc.ts"], byId)).toContain(
+      "packages/audit-engine/tests/by-id.test.ts"
+    );
+    expect(files(["packages/rules/src/seo/title.ts"], byId)).not.toContain(
+      "packages/audit-engine/tests/by-id.test.ts"
+    );
+  });
+
   test("a non-code file selects every test of its package, and tests that import it", () => {
     const got = files(["packages/rules/tests/fixtures/page.html"]);
     expect(got).toContain("packages/rules/tests/title.test.ts");
