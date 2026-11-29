@@ -33,7 +33,8 @@ const cards = (wrap: boolean) =>
   Array.from({ length: 24 }, (_, i) =>
     wrap ? `<div class="card">${card(i + 1)}</div>` : card(i + 1)
   ).join("");
-const intro = "<p>Welcome to our little shop today.</p>";
+// Real shop pages carry copy beside the grid: the verbatim deduction is capped at a share of the words.
+const intro = `<p>${Array.from({ length: 1000 }, (_, i) => `${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}${String.fromCharCode(97 + Math.floor(i / 676))}word`).join(" ")}</p>`;
 
 describe("product cards with repeated microcopy (#2444)", () => {
   test("24 sibling cards under one parent raise nothing", async () => {
@@ -71,5 +72,26 @@ describe("category menu of links (#2444, #1441 trade-off kept)", () => {
     expect(await flagged(`${menu}<p>One sentence of body copy.</p>`)).toContain(
       "bademode"
     );
+  });
+});
+
+describe("verbatim deduction is bounded (#2444)", () => {
+  test("repeated texts cannot shrink the density basis past the share cap", async () => {
+    // 600 words of three repeated phrases would, deducted in full, leave 400 words and put "xenon"
+    // (23 times) at 5.75%. Capped at 20% of the page it stays at 2.9%, under the default 3%.
+    const phrase = (a: string) =>
+      Array.from({ length: 40 }, () => `<p>${a}</p>`).join("");
+    const repeated =
+      phrase("alpha bravo charlie delta echo") +
+      phrase("foxtrot golf hotel india juliet") +
+      phrase("kilo lima mike november oscar");
+    const prose = Array.from(
+      { length: 377 },
+      (_, i) =>
+        `${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}${String.fromCharCode(97 + Math.floor(i / 676))}word`
+    );
+    const xenon = prose.slice(0, 23).map(() => "xenon");
+    const body = `<p>${[...prose.slice(23), ...xenon].join(" ")}</p>${repeated}`;
+    expect(await flagged(body)).not.toContain("xenon");
   });
 });

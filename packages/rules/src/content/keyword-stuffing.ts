@@ -617,7 +617,8 @@ function repeatedCardText(
 }
 
 /** Text repeated verbatim across sibling items (#2444). Heading tags too: a card title is "Product 7". */
-const VERBATIM_TEXT_SELECTOR = `${CARD_TEXT_SELECTOR}, h1, h2, h3, h4, h5, h6`;
+const VERBATIM_TEXT_SELECTOR =
+  "p, span, div, li, dd, dt, small, h1, h2, h3, h4, h5, h6";
 /** Times a text must repeat to read as item microcopy, and how many different such texts a page needs. */
 const VERBATIM_MIN_REPEATS = 5;
 const VERBATIM_MIN_KINDS = 3;
@@ -851,11 +852,13 @@ function runDensity(ctx: RuleContext): RuleResult {
     cardAppliedTotal += applied;
   }
 
-  // Text repeated verbatim across sibling items (#2444) leaves the density basis entirely, with the
-  // words it is made of. Never on a word that is already a big share.
+  // Text repeated verbatim across sibling items (#2444) leaves the density basis, with the words it
+  // is made of, under the card deduction's bounds: at most CARD_MAX_SHARE of the page's words in
+  // total (a budget of its own, apart from the card one), never below the floor for one word, never on a big share.
   const verbatimApplied = new Map<string, number>();
   let verbatimAppliedTotal = 0;
   {
+    let left = Math.max(0, Math.floor(words.length * CARD_MAX_SHARE));
     const texts = [
       ...repeatedVerbatimText(contentRoot, isInExcludedChrome),
     ].sort((x, y) => y[1] - x[1]);
@@ -872,9 +875,11 @@ function runDensity(ctx: RuleContext): RuleResult {
           (wordCounts.get(word) ?? 0) -
           (ctaWordDeductions.get(word) ?? 0) -
           (cardApplied.get(word) ?? 0) -
-          (verbatimApplied.get(word) ?? 0);
-        const applied = Math.min(occurrences, Math.max(0, room));
+          (verbatimApplied.get(word) ?? 0) -
+          floorCount;
+        const applied = Math.min(occurrences, Math.max(0, room), left);
         if (applied <= 0) continue;
+        left -= applied;
         verbatimApplied.set(word, (verbatimApplied.get(word) ?? 0) + applied);
         verbatimAppliedTotal += applied;
       }
