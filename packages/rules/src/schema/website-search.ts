@@ -22,6 +22,19 @@ export const websiteSearchSchemaRule: Rule = {
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "website-schema", outcome: "problem" },
+      { name: "website-search", outcome: "problem" },
+      { name: "search-action", outcome: "problem" },
+      { name: "website-schema", outcome: "clean", clears: ["website-schema"] },
+      {
+        name: "search-action",
+        outcome: "clean",
+        clears: ["website-search", "search-action"],
+      },
+      { name: "website-schema", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
