@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Decides which CI jobs a diff needs. ci.yml's `changes` job pipes the changed
+# Decides which CI jobs a diff needs. ci.yml's `preflight` job pipes the changed
 # paths in (`git diff --name-only --no-renames`, one per line) and writes the
 # output to $GITHUB_OUTPUT; scripts/test-ci-classify.sh tests it offline:
 #
 #   printf 'docs/a.mdx\nCHANGELOG.md\n' | bash scripts/ci-classify.sh
 #
-# Output, always these five lines in this order, each `true` or `false`:
+# Output, always these six lines in this order, each `true` or `false`:
 #
 #   code       any path outside the docs set: Format, lint, and typecheck,
 #              CLI tests, Dependency audit, Public suffix data freshness
@@ -13,8 +13,10 @@
 #   installer  Installer script syntax
 #   release    Release tooling tests
 #   build      Compile CLI
+#   docs       Docs check and build: a docs-set change, or code the docs read
+#              (rule metadata, CLI flags, anything engine or build is true for)
 #
-# Fail open. An empty list, or ANY path no rule below names, sets all five to
+# Fail open. An empty list, or ANY path no rule below names, sets every output to
 # true: a workflow, the setup action, bun.lock, the root package.json, a root
 # config, npm/, scripts/ (bar the few named below) and this file all land there.
 # So a new top-level file runs everything until someone decides otherwise.
@@ -24,7 +26,7 @@
 # add a row to scripts/test-ci-classify.sh. When in doubt, leave it unnamed.
 set -euo pipefail
 
-code=false engine=false installer=false release=false build=false
+code=false engine=false installer=false release=false build=false docs=false
 all=false seen=false
 
 # bun's own test-file convention, as in scripts/test-suites.ts (TEST_FILE).
@@ -34,8 +36,8 @@ while IFS= read -r path || [ -n "$path" ]; do
   [ -n "$path" ] || continue
   seen=true
   case "$path" in
-    # Docs set: no job reads these but "Docs check and build" and "Secret
-    # scan", which run on every change anyway. Checked for the root files:
+    # Docs set: only "Docs check and build" reads these (docs=true). Checked
+    # for the root files:
     # nothing in a test, script, notices or release step reads them (npm/
     # ships its own README.md and LICENSE). docs/** is read by three tests
     # (packages/rules/tests/docs-*.test.ts, apps/cli/tests/mcp/docs-sync.test.ts);
@@ -44,11 +46,12 @@ while IFS= read -r path || [ -n "$path" ]; do
     # (which runs everything), and without that the docs job's frozen install
     # fails.
     # changelog.d/ entries: the changelog guard job (not path-gated) validates them.
-    changelog.d/* | \
+    changelog.d/*)
+      ;;
     docs/* | README.md | CONTRIBUTING.md | AGENTS.md | CODE_OF_CONDUCT.md | SECURITY.md | \
       TRADEMARKS.md | .github/DOCS_STYLE.md | .github/ISSUE_TEMPLATE/* | \
       .github/PULL_REQUEST_TEMPLATE*)
-      ;;
+      docs=true ;;
     # Read only by the installer-scripts job (pwsh contract, bash -n). The
     # header-sync check lives in quality, which `code` already runs.
     install.sh | install.ps1 | scripts/install-ps-contract.test.ps1 | \
@@ -93,5 +96,13 @@ if [ "$all" = true ] || [ "$seen" = false ]; then
   code=true engine=true installer=true release=true build=true
 fi
 
-printf 'code=%s\nengine=%s\ninstaller=%s\nrelease=%s\nbuild=%s\n' \
-  "$code" "$engine" "$installer" "$release" "$build"
+# The docs job reads rule metadata and CLI sources (docs:check cross-references
+# rule ids and flags): any change that reaches the golden suite or the compiled
+# binary can break it. Test-only, installer-only and release-tooling-only
+# changes cannot; the tests that read docs/ pages run in CLI tests as well.
+if [ "$engine" = true ] || [ "$build" = true ]; then
+  docs=true
+fi
+
+printf 'code=%s\nengine=%s\ninstaller=%s\nrelease=%s\nbuild=%s\ndocs=%s\n' \
+  "$code" "$engine" "$installer" "$release" "$build" "$docs"
