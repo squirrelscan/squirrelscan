@@ -8,6 +8,7 @@ import { cookieFlagsRule } from "./cookie-flags";
 import { cspRule } from "./csp";
 import { cspBlocksOwnResourcesRule } from "./csp-blocks-own-resources";
 import { cspViolationsRule } from "./csp-violations";
+import { debugEndpointsRule } from "./debug-endpoints";
 import { directoryListingRule } from "./directory-listing";
 import { exposedActuatorRule } from "./exposed-actuator";
 import { exposedBackupsRule } from "./exposed-backups";
@@ -83,6 +84,7 @@ export const rules: Rule[] = [
   clientSideAuthzRule,
   exposedActuatorRule,
   httpMethodsRule,
+  debugEndpointsRule,
   supabaseRlsRule,
   firebaseOpenRulesRule,
   infoDisclosureRule,
@@ -100,6 +102,7 @@ export {
   cspRule,
   cspViolationsRule,
   directoryListingRule,
+  debugEndpointsRule,
   exposedFilesRule,
   exposedActuatorRule,
   exposedBackupsRule,

@@ -216,6 +216,7 @@ describe("runStreamingRules — canonical 518-page v1↔v2 merge gate", () => {
       "security/client-side-authz",
       "security/exposed-actuator",
       "security/http-methods",
+      "security/debug-endpoints",
     ]) {
       expect(v1.perRuleTally.find((t) => t.ruleId === ruleId)).toEqual({
         ruleId,
