@@ -1,0 +1,62 @@
+name: Nightly tests
+
+# The merge queue runs only the tests a diff can affect (ci.yml, #2447). This runs
+# the FULL suite every night on main, so a regression the import graph missed
+# surfaces within a day instead of at the next release. On failure it opens an
+# issue naming the failing test files (or comments on the open one).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-tests
+  cancel-in-progress: false
+
+env:
+  NO_TELEMETRY: "1"
+
+jobs:
+  full-suite:
+    name: Full test suite
+    # A schedule only ever runs on the default branch; a manual run from another
+    # branch would open an issue about a branch nobody is watching.
+    if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        uses: ./.github/actions/setup-bun
+      # The whole tree, as release.yml does. junit gives the failing files to the
+      # issue step; the normal log is still written.
+      - id: tests
+        if: ${{ steps.setup.outcome == 'success' }}
+        run: bun test --reporter=junit --reporter-outfile="$RUNNER_TEMP/nightly-junit.xml"
+
+      - name: Open or update the failure issue
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -u
+          title="Nightly full test suite is failing"
+          if [ "${{ steps.setup.outcome }}" != "success" ]; then
+            printf 'The nightly full test suite could not start: the toolchain setup failed.\n\nRun: %s\n' "$RUN_URL" > "$RUNNER_TEMP/body.md"
+          else
+            bun run scripts/failed-test-files.ts "$RUNNER_TEMP/nightly-junit.xml" "$RUN_URL" > "$RUNNER_TEMP/body.md"
+          fi
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

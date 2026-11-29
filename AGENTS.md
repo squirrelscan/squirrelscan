@@ -108,6 +108,7 @@ bun run test:engine                           # the audit-engine golden suite
 
 Conventions and traps:
 
+- **CI runs the affected tests, not all of them.** The merge queue runs `scripts/affected-tests.ts` on the diff: changed tests, tests whose static import graph reaches a changed file, every test of a package for a changed non-code file, and the always-run integration set in `scripts/affected-tests.config.json`. Global inputs (manifests, `bun.lock`, bunfig, tsconfig, preloads, `tests/helpers/`, CI files, `test-suites.ts`, the selector) run everything, and so does any selector error. The nightly workflow runs the full suite. Rule registries (`packages/rules/src/*/index.ts`, the CLI command table) are not followed, so a new check that must hold across every rule belongs in a registry-wide test listed in the integration set. Run `bun run scripts/affected-tests.ts --base origin/main --explain` to see what your diff selects.
 - **Rule tests** build a `RuleContext` from `parsePage(html, url)` and call `rule.run(ctx)`. `packages/rules/tests/empty-heading.test.ts` is a compact example.
 - **Prove a test bites.** Revert the fix, watch the test fail, restore it. A test that passes either way is worse than none.
 - **Fixture hosts** are `example.com` or its subdomains. `localhost`, `.local`, `.internal`, `.test`, `.example`, `.invalid`, `.home`, `.onion`, `.alt` and similar zones are non-public in `packages/utils/src/non-public-host.ts`, so they take different code paths.

@@ -70,7 +70,7 @@ CI does not run on pull requests or on pushes to a pull request branch. A change
 2. **Review.** A maintainer reviews the diff and the commands you listed.
 3. **The merge queue.** An approved pull request is added to the merge queue, and CI (`.github/workflows/ci.yml`) runs once per queued batch on the exact commit that would land on `main`. If it passes, the pull request merges. If it fails, the pull request leaves the queue and you fix it on your branch.
 
-Because the full suite only runs in the queue, a gate you skipped locally shows up there and costs the whole batch a re-run. `bun run scripts/test-suites.ts --run <suite>` runs exactly what a CI test job runs.
+Because CI only runs in the queue, a gate you skipped locally shows up there and costs the whole batch a re-run. `bun run scripts/test-suites.ts --run <suite>` runs a whole suite, and adding `--affected <base>` runs exactly what a CI test job runs for your diff: the queue runs only the tests the diff can affect (the changed tests, the tests whose imports reach a changed file, and a small always-run integration set listed in `scripts/affected-tests.config.json`). `bun run scripts/affected-tests.ts --base origin/main --explain` prints the selection and why. The full suite runs every night, and a failure opens an issue.
 
 Every commit must include a Developer Certificate of Origin sign-off:
 
