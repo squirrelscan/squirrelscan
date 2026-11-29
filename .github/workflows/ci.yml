@@ -7,18 +7,26 @@ name: CI
 # exact commit that lands. A direct push to main (a ruleset bypass) is not
 # tested by this workflow. release.yml still runs its own full gate.
 on:
+  # pull_request only so a PR's required checks report and it can enter the
+  # queue: GitHub gates queue entry on the PR's own required checks. Every job
+  # below is skipped on pull_request (job-level `if` on the event), and a
+  # skipped job satisfies a required check, so a PR costs no sandbox.
+  pull_request:
+    branches: [main]
   merge_group:
 
 permissions:
   contents: read
 
-# One merge-queue run at a time per workflow: a newer batch cancels an older
-# batch's run, which is stale once a later group is built on top of it. Only
-# this workflow's jobs share the group: release, docs deploy and the installer
-# workflows have their own `concurrency` and workflow names.
+# One concurrency group per merge-group ref, never shared and never cancelled.
+# GitHub runs queued groups concurrently, and each later group includes the
+# earlier PRs. Cancelling an earlier group's run would report its required
+# checks as failed, dequeue that PR and force every later group to rebuild.
+# GitHub itself discards a group's run when the group is invalidated. Release,
+# docs deploy and the installer workflows have their own `concurrency`.
 concurrency:
-  group: ci-${{ github.workflow }}-merge-queue
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   NO_TELEMETRY: "1"
@@ -61,6 +69,7 @@ jobs:
   # introduced it (#2440) for the names that changed.
   preflight:
     name: Preflight
+    if: ${{ github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -154,7 +163,7 @@ jobs:
   quality:
     name: Format, lint, and typecheck
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.code != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -232,7 +241,7 @@ jobs:
   cli-tests:
     name: CLI tests
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.code != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -255,7 +264,7 @@ jobs:
   package-tests:
     name: Package tests (rules, engine and the rest)
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.code != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -275,7 +284,7 @@ jobs:
   engine-tests:
     name: Audit engine golden tests
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.engine != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.engine != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -286,7 +295,7 @@ jobs:
   release-tooling:
     name: Release tooling tests
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.release != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.release != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -301,7 +310,7 @@ jobs:
   docs:
     name: Docs check and build
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.docs != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.docs != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -325,7 +334,7 @@ jobs:
     # a test run, and a `needs` edge here would add a sandbox create (~7 min)
     # to the critical path. The merge group needs every check green anyway.
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.outputs.build != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
