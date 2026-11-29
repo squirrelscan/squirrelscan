@@ -1,0 +1,1 @@
+- `content/keyword-stuffing` no longer counts text repeated verbatim across sibling items (product card microcopy such as "Subscription prices plus delivery") toward keyword density, when at least three different texts repeat five or more times. Shared-word link menus still count. (#2444)

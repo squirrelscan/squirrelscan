@@ -616,6 +616,47 @@ function repeatedCardText(
   return out;
 }
 
+/** Text repeated verbatim across sibling items (#2444). Heading tags too: a card title is "Product 7". */
+const VERBATIM_TEXT_SELECTOR = `${CARD_TEXT_SELECTOR}, h1, h2, h3, h4, h5, h6`;
+/** Times a text must repeat to read as item microcopy, and how many different such texts a page needs. */
+const VERBATIM_MIN_REPEATS = 5;
+const VERBATIM_MIN_KINDS = 3;
+
+/**
+ * Microcopy repeated verbatim per item (#2444): "Subscription prices plus delivery" under each of 24 product
+ * cards. `text -> occurrences` for every leaf text of two or more words that repeats at least
+ * {@link VERBATIM_MIN_REPEATS} times with digit runs masked ("Product 7" and "Product 8" are one text). One
+ * repeated phrase is not enough: it must be one of at least {@link VERBATIM_MIN_KINDS} different repeated texts
+ * on the page, the cycle a card grid makes, so a page that only repeats one keyword phrase still counts in full.
+ * Link text is never read, so a menu of links keeps counting as copy (the #1441 trade-off). Bounded by the repeat
+ * and kind minimums here and by the raw-density limit at the call site, not by a share of the page: a grid of
+ * cards can be nearly all of it. Linear in the page.
+ */
+function repeatedVerbatimText(
+  root: Element,
+  excluded: ((element: Element) => boolean) | null
+): Map<string, number> {
+  const byText = new Map<string, number>();
+  let scanned = 0;
+  let candidates = 0;
+  for (const el of root.querySelectorAll(VERBATIM_TEXT_SELECTOR)) {
+    if (++scanned > CARD_MAX_SCANNED || candidates >= CARD_MAX_ELEMENTS) break;
+    if (el.children.length > 0) continue;
+    candidates += 1;
+    if (excluded?.(el)) continue;
+    const raw = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (raw.length < 8 || raw.length > CARD_TEXT_MAX_CHARS) continue;
+    if (!raw.includes(" ")) continue;
+    const key = raw.toLowerCase().replace(/\d+/g, "#");
+    byText.set(key, (byText.get(key) ?? 0) + 1);
+  }
+  const out = new Map<string, number>();
+  for (const [text, count] of byText) {
+    if (count >= VERBATIM_MIN_REPEATS) out.set(text, count);
+  }
+  return out.size >= VERBATIM_MIN_KINDS ? out : new Map();
+}
+
 export const keywordStuffingRule: Rule = {
   meta: {
     id: "content/keyword-stuffing",
@@ -810,7 +851,37 @@ function runDensity(ctx: RuleContext): RuleResult {
     cardAppliedTotal += applied;
   }
 
-  const organicTotal = baseTotal - cardAppliedTotal;
+  // Text repeated verbatim across sibling items (#2444) leaves the density basis entirely, with the
+  // words it is made of. Never on a word that is already a big share.
+  const verbatimApplied = new Map<string, number>();
+  let verbatimAppliedTotal = 0;
+  {
+    const texts = [
+      ...repeatedVerbatimText(contentRoot, isInExcludedChrome),
+    ].sort((x, y) => y[1] - x[1]);
+    for (const [text, occurrences] of texts) {
+      const tokens = keywordTokens(text);
+      if (tokens.length === 0) continue;
+      for (const word of tokens) {
+        if (
+          ((wordCounts.get(word) ?? 0) / words.length) * 100 >=
+          CARD_RAW_DENSITY_LIMIT
+        )
+          continue;
+        const room =
+          (wordCounts.get(word) ?? 0) -
+          (ctaWordDeductions.get(word) ?? 0) -
+          (cardApplied.get(word) ?? 0) -
+          (verbatimApplied.get(word) ?? 0);
+        const applied = Math.min(occurrences, Math.max(0, room));
+        if (applied <= 0) continue;
+        verbatimApplied.set(word, (verbatimApplied.get(word) ?? 0) + applied);
+        verbatimAppliedTotal += applied;
+      }
+    }
+  }
+
+  const organicTotal = baseTotal - cardAppliedTotal - verbatimAppliedTotal;
 
   const suspiciousWords: { word: string; count: number; density: number }[] =
     [];
@@ -836,7 +907,8 @@ function runDensity(ctx: RuleContext): RuleResult {
       const count =
         rawCount -
         (ctaWordDeductions.get(word) ?? 0) -
-        (cardApplied.get(word) ?? 0);
+        (cardApplied.get(word) ?? 0) -
+        (verbatimApplied.get(word) ?? 0);
       if (count <= 0) continue;
 
       const density = (count / organicTotal) * 100;
