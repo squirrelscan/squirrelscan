@@ -86,6 +86,9 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -u
+          # Turntable's merge_group payload may omit merge_group.base_sha: fall back to the sha GitHub puts at the
+          # end of the queue ref (refs/heads/gh-readonly-queue/main/pr-<n>-<base sha>).
+          if [ -z "$BASE" ]; then ref_base="${GITHUB_REF##*-}"; [[ "$ref_base" =~ ^[0-9a-f]{40}$ ]] && BASE="$ref_base"; fi
           run_everything() {
             echo "$1: running every job"
             printf '%s=true\n' code engine installer release build docs >> "$GITHUB_OUTPUT"
@@ -114,6 +117,9 @@ jobs:
         env:
           BASE: ${{ github.event.merge_group.base_sha }}
         run: |
+          # Turntable's merge_group payload may omit merge_group.base_sha: fall back to the sha GitHub puts at the
+          # end of the queue ref (refs/heads/gh-readonly-queue/main/pr-<n>-<base sha>).
+          if [ -z "$BASE" ]; then ref_base="${GITHUB_REF##*-}"; [[ "$ref_base" =~ ^[0-9a-f]{40}$ ]] && BASE="$ref_base"; fi
           git fetch --no-tags --depth=1 origin "$BASE"
           bash scripts/check-released-changelog.sh "$BASE"
 
