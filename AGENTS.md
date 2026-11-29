@@ -67,7 +67,7 @@ Set `HOME` on the command line: Bun reads the home directory once at startup, so
 
 ## Checks before you push
 
-CI (`.github/workflows/ci.yml`) runs these on every pull request. Run the ones your change touches, from inside the package:
+CI (`.github/workflows/ci.yml`) runs these once per merge queue batch, not on pull requests: nothing checks your branch for you, so these are your local gates. Run the ones your change touches, from inside the package, and run the tests you changed by explicit path (see [Tests](#tests)):
 
 | Area | Format | Lint | Typecheck |
 |---|---|---|---|
@@ -233,10 +233,10 @@ Report a suspected vulnerability privately, as [SECURITY.md](SECURITY.md) descri
 - Commit messages follow `type(scope): message`, and the scope is required. Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`. Reference the issue: `fix(rules): skip hidden headings in a11y/empty-heading #123`.
 - Sign off every commit with `git commit -s`. The DCO check compares the `Signed-off-by` line with the commit's author or committer identity exactly. Forgot on a whole branch? Run `git rebase --signoff origin/main`, then `git push --force-with-lease`.
 - No attribution trailers or footers in commits or PR text: no `Co-Authored-By` for a tool, no "Generated with", no session links.
-- A user-visible change adds one file, `changelog.d/<issue>-<short-name>.<section>.md`, where `<section>` is `added`, `changed`, `fixed`, `security` or `docs`. It holds one bullet written for users, ending with the issue reference, `(#123)`. Never edit `CHANGELOG.md`: the release bump PR assembles the files into it, and the CI changelog guard fails any other PR that edits it. `bun run changelog` prints the assembled unreleased section. Contributor-only changes (tests, CI, this file) need none. A branch opened with a `CHANGELOG.md` bullet converts it with the steps in [changelog.d/README.md](changelog.d/README.md).
+- A user-visible change adds one file, `changelog.d/<issue>-<short-name>.<section>.md`, where `<section>` is `added`, `changed`, `fixed`, `security` or `docs`. It holds one bullet written for users, ending with the issue reference, `(#123)`. Never edit `CHANGELOG.md`: the release bump PR assembles the files into it, and the changelog guard in the merge queue fails any other PR that edits it. `bun run changelog` prints the assembled unreleased section. Contributor-only changes (tests, CI, this file) need none. A branch opened with a `CHANGELOG.md` bullet converts it with the steps in [changelog.d/README.md](changelog.d/README.md).
 - The PR description says what changed and why, lists the commands you ran, and ends with one line on follow-ups: `Docs: <pages updated, or none>. Skill: <change needed in squirrelscan/skills, or none>.`
 - Never commit secrets, customer data or hostnames from someone else's audit. Use `example.com`.
-- PRs target `main`, and CI runs only for PRs into `main`: a PR stacked on another branch gets no checks. There is no auto-merge. A maintainer merges, and `main` requires the branch to be up to date first.
+- PRs target `main`. CI does not run on a pull request: you run the local gates, a maintainer reviews, and the merge queue then runs `.github/workflows/ci.yml` on the batch that lands on `main`. A PR stacked on another branch cannot be queued. There is no auto-merge: a maintainer approves and queues the PR. Only the DCO check runs on the PR itself.
 
 ## CI checks that fail for non-obvious reasons
 

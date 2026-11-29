@@ -62,6 +62,16 @@ Every issue carries a `## Acceptance Criteria` checklist: the observable outcome
 
 Open an issue before large architectural changes. Pull requests should explain the behavior change and list the commands used to verify it.
 
+### How a pull request is checked
+
+CI does not run on pull requests or on pushes to a pull request branch. A change is checked in three steps:
+
+1. **Your local gates.** Before you push, run format, lint and typecheck for the packages you changed (the table in [AGENTS.md](AGENTS.md#checks-before-you-push)), and run the tests you changed or that cover your change by explicit path, for example `bun test ./packages/rules/tests/empty-heading.test.ts`. The PR description lists what you ran. The DCO sign-off check is the one check that does run on a pull request.
+2. **Review.** A maintainer reviews the diff and the commands you listed.
+3. **The merge queue.** An approved pull request is added to the merge queue, and CI (`.github/workflows/ci.yml`) runs once per queued batch on the exact commit that would land on `main`. If it passes, the pull request merges. If it fails, the pull request leaves the queue and you fix it on your branch.
+
+Because the full suite only runs in the queue, a gate you skipped locally shows up there and costs the whole batch a re-run. `bun run scripts/test-suites.ts --run <suite>` runs exactly what a CI test job runs.
+
 Every commit must include a Developer Certificate of Origin sign-off:
 
 ```bash

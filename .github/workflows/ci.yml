@@ -1,8 +1,16 @@
 name: CI
 
+# Merge queue only. A pull request is checked by its author's local gates and
+# by review (CONTRIBUTING.md); CI runs once per merge group, not on every push
+# to a pull request. There is deliberately no `push` trigger either: main only
+# moves through the merge queue, whose group already ran this workflow on the
+# exact commit that lands. A direct push to main (a ruleset bypass) is not
+# tested by this workflow. release.yml still runs its own full gate.
 on:
-  push:
-    branches: [main]
+  # pull_request only so a PR's required checks report and it can enter the
+  # queue: GitHub gates queue entry on the PR's own required checks. Every job
+  # below is skipped on pull_request (job-level `if` on the event), and a
+  # skipped job satisfies a required check, so a PR costs no sandbox.
   pull_request:
     branches: [main]
   merge_group:
@@ -10,64 +18,84 @@ on:
 permissions:
   contents: read
 
+# One concurrency group per merge-group ref, never shared and never cancelled.
+# GitHub runs queued groups concurrently, and each later group includes the
+# earlier PRs. Cancelling an earlier group's run would report its required
+# checks as failed, dequeue that PR and force every later group to rebuild.
+# GitHub itself discards a group's run when the group is invalidated. Release,
+# docs deploy and the installer workflows have their own `concurrency`.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   NO_TELEMETRY: "1"
 
 jobs:
-  # Which jobs a change needs. Gating is job-level on purpose, NOT
-  # `on.push.paths`: a filtered-out push produces no CI run at all, so every
-  # ruleset-required check would sit at "Expected" forever and the PR could
-  # never merge. A skipped job satisfies a required check; an absent one does
-  # not.
+  # Preflight: everything small and independent runs in ONE job, because each
+  # Turntable job costs a sandbox create (~7 min) and these checks take seconds.
   #
-  # scripts/ci-classify.sh maps the changed paths to five outputs. Its header
-  # holds the path rules and how to add one; scripts/test-ci-classify.sh is
-  # its table test.
+  # 1. Classify the change. Which jobs a change needs is gated at job level on
+  #    purpose, NOT `on.push.paths`: a filtered-out run produces no CI at all,
+  #    so every ruleset-required check would sit at "Expected" forever. A
+  #    skipped job satisfies a required check; an absent one does not.
+  #    scripts/ci-classify.sh maps the changed paths to six outputs. Its header
+  #    holds the path rules and how to add one; scripts/test-ci-classify.sh is
+  #    its table test.
   #
-  #   code       false for a docs-only change (docs/**, the root README,
-  #              CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and TRADEMARKS, issue
-  #              and PR templates): only Docs check and build runs
-  #   engine     Audit engine golden tests
-  #   installer  Installer script syntax
-  #   release    Release tooling tests
-  #   build      Compile CLI
+  #      code       false for a docs-only change (docs/**, the root README,
+  #                 CONTRIBUTING, CODE_OF_CONDUCT, SECURITY and TRADEMARKS,
+  #                 issue and PR templates, changelog.d/): quality, tests,
+  #                 dependency audit and PSL freshness are skipped
+  #      engine     Audit engine golden tests
+  #      installer  Installer script syntax (a step of this job)
+  #      release    Release tooling tests
+  #      build      Compile CLI
+  #      docs       Docs check and build: a docs change, or code the docs read
   #
-  # Format, lint, and typecheck, CLI tests and Dependency audit run on every
-  # code change: CLI tests is the only job that runs every test file, and bun
-  # audit's answer moves with the advisory database, not only with bun.lock.
+  # 2. Changelog guard, installer script syntax, public suffix data freshness
+  #    and the dependency audit, as steps. Each step runs even when an earlier
+  #    one failed, so one run reports every failure.
   #
-  # Fail open, twice. This job writes every output `true` when the base is
+  # Fail open. The classify step writes every output `true` when the base is
   # unknown or unreachable, the diff is empty, or the classifier fails or
-  # prints anything unexpected. And every gate also runs when this job did not
-  # succeed: a job that dies after writing `false` (a failed post-checkout
-  # step, say) keeps its outputs, and its outputs are empty if it never ran.
-  changes:
-    name: Classify changed files
+  # prints anything unexpected. Downstream jobs gate on `outputs.X != 'false'`
+  # and not on this job's result: the outputs are empty (so they run) when this
+  # job died before classifying, and a failing audit step must not stop the
+  # test jobs (they run in parallel with it, and the merge group needs every
+  # check anyway).
+  #
+  # The job name is a required check in the repo ruleset: see the PR that
+  # introduced it (#2440) for the names that changed.
+  preflight:
+    name: Preflight
+    if: ${{ github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.classify.outputs.code }}
       engine: ${{ steps.classify.outputs.engine }}
       installer: ${{ steps.classify.outputs.installer }}
       release: ${{ steps.classify.outputs.release }}
       build: ${{ steps.classify.outputs.build }}
+      docs: ${{ steps.classify.outputs.docs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: classify
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
+          BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -u
+          # Turntable's merge_group payload may omit merge_group.base_sha (turntable#840). Fall back to the merge
+          # group commit's parent, which is the base the queue built it on (squash: one parent). Reading the raw
+          # commit object works in a depth-1 checkout, where `HEAD^` does not.
+          if [ -z "$BASE" ]; then BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1); echo "base from HEAD's parent: ${BASE:-none} (ref ${GITHUB_REF:-unset})"; fi
           run_everything() {
             echo "$1: running every job"
-            printf '%s=true\n' code engine installer release build >> "$GITHUB_OUTPUT"
+            printf '%s=true\n' code engine installer release build docs >> "$GITHUB_OUTPUT"
             exit 0
           }
-          # Unknown base (first push, force-push, empty sha) → run everything.
+          # Unknown base (empty sha) → run everything.
           if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
             run_everything "no base commit"
           fi
@@ -77,32 +105,73 @@ jobs:
           changed=$(git -c core.quotepath=false diff --name-only --no-renames "$BASE" HEAD) || run_everything "git diff failed"
           echo "$changed"
           result=$(printf '%s\n' "$changed" | bash scripts/ci-classify.sh) || run_everything "classifier failed"
-          shape=$'^code=(true|false)\nengine=(true|false)\ninstaller=(true|false)\nrelease=(true|false)\nbuild=(true|false)$'
+          shape=$'^code=(true|false)\nengine=(true|false)\ninstaller=(true|false)\nrelease=(true|false)\nbuild=(true|false)\ndocs=(true|false)$'
           [[ "$result" =~ $shape ]] || run_everything "unexpected classifier output"
           echo "$result" | tee -a "$GITHUB_OUTPUT"
 
-  changelog-guard:
-    name: Changelog guard
-    if: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Fetch pull request base
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: git fetch --no-tags --depth=1 origin "$BASE"
+      # Not path-gated: a released changelog section must never change.
       - name: Fetch release tags without blobs
+        if: ${{ !cancelled() }}
         run: git fetch --force --quiet --depth=1 --filter=blob:none origin 'refs/tags/v*:refs/tags/v*'
-      - name: Check released changelog sections
+      - name: Changelog guard
+        if: ${{ !cancelled() }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: bash scripts/check-released-changelog.sh "$BASE"
+          BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          # Turntable's merge_group payload may omit merge_group.base_sha (turntable#840). Fall back to the merge
+          # group commit's parent, which is the base the queue built it on (squash: one parent). Reading the raw
+          # commit object works in a depth-1 checkout, where `HEAD^` does not.
+          if [ -z "$BASE" ]; then BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1); echo "base from HEAD's parent: ${BASE:-none} (ref ${GITHUB_REF:-unset})"; fi
+          git fetch --no-tags --depth=1 origin "$BASE"
+          bash scripts/check-released-changelog.sh "$BASE"
+
+      # install.ps1 only ever runs on Windows machines, and the install test
+      # workflow fetches the PUBLISHED script from main — so nothing here ever
+      # exercised a change to it before users did. pwsh ships on the
+      # GitHub-hosted ubuntu image and exposes the same parser and runtime
+      # Windows PowerShell uses.
+      #
+      # The step runs from bash and probes for pwsh rather than declaring
+      # `shell: pwsh`. That declaration is resolved before the step's command
+      # runs, so on a runner without pwsh (a self-hosted or slimmed image) the
+      # step fails with a shell-not-found error that reads like an installer
+      # bug. Probing degrades to a skip with a notice instead.
+      #
+      # The script parses install.ps1 in full and then runs its download helpers
+      # against a stubbed Invoke-WebRequest. Parsing alone proved only that the
+      # file is syntactically PowerShell, which is how a script-scope Join-Path
+      # on a null LOCALAPPDATA got through review: it parses, and it kills the
+      # installer on its first line.
+      - name: Check install.ps1
+        if: ${{ !cancelled() && steps.classify.outputs.installer != 'false' }}
+        run: |
+          if ! command -v pwsh > /dev/null 2>&1; then
+            echo "::notice::pwsh is not available on this runner; skipping the install.ps1 checks"
+            exit 0
+          fi
+          pwsh -NoProfile -File ./scripts/install-ps-contract.test.ps1
+      - name: Parse install.sh
+        if: ${{ !cancelled() && steps.classify.outputs.installer != 'false' }}
+        run: bash -n install.sh
+
+      # Bun-based checks, skipped for a docs-only change. `steps.setup` guards
+      # keep a broken toolchain to one red step.
+      - id: setup
+        if: ${{ !cancelled() && steps.classify.outputs.code != 'false' }}
+        uses: ./.github/actions/setup-bun
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run audit:dependencies
+      # Advisory: a stale data file is a reminder, never a red check.
+      - name: Public suffix data freshness
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run check:psl-freshness
 
   quality:
     name: Format, lint, and typecheck
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -111,7 +180,7 @@ jobs:
       # First: it takes ~20ms and it is the check that explains itself. Fails if
       # a test file lands outside every suite, if two suites would run the same
       # file, if a named suite points at a package that no longer exists, or if
-      # the CLI tests job stops matching scripts/test-suites.ts.
+      # the test jobs stop matching scripts/test-suites.ts.
       - name: Check every test suite is wired into CI
         run: bun run scripts/test-suites.ts --check
       - name: Check the CI path classifier
@@ -126,7 +195,7 @@ jobs:
         run: bun run notices:check
       # Claude Code reads .claude-plugin/marketplace.json from the default
       # branch: it must keep redirecting the old marketplace to squirrelscan/skills.
-      # Checked on every PR because nothing else notices until an install breaks.
+      # Checked on every merge group because nothing else notices until an install breaks.
       - name: Check manifests are in sync
         run: bun run scripts/sync-plugin-manifests.ts --check
       # install.sh / install.ps1 carry pre-rendered copies of the CLI header
@@ -137,7 +206,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # Which test suites run where (#1670):
   #
-  #   CLI tests (this job)  every test file in the repo, one step per suite.
+  #   CLI tests + Package tests  every test file in the repo, one step per suite.
   #                         This job was a single bare `bun test`, which walks the
   #                         WHOLE tree — packages/* already gated every PR, just
   #                         invisibly, under a job named for apps/cli. The steps
@@ -159,27 +228,28 @@ jobs:
   # --check step fails if the two ever disagree.
   #
   # Do NOT swap these for `bun run test`: that script is `cd apps/cli && bun test`
-  # and would drop every package. The job name is fixed by the "CLI tests"
-  # required status check in the repo ruleset; renaming it means updating the
-  # ruleset in the same change or every PR blocks on a check that never reports.
+  # and would drop every package. Job names are required status checks in the
+  # repo ruleset; renaming one means updating the ruleset in the same change or
+  # the merge queue blocks on a check that never reports.
   #
   # Wall time, measured on main run 41308096807 (job total 23m, cap 25m; #1518):
   #   apps/cli 603s · audit-engine 372s · rules 143s · rest 125s · crawler 121s
   #   report 2s, plus about 20s of checkout and setup per job
   # One job ran them back to back and sat 2 minutes under the cap (a PR run hit
   # 24m54s; five runs were cancelled at the cap and showed as failed checks). The
-  # suites now run as two parallel jobs of about 12 and 11 minutes, grouped so
-  # each is balanced, and "CLI tests" is a small aggregate job that needs both and
-  # fails unless both passed. The required status check keeps its name and its
-  # job id (`build` needs it), so the ruleset needs no edit. Every suite still
-  # runs once: `scripts/test-suites.ts --check` in the quality job fails if a
-  # test file belongs to no suite or ci.yml has no `--run` step for a suite, in
-  # whichever job the step sits.
+  # suites run as two parallel jobs of about 12 and 11 minutes, grouped so each
+  # is balanced. There is no aggregate job: it cost a sandbox create (~7 min)
+  # on the critical path to say "both passed". "CLI tests" keeps its name and is
+  # the first half; "Package tests (rules, engine and the rest)" is the second
+  # and must be a required check in the repo ruleset too (#2440). Every suite
+  # still runs once: `scripts/test-suites.ts --check` in the quality job fails
+  # if a test file belongs to no suite or ci.yml has no `--run` step for a
+  # suite, in whichever job the step sits.
   # ---------------------------------------------------------------------------
-  cli-tests-app:
-    name: CLI tests (apps/cli and crawler)
-    needs: quality
-    if: ${{ !cancelled() && needs.quality.result == 'success' }}
+  cli-tests:
+    name: CLI tests
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -199,10 +269,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: bun run scripts/test-suites.ts --run crawler
 
-  cli-tests-packages:
-    name: CLI tests (rules, engine and the rest)
-    needs: quality
-    if: ${{ !cancelled() && needs.quality.result == 'success' }}
+  package-tests:
+    name: Package tests (rules, engine and the rest)
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -219,74 +289,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: bun run scripts/test-suites.ts --run audit-engine
 
-  # The required status check. Skipped exactly when the old single job was (quality
-  # not green); otherwise it passes only when both test jobs passed, so a cancelled
-  # or skipped half is a red check, never a green one.
-  cli-tests:
-    name: CLI tests
-    needs: [quality, cli-tests-app, cli-tests-packages]
-    if: ${{ !cancelled() && needs.quality.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Both test jobs passed
-        env:
-          APP: ${{ needs.cli-tests-app.result }}
-          PACKAGES: ${{ needs.cli-tests-packages.result }}
-        run: |
-          echo "apps/cli and crawler: $APP; rules, engine and the rest: $PACKAGES"
-          [ "$APP" = success ] && [ "$PACKAGES" = success ]
-
-  installer-scripts:
-    name: Installer script syntax
-    needs: [changes, quality]
-    if: ${{ !cancelled() && needs.quality.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.installer != 'false') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # install.ps1 only ever runs on Windows machines, and the install test
-      # workflow fetches the PUBLISHED script from main — so nothing here ever
-      # exercised a change to it before users did. pwsh ships on the
-      # GitHub-hosted ubuntu image and exposes the same parser and runtime
-      # Windows PowerShell uses.
-      #
-      # The step runs from bash and probes for pwsh rather than declaring
-      # `shell: pwsh`. That declaration is resolved before the step's command
-      # runs, so on a runner without pwsh (a self-hosted or slimmed image) the
-      # step fails with a shell-not-found error that reads like an installer
-      # bug. Probing degrades to a skip with a notice instead.
-      #
-      # The script parses install.ps1 in full and then runs its download helpers
-      # against a stubbed Invoke-WebRequest. Parsing alone proved only that the
-      # file is syntactically PowerShell, which is how a script-scope Join-Path
-      # on a null LOCALAPPDATA got through review: it parses, and it kills the
-      # installer on its first line.
-      - name: Check install.ps1
-        run: |
-          if ! command -v pwsh > /dev/null 2>&1; then
-            echo "::notice::pwsh is not available on this runner; skipping the install.ps1 checks"
-            exit 0
-          fi
-          pwsh -NoProfile -File ./scripts/install-ps-contract.test.ps1
-      - name: Parse install.sh
-        run: bash -n install.sh
-
-  dependency-audit:
-    name: Dependency audit
-    needs: quality
-    if: ${{ !cancelled() && needs.quality.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-bun
-      - run: bun run audit:dependencies
-
   engine-tests:
     name: Audit engine golden tests
-    needs: [changes, quality]
-    if: ${{ !cancelled() && needs.quality.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.engine != 'false') }}
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.engine != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -296,8 +302,8 @@ jobs:
 
   release-tooling:
     name: Release tooling tests
-    needs: [changes, quality]
-    if: ${{ !cancelled() && needs.quality.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.release != 'false') }}
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.release != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -305,12 +311,14 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun run test:release
 
-  # Runs on every change (docs cross-reference rule ids and CLI flags), and is
-  # the only build job a docs-only change triggers. Deliberately not behind
-  # `quality`, or `changes`: nothing in docs:check depends on the code lint
-  # passing, and a dead classifier must not take the docs check with it.
+  # Docs cross-reference rule ids and CLI flags, so it runs for a docs change
+  # and for code the docs read (the classifier's `docs` output). Not behind
+  # `quality`: nothing in docs:check depends on the code lint passing. A dead
+  # classifier leaves the output empty, which runs it.
   docs:
     name: Docs check and build
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.docs != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -330,15 +338,11 @@ jobs:
 
   build:
     name: Compile CLI
-    needs: [changes, cli-tests, engine-tests, release-tooling]
-    # engine-tests and release-tooling may be skipped by their own gates; a
-    # failure in any of the three still stops the build.
-    if: >-
-      ${{ !cancelled()
-      && (needs.changes.result != 'success' || needs.changes.outputs.build != 'false')
-      && needs.cli-tests.result == 'success'
-      && contains(fromJSON('["success", "skipped"]'), needs.engine-tests.result)
-      && contains(fromJSON('["success", "skipped"]'), needs.release-tooling.result) }}
+    # Runs beside the test jobs, not after them: compiling needs nothing from
+    # a test run, and a `needs` edge here would add a sandbox create (~7 min)
+    # to the critical path. The merge group needs every check green anyway.
+    needs: preflight
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -360,15 +364,3 @@ jobs:
           echo "Compiled CLI embeds rules version $expected"
       - name: Verify the compiled binary ignores a working-directory bunfig.toml and .env
         run: bun run apps/cli/scripts/check-compiled-autoload.ts apps/cli/build/squirrelscan
-
-  psl-freshness:
-    name: Public suffix data freshness
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-bun
-      - run: bun run check:psl-freshness
