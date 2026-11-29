@@ -4,7 +4,9 @@
 import type { Config } from "@squirrelscan/config";
 import type { CheckResult } from "@squirrelscan/core-contracts";
 
+import { EXCLUDED_BY_CONFIG_SKIP_REASON } from "@squirrelscan/core-contracts";
 import { createCrawler, type SQLiteStorage } from "@squirrelscan/crawler";
+import { eeatCandidatePaths } from "@squirrelscan/rules";
 import { afterEach, describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 
@@ -126,6 +128,7 @@ async function audit(
   fixture: Fixture,
   crawl: {
     configuredPagePaths?: string[];
+    eeatCandidatePaths?: string[];
     discoveryProbes?: string[];
     respectRobots?: boolean;
     exclude?: string[];
@@ -150,6 +153,9 @@ async function audit(
         ...(crawl.exclude ? { exclude: crawl.exclude } : {}),
         ...(crawl.configuredPagePaths
           ? { configuredPagePaths: crawl.configuredPagePaths }
+          : {}),
+        ...(crawl.eeatCandidatePaths
+          ? { eeatCandidatePaths: crawl.eeatCandidatePaths }
           : {}),
         ...(crawl.discoveryProbes
           ? { discoveryProbes: crawl.discoveryProbes }
@@ -355,17 +361,76 @@ for (const engine of ["v1", "v2"] as const) {
       expect(fixture.stored.some((u) => u.endsWith("/agentur"))).toBe(false);
     });
 
-    test("a path the crawl's own scope excludes is not requested", async () => {
+    test("a configured path the crawl's scope excludes is not requested and is not checked, not missing (#2445)", async () => {
+      const paths = ["/agentur", "/policies/privacy-policy"];
+      const options = {
+        "eeat/about-page": { paths: ["/agentur"] },
+        "eeat/privacy-policy": { paths: ["/policies/privacy-policy"] },
+      };
+      // Without the exclusion both fixture pages are found.
+      const open = await audit(
+        engine,
+        serve(),
+        { configuredPagePaths: paths },
+        options
+      );
+      expect(first(open, "eeat/about-page")?.status).toBe("pass");
+      expect(first(open, "eeat/privacy-policy")?.status).toBe("pass");
+
       const fixture = serve();
       const results = await audit(
         engine,
         fixture,
-        { configuredPagePaths: ["/agentur"], exclude: ["/agentur"] },
-        { "eeat/about-page": { paths: ["/agentur"] } }
+        { configuredPagePaths: paths, exclude: paths },
+        options
       );
       expect(fixture.hits).not.toContain("/agentur");
-      expect(first(results, "eeat/about-page")?.message).toBe(
-        "No About page found"
+      expect(fixture.hits).not.toContain("/policies/privacy-policy");
+      for (const [rule, path] of [
+        ["eeat/about-page", "/agentur"],
+        ["eeat/privacy-policy", "/policies/privacy-policy"],
+      ] as const) {
+        const check = first(results, rule);
+        expect(check?.status).toBe("skipped");
+        expect(check?.skipReason).toBe(EXCLUDED_BY_CONFIG_SKIP_REASON);
+        expect(check?.details).toEqual({
+          path,
+          reason: EXCLUDED_BY_CONFIG_SKIP_REASON,
+        });
+      }
+    });
+
+    test("an excluded built-in slug is not checked, not missing, and without the exclusion it is still missing (#2445)", async () => {
+      const candidates = eeatCandidatePaths();
+      expect(candidates).toContain("/about");
+      expect(candidates).toContain("/privacy-policy");
+      const open = await audit(
+        engine,
+        serve(),
+        {
+          eeatCandidatePaths: candidates,
+        },
+        {}
+      );
+      expect(first(open, "eeat/about-page")?.status).toBe("warn");
+      expect(first(open, "eeat/privacy-policy")?.status).toBe("warn");
+
+      const fixture = serve();
+      const results = await audit(
+        engine,
+        fixture,
+        {
+          eeatCandidatePaths: candidates,
+          exclude: ["/about", "/privacy-policy"],
+        },
+        {}
+      );
+      expect(fixture.hits).not.toContain("/about");
+      expect(first(results, "eeat/about-page")?.skipReason).toBe(
+        EXCLUDED_BY_CONFIG_SKIP_REASON
+      );
+      expect(first(results, "eeat/privacy-policy")?.skipReason).toBe(
+        EXCLUDED_BY_CONFIG_SKIP_REASON
       );
     });
 
