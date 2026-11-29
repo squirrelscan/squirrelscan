@@ -19,6 +19,8 @@ bun run docs:check
 bun run docs:build
 ```
 
+Tests run with a 30 s per-test default, set by `scripts/test-default-timeout.ts` and loaded from each `bunfig.toml` (see [AGENTS.md](AGENTS.md#tests)).
+
 Add focused tests for behavioral changes. Keep changes scoped and avoid generated or unrelated formatting churn.
 
 Documentation source lives in `docs/`. Run `bun run docs:check` after editing links,

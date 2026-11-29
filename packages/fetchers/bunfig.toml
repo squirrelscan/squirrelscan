@@ -1,0 +1,4 @@
+# Bun reads bunfig.toml from the working directory only, so a run started in this
+# directory needs its own copy of the suite-wide default test timeout (#2438).
+[test]
+preload = ["../../scripts/test-default-timeout.ts"]
