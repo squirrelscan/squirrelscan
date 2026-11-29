@@ -9,8 +9,11 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# Workflow level, not job level: a job-level permissions block on a protected (schedule) run currently ends
+# infra_error on Turntable (turntable#837, fix #839). The token is per job, repo-scoped, revoked at job end.
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: nightly-tests
@@ -27,19 +30,55 @@ jobs:
     if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions:
-      contents: read
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: setup
         uses: ./.github/actions/setup-bun
       # The whole tree, as release.yml does. junit gives the failing files to the
       # issue step; the normal log is still written.
+      # The full suite, the same per-suite steps ci.yml runs but without --affected:
+      # a bare root `bun test` would skip each package's own bunfig and cwd, and
+      # report failures CI never sees. Each suite runs even if an earlier one failed.
+      - id: suite_report
+        name: "Full suite: report"
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run scripts/test-suites.ts --run report
+      - id: suite_cli
+        name: "Full suite: cli"
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run scripts/test-suites.ts --run cli
+      - id: suite_crawler
+        name: "Full suite: crawler"
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run scripts/test-suites.ts --run crawler
+      - id: suite_rules
+        name: "Full suite: rules"
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run scripts/test-suites.ts --run rules
+      - id: suite_rest
+        name: "Full suite: rest"
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run scripts/test-suites.ts --run rest
+      - id: suite_audit_engine
+        name: "Full suite: audit-engine"
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        run: bun run scripts/test-suites.ts --run audit-engine
       - id: tests
-        if: ${{ steps.setup.outcome == 'success' }}
-        run: bun test --reporter=junit --reporter-outfile="$RUNNER_TEMP/nightly-junit.xml"
-
+        name: Any suite failed?
+        if: ${{ !cancelled() }}
+        run: |
+          failed=""
+          for kv in report=${{ steps.suite_report.outcome }} cli=${{ steps.suite_cli.outcome }} crawler=${{ steps.suite_crawler.outcome }} rules=${{ steps.suite_rules.outcome }} rest=${{ steps.suite_rest.outcome }} audit-engine=${{ steps.suite_audit_engine.outcome }}; do
+            [ "${kv#*=}" = success ] || failed="$failed ${kv%%=*}"
+          done
+          echo "failed=${failed# }" >> "$GITHUB_OUTPUT"
+          [ -z "$failed" ] || { echo "failing suites:$failed"; exit 1; }
       - name: Open or update the failure issue
         if: ${{ failure() }}
         env:
@@ -52,7 +91,7 @@ jobs:
           if [ "${{ steps.setup.outcome }}" != "success" ]; then
             printf 'The nightly full test suite could not start: the toolchain setup failed.\n\nRun: %s\n' "$RUN_URL" > "$RUNNER_TEMP/body.md"
           else
-            bun run scripts/failed-test-files.ts "$RUNNER_TEMP/nightly-junit.xml" "$RUN_URL" > "$RUNNER_TEMP/body.md"
+            printf 'The nightly full test suite failed in: %s\n\nRun: %s\nEach suite is a step named "Full suite: <name>" in that run; its log names the failing files.\n' "${{ steps.tests.outputs.failed }}" "$RUN_URL" > "$RUNNER_TEMP/body.md"
           fi
           existing=$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")
           if [ -n "$existing" ]; then
