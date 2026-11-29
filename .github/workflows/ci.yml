@@ -79,6 +79,11 @@ jobs:
       release: ${{ steps.classify.outputs.release }}
       build: ${{ steps.classify.outputs.build }}
       docs: ${{ steps.classify.outputs.docs }}
+      # Diff-based test selection (#2447): the merge-group base the diff is taken
+      # from, and whether each test job has any affected test file to run.
+      base: ${{ steps.classify.outputs.base }}
+      cli_tests: ${{ steps.select.outputs.cli_tests }}
+      package_tests: ${{ steps.select.outputs.package_tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: classify
@@ -90,6 +95,7 @@ jobs:
           # group commit's parent, which is the base the queue built it on (squash: one parent). Reading the raw
           # commit object works in a depth-1 checkout, where `HEAD^` does not.
           if [ -z "$BASE" ]; then BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1); echo "base from HEAD's parent: ${BASE:-none} (ref ${GITHUB_REF:-unset})"; fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
           run_everything() {
             echo "$1: running every job"
             printf '%s=true\n' code engine installer release build docs >> "$GITHUB_OUTPUT"
@@ -108,6 +114,23 @@ jobs:
           shape=$'^code=(true|false)\nengine=(true|false)\ninstaller=(true|false)\nrelease=(true|false)\nbuild=(true|false)\ndocs=(true|false)$'
           [[ "$result" =~ $shape ]] || run_everything "unexpected classifier output"
           echo "$result" | tee -a "$GITHUB_OUTPUT"
+
+      # Which test files this diff can affect (scripts/affected-tests.ts), so a
+      # job with none is skipped instead of running 30 minutes of unrelated
+      # tests. Only needs the bun binary, not `bun install`. Fail open on every
+      # path: a selector error selects every test, and if this step itself dies
+      # its outputs stay empty, which the jobs read as "run" (`!= 'false'`). The
+      # full suite runs nightly (nightly-tests.yml) and in release.yml.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: ${{ steps.classify.outputs.code != 'false' }}
+        with:
+          bun-version: 1.4.4
+      - id: select
+        if: ${{ steps.classify.outputs.code != 'false' }}
+        continue-on-error: true
+        env:
+          BASE: ${{ steps.classify.outputs.base }}
+        run: bun run scripts/affected-tests.ts --base "$BASE" --github-output | tee -a "$GITHUB_OUTPUT"
 
       # Not path-gated: a released changelog section must never change.
       - name: Fetch release tags without blobs
@@ -232,28 +255,34 @@ jobs:
   # repo ruleset; renaming one means updating the ruleset in the same change or
   # the merge queue blocks on a check that never reports.
   #
-  # Wall time, measured on main run 41308096807 (job total 23m, cap 25m; #1518):
-  #   apps/cli 603s · audit-engine 372s · rules 143s · rest 125s · crawler 121s
-  #   report 2s, plus about 20s of checkout and setup per job
-  # One job ran them back to back and sat 2 minutes under the cap (a PR run hit
-  # 24m54s; five runs were cancelled at the cap and showed as failed checks). The
-  # suites run as two parallel jobs of about 12 and 11 minutes, grouped so each
-  # is balanced. There is no aggregate job: it cost a sandbox create (~7 min)
-  # on the critical path to say "both passed". "CLI tests" keeps its name and is
-  # the first half; "Package tests (rules, engine and the rest)" is the second
-  # and must be a required check in the repo ruleset too (#2440). Every suite
-  # still runs once: `scripts/test-suites.ts --check` in the quality job fails
-  # if a test file belongs to no suite or ci.yml has no `--run` step for a
-  # suite, in whichever job the step sits.
+  # Diff-based selection (#2447). The two jobs used to run every test file (19 and
+  # 12 minutes on the first merge-queue run, Turntable 01M8JYSJRP4PH7S85ZSKVF95R0).
+  # Preflight runs scripts/affected-tests.ts on the same diff it classifies and
+  # publishes `cli_tests` / `package_tests`; a job with no affected test file is
+  # skipped (a skipped job satisfies its required check) and one with some runs
+  # only those files, through `test-suites.ts --run <suite> --affected <base>`.
+  # Global inputs (manifests, lockfile, bunfig, tsconfig, preloads, test helpers,
+  # CI files, the selector) select everything, and so does any selector error.
+  # The full suite runs every night: .github/workflows/nightly-tests.yml.
+  #
+  # Job names are unchanged and there is still no aggregate job. `--check` fails if
+  # a test file belongs to no suite, if ci.yml has no `--run` step for a suite, or
+  # if a step runs a suite without `--affected`.
   # ---------------------------------------------------------------------------
   cli-tests:
     name: CLI tests
     needs: preflight
-    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' && needs.preflight.outputs.cli_tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      BASE: ${{ needs.preflight.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The diff the selection reads. A failed fetch only widens the run: the
+      # selector treats an unknown base as "every test".
+      - name: Fetch the base commit for test selection
+        run: git fetch --no-tags --depth=1 origin "$BASE" || echo "::warning::cannot fetch the base commit, running every test"
       - id: setup
         uses: ./.github/actions/setup-bun
       # Every suite runs even when an earlier one is red, the way the single bare
@@ -261,33 +290,39 @@ jobs:
       # setup guard keeps a broken toolchain to one red step instead of several.
       - name: Report tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run scripts/test-suites.ts --run report
+        run: bun run scripts/test-suites.ts --run report --affected "$BASE"
       - name: apps/cli tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run scripts/test-suites.ts --run cli
+        run: bun run scripts/test-suites.ts --run cli --affected "$BASE"
       - name: Crawler tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run scripts/test-suites.ts --run crawler
+        run: bun run scripts/test-suites.ts --run crawler --affected "$BASE"
 
   package-tests:
     name: Package tests (rules, engine and the rest)
     needs: preflight
-    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' }}
+    if: ${{ github.event_name == 'merge_group' && !cancelled() && needs.preflight.outputs.code != 'false' && needs.preflight.outputs.package_tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      BASE: ${{ needs.preflight.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The diff the selection reads. A failed fetch only widens the run: the
+      # selector treats an unknown base as "every test".
+      - name: Fetch the base commit for test selection
+        run: git fetch --no-tags --depth=1 origin "$BASE" || echo "::warning::cannot fetch the base commit, running every test"
       - id: setup
         uses: ./.github/actions/setup-bun
       - name: Rules tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run scripts/test-suites.ts --run rules
+        run: bun run scripts/test-suites.ts --run rules --affected "$BASE"
       - name: Remaining package and script tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run scripts/test-suites.ts --run rest
+        run: bun run scripts/test-suites.ts --run rest --affected "$BASE"
       - name: Audit engine tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run scripts/test-suites.ts --run audit-engine
+        run: bun run scripts/test-suites.ts --run audit-engine --affected "$BASE"
 
   engine-tests:
     name: Audit engine golden tests
