@@ -1035,7 +1035,16 @@ export function applyStatusGuards(
   // cloudflare alone is not enough, because ordinary auth/geo blocks carry it
   // too (#446).
   const challenge = inspectWafBlock(status, headers, body);
-  if (challenge)
+  // Cloudflare marks a throttled 429 (Shopify storefronts do this to signed
+  // crawlers) with `cf-mitigated: challenge`. That is rate limiting, so it
+  // falls through to the throttling branch below and is backed off and
+  // retried. A 403 or 503 challenge, and another provider's 429 challenge
+  // (Kasada), stay refusals (#2457).
+  const throttledByCloudflare =
+    status === 429 &&
+    challenge?.providerId === "cloudflare" &&
+    /^challenge$/i.test(headers.get("cf-mitigated") ?? "");
+  if (challenge && !throttledByCloudflare)
     return Effect.fail(wafBlockedError(url, status, challenge, servedAt));
 
   // 429 and Shopify's 430 are unconditional throttling (#1829). A 503 is
