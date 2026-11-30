@@ -155,6 +155,39 @@ describe("a provider's challenge at any status (#1253)", () => {
     });
   });
 
+  test("a 429 with cf-mitigated: challenge is rate limiting, honouring Retry-After (#2457)", async () => {
+    const error = await guard(429, {
+      headers: {
+        "cf-mitigated": "challenge",
+        server: "cloudflare",
+        "retry-after": "30",
+      },
+    });
+    expect(error?.type).toBe("rate_limit");
+    expect(error?.status).toBe(429);
+    expect(error?.retryAfterMs).toBe(30_000);
+    expect(error?.wafBlock).toBeUndefined();
+  });
+
+  test("a 403 or 503 with cf-mitigated: challenge is still a refusal (#2457)", async () => {
+    for (const status of [403, 503]) {
+      const error = await guard(status, {
+        headers: { "cf-mitigated": "challenge", "retry-after": "30" },
+      });
+      expect(error?.type).toBe("blocked");
+      expect(error?.wafBlock).toMatchObject({ providerId: "cloudflare" });
+    }
+  });
+
+  test("a Kasada 429 challenge stays blocked even with Retry-After (#2457)", async () => {
+    const error = await guard(429, {
+      body: KASADA_CHALLENGE,
+      headers: { "retry-after": "30" },
+    });
+    expect(error?.type).toBe("blocked");
+    expect(error?.wafBlock).toMatchObject({ providerId: "kasada" });
+  });
+
   test("a plain 429 stays rate limiting, with or without a body", async () => {
     expect((await guard(429, { body: "slow down" }))?.type).toBe("rate_limit");
     expect((await guard(429))?.type).toBe("rate_limit");
