@@ -455,8 +455,14 @@ describe("schema/entity-conflicts localized Service aliases (#1615)", () => {
     { hreflang: "en", href: EN },
     { hreflang: "en-dk", href: DK },
   ];
+  // A one-way link between two pages of one language is alternates too (#2460), so the one-way
+  // control names the other page in another language.
+  const oneWayAlternates = [
+    { hreflang: "en", href: EN },
+    { hreflang: "de", href: DK },
+  ];
   const alternatesFor = (url: string, reciprocal: boolean) =>
-    reciprocal || url === EN ? alternates : [];
+    reciprocal ? alternates : url === EN ? oneWayAlternates : [];
   const viaPages = (
     entityMap: EntityMap,
     reciprocal: boolean
@@ -517,7 +523,7 @@ describe("schema/entity-conflicts localized Service aliases (#1615)", () => {
       ).checks[0]!;
 
     describe(path, () => {
-      test("reciprocal alternates passes, one-way still warns", async () => {
+      test("reciprocal alternates passes, one-way across languages still warns", async () => {
         const map = mapOf([serviceAt(EN), serviceAt(DK)]);
         expect((await run(map, true)).status).toBe("pass");
         expect((await run(map, false)).status).toBe("warn");
