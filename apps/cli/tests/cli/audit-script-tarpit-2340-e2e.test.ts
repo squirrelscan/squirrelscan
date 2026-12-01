@@ -94,11 +94,12 @@ describe("script fetches share the tarpit budget without --max-duration", () => 
         stderr: "pipe",
       }
     );
-    const [, , code] = await Promise.all([
+    const results = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
+    const code = results[2];
     expect(code).toBe(0);
     expect(scriptHits.size).toBeGreaterThan(0);
     expect(scriptHits.size).toBeLessThan(SCRIPT_COUNT);
