@@ -62,16 +62,58 @@ describe("the control page still warns (#2444)", () => {
   });
 });
 
-describe("category menu of links (#2444, #1441 trade-off kept)", () => {
-  test("24 links sharing six words still warn: link text is not microcopy", async () => {
-    const menu = `<div>${Array.from(
-      { length: 24 },
+describe("category menu of links (#2444, maintainer decision: navigation is not copy)", () => {
+  const menuOf = (count: number, wrapper = "div") =>
+    `<${wrapper}>${Array.from(
+      { length: count },
       (_, i) =>
         `<a href="/c/${i}">Bademode Style collection category selection inspiration ${i + 1}</a>`
-    ).join(" ")}</div>`;
-    expect(await flagged(`${menu}<p>One sentence of body copy.</p>`)).toContain(
-      "bademode"
+    ).join(" ")}</${wrapper}>`;
+  const sentence = "<p>One sentence of body copy.</p>";
+
+  test("24 links sharing six words plus one sentence of body copy do not warn", async () => {
+    const html = `<html lang="en"><head><title>t</title></head><body>${menuOf(24)}${sentence}</body></html>`;
+    const check = (await keywordStuffingRule.run(ctx(html))).checks.find(
+      (c) => c.name === "keyword-stuffing"
+    )!;
+    expect(check.status).not.toBe("warn");
+    expect(check.items).toBeUndefined();
+  });
+
+  test("the same menu in <nav>, role=navigation, <header> and <footer> does not warn", async () => {
+    for (const wrapped of [
+      `<nav>${menuOf(24)}</nav>`,
+      `<div role="navigation">${menuOf(24)}</div>`,
+      `<header>${menuOf(24)}</header>`,
+      `<footer>${menuOf(24)}</footer>`,
+    ]) {
+      expect(await flagged(`${wrapped}${intro}`), wrapped.slice(0, 20)).toEqual(
+        []
+      );
+    }
+  });
+
+  test("the menu is left out inside a measured <main> too", async () => {
+    // 24 bademode links are 24 of ~264 words (9%) if counted; the 120 words of copy are distinct.
+    const copy = Array.from(
+      { length: 120 },
+      (_, i) =>
+        `copyword${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10) % 10]}${"uvwxyzabcd"[Math.floor(i / 100)]}`
+    ).join(" ");
+    expect(await flagged(`<main>${menuOf(24)}<p>${copy}</p></main>`)).toEqual(
+      []
     );
+  });
+
+  test("stuffing in the body copy next to a menu still warns", async () => {
+    expect(
+      await flagged(`${menuOf(24)}<p>${"bademode ".repeat(60)}</p>${intro}`)
+    ).toContain("bademode");
+  });
+
+  test("a block that repeats one anchor is not a menu and still warns", async () => {
+    const one = `<div>${Array.from({ length: 80 }, () => '<a href="/p">bademode style</a>').join(" ")}</div>`;
+    expect(await flagged(`${one}${intro}`)).toContain("bademode");
   });
 });
 

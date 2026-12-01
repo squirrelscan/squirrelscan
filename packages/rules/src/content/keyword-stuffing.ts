@@ -13,10 +13,7 @@ import type {
 } from "../types";
 
 import { primaryLangSubtag } from "../shared/generic-link-phrases";
-import {
-  getRenderedProseText,
-  getRenderedProseTextWhere,
-} from "./text-content";
+import { getRenderedProseTextWhere } from "./text-content";
 
 export const optionsSchema = z.object({
   density_threshold: z
@@ -245,76 +242,19 @@ const LINK_LIST_TEXT_SHARE = 0.85;
 const LINK_LIST_MAX_ANCHORS = 3000;
 const LINK_LIST_MAX_DEPTH = 8;
 
-/** A word shared by at least this share of a block's link labels makes it a keyword cloud, not a menu (a menu of varied categories shares far less). */
-const LINK_CLOUD_SHARE = 0.3;
-/** Labels looked at per block to tell a keyword cloud from a menu. */
-const LINK_CLOUD_SAMPLE = 60;
-
 /**
- * A block of links is a menu only on a real interaction or landmark signal: it, or a wrapper up to
- * three levels above it, has `role` menu, menubar or navigation, or carries the attributes a JS
- * dropdown sets (`aria-haspopup`, `aria-expanded`). Class and id names (`nav`, `menu`) and a plain
- * `ul > li` are NOT signals: anyone can write them, and a keyword spammer would.
- */
-function hasMenuSignal(
-  element: Element,
-  body: Element,
-  cache: WeakMap<Element, boolean>
-): boolean {
-  const known = cache.get(element);
-  if (known !== undefined) return known;
-  let answer = false;
-  let current: Element | null = element;
-  for (
-    let depth = 0;
-    current && current !== body && depth < 4;
-    depth++, current = current.parentElement
-  ) {
-    const role = current.getAttribute?.("role")?.toLowerCase();
-    if (role === "menu" || role === "menubar" || role === "navigation") {
-      answer = true;
-      break;
-    }
-    if (
-      current.hasAttribute?.("aria-haspopup") ||
-      current.hasAttribute?.("aria-expanded")
-    ) {
-      answer = true;
-      break;
-    }
-  }
-  cache.set(element, answer);
-  return answer;
-}
-
-/** True when one word is in most of the labels: "emergency plumber london", "emergency plumber leeds", ... */
-function isKeywordCloud(labels: readonly string[]): boolean {
-  if (labels.length === 0) return false;
-  const counts = new Map<string, number>();
-  for (const label of labels) {
-    for (const word of new Set(keywordTokens(label)))
-      counts.set(word, (counts.get(word) ?? 0) + 1);
-  }
-  let top = 0;
-  for (const n of counts.values()) if (n > top) top = n;
-  return top >= labels.length * LINK_CLOUD_SHARE;
-}
-
-/**
- * Blocks that are mostly link text: a mega menu or footer columns built from plain
- * `div`s, which the landmark test cannot see (#1315). Their link labels are site
- * navigation repeated on every page, not copy. Only used when the page has no main
- * copy of its own to measure. Requires several DIFFERENT labels, a real menu signal (see
- * {@link hasMenuSignal}) and no keyword-cloud pattern (see {@link isKeywordCloud}), so a block that
- * repeats one anchor ("emergency plumber" x20), or a cloud of keyword links, still counts.
+ * Blocks that are mostly link text: a menu, mega menu or footer columns, including ones built from plain
+ * `div`s that the landmark test cannot see (#1315). Their link labels are navigation, not copy, so they
+ * leave the density basis (#2444, the #1441 trade-off reversed). A block is a link list when it holds at
+ * least {@link LINK_LIST_MIN_LINKS} links with at least {@link LINK_LIST_MIN_LABELS} different labels and
+ * at least {@link LINK_LIST_TEXT_SHARE} of its text is link text. No menu signal (`role`, `aria-*`) and no
+ * shared-word check is asked for: a category menu legitimately repeats its category word ("Bademode Style",
+ * "Bademode Sale"). Body copy next to the menu is still measured in full, and a block that repeats one
+ * anchor or has fewer than four different labels still counts.
+ * The accepted cost: a doorway page made only of keyword links (more than 85% link text) is not measured.
  */
 function createLinkListTest(body: Element): (element: Element) => boolean {
-  type Stats = {
-    links: number;
-    chars: number;
-    labels: Set<string>;
-    sample: string[];
-  };
+  type Stats = { links: number; chars: number; labels: Set<string> };
   const stats = new Map<Element, Stats>();
   let seen = 0;
   for (const a of body.querySelectorAll("a")) {
@@ -332,26 +272,21 @@ function createLinkListTest(body: Element): (element: Element) => boolean {
     ) {
       let entry = stats.get(current);
       if (!entry) {
-        entry = { links: 0, chars: 0, labels: new Set(), sample: [] };
+        entry = { links: 0, chars: 0, labels: new Set() };
         stats.set(current, entry);
       }
       entry.links += 1;
       entry.chars += label.replace(/\s/g, "").length;
       if (entry.labels.size < LINK_LIST_MIN_LABELS) entry.labels.add(label);
-      if (entry.sample.length < LINK_CLOUD_SAMPLE) entry.sample.push(label);
     }
   }
   const lists = new WeakSet<Element>();
-  const signals = new WeakMap<Element, boolean>();
   for (const [element, entry] of stats) {
-    // Cheapest tests first: counts, then the signal (attributes only, cached), then the keyword cloud, and
-    // only then the text of the element (a giant ancestor's text is not read for every candidate).
+    // Counts first, then the text of the element (a giant ancestor's text is not read for every candidate).
     if (
       entry.links < LINK_LIST_MIN_LINKS ||
       entry.labels.size < LINK_LIST_MIN_LABELS
     )
-      continue;
-    if (!hasMenuSignal(element, body, signals) || isKeywordCloud(entry.sample))
       continue;
     const textChars = (element.textContent || "").replace(/\s/g, "").length;
     if (textChars > 0 && entry.chars >= textChars * LINK_LIST_TEXT_SHARE)
@@ -431,7 +366,19 @@ function selectMainContent(
   isModelChrome: ((element: Element) => boolean) | null
 ): ContentSelection {
   const isInSiteChrome = createSiteChromeAncestorTest(body);
-  let largest: { readonly root: Element; readonly words: string[] } | undefined;
+  // Inside a measured landmark only the classifier's chrome and link lists leave the count: the
+  // landmark itself already excludes the site's header, navigation and footer.
+  const measuredExclusion = (root: Element): ((el: Element) => boolean) => {
+    const isInLinkList = createLinkListTest(root);
+    return (el) => isInLinkList(el) || (isModelChrome?.(el) ?? false);
+  };
+  let largest:
+    | {
+        readonly root: Element;
+        readonly words: string[];
+        readonly isExcluded: (element: Element) => boolean;
+      }
+    | undefined;
   let measuredMainLandmarks = 0;
 
   // Invalid pages sometimes carry several main landmarks. Prefer the one with
@@ -442,16 +389,17 @@ function selectMainContent(
     if (isInSiteChrome(root)) continue;
     if (measuredMainLandmarks >= MAX_MAIN_LANDMARK_CANDIDATES) break;
     measuredMainLandmarks += 1;
-    const words = keywordTokens(
-      isModelChrome
-        ? getRenderedProseTextWhere(root, isModelChrome)
-        : getRenderedProseText(root)
-    );
+    const isExcluded = measuredExclusion(root);
+    const words = keywordTokens(getRenderedProseTextWhere(root, isExcluded));
     if (!largest || words.length > largest.words.length)
-      largest = { root, words };
+      largest = { root, words, isExcluded };
   }
   if (largest && largest.words.length >= 100) {
-    return { ...largest, isInExcludedChrome: isModelChrome };
+    return {
+      root: largest.root,
+      words: largest.words,
+      isInExcludedChrome: largest.isExcluded,
+    };
   }
 
   // One substantial article is the page's primary copy. A listing with several
@@ -459,13 +407,10 @@ function selectMainContent(
   const articles = doc.querySelectorAll("article");
   if (articles.length === 1 && !isInSiteChrome(articles[0])) {
     const root = articles[0];
-    const words = keywordTokens(
-      isModelChrome
-        ? getRenderedProseTextWhere(root, isModelChrome)
-        : getRenderedProseText(root)
-    );
+    const isExcluded = measuredExclusion(root);
+    const words = keywordTokens(getRenderedProseTextWhere(root, isExcluded));
     if (words.length >= 100)
-      return { root, words, isInExcludedChrome: isModelChrome };
+      return { root, words, isInExcludedChrome: isExcluded };
   }
 
   const isInLinkList = createLinkListTest(body);
