@@ -137,3 +137,87 @@ describe("verbatim deduction is bounded (#2444)", () => {
     expect(await flagged(body)).not.toContain("xenon");
   });
 });
+
+describe("keyword links are not navigation (#2444 review)", () => {
+  const places = ["uk", "us", "de", "fr", "es"];
+  const a = (label: string, i = 0) => `<a href="/p/${i}">${label}</a>`;
+  const farm = (count: number, label: (i: number) => string) =>
+    Array.from({ length: count }, (_, i) => a(label(i), i));
+  const copy300 = `<p>${Array.from({ length: 300 }, (_, i) => `copyword${i.toString(36).replaceAll(/\d/g, (d) => "qrstuvwxyz"[Number(d)])}`).join(" ")}</p>`;
+  const warns = async (body: string) =>
+    expect(await flagged(body)).toContain("viagra");
+
+  test("40 anchors with five repeated labels in one div warn", async () => {
+    await warns(
+      `<div>${farm(40, (i) => `cheap viagra online pharmacy ${places[i % 5]}`).join(" ")}</div>${copy300}`
+    );
+  });
+
+  test("60 keyword anchors in one paragraph warn", async () => {
+    await warns(
+      `<p>${farm(60, (i) => `cheap viagra online pharmacy ${places[i % 4]}`).join(" and ")}</p>${copy300}`
+    );
+  });
+
+  test("even 24 distinct labels inside a paragraph warn: a paragraph is prose, not a menu", async () => {
+    await warns(
+      `<p>${farm(24, (i) => `cheap viagra online pharmacy ${"abcdefghijklmnopqrstuvwx"[i]}${i}`).join(" ")}</p>${copy300}`
+    );
+  });
+
+  test("40 list items with four repeated labels warn", async () => {
+    const lis = farm(40, (i) => `cheap viagra online pharmacy ${places[i % 4]}`)
+      .map((l) => `<li>${l}</li>`)
+      .join("");
+    await warns(`<ul>${lis}</ul>${copy300}`);
+  });
+
+  test("a 40-anchor farm whose labels all differ by a number still warns: one keyword over 30 links", async () => {
+    await warns(
+      `<div>${farm(40, (i) => `cheap viagra online pharmacy ${i + 1}`).join(" ")}</div>${copy300}`
+    );
+  });
+
+  test("anchors separated by plain text fall under the 85% link-text share and warn", async () => {
+    await warns(
+      `<div>${farm(24, (i) => `cheap viagra online pharmacy ${i + 1}`).join(" buy it now cheap ")}</div>${copy300}`
+    );
+  });
+
+  test("the boundary: the same 24 distinct labels in a div are navigation", async () => {
+    expect(
+      await flagged(
+        `<div>${farm(24, (i) => `cheap viagra online pharmacy ${i + 1}`).join(" ")}</div>${copy300}`
+      )
+    ).not.toContain("viagra");
+  });
+
+  test("the boundary: fewer than four labels, or fewer than six links, warn", async () => {
+    const three = farm(24, (i) => `cheap viagra online ${places[i % 3]}`);
+    await warns(`<div>${three.join(" ")}</div>${copy300}`);
+    const five = farm(5, (i) => `cheap viagra online pharmacy ${places[i]}`);
+    await warns(
+      `<div>${five.join(" ")}</div><p>${"cheap viagra online ".repeat(10)}</p>${copy300}`
+    );
+  });
+});
+
+describe("verbatim microcopy needs sibling structure (#2444 review)", () => {
+  const prose = (n: number) =>
+    `<p>${Array.from({ length: 12 }, (_, i) => `filler${"abcdefghij"[n % 10]}${"klmnopqrst"[i % 10]}${"uvwxyz"[Math.floor(i / 10)]}`).join(" ")}</p>`;
+  const phrases = ["cheap shoes online", "buy shoes now", "best shoes london"];
+
+  test("three phrases repeated eight times between prose paragraphs still warn", async () => {
+    const scattered = Array.from({ length: 8 }, (_, i) =>
+      phrases.map((t) => `${prose(i)}<p>${t}</p>`).join("")
+    ).join("");
+    expect(await flagged(scattered)).toContain("shoes");
+  });
+
+  test("the same phrases in a run of sibling items are item microcopy", async () => {
+    const run = Array.from({ length: 8 }, () =>
+      phrases.map((t) => `<p>${t}</p>`).join("")
+    ).join("");
+    expect(await flagged(intro + run)).toEqual([]);
+  });
+});

@@ -241,17 +241,51 @@ const LINK_LIST_MIN_LABELS = 4;
 const LINK_LIST_TEXT_SHARE = 0.85;
 const LINK_LIST_MAX_ANCHORS = 3000;
 const LINK_LIST_MAX_DEPTH = 8;
+/** A menu lists different destinations: at least this share of its links carry a label no other link has. */
+const LINK_LIST_MIN_DISTINCT_SHARE = 0.5;
+/** A term in this share of the different labels makes the block a keyword cloud unless it is small and all-distinct. */
+const LINK_LIST_DOMINANT_SHARE = 0.3;
+/** A block whose labels share a dominant term is a menu only up to this many links, each with its own label. */
+const LINK_LIST_DOMINANT_MAX_LINKS = 30;
+const LINK_LIST_DOMINANT_DISTINCT_SHARE = 0.9;
+
+/** Whether the different labels of a block look like keyword spam rather than a category menu. */
+function isKeywordLinkBlock(
+  links: number,
+  labels: ReadonlySet<string>
+): boolean {
+  if (labels.size < links * LINK_LIST_MIN_DISTINCT_SHARE) return true;
+  const termLabels = new Map<string, number>();
+  let top = 0;
+  for (const label of labels) {
+    for (const term of new Set(keywordTokens(label))) {
+      const n = (termLabels.get(term) ?? 0) + 1;
+      termLabels.set(term, n);
+      if (n > top) top = n;
+    }
+  }
+  if (top < labels.size * LINK_LIST_DOMINANT_SHARE) return false;
+  // One term runs through the labels: a category menu ("Bademode Style ... N") when it is a short list of
+  // different destinations, a link farm when it is long or repeats labels.
+  return (
+    links > LINK_LIST_DOMINANT_MAX_LINKS ||
+    labels.size < links * LINK_LIST_DOMINANT_DISTINCT_SHARE
+  );
+}
 
 /**
  * Blocks that are mostly link text: a menu, mega menu or footer columns, including ones built from plain
  * `div`s that the landmark test cannot see (#1315). Their link labels are navigation, not copy, so they
- * leave the density basis (#2444, the #1441 trade-off reversed). A block is a link list when it holds at
- * least {@link LINK_LIST_MIN_LINKS} links with at least {@link LINK_LIST_MIN_LABELS} different labels and
- * at least {@link LINK_LIST_TEXT_SHARE} of its text is link text. No menu signal (`role`, `aria-*`) and no
- * shared-word check is asked for: a category menu legitimately repeats its category word ("Bademode Style",
- * "Bademode Sale"). Body copy next to the menu is still measured in full, and a block that repeats one
- * anchor or has fewer than four different labels still counts.
- * The accepted cost: a doorway page made only of keyword links (more than 85% link text) is not measured.
+ * leave the density basis (#2444, the #1441 trade-off reversed) when they look like navigation: at least
+ * {@link LINK_LIST_MIN_LINKS} links with at least {@link LINK_LIST_MIN_LABELS} different labels, at least
+ * {@link LINK_LIST_TEXT_SHARE} of the text is link text, and the labels are mostly different from each other
+ * ({@link LINK_LIST_MIN_DISTINCT_SHARE}). When one term runs through the labels (a category menu) the block must
+ * also be at most {@link LINK_LIST_DOMINANT_MAX_LINKS} links with {@link LINK_LIST_DOMINANT_DISTINCT_SHARE} of
+ * them distinct: a list that repeats a few keyword anchors, or a long farm of one keyword, still counts.
+ * Anchors inside a `<p>` are inline prose links, never a menu. No menu signal (`role`, `aria-*`) is asked for.
+ * Body copy next to the menu is measured in full.
+ * The accepted cost: a doorway page of up to 30 distinct keyword links, or of anchors that differ in every
+ * term, is not measured.
  */
 function createLinkListTest(body: Element): (element: Element) => boolean {
   type Stats = { links: number; chars: number; labels: Set<string> };
@@ -270,6 +304,8 @@ function createLinkListTest(body: Element): (element: Element) => boolean {
       current && current !== body && depth < LINK_LIST_MAX_DEPTH;
       depth++, current = current.parentElement
     ) {
+      // A paragraph is running prose: its anchors are inline links and make no menu with its ancestors.
+      if (current.tagName === "P") break;
       let entry = stats.get(current);
       if (!entry) {
         entry = { links: 0, chars: 0, labels: new Set() };
@@ -277,7 +313,7 @@ function createLinkListTest(body: Element): (element: Element) => boolean {
       }
       entry.links += 1;
       entry.chars += label.replace(/\s/g, "").length;
-      if (entry.labels.size < LINK_LIST_MIN_LABELS) entry.labels.add(label);
+      entry.labels.add(label);
     }
   }
   const lists = new WeakSet<Element>();
@@ -289,7 +325,11 @@ function createLinkListTest(body: Element): (element: Element) => boolean {
     )
       continue;
     const textChars = (element.textContent || "").replace(/\s/g, "").length;
-    if (textChars > 0 && entry.chars >= textChars * LINK_LIST_TEXT_SHARE)
+    if (
+      textChars > 0 &&
+      entry.chars >= textChars * LINK_LIST_TEXT_SHARE &&
+      !isKeywordLinkBlock(entry.links, entry.labels)
+    )
       lists.add(element);
   }
   const known = new WeakMap<Element, boolean>();
@@ -582,6 +622,7 @@ function repeatedVerbatimText(
   root: Element,
   excluded: ((element: Element) => boolean) | null
 ): Map<string, number> {
+  const keyOf = new Map<Element, string>();
   const byText = new Map<string, number>();
   let scanned = 0;
   let candidates = 0;
@@ -594,10 +635,49 @@ function repeatedVerbatimText(
     if (raw.length < 8 || raw.length > CARD_TEXT_MAX_CHARS) continue;
     if (!raw.includes(" ")) continue;
     const key = raw.toLowerCase().replace(/\d+/g, "#");
+    keyOf.set(el, key);
     byText.set(key, (byText.get(key) ?? 0) + 1);
   }
+  // Sibling structure: an occurrence counts when a neighbouring element of the same parent is repeated text
+  // too (the h2, p, p, p run of one card), or when its text sits in at least VERBATIM_MIN_REPEATS different
+  // wrappers of one listing (one card per wrapper). Phrases scattered between prose paragraphs have neither.
+  const sibling = (el: Element | null): boolean => {
+    const key = el ? keyOf.get(el) : undefined;
+    return key !== undefined && (byText.get(key) ?? 0) >= VERBATIM_MIN_REPEATS;
+  };
+  const wrappers = new Map<string, Map<Element, Set<Element>>>();
+  for (const [el, key] of keyOf) {
+    const parent = el.parentElement;
+    const listing = parent?.parentElement;
+    if (!parent || !listing) continue;
+    let byListing = wrappers.get(key);
+    if (!byListing) {
+      byListing = new Map();
+      wrappers.set(key, byListing);
+    }
+    let set = byListing.get(listing);
+    if (!set) {
+      set = new Set();
+      byListing.set(listing, set);
+    }
+    set.add(parent);
+  }
+  const counted = new Map<string, number>();
+  for (const [el, key] of keyOf) {
+    if ((byText.get(key) ?? 0) < VERBATIM_MIN_REPEATS) continue;
+    const listing = el.parentElement?.parentElement;
+    const wrapped =
+      !!listing &&
+      (wrappers.get(key)?.get(listing)?.size ?? 0) >= VERBATIM_MIN_REPEATS;
+    if (
+      wrapped ||
+      sibling(el.previousElementSibling) ||
+      sibling(el.nextElementSibling)
+    )
+      counted.set(key, (counted.get(key) ?? 0) + 1);
+  }
   const out = new Map<string, number>();
-  for (const [text, count] of byText) {
+  for (const [text, count] of counted) {
     if (count >= VERBATIM_MIN_REPEATS) out.set(text, count);
   }
   return out.size >= VERBATIM_MIN_KINDS ? out : new Map();

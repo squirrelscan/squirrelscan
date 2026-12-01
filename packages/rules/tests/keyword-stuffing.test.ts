@@ -505,7 +505,7 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
     const links = Array.from(
       { length: 60 },
       (_, i) =>
-        `<a href="/c/${i}">${cats[i % cats.length]} ${["neu", "sale", "alle", "top"][i % 4]}</a>`
+        `<a href="/c/${i}">${cats[i % cats.length]} ${["neu", "sale", "alle", "top"][i % 4]} ${i}</a>`
     ).join(" ");
     const html = page(
       "de",
@@ -703,12 +703,12 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
     const cities = ["london", "leeds", "bristol", "york", "bath", "derby"];
     const links = Array.from(
       { length: 24 },
-      (_, i) => `<a href="/p/${i}">emergency plumber ${cities[i % 6]}</a>`
+      (_, i) => `<a href="/p/${i}">emergency plumber ${cities[i % 6]} ${i}</a>`
     ).join(" ");
     const lis = Array.from(
       { length: 24 },
       (_, i) =>
-        `<li><a href="/p/${i}">emergency plumber ${cities[i % 6]}</a></li>`
+        `<li><a href="/p/${i}">emergency plumber ${cities[i % 6]} ${i}</a></li>`
     ).join("");
     for (const wrapper of [
       `<div>${links}</div>`,

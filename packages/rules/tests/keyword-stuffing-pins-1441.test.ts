@@ -156,7 +156,7 @@ describe("a menu of plain div links on a contact page (#1441, reversed by #2444)
       `<body>${links}<main><h1>Kontakt</h1><p>${copy(words)}</p></main></body>`
     );
   const sharedWord = (i: number) =>
-    `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`;
+    `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]} ${i}`;
 
   test("20 links with varied category words and 110 words of copy raise nothing", async () => {
     const varied = menu(
@@ -246,7 +246,7 @@ describe("a short contact page with a large plain menu (#2444)", () => {
 
   test("under 100 words of copy, the menu's own words are not measured with it: 60 words of copy plus 20 two-word links is too short, not flagged", async () => {
     const shared = links(
-      (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
+      (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]} ${i}`
     );
     const c = await check(contact(shared, 60));
     expect(c.status).toBe("info");
