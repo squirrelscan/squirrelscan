@@ -31,8 +31,10 @@
     "semver": "^7.8.3"
   },
   "overrides": {
-    "glob": "^14.0.2",
-    "minimatch": "^11.0.1",
+    "glob": "^14.0.6",
+    "cross-spawn": "^7.1.0",
+    "ws": "^8.23.0",
+    "minimatch": "^11.0.8",
     "@ai-sdk/provider-utils": "^4.0.33",
     "@astrojs/cloudflare": "^14.2.4",
     "@astrojs/markdown-remark": "^7.3.0",
