@@ -1,1 +1,0 @@
-- A `429` with `cf-mitigated: challenge` (Cloudflare throttling, common on Shopify storefronts) is now treated as rate limiting: the host backs off, `Retry-After` is honoured and the page is retried, and a page that still fails is reported as rate limited instead of as a WAF block. A `403` or `503` challenge, and another provider's `429` challenge, stay refusals. (#2457)
