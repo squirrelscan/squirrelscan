@@ -1,9 +1,11 @@
 ---
-title: "squirrelscan for Cursor"
+title: "Website audits in Cursor"
 sidebarTitle: "Cursor"
-description: "Set up squirrelscan in Cursor: one-click MCP install, add the skills, and run audits from chat or the agent."
+description: "Run a website audit in Cursor: one-click install of the squirrelscan MCP server, add the audit skills, then ask the agent to audit your site."
 icon: "mouse-pointer-click"
 ---
+
+To run a website audit in Cursor, install the squirrelscan MCP server with one click, add the skills, and ask the agent to audit your site. For a step-by-step walkthrough, see the [Cursor guide](https://squirrelscan.com/for/cursor).
 
 Cursor gets squirrelscan as a one-click MCP install plus the audit skills. Cursor can then run audits, read findings as tools, and fix them across your codebase.
 
@@ -31,6 +33,10 @@ Local audits run entirely on your machine. Signed out, they need no account and 
 <Tabs>
   <Tab title="One-click (recommended)">
     Click [**Add to Cursor**](https://squirrelscan.com/add/cursor). Cursor opens, shows an approval dialog, and writes the server into your `mcp.json`.
+
+    {/* Source: https://cursor.directory/plugins/squirrelscan (listing added to these docs 2026-11-26;
+        a re-check on 2026-11-26 got HTTP 429, so the page was not re-read). */}
+    squirrelscan is also listed on [cursor.directory](https://cursor.directory/plugins/squirrelscan), the community-run directory of Cursor plugins and MCP servers (separate from Cursor's own marketplace).
   </Tab>
   <Tab title="Manual">
     Add it to `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (this project). A remote server only needs a `url`, Cursor auto-negotiates the transport:
@@ -97,5 +103,8 @@ Use the audit-website skill to audit nutshop.squirrelscan.com and fix the access
   </Card>
   <Card title="Rules reference" icon="list-checks" href="/rules">
     Every audit rule and how it's fixed.
+  </Card>
+  <Card title="Agent skills" icon="brain" href="/developers/skills/overview">
+    The squirrelscan skills: what each one does and how to install it.
   </Card>
 </CardGroup>

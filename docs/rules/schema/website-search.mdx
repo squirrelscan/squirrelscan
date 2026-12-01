@@ -13,7 +13,7 @@ Google used this markup to render a sitelinks search box under a site's result. 
 
 The rule reads every `script[type="application/ld+json"]` on the page and keeps the first `WebSite` node from the last script that contains one, matching either a plain `@type` or an `@type` array. Depending on what it finds it emits zero to two checks:
 
-- `website-schema`: passes with the message `WebSite schema found` when the node exists. When it does not and the page is the homepage, meaning a URL path of `/` or empty, it reports at info status with the message `No WebSite schema on homepage` and the value `Consider adding for sitelinks searchbox`. On any other page with no `WebSite` node the rule emits nothing at all.
+- `website-schema`: passes with the message `WebSite schema found` when the node exists. When it does not and the page is the homepage, meaning a URL path of `/` or empty, it reports at info status with the message `No WebSite schema on homepage` and the value `Consider adding for sitelinks searchbox`. On any other page with no `WebSite` node it emits one skipped check, `No WebSite schema in scope on this page`, with the skip reason `not-applicable`. It is neutral: it does not score and it is not a finding.
 - `website-search`: reports at info status with the message `WebSite has no potentialAction` and the value `Add SearchAction for sitelinks searchbox` when `potentialAction` is absent, or with the message `WebSite has no SearchAction` when `potentialAction` exists but holds no node typed `SearchAction`.
 - `search-action`: warns with the message `SearchAction missing target URL` when `target` is absent, warns with `SearchAction missing query-input` when `target` is present but `query-input` is not, and otherwise passes with `SearchAction properly configured`.
 
@@ -74,6 +74,23 @@ enable = ["schema/website-search"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `website-schema` | Problem |  |
+| `website-search` | Problem |  |
+| `search-action` | Problem |  |
+| `website-schema` | Clean | `website-schema` |
+| `search-action` | Clean | `website-search`, `search-action` |
+| `website-schema` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

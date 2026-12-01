@@ -86,6 +86,9 @@ export type Detector =
       attrs: readonly string[];
       pattern: RegExp;
       tokens?: boolean;
+      // A literal every match contains, compared without case (the pattern is): when the page's HTML lacks it, the
+      // detector is skipped without a pass over the page's tags.
+      requires?: string;
     };
 
 export interface TechFingerprint {

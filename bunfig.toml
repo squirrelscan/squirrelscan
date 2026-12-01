@@ -1,0 +1,2 @@
+[test]
+preload = ["./scripts/test-default-timeout.ts", "./packages/rules/tests/helpers/undeclared-check-preload.ts"]
