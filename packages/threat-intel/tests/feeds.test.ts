@@ -176,7 +176,7 @@ describe("refreshFeeds + lookupInSnapshot", () => {
 });
 
 describe("refreshFeeds, failed pulls", () => {
-  const failing: IntelTransport = () =>
+  const failing: IntelTransport = (_url, _init) =>
     Promise.resolve({
       ok: false,
       status: 410,
