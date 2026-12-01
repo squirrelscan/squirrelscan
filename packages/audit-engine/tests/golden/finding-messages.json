@@ -47,6 +47,12 @@
    "aria-input-field-name|pass|All input fields have accessible names||"
   ]
  },
+ "a11y/aria-labels": {
+  "digest": "87548935416827",
+  "lines": [
+   "aria-buttons|skipped|No button in scope on this page||"
+  ]
+ },
  "a11y/aria-meter-name": {
   "digest": "210338339661178",
   "lines": [
@@ -313,6 +319,12 @@
   "digest": "72187721254057",
   "lines": [
    "skip-link|pass|Bypass mechanism available via landmarks||"
+  ]
+ },
+ "a11y/svg-img-alt": {
+  "digest": "4999108006288",
+  "lines": [
+   "svg-img-alt|skipped|No <svg role=\"img\"> element in scope on this page||"
   ]
  },
  "a11y/tabindex": {
@@ -3491,6 +3503,12 @@
    "horizontal-scroll|pass|No obvious horizontal scroll issues detected||"
   ]
  },
+ "mobile/input-zoom": {
+  "digest": "225243441640501",
+  "lines": [
+   "input-zoom|skipped|No focusable text field in scope on this page||"
+  ]
+ },
  "mobile/interstitials": {
   "digest": "232013109484871",
   "lines": [
@@ -3885,9 +3903,10 @@
   ]
  },
  "schema/website-search": {
-  "digest": "238085668331082",
+  "digest": "123502984698907",
   "lines": [
-   "website-schema|info|No WebSite schema on homepage|\"Consider adding for sitelinks searchbox\"|"
+   "website-schema|info|No WebSite schema on homepage|\"Consider adding for sitelinks searchbox\"|",
+   "website-schema|skipped|No WebSite schema in scope on this page||"
   ]
  },
  "security/auth-endpoint-disclosure": {
@@ -3926,16 +3945,40 @@
    "csp-violations|skipped|CSP violations were not checked: the page was fetched as plain HTML, not rendered in a browser||"
   ]
  },
+ "security/debug-endpoints": {
+  "digest": "119356660417570",
+  "lines": [
+   "debug-endpoints-not-checked|skipped|Debug, config and metrics endpoints not checked: probing is passive. Run with --probe active to check them.|\"not-checked\"|"
+  ]
+ },
+ "security/directory-listing": {
+  "digest": "210186121472131",
+  "lines": [
+   "directory-listing-not-checked|skipped|Directory listings not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
+  ]
+ },
  "security/exposed-actuator": {
   "digest": "111694927425978",
   "lines": [
    "exposed-actuator-not-checked|skipped|Probing is passive, so no Spring Boot Actuator path was probed. Run with --probe active to check for exposed actuator endpoints.||"
   ]
  },
+ "security/exposed-backups": {
+  "digest": "278969559234584",
+  "lines": [
+   "exposed-backups-not-checked|skipped|Backup copies of crawled files not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
+  ]
+ },
  "security/exposed-files": {
   "digest": "242287976103433",
   "lines": [
    "exposed-files-not-checked|skipped|Exposed sensitive files not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
+  ]
+ },
+ "security/firebase-open-rules": {
+  "digest": "90080952884386",
+  "lines": [
+   "firebase-open-rules|skipped|No Firebase Realtime Database URL or Firestore project was found in the site's scripts||"
   ]
  },
  "security/form-captcha": {
@@ -3968,6 +4011,18 @@
    "hsts-not-applicable|info|HSTS not applicable - site not served over HTTPS||"
   ]
  },
+ "security/html-comment-exposure": {
+  "digest": "95267602098137",
+  "lines": [
+   "html-comment-exposure|pass|No HTML comment holds sensitive information||"
+  ]
+ },
+ "security/http-methods": {
+  "digest": "85143878141028",
+  "lines": [
+   "http-methods-not-checked|skipped|Probing is passive, so no OPTIONS request was sent. Run with --probe active to check for dangerous HTTP methods.||"
+  ]
+ },
  "security/http-to-https": {
   "digest": "246872215480930",
   "lines": [
@@ -3978,6 +4033,12 @@
   "digest": "228426480371389",
   "lines": [
    "https|fail|Page not served over HTTPS|\"http:\"|\"https:\""
+  ]
+ },
+ "security/info-disclosure": {
+  "digest": "41620760712297",
+  "lines": [
+   "info-disclosure|pass|No stack trace, filesystem path, debug page or database error in the page||"
   ]
  },
  "security/json-sensitive-fields": {
@@ -4010,10 +4071,22 @@
    "open-redirect|skipped|Probing is passive, so no redirect parameter was probed. Run with --probe active to check for open redirects.||"
   ]
  },
+ "security/password-form-get": {
+  "digest": "102529960812293",
+  "lines": [
+   "password-form-get|skipped|No form with a password field in scope on this page||"
+  ]
+ },
  "security/permissions-policy": {
   "digest": "198247508190623",
   "lines": [
    "permissions-policy|info|No Permissions-Policy header|\"Consider restricting browser features\"|"
+  ]
+ },
+ "security/query-error-fuzz": {
+  "digest": "171599704247835",
+  "lines": [
+   "query-error-fuzz-not-checked|skipped|Query parameter error pages not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
   ]
  },
  "security/referrer-policy": {
@@ -4026,6 +4099,12 @@
   "digest": "242163993264146",
   "lines": [
    "security-txt|skipped|security.txt not checked: the discovery probe was not sent|\"not-checked\"|"
+  ]
+ },
+ "security/sitemap-sensitive-urls": {
+  "digest": "51605781840100",
+  "lines": [
+   "sitemap-sensitive-urls-clean|pass|No sitemap entry has a sensitive or internal looking path||"
   ]
  },
  "security/sri": {
@@ -4062,6 +4141,12 @@
   "digest": "244940589461690",
   "lines": [
    "unauthenticated-api-unchecked|skipped|Probing is passive, so no API endpoint was probed. Run with --probe active to check for API endpoints that answer without authentication.||"
+  ]
+ },
+ "security/unpaginated-api": {
+  "digest": "21302860716081",
+  "lines": [
+   "unpaginated-api-unchecked|skipped|Probing is passive, so no API endpoint was probed. Run with --probe active to check for unpaginated API endpoints.||"
   ]
  },
  "security/version-disclosure": {

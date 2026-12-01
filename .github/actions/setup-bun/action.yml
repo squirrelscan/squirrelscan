@@ -1,5 +1,5 @@
 name: Setup Bun
-description: Install Bun, cache dependencies, and install packages
+description: Install Node and Bun, and install packages
 
 inputs:
   bun-version:
@@ -22,14 +22,9 @@ runs:
       with:
         bun-version: ${{ inputs.bun-version }}
 
-    - name: Cache dependencies
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-        restore-keys: |
-          bun-${{ runner.os }}-
-
+    # No dependency cache. On Turntable the restore never hits (each job is a fresh
+    # sandbox), while the post-job save uploaded a ~354 MB cache in every job, about
+    # 48 s each. A cold `bun install --frozen-lockfile` takes about 3 s there.
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile

@@ -1,5 +1,6 @@
 // schema/website-search - WebSite with SearchAction schema
 
+import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
 import {
   flattenJsonLdNodes,
   indexJsonLdIds,
@@ -21,6 +22,19 @@ export const websiteSearchSchemaRule: Rule = {
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "website-schema", outcome: "problem" },
+      { name: "website-search", outcome: "problem" },
+      { name: "search-action", outcome: "problem" },
+      { name: "website-schema", outcome: "clean", clears: ["website-schema"] },
+      {
+        name: "search-action",
+        outcome: "clean",
+        clears: ["website-search", "search-action"],
+      },
+      { name: "website-schema", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -66,6 +80,16 @@ export const websiteSearchSchemaRule: Rule = {
           status: "info",
           message: "No WebSite schema on homepage",
           value: "Consider adding for sitelinks searchbox",
+        });
+      } else {
+        // #2350: off the home page a missing WebSite schema is expected. Say the rule ran with a neutral
+        // not-applicable row instead of nothing.
+        checks.push({
+          name: "website-schema",
+          status: "skipped",
+          skipReason: CHECK_NOT_APPLICABLE_SKIP_REASON,
+          details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON },
+          message: "No WebSite schema in scope on this page",
         });
       }
       return { checks };

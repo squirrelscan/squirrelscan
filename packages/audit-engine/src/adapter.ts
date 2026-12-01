@@ -168,6 +168,7 @@ import {
 import {
   bindRuleCache,
   lateBoundRuleCache,
+  withoutReplayingProbedVerdicts,
   withoutStoringAfterIgnoreTimeout,
   computeRunContextHash,
   type RuleCacheDisabledReason,
@@ -2081,6 +2082,13 @@ export function runRulesOnStorage(
         // 3xx is stored only when its redirect never resolved: no answer.
         if (answeredOutsidePages(page)) {
           fetchedTargets.push({ url: page.normalizedUrl, status: page.status });
+        } else if (isRateLimitStatus(page.status)) {
+          // A bodiless 429 never parses, but its status is still unverified (#2419).
+          fetchedTargets.push({
+            url: page.normalizedUrl,
+            status: page.status,
+            rateLimited: true,
+          });
         }
         continue;
       }
@@ -2384,6 +2392,12 @@ export function runRulesOnStorage(
       webAppManifests,
       webAppManifestsDropped,
     } = assets;
+    yield* appendRateLimitedTargets(
+      storage,
+      crawlId,
+      fetchedTargets,
+      sitemapUrlStatuses
+    );
 
     // Differential cloaking probe (#118) — opt-in, bounded. Re-fetches suspicious
     // paths (orphan / recently-modified) with a googlebot UA + query variation and
@@ -2837,9 +2851,8 @@ export function runRulesOnStorage(
 // six all-pages DOM scanners read `ctx.collectedSignals` captured page-time
 // (buildCollectedPageSignal) and every other site rule reads scalars, so no page
 // DOM is ever resident — the peak-RSS win (E-E2 (a) removed E-E's
-// materializeDomSitePages re-parse seam). The site pass runs WITHOUT a siteQuery
-// for now; wiring createSiteQuery (with the raw-getPages→v1 universe
-// reconciliation) is E-E2 (b) work.
+// materializeDomSitePages re-parse seam). The site pass receives a siteQuery from
+// createSiteQuery, whose universe is reconciled to v1's site.pages (E-E2 (b)).
 
 /** One parsed page in the streamed universe — same shape as runRulesOnStorage's `parsedPages` entries. */
 type StreamParsedPage = {
@@ -2878,6 +2891,51 @@ function answeredOutsidePages(
 ): boolean {
   if (page.status < 200 || page.status >= 400) return false;
   return page.status < 300 || page.redirectChain?.endsInError !== true;
+}
+
+/**
+ * Add the URLs the host rate limited to `fetchedTargets` (#2419). The crawler
+ * stores no page for a throttled fetch: it marks the frontier entry failed, so
+ * only the frontier knows. A sitemap URL the status probe was throttled on is
+ * just as unverified. Without these, the orphan checks blame a page whose
+ * linker was never read, and call a throttled sitemap URL an orphan.
+ *
+ * A failed read adds none: a coverage caveat must never fail the audit.
+ */
+function appendRateLimitedTargets(
+  storage: CrawlStorage,
+  crawlId: string,
+  fetchedTargets: NonNullable<SiteData["fetchedTargets"]>,
+  // Optional in practice: some callers hand over assets without the probe.
+  sitemapUrlStatuses: readonly SitemapUrlStatusData[] | undefined
+): Effect.Effect<void, never, never> {
+  return Effect.gen(function* () {
+    const keyOf = (url: string): string | null => {
+      try {
+        return normalizeUrl(url);
+      } catch {
+        return null;
+      }
+    };
+    const known = new Set<string>();
+    for (const target of fetchedTargets) {
+      const key = keyOf(target.url);
+      if (key) known.add(key);
+    }
+    const add = (url: string, status: number) => {
+      const key = keyOf(url);
+      if (!key || known.has(key)) return;
+      known.add(key);
+      fetchedTargets.push({ url: key, status, rateLimited: true });
+    };
+    const throttled = yield* Effect.suspend(() =>
+      storage.getRateLimitedFrontierUrls(crawlId, REPORT_LIMITS.maxPages)
+    ).pipe(Effect.catchAllCause(() => Effect.succeed([])));
+    for (const entry of throttled) add(entry.url, entry.status);
+    for (const check of sitemapUrlStatuses ?? []) {
+      if (check.rateLimited === true) add(check.url, check.status ?? 429);
+    }
+  });
 }
 
 interface StreamPageIdentity {
@@ -2972,6 +3030,12 @@ function createParsedUniverseAccumulator(): {
             fetchedTargets.push({
               url: page.normalizedUrl,
               status: page.status,
+            });
+          } else if (isRateLimitStatus(page.status)) {
+            fetchedTargets.push({
+              url: page.normalizedUrl,
+              status: page.status,
+              rateLimited: true,
             });
           }
           continue;
@@ -3437,6 +3501,12 @@ function buildStreamingSiteData(
       webAppManifests,
       webAppManifestsDropped,
     } = assets;
+    yield* appendRateLimitedTargets(
+      storage,
+      crawlId,
+      fetchedTargets,
+      sitemapUrlStatuses
+    );
 
     const cloakingSite = {
       baseUrl: crawl?.baseUrl ?? "",
@@ -3625,9 +3695,9 @@ function buildStreamingSiteData(
  * resident here. This is the full peak-RSS win: it replaces E-E's
  * materializeDomSitePages re-parse seam (#1021 E-E2 (a)). `wafBlockedPages` is
  * threaded from Pass 1 (no re-fetch/re-parse); soft-404 verdicts were applied in
- * place on the Pass-1 parsed objects (same objects v1 mutates). Runs WITHOUT a
- * siteQuery for now — createSiteQuery wiring + the universe reconciliation land in
- * E-E2 (b). Appends the WAF + asset-fetch-degraded advisory checks verbatim from
+ * place on the Pass-1 parsed objects (same objects v1 mutates). Receives the
+ * siteQuery built in runStreamingRules, with its universe reconciled to v1 (E-E2 (b)).
+ * Appends the WAF + asset-fetch-degraded advisory checks verbatim from
  * runRulesOnStorage.
  */
 function runSitePass(
@@ -4196,6 +4266,12 @@ export function runStreamingRules(
       } else if (pluginRulePack.length > 0) {
         ruleCacheDisabled = "plugin-rules";
       } else {
+        // perf/source-maps confirms a referenced map with a live request when
+        // the level allows one (#2333). Only the pages whose verdict depends on
+        // that answer skip replay; every other page keeps its cache hit.
+        const probing =
+          effectiveScope?.probe !== undefined &&
+          effectiveScope.probe.level !== "passive";
         const runContextHash = (
           cloud: Pick<RunnerScope, "siteMetadata" | "cloudResults"> | undefined
         ) =>
@@ -4215,15 +4291,18 @@ export function runStreamingRules(
             utcYear: new Date().getUTCFullYear(),
             utcMonth: new Date().getUTCMonth(),
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            probing,
           });
         // An `[[ignore]]` entry that ran over its work budget stops waiving from that
         // point, so a verdict computed after it is not the one the list gives with its
         // full budget: never stored, so a later run re-evaluates the page and says so.
-        const bind = (hash: string) =>
-          withoutStoringAfterIgnoreTimeout(
+        const bind = (hash: string) => {
+          const bound = withoutStoringAfterIgnoreTimeout(
             bindRuleCache(ruleCacheOpts.store, hash),
             () => runner.ignoreTimedOutEntries().length
           );
+          return probing ? withoutReplayingProbedVerdicts(bound) : bound;
+        };
         if (lateCloud) {
           // pub#2121: the run-context key hashes the whole cloud store, which is only
           // known once the prefetch settles. It is then hashed from the settled store,

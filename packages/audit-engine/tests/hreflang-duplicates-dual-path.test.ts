@@ -282,10 +282,28 @@ describe("reciprocal hreflang region variants, identically on both paths", () =>
     expectAll(result, "warn");
   });
 
-  test("a reciprocal pair where one page canonicalises to the other is reported", async () => {
+  // The pair is not merged as region variants, so core/title-unique still
+  // reports it. The duplicate rules count a page canonicalised to another
+  // crawled page once, on its target (#2452).
+  test("a reciprocal pair where one page canonicalises to the other is consolidated", async () => {
     const result = await statuses([
       { path: GB, canonical: "self", alternates: REPRO_ALTERNATES },
       { path: US, canonical: GB, alternates: REPRO_ALTERNATES },
+    ]);
+    expect(result["core/title-unique"]!.status).toBe("warn");
+    expect(result["content/duplicate-title"]!.status).toBe("pass");
+    expect(result["content/duplicate-description"]!.status).toBe("pass");
+  });
+
+  // A target the crawl never reached leaves the page as the only copy (#2452).
+  test("a reciprocal pair where one page canonicalises to an uncrawled url is reported", async () => {
+    const result = await statuses([
+      { path: GB, canonical: "self", alternates: REPRO_ALTERNATES },
+      {
+        path: US,
+        canonical: "/en-gb/shirt-uncrawled.html",
+        alternates: REPRO_ALTERNATES,
+      },
     ]);
     expectAll(result, "warn");
   });
