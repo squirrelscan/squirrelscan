@@ -1,0 +1,1 @@
+- `content/duplicate-title` and `content/duplicate-description` no longer group a page with the crawled URL its `rel=canonical` points to, since the canonical already consolidates the two (#2452)
