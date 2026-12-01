@@ -78,10 +78,10 @@ describe("div-only mega menu with the classifier on", () => {
     expect(check.status).toBe("pass");
     expect((check.items ?? []).map((i) => i.id)).not.toContain("gadgets");
   });
-  test("the same page with the classifier off counts the menu like any copy (no worse than before)", async () => {
-    expect((await density(html, false)).items?.map((i) => i.id)).toContain(
-      "gadgets"
-    );
+  test("the same page with the classifier off also leaves the link menu out (#2444)", async () => {
+    const check = await density(html, false);
+    expect(check.status).toBe("pass");
+    expect((check.items ?? []).map((i) => i.id)).not.toContain("gadgets");
   });
   test("model-labelled header and sidebar text is dropped too", async () => {
     const body = (region: string) =>
