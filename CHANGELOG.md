@@ -58,6 +58,11 @@ This beta adds eleven new security rules, most of them probes that run only with
 - A published report of a website with many flagged links no longer overshoots its size budget: the per-element evidence for each link is trimmed only when the report would otherwise be too large, a report that fits publishes its evidence whole, and a marker says when evidence was left out, so a 25-page report keeps its issue classes and page map (#2430).
 - `content/duplicate-title` and `content/duplicate-description` no longer group a page with the crawled URL its `rel=canonical` points to, since the canonical already consolidates the two (#2452)
 - A `429` with `cf-mitigated: challenge` (Cloudflare throttling, common on Shopify storefronts) is now treated as rate limiting: the host backs off, `Retry-After` is honoured and the page is retried, and a page that still fails is reported as rate limited instead of as a WAF block. A `403` or `503` challenge, and another provider's `429` challenge, stay refusals. (#2457)
+- An audit whose seed host serves a bot challenge now re-seeds from its `www` or apex twin when the twin answers normally, and the report names the host that was audited and why. When both hosts are challenged the audit is still blocked. (#2257)
+- The installer on Alpine/musl now adds `openssl` (and `libstdc++`) with `sudo -n apk` when run as a non-root user with passwordless sudo, so signed releases install without a manual step. (#2279)
+- A default CLI audit now stops requesting scripts and other assets from a host that is tarpitting it, as `--max-duration` runs already did; `--max-duration` still adds its wall-clock bound on top. (#2340)
+- Threat-intel feeds that fail to download no longer count as consulted: a failed pull keeps the last good list, or the provider is skipped. URLhaus now uses the keyed CSV export and PhishTank requires a key. (#2366)
+- `content/keyword-stuffing` no longer counts product card microcopy (text repeated verbatim across sibling items, such as "Subscription prices plus delivery", when at least three different texts repeat five or more times) or navigation and menu link text (blocks of at least six links that are mostly link text, with or without a menu landmark) toward keyword density. Stuffing in body copy next to a menu still warns. (#2444)
 
 ### Security
 

@@ -1,13 +1,14 @@
 # Release triage for v0.0.192-beta.0
 
-Temporary file. Remove it before this PR merges. Snapshot taken 2026-12-01 against `main` at 2071bb1. No PR was merged, closed or commented on.
+Temporary file. Remove it before this PR merges. Snapshot taken 2026-12-01 against `main` at 2071bb1; updated 2026-12-02 after the land-first set merged (main at 1b9816e). No PR was merged, closed or commented on.
 
 ## Read this first
 
 - **46 PRs are open, not 30.** The table covers all 46.
 - **Three of the four NIK HOLD PRs are no longer open:** pub#2368 (merged 2026-11-29), pub#2403 (merged 2026-11-29) and pub#2355 (closed). Only pub#2412 is still open and is held. None of the four is recommended for landing.
 - **State column.** `approved` is the review decision. No open PR has a recorded approval; pub#2357 carries the `ci:approved` label only. `blocked` means GitHub reports merge state BLOCKED (required checks or review missing). `conflicts` means merge state DIRTY. Check results on most PRs predate the move to merge-queue CI (CI no longer runs on pull requests), so a red check on an old PR is a prompt to re-verify, not proof of a defect.
-- **Land-first PRs change the changelog.** A PR that lands before the release brings its own `changelog.d/` fragment, which is not in the section this PR assembles. After the last land-first PR merges, rebase this branch, restore the fragments with `git checkout origin/main -- changelog.d` and re-run `bun run changelog:release 0.0.192-beta.0`.
+- **Land-first set landed.** #2449, #2395, #2371, #2280 and #2269 are merged, along with the deps override #2465. Their `changelog.d/` fragments were assembled into the v0.0.192-beta.0 section and consumed, and this branch is merged up to `main`. The rows below keep the original recommendation for the record.
+- **Follow-ups.** #2466 tracks a flaky test seen on the way in; #2464 tracks the dependency advisories that #2465 addressed. Neither blocks the release.
 
 ## Recommendations
 
@@ -25,7 +26,7 @@ Values: `land-before-release`, `needs-fix`, `defer`, `close-stale`.
 | #2417 | chore(deps): Bump github/codeql-action/init from 4.39.3 to 4.39.4 | dependabot | mergeable, blocked, not approved | defer | Workflow-file bump; merge after the release. |
 | #2416 | chore(deps): Bump github/codeql-action/analyze from 4.39.3 to 4.39.4 | dependabot | mergeable, blocked, not approved | defer | Workflow-file bump; merge after the release. |
 | #2412 | ci(build): compile the CLI in CI with the release flags | longshore-nc9 | ready, mergeable, blocked, not approved | defer | NIK HOLD. Do not land. Its Turntable Compile CLI check also failed. |
-| #2405 | feat(report): label a fix-once unit's page share and honour findingScope #1885 | longshore-nc9 | ready, mergeable, blocked, not approved | defer | 34 files touching report output, a CI check failed; body links an internal issue (repo#1885). |
+| #2405 | feat(report): label a fix-once unit's page share and honour findingScope #1885 | longshore-nc9 | ready, mergeable, blocked, not approved | defer | 34 files touching report output, a CI check failed; body links an internal issue. |
 | #2404 | feat(rules): declare checks for 31 perf rules #2349 | longshore-nc9 | draft, mergeable, blocked, not approved | defer | Draft metadata and docs tranche, no user-visible change. |
 | #2399 | feat(rules): declare checks for 27 content rules, sixth tranche of #2218 #2346 | longshore-nc9 | ready, mergeable, blocked, not approved | needs-fix | CLI tests failed on its last run; re-run, then ship next release. |
 | #2398 | feat(rules): declare checks for 30 a11y rules (frame-title to zoom-disabled), fifth tranche of #2218 | longshore-nc9 | draft, conflicts, not approved | needs-fix | Merge conflicts; rebase onto main. |
@@ -41,12 +42,12 @@ Values: `land-before-release`, `needs-fix`, `defer`, `close-stale`.
 | #2357 | ci(release): stage release.yml in Turntable's tag-first shape #2351 | longshore-nc9 | ready, mergeable, blocked, `ci:approved` label | needs-fix | DCO sign-off check fails. A maintainer must also move the staged workflow into `.github/workflows/`. Belongs to the signing move, not a blocker for this bump. |
 | #2354 | docs(api): correct one-off run visibility and side effects | avaldivieso-meraki | ready, conflicts, not approved | close-stale | Already covered by merged #2372; conflicts. Thank the contributor when closing. |
 | #2307 | feat(cli): render pages in a local Chrome over CDP with --render-cdp #2306 | nc9 | draft, mergeable, blocked, not approved | defer | Draft new CLI feature (1,403 lines); next release. |
-| #2287 | feat(rules): crawl/custom-404 judges how a site answers a missing URL (repo#1386) | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; title carries an internal ref. |
+| #2287 | feat(rules): crawl/custom-404 judges how a site answers a missing URL | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; title carries an internal ref. |
 | #2280 | fix(installer): add openssl on Alpine via sudo -n apk for non-root users #2279 | nc9 | ready, mergeable, blocked, not approved | needs-fix | Fixes the failing installer canary on Alpine, which the release install tests exercise, but its CLI tests failed. Re-run, then land before release. |
-| #2275 | feat(rules): rendered reflow, text spacing and text resize checks (repo#3091) | nc9 | ready, conflicts, not approved | needs-fix | Conflicts; cloud rule that depends on a render service change; title carries an internal ref. |
+| #2275 | feat(rules): rendered reflow, text spacing and text resize checks | nc9 | ready, conflicts, not approved | needs-fix | Conflicts; cloud rule that depends on a render service change; title carries an internal ref. |
 | #2269 | fix(crawler): fall back to the www/apex twin when the seed host serves a bot challenge #2257 | nc9 | ready, mergeable, blocked, not approved | land-before-release | Crawl fix in the same area as #2457 already in this release. |
 | #2267 | feat(rules): security/card-fields-third-party flags card fields next to third-party scripts #2088 | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; new rule. |
-| #2266 | docs(rules): map Google spam policies to audit rules (repo#1333) | nc9 | draft, conflicts, not approved | defer | Draft docs guide with conflicts; title carries an internal ref. |
+| #2266 | docs(rules): map Google spam policies to audit rules | nc9 | draft, conflicts, not approved | defer | Draft docs guide with conflicts; title carries an internal ref. |
 | #2262 | feat(parser): content-language detection behind an interface | nc9 | ready, mergeable, blocked, not approved | defer | 1,997 added lines of new infrastructure with no user-visible change yet; next release. |
 | #2194 | ci(tests): run only what the diff affects, one parallel matrix leg per test suite, full run on main #2180 | nc9 | draft, conflicts, not approved | close-stale | Superseded by merged #2451 (affected-tests selection on main). |
 | #2192 | feat(rules): images/sitemap-missing flags a page whose main image is missing from its sitemap image entries #2093 | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; new rule. |
@@ -54,19 +55,19 @@ Values: `land-before-release`, `needs-fix`, `defer`, `close-stale`.
 | #2172 | ci(release): record the installer version next to install.sh/install.ps1 in R2 (#1871) | nc9 | ready, mergeable, blocked, not approved | defer | Edits release.yml, which is being reshaped for Turntable; decide with the release lane planning. |
 | #2169 | fix(release): refuse to run release.yml from any ref but main (#1822) | nc9 | ready, mergeable, blocked, not approved | defer | Edits release.yml; fold into the Turntable release shape (#2357) instead of landing separately. |
 | #2051 | feat(cli): squirrel mcp is a stdio front end for the hosted MCP, channel built in (#737) | nc9 | draft, conflicts, not approved | defer | Draft, 50 files and 6,281 deleted lines, conflicts; needs its own review. |
-| #2028 | feat(rules): perf/unused-javascript and perf/long-tasks read a cloud runtime-perf signal (repo#4681) | nc9 | draft, conflicts, not approved | defer | Draft cloud rules with conflicts; depends on a private service; title carries an internal ref. |
-| #2022 | feat(rules): add integrity/link-scheme cloud rule (repo#3003) | nc9 | draft, conflicts, not approved | defer | Draft cloud rule with conflicts; title carries an internal ref. |
-| #1972 | feat(rules): add ax/agent-tasks scripted agent task checks (repo#3880) | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; runs were cancelled; title carries an internal ref. |
-| #1964 | feat(rules): add content/cross-page-contradictions, an opt-in cloud LLM rule (repo#1379) | nc9 | draft, conflicts, not approved | defer | Draft cloud LLM rule with conflicts; title carries an internal ref. |
-| #1962 | feat(rules): content recommendations rule and cloud contract (repo#100) | nc9 | draft, conflicts, not approved | defer | Draft; its body says the cloud service and price sign-off are still needed. |
-| #1908 | feat(cli): crash reports with a cli_ reference for the CLI and MCP server, proxied through the API (repo#705) | nc9 | draft, conflicts, not approved | defer | Draft; the API half is private and unfinished. |
-| #1905 | feat(rules): non-scoring recommendation severity and scored content gap opportunities (repo#99) | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; depends on cloud work. |
+| #2028 | feat(rules): perf/unused-javascript and perf/long-tasks read a cloud runtime-perf signal | nc9 | draft, conflicts, not approved | defer | Draft cloud rules with conflicts; depends on a private service; title carries an internal ref. |
+| #2022 | feat(rules): add integrity/link-scheme cloud rule | nc9 | draft, conflicts, not approved | defer | Draft cloud rule with conflicts; title carries an internal ref. |
+| #1972 | feat(rules): add ax/agent-tasks scripted agent task checks | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; runs were cancelled; title carries an internal ref. |
+| #1964 | feat(rules): add content/cross-page-contradictions, an opt-in cloud LLM rule | nc9 | draft, conflicts, not approved | defer | Draft cloud LLM rule with conflicts; title carries an internal ref. |
+| #1962 | feat(rules): content recommendations rule and cloud contract | nc9 | draft, conflicts, not approved | defer | Draft; its body says the cloud service and price sign-off are still needed. |
+| #1908 | feat(cli): crash reports with a cli_ reference for the CLI and MCP server, proxied through the API | nc9 | draft, conflicts, not approved | defer | Draft; the API half is private and unfinished. |
+| #1905 | feat(rules): non-scoring recommendation severity and scored content gap opportunities | nc9 | draft, conflicts, not approved | defer | Draft with conflicts; depends on cloud work. |
 
 ## Summary
 
 | Recommendation | Count | PRs |
 |---|---|---|
-| land-before-release | 4 | #2449, #2395, #2371, #2269 |
-| needs-fix | 11 | #2399, #2398, #2394, #2392, #2379, #2367, #2365, #2364, #2357, #2280, #2275 |
+| land-before-release | 4 | #2449, #2395, #2371, #2269 (all landed) |
+| needs-fix | 11 | #2399, #2398, #2394, #2392, #2379, #2367, #2365, #2364, #2357, #2280 (landed), #2275 |
 | close-stale | 3 | #2354, #2194, #2189 |
 | defer | 28 | everything else |
