@@ -32,6 +32,7 @@
   },
   "overrides": {
     "glob": "^14.0.6",
+    "tar": "^8.0.5",
     "cross-spawn": "^7.1.0",
     "ws": "^8.23.0",
     "minimatch": "^11.0.8",
@@ -48,7 +49,7 @@
     "dompurify": "3.4.17",
     "esbuild": "0.28.1",
     "fast-uri": "^3.1.9",
-    "fast-xml-parser": "5.12.0",
+    "fast-xml-parser": "5.12.1",
     "hono": "^4.13.13",
     "mermaid": "11.16.1",
     "sharp": "^0.35.5",
