@@ -743,6 +743,8 @@ export interface AuditReport {
     maxPages?: number;
     /** Requested page cap, when it exceeded MAX_PAGES_CAP and was clamped (#1909). */
     requestedMaxPages?: number;
+    /** Credits lowered the page limit (#2476). */
+    creditClamp?: import("@squirrelscan/core-contracts").ScanScopeCreditClamp;
     pagesCrawled: number;
     /** The `render` block the audit wrote, saved so a rebuilt report restores it (repo#3094). */
     render?: import("@squirrelscan/core-contracts").ReportRender;

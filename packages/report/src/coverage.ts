@@ -111,6 +111,58 @@ export function clampedPageLimit(
 }
 
 /**
+ * The credit clamp (#2476), when it is present and really lowered the limit.
+ * Compared like {@link clampedPageLimit}, so a producer echoing equal numbers
+ * renders nothing.
+ */
+export function creditClampOf(
+  scope: NonNullable<AuditReport["scanScope"]> | undefined
+): NonNullable<NonNullable<AuditReport["scanScope"]>["creditClamp"]> | null {
+  const c = scope?.creditClamp;
+  if (!c) return null;
+  if (c.limitedBy !== "balance" && c.limitedBy !== "cap") return null;
+  if (!Number.isFinite(c.requestedMaxPages)) return null;
+  if (!Number.isFinite(c.effectiveMaxPages)) return null;
+  return c.requestedMaxPages > c.effectiveMaxPages ? c : null;
+}
+
+/**
+ * The sentence naming a credit clamp as the cause, without a trailing period.
+ * Neutral on purpose: it states the cause and offers no next step, because the
+ * renderer is shared by the CLI and the hosted report.
+ */
+export function creditClampSentence(
+  c: NonNullable<ReturnType<typeof creditClampOf>>
+): string {
+  const cause =
+    c.limitedBy === "balance"
+      ? "the account's credits"
+      : "the website's per-audit credit cap";
+  return `This run was limited by ${cause} to ${c.effectiveMaxPages.toLocaleString("en-US")} of the ${c.requestedMaxPages.toLocaleString("en-US")} pages requested`;
+}
+
+/**
+ * The credit-clamp line for a report, or null without a clamp. Shown beside
+ * the coverage hint, which carries the same sentence when it fires.
+ */
+export function creditClampLine(report: AuditReport): string | null {
+  const c = creditClampOf(report.scanScope);
+  return c ? `${creditClampSentence(c)}.` : null;
+}
+
+/**
+ * The credit-clamp line unless `hint` already contains it, so a surface that
+ * prints the coverage hint and this line never says it twice.
+ */
+export function creditClampLineAfter(
+  report: AuditReport,
+  hint: string | null
+): string | null {
+  const line = creditClampLine(report);
+  return line && !hint?.includes(line) ? line : null;
+}
+
+/**
  * One-line scan scope summary (#1180), e.g.
  *   "Scan: 100 pages crawled from the CLI v0.0.76 (page limit 100 reached)."
  * and, when the limit was reduced from the one requested (#1909),
@@ -512,6 +564,13 @@ export function fullScanHint(report: AuditReport): string | null {
   // Deliberately neutral about what to do instead — the answer differs by
   // surface, and this renderer is shared by the CLI and the hosted report.
   const clamped = s ? clampedPageLimit(s) : null;
+  // A credit clamp names its cause, so the "raising the limit" wording is not used.
+  const creditClamp = creditClampOf(s);
+  const clampSentence = creditClamp
+    ? creditClampSentence(creditClamp)
+    : clamped
+      ? `This run was limited to ${clamped.effective} of the ${clamped.requested} pages requested, so raising the limit alone will not extend it`
+      : null;
   if (creditsStopped && !capped) {
     const audited = s?.pagesCrawled;
     const known = c?.knownPages;
@@ -530,12 +589,12 @@ export function fullScanHint(report: AuditReport): string | null {
   if (partialUnion && c) {
     const target =
       c.knownPages > (s?.maxPages ?? 0) ? String(c.knownPages) : null;
-    const remedy = clamped
-      ? `This run was limited to ${clamped.effective} of the ${clamped.requested} pages requested, so raising the limit alone will not extend it`
-      : cloud
+    const remedy =
+      clampSentence ??
+      (cloud
         ? "Raise the audit page limit and re-run"
-        : `Re-run with ${target ? `--max-pages ${target}` : "a higher --max-pages"}`;
-    const tail = clamped ? "." : " for a fully fresh full-site score.";
+        : `Re-run with ${target ? `--max-pages ${target}` : "a higher --max-pages"}`);
+    const tail = clampSentence ? "." : " for a fully fresh full-site score.";
     return `Partial scan: ${c.auditedPages} of ${c.knownPages} known pages were re-checked this run; the score carries earlier results for the rest. ${remedy}${tail}`;
   }
   // A page-limit stop keeps its own wording below: raising the limit is the fix
@@ -543,8 +602,8 @@ export function fullScanHint(report: AuditReport): string | null {
   if (timeStopped && !capped) {
     return "Partial scan: the crawl ran out of time before reaching every page, so the site may have more pages than this score covers.";
   }
-  if (clamped) {
-    return `Partial scan: the page limit stopped the crawl, so the site may have more pages than this score covers. This run was limited to ${clamped.effective} of the ${clamped.requested} pages requested, so raising the limit alone will not extend it.`;
+  if (clampSentence) {
+    return `Partial scan: the page limit stopped the crawl, so the site may have more pages than this score covers. ${clampSentence}.`;
   }
   const remedy = cloud ? "Raise the audit page limit" : "Raise --max-pages";
   return `Partial scan: the page limit stopped the crawl, so the site may have more pages than this score covers. ${remedy} for a full-site score.`;

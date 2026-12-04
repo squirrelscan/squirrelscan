@@ -1,0 +1,1 @@
+- A cloud audit whose page limit was lowered by credits now says so in the report, the markdown, text, LLM and XML outputs, the JSON report (`meta.creditClamp`) and the CLI summary: limited by the account's credits or the website's per-audit credit cap, N of M pages. (#2476)
