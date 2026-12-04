@@ -16,8 +16,8 @@ import {
   type WafBlockedPage,
 } from "@squirrelscan/core-contracts";
 import {
-  AUDIT_FAILURE_CAUSE,
-  AUDIT_FAILURE_NEXT_STEP,
+  auditFailureCause,
+  auditFailureNextStep,
   classifyAuditFailureReasonText,
   isAuditFailureReasonCode,
 } from "@squirrelscan/core-contracts/failure-reason";
@@ -68,7 +68,9 @@ export function getAuditFailureNotice(
    * open the crawl to us, which neither the rate-limit nor the generic block
    * copy says.
    */
-  wafSeed?: WafBlockedPage
+  wafSeed?: WafBlockedPage,
+  /** The stored reason sentence; narrows a 402 to its pay-per-crawl or paused-account wording (#2474). */
+  statusReason?: string
 ): AuditFailureNotice | null {
   if (!isAuditFailed(status)) return null;
 
@@ -132,8 +134,8 @@ export function getAuditFailureNotice(
       tone: "failed",
       heading: "We couldn't audit your site",
       body: [
-        AUDIT_FAILURE_CAUSE[reasonCode],
-        AUDIT_FAILURE_NEXT_STEP[reasonCode],
+        auditFailureCause(reasonCode, statusReason),
+        auditFailureNextStep(reasonCode, "second", statusReason),
       ],
       steps: [],
       cliIntro: "Or run it locally:",

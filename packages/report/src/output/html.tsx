@@ -2155,7 +2155,8 @@ function ReportPage({
     reportFailureReasonCode(report),
     report.status === "blocked"
       ? (safeWafBlocked(report)?.seed ?? undefined)
-      : undefined
+      : undefined,
+    report.statusReason
   );
   const issueGroups = new Set(issues.map((i) => i.group));
   const signedIn = report.cloudPlan === "free" || report.cloudPlan === "paid";

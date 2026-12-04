@@ -6,7 +6,7 @@ import {
 } from "@squirrelscan/core-contracts";
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlChars } from "@squirrelscan/core-contracts/control-chars";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
 import type { AuditReport, CheckResult } from "../types";
@@ -435,7 +435,7 @@ export function renderText(
       // that class. `unknown` keeps the pre-#1822 paragraph.
       const code = reportFailureReasonCode(report);
       if (report.statusReason) write(report.statusReason);
-      write(AUDIT_FAILURE_NEXT_STEP[code]);
+      write(auditFailureNextStep(code, "second", report.statusReason));
     }
     // Name what was refused, so a missing robots.txt or sitemap reads as
     // "the site would not say" and never as "the site has none".

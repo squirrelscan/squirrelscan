@@ -4,7 +4,7 @@ import type { EditorSummaryView } from "@squirrelscan/report";
 
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlCharsPreservingSgr } from "@squirrelscan/core-contracts/control-chars";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import {
   reportFailureReasonCode,
   wafBlockedPagesLines,
@@ -163,7 +163,15 @@ export function generateConsoleReport(
     // #1822: the reason above names the failure class; this says what to do
     // about that class, so the terminal is not the one surface without it.
     if (report.status === "failed") {
-      log(fmt.dim(AUDIT_FAILURE_NEXT_STEP[reportFailureReasonCode(report)]));
+      log(
+        fmt.dim(
+          auditFailureNextStep(
+            reportFailureReasonCode(report),
+            "second",
+            report.statusReason
+          )
+        )
+      );
     }
     // #1253: a WAF or bot manager served a challenge or block page instead of
     // the site. Say who, what matched, the code, and what to do about it.

@@ -5,7 +5,7 @@ import {
   type ReportBranding,
 } from "@squirrelscan/core-contracts";
 import { isAuditFailed } from "@squirrelscan/core-contracts";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
 import type { AuditReport } from "../types";
@@ -506,7 +506,7 @@ export function renderMarkdown(
         lines.push(escapeMarkdownInline(report.statusReason));
         lines.push("");
       }
-      lines.push(AUDIT_FAILURE_NEXT_STEP[code]);
+      lines.push(auditFailureNextStep(code, "second", report.statusReason));
     }
     // Name what was refused, so a missing robots.txt or sitemap reads as
     // "the site would not say" and never as "the site has none".
