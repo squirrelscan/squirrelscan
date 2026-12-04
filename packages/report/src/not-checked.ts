@@ -17,6 +17,8 @@ import {
   CRAWL_CAPPED_SKIP_REASON,
   EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON,
   EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON,
+  EXCLUDED_BY_CONFIG_SKIP_REASON,
+  CRAWL_STOPPED_SKIP_REASON,
   EXTERNAL_LINKS_OVER_CAP_SKIP_REASON,
   LINK_TARGETS_NOT_FETCHED_SKIP_REASON,
   isDiscoveryProbeSkipReason,
@@ -77,6 +79,10 @@ const HINTS: ReadonlyMap<string, string> = new Map(
       "Turn external link checks on to check them: in the CLI pass --external-links (or drop --no-external-links, --offline, or external_links.enabled = false); in the cloud they are a website setting.",
     [LINK_TARGETS_NOT_FETCHED_SKIP_REASON]:
       "Turn internal link checks back on (they are off with --no-internal-links or internal_links.enabled = false), raise internal_links.max_targets, or run a Surface or Full audit, which follows links, to check them.",
+    [EXCLUDED_BY_CONFIG_SKIP_REASON]:
+      "Remove the path from [crawler] exclude (or add it to include) to have it requested, or check the page by hand.",
+    [CRAWL_STOPPED_SKIP_REASON]:
+      "Run the audit again without stopping the crawl early (raise --max-duration) so the configured page is requested.",
     [EXTERNAL_LINKS_OVER_CAP_SKIP_REASON]:
       "Raise the limit with external_links.max_links, or audit more pages, to check them.",
     [EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON]:

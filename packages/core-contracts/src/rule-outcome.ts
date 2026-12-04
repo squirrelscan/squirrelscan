@@ -73,6 +73,9 @@ export const SKIP_REASON_CLASSES: Readonly<Record<string, SkipReasonClass>> = {
   "tls-certificate-not-checked": gap(true),
   "external-links-not-checked": gap(true),
   "link-targets-not-fetched": gap(true),
+  // An E-E-A-T candidate path the crawl scope excludes, or a stop that came before its request (#2445): the page may exist.
+  "excluded-by-config": gap(true),
+  "crawl-stopped": gap(true),
   // The page record carries no response headers: a missing header proves nothing (repo#4641).
   "headers-not-recorded": gap(true),
   // A cloud render with no runtime data for a page reliability/js-errors had to judge (#704): nothing was seen there.
