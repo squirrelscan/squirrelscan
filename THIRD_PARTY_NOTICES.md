@@ -41,8 +41,8 @@ runtime dependency closure of `apps/cli`.
 | `fast-check@3.23.2` | MIT | [source](https://github.com/dubzzz/fast-check) |
 | `fast-deep-equal@3.1.3` | MIT | [source](https://github.com/epoberezkin/fast-deep-equal) |
 | `fast-uri@3.1.8` | BSD-3-Clause | [source](https://github.com/fastify/fast-uri) |
-| `fast-xml-builder@1.3.1` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-builder) |
-| `fast-xml-parser@5.12.0` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-parser) |
+| `fast-xml-builder@1.3.2` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-builder) |
+| `fast-xml-parser@5.12.1` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-parser) |
 | `gradient-string@3.0.0` | MIT | [source](https://github.com/bokub/gradient-string) |
 | `html-escaper@3.0.3` | MIT | [source](https://github.com/WebReflection/html-escaper) |
 | `htmlparser2@10.1.0` | MIT | [source](https://github.com/fb55/htmlparser2) |
@@ -829,7 +829,7 @@ Packages: `consola@3.4.2`
 
 ### LICENSE (5cf3020eeb91)
 
-Packages: `anynum@1.0.1`, `fast-xml-builder@1.3.1`, `is-unsafe@2.0.3`, `xml-naming@0.3.0`
+Packages: `anynum@1.0.1`, `fast-xml-builder@1.3.2`, `is-unsafe@2.0.3`, `xml-naming@0.3.0`
 
     MIT License
 
@@ -1222,7 +1222,7 @@ Packages: `react-dom@19.2.8`, `react@19.2.8`, `scheduler@0.27.0`
 
 ### LICENSE (d354addcc529)
 
-Packages: `fast-xml-parser@5.12.0`
+Packages: `fast-xml-parser@5.12.1`
 
     MIT License
 

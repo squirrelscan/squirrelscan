@@ -33,7 +33,7 @@
     "@squirrelscan/utils": "workspace:*",
     "citty": "^0.1.6",
     "effect": "^3.22.5",
-    "fast-xml-parser": "^5.12.0",
+    "fast-xml-parser": "^5.12.1",
     "gradient-string": "^3.0.0",
     "linkedom": "^0.18.12",
     "picocolors": "^1.1.1",
