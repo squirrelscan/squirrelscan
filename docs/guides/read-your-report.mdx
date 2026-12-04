@@ -78,6 +78,7 @@ A report made with `--include-passed` adds a Passed section listing the rules th
 Some notices sit above the group cards. They say what the report does not cover, so a gap never reads as a clean result.
 
 - **Coverage:** when the crawl hit its page limit, ran out of time or found more pages than it scanned, the report says it may not cover the whole site. It links to [Audit levels](/guides/audit-levels), where `--level full` and `--max-pages` raise the depth.
+- **Credit clamp:** when a cloud audit's page limit was lowered because credits could not cover every requested page, the coverage line names the cause: "This run was limited by the account's credits to N of the M pages requested" or "This run was limited by the website's per-audit credit cap to N of the M pages requested". The CLI summary, the markdown and text reports and the JSON report (`meta.creditClamp`, with `requestedMaxPages`, `effectiveMaxPages` and `limitedBy` set to `balance` or `cap`) say the same. Audits that ran locally never carry it.
 - **Not checked:** a check that did not run gets a line with the reason and what to run instead. The example says 912 of 1412 external links were not checked because the audit's limit of 500 was reached; raising `external_links.max_links` checks more of them.
 
 Skipped checks are neither passes nor findings, and they do not affect the score. A score is as good as the coverage behind it, so read these notices before you trust a high number.

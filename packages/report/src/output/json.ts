@@ -17,7 +17,10 @@ import type {
   WafBlockedSummary,
   WafSuspectSummary,
 } from "@squirrelscan/core-contracts";
-import type { ReportHost } from "@squirrelscan/core-contracts";
+import type {
+  ReportHost,
+  ScanScopeCreditClamp,
+} from "@squirrelscan/core-contracts";
 import type { ResolvedAuditSettings } from "@squirrelscan/core-contracts/audit-levels";
 import type {
   ComponentShape,
@@ -310,6 +313,8 @@ interface SlimJsonReport {
      * site produce identical reports.
      */
     requestedMaxPages?: number;
+    /** Why credits lowered the limit (#2476): requested and effective pages, and `balance` or `cap`. Absent otherwise. */
+    creditClamp?: ScanScopeCreditClamp;
     /**
      * `"time"` when the crawl time budget ended a cloud crawl early, `"credits"` when the credit budget did. Absent on a
      * run that finished or hit the page cap.
@@ -812,6 +817,9 @@ function buildSlimReport(
         : {}),
       ...(report.scanScope?.requestedMaxPages !== undefined
         ? { requestedMaxPages: report.scanScope.requestedMaxPages }
+        : {}),
+      ...(report.scanScope?.creditClamp !== undefined
+        ? { creditClamp: report.scanScope.creditClamp }
         : {}),
       ...(report.scanScope?.stopReason !== undefined
         ? { stopReason: report.scanScope.stopReason }

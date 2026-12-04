@@ -41,6 +41,7 @@ import {
   fetchFallbacksLine,
   userAgentFallbackLine,
   fullScanHint,
+  creditClampLineAfter,
   scanScopeLine,
   publishedReportNote,
   auditLevelLine,
@@ -301,6 +302,9 @@ function scanDetailLines(report: AuditReport): string[] {
   if (privateTarget) out.push(privateTarget);
   const hint = fullScanHint(report);
   if (hint) out.push(hint);
+  // #2476: a credit clamp is named even when no partial-scan hint fires.
+  const clampLine = creditClampLineAfter(report, hint);
+  if (clampLine) out.push(clampLine);
   const fallbacks = fetchFallbacksLine(report);
   if (fallbacks) out.push(fallbacks);
   const uaFallback = userAgentFallbackLine(report);

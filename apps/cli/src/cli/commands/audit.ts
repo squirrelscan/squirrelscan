@@ -27,7 +27,11 @@ import {
 import { AUDIT_LEVEL_PRESETS } from "@squirrelscan/core-contracts/audit-levels";
 import { isAuditFailureReasonCode } from "@squirrelscan/core-contracts/failure-reason";
 import { isWcagLevel, type WcagLevel } from "@squirrelscan/core-contracts/wcag";
-import { fullScanHint } from "@squirrelscan/report";
+import {
+  creditClampLineAfter,
+  creditClampOf,
+  fullScanHint,
+} from "@squirrelscan/report";
 import {
   loadKnownRules,
   pluginNamespaces,
@@ -3443,8 +3447,10 @@ export const audit = defineCommand({
       // so users on big sites know how to scan more (the capability exists; this
       // is a discoverability gap). report.pages covers all stored pages (the cap
       // basis), so == maxPages means the cap stopped the crawl. #124
+      // A credit clamp names credits instead: "raise --max-pages" would mislead (#2476).
+      const creditClamped = creditClampOf(report.scanScope) !== null;
       const limitHint = pageLimitHint(
-        report.pages.length >= maxPages,
+        !creditClamped && report.pages.length >= maxPages,
         maxPages,
         auditLevel.settings.crawlStrategy === "all"
       );
@@ -3456,6 +3462,12 @@ export const audit = defineCommand({
         const scanHint = fullScanHint(report);
         if (scanHint) log(fmt.yellow(`⚠ ${scanHint}`));
       }
+      // #2476: name credits as the cause of a lowered page limit.
+      const clampLine = creditClampLineAfter(
+        report,
+        limitHint ? null : fullScanHint(report)
+      );
+      if (clampLine) log(fmt.yellow(`⚠ ${clampLine}`));
       const storeLine = contentStoreLine(report.contentStore);
       if (storeLine) log(fmt.dim(storeLine));
       if (report.cloudSpend && report.cloudSpend.totalSpent > 0) {

@@ -77,6 +77,9 @@ import {
   seedRedirectLine,
   startRedirectLine,
   clampedPageLimit,
+  creditClampLineAfter,
+  creditClampOf,
+  creditClampSentence,
 } from "../coverage";
 import { getDocsUrl } from "../docs";
 import { allPositionBands, domainStatRows } from "../domain-stats";
@@ -507,6 +510,7 @@ function CoverageNotice({
   gap,
   carried,
   clamped,
+  creditClamp,
   noticeKey,
 }: {
   gap: CoverageGap;
@@ -514,6 +518,8 @@ function CoverageNotice({
   carried: boolean;
   /** The page limit was reduced below the one requested (#1909). */
   clamped: { requested: number; effective: number } | null;
+  /** A credit clamp (#2476) names its cause instead of the generic clamp sentence. */
+  creditClamp: ReturnType<typeof creditClampOf>;
   noticeKey: string;
 }) {
   const more = gap.moreKnown;
@@ -535,7 +541,9 @@ function CoverageNotice({
         <PiWarning className="mt-0.5 size-4 shrink-0 text-primary" />
         <p className="min-w-0 flex-1">
           {`This report may not cover the whole site${known}. `}
-          {clamped ? (
+          {creditClamp ? (
+            `${creditClampSentence(creditClamp)}. `
+          ) : clamped ? (
             `This run was limited to ${clamped.effective.toLocaleString("en-US")} of the ${clamped.requested.toLocaleString("en-US")} pages requested, so raising the limit alone will not extend it. `
           ) : (
             <>
@@ -2144,7 +2152,7 @@ function ReportPage({
     stack: [...new Set(techName.values())],
     issues: new Map(issues.map((i) => [i.id, i])),
     gap,
-    canRerun: !clamped,
+    canRerun: !clamped && !creditClampOf(report.scanScope),
   };
   const strategic = strategicIssues(report);
   const top = failedRun ? [] : mergeIssues(priorities, strategic);
@@ -2211,6 +2219,7 @@ function ReportPage({
     ...ignoredEntryNotes,
     blockedNote,
     hint,
+    gap ? null : creditClampLineAfter(report, hint),
   ].filter((t): t is string => !!t);
   const reportKey = coverageNoticeKey(report, reportId);
   const byReach = (a: FlatIssue, b: FlatIssue) =>
@@ -2453,6 +2462,7 @@ function ReportPage({
               gap={gap}
               carried={carriedRest}
               clamped={clamped}
+              creditClamp={creditClampOf(report.scanScope)}
               noticeKey={reportKey}
             />
           )}
