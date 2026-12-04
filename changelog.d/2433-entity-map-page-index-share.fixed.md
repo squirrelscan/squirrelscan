@@ -1,0 +1,1 @@
+- The published entity map no longer loses most of its graph under the publish byte cap: the page index now takes at most a fifth of the cap, so a small map publishes with all its nodes and edges. (#2433)
