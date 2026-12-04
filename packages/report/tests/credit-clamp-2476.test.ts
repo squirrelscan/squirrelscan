@@ -130,7 +130,9 @@ describe("credit clamp (#2476)", () => {
   test("LLM and XML name the cause", () => {
     const llm = renderLlm(report(balance));
     expect(llm).toContain('credit-limited-by="balance"');
-    expect(llm).toContain(`<credit-clamp limited-by="balance">${BALANCE_LINE.replace("'", "&apos;")}`);
+    expect(llm).toContain(
+      `<credit-clamp limited-by="balance">${BALANCE_LINE.replace("'", "&apos;")}`
+    );
     expect(renderLlm(report(cap))).toContain('credit-limited-by="cap"');
     expect(renderXml(report(balance))).toContain('credit-limited-by="balance"');
     expect(renderXml(report(cap))).toContain('credit-limited-by="cap"');
