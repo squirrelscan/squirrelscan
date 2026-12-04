@@ -1,1 +1,0 @@
-- A published report of a website with many flagged links no longer overshoots its size budget: the per-element evidence for each link is trimmed only when the report would otherwise be too large, a report that fits publishes its evidence whole, and a marker says when evidence was left out, so a 25-page report keeps its issue classes and page map (#2430).
