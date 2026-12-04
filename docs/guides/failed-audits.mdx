@@ -37,6 +37,8 @@ The JSON report carries the same list as `refusedFetches`, one entry per refused
 | `connection` | Nothing answered. The connection was refused, reset, or closed before any response arrived. | Check that the origin server is running and accepting connections from the public internet, and that no firewall is dropping the requests. If a CLI audit got an answer at first and then nothing, a firewall such as fail2ban may have banned your IP for the [discovery probes](/configuration/crawler#discovery-probes): re-run with `--disable-discovery-probes`, or [let the audit through](/configuration/crawler#or-let-squirrelscan-through). |
 | `timeout` | A request did not complete within its time budget: no response, or a response whose body did not finish arriving. | Check server load, slow database queries, cold starts, or a firewall holding connections open. |
 | `http_4xx` | The server answered with a 4xx status. | A 401, 403 or 429 is a refusal: allowlist the squirrelscan crawler, or get it past the login. A 404 or 410 means the page is not there: check the address. A root 401, 403 or 429 is reported as blocked instead. |
+| `http_4xx` with status `402`, pay per crawl | The site charges crawlers (a `crawler-price` or `crawler-error` header, or an x402 body). squirrelscan never pays and never sends a crawler price header. | Exempt the squirrelscan crawler from pay per crawl in your CDN, or audit a copy of the site that does not charge crawlers. |
+| `http_4xx` with status `402`, plan or account paused | A bare `402 Payment Required` with no crawler payment terms, such as a paused or unpaid hosting plan or store. | Check that the plan or store account is active and billing is paid. Allowlisting the crawler does not help. |
 | `http_5xx` | The server returned an error of its own. | Check your error logs, then re-run the audit once the site is serving normally. |
 | `redirect` | The audited URL redirected somewhere the crawl could not follow, usually off its own site: a domain the site moved to, or a sign-in page in front of it. | Audit the URL the site actually serves, or get the crawler past the sign-in (see [access gateways](#access-gateway)). |
 | `robots` | `robots.txt` disallows the crawler on this URL. | Allow the squirrelscan crawler in `robots.txt`, or point the audit at a path it permits. |
@@ -141,8 +143,8 @@ On a plain request, custom request headers are removed at the first redirect to 
 | `401` or `407` | Stores an error page. Nothing is auditable | [Login required](#login-required) |
 | `403` | A refusal, not retried | [Access denied](#access-denied), or [challenge](#waf-challenge) when the response proved one |
 | `404` or `410` | Stores an error page | [Page not found](#not-found) |
-| `429` (with or without `cf-mitigated: challenge`), `430`, or `503` with `Retry-After` | Backs off for the whole host and retries, honouring `Retry-After` within its backoff limits | [Rate limited](#rate-limited) |
-| `403` or `503` with `cf-mitigated: challenge`, or a challenge page | A refusal, not retried | [Bot protection or WAF challenge](#waf-challenge) |
+| `429`, `430`, or `503` with `Retry-After` | Backs off for the whole host and retries, honouring `Retry-After` within its backoff limits | [Rate limited](#rate-limited) |
+| Any status with `cf-mitigated: challenge` (`403`, `429`, `503`), or a challenge page | A refusal, not retried | [Bot protection or WAF challenge](#waf-challenge) |
 | Any other `4xx` | Stores an error page | [Other 4xx responses](#client-error) |
 | Any other `5xx` | A server error. Retried with Rendering Off | [Server error](#server-error) |
 | No response | Records the transport failure | [DNS](#dns), [TLS](#tls), [connection](#connection), [timeout](#timeout) |
@@ -298,7 +300,7 @@ A healthy page shows a first byte well under 30 seconds. `curl` exit code `28` (
 
 **How it is classified.** Only when the response itself proved it, and a vendor's name or script alone is never proof. The crawler reads provider-specific headers (`cf-mitigated: challenge`, `x-amzn-waf-action`, `x-vercel-mitigated`, `x-px-blocked`) and provider-specific markers in the body's first 32 KB, together with the status and the size of the page. A `Server: cloudflare` header or a detected CDN is not proof, and a plain `403` without a marker is classified as [access denied](#access-denied). The run page names the protection when the response did.
 
-Challenge and block pages arrive with more than one status, so the status alone decides nothing: AWS WAF answers a challenge with `202` and a CAPTCHA with `405`, Kasada answers with `429`, and Akamai, F5, DataDome and Imperva serve theirs as `200`. A `429` that carries another provider's challenge is a block, not [rate limiting](#rate-limited). The exception is a Cloudflare `429` with `cf-mitigated: challenge`, which is throttling (Shopify storefronts answer signed crawlers this way): the crawler backs off and retries it, and a page that still fails is reported as rate limited. A page that only mentions a provider, loads its script on a normal page (Cloudflare JavaScript Detections, the HUMAN or Kasada client, Vercel BotID, the DataDome tag), or shows a CAPTCHA widget on a form is audited as usual, and the provider still shows in the technologies list, and so is a refusal with no provider marker. A site with protection in front of real content gets the usual "uses protection" warning and is audited.
+Challenge and block pages arrive with more than one status, so the status alone decides nothing: AWS WAF answers a challenge with `202` and a CAPTCHA with `405`, Kasada answers with `429`, and Akamai, F5, DataDome and Imperva serve theirs as `200`. A `429` that carries another provider's challenge is a block, not [rate limiting](#rate-limited). A Cloudflare response with `cf-mitigated: challenge` is a challenge at every status, `429` included: it is never treated as rate limiting, and it is not retried. A page that only mentions a provider, loads its script on a normal page (Cloudflare JavaScript Detections, the HUMAN or Kasada client, Vercel BotID, the DataDome tag), or shows a CAPTCHA widget on a form is audited as usual, and the provider still shows in the technologies list, and so is a refusal with no provider marker. A site with protection in front of real content gets the usual "uses protection" warning and is audited.
 
 Script and markup markers count only inside a tag or an inline script, and wording only outside `<code>`, so a page that quotes one, such as a tutorial printing a provider's script tag or a support page showing an incident line in a code block, is neither a challenge nor attributed to the provider. The JavaScript Detections script that Cloudflare adds to ordinary pages loads from `/cdn-cgi/challenge-platform/` too, and it never makes a page a challenge. The same test decides which crawled pages are set aside as challenge pages, so an ordinary `200` page on a protected site is scored.
 
@@ -310,7 +312,7 @@ Script and markup markers count only inside a tag or an inline script, and wordi
 curl -sS -o /dev/null -D - -A "$UA" https://example.com/ | grep -i -E '^(HTTP/|cf-mitigated|cf-ray|server)'
 ```
 
-An unchallenged request shows `HTTP/2 200`. A Cloudflare challenge shows a `403` or `503` with `cf-mitigated: challenge`. Your own IP address may not be challenged the way squirrelscan's network is, so also open your WAF or bot protection event log for the time of the audit. On Cloudflare that is **Security → Events**, where you can search for the `cf-ray` id from the run page's technical details. Look for the rule or product that issued the challenge: Bot Fight Mode, Super Bot Fight Mode, a managed challenge rule, or a custom rule.
+An unchallenged request shows `HTTP/2 200`. A Cloudflare challenge shows a `403`, `429` or `503` with `cf-mitigated: challenge`. Your own IP address may not be challenged the way squirrelscan's network is, so also open your WAF or bot protection event log for the time of the audit. On Cloudflare that is **Security → Events**, where you can search for the `cf-ray` id from the run page's technical details. Look for the rule or product that issued the challenge: Bot Fight Mode, Super Bot Fight Mode, a managed challenge rule, or a custom rule.
 
 **What to do.** Keep the protection on and add a narrow exception for squirrelscan:
 
@@ -457,6 +459,29 @@ curl -sS -o /dev/null -D - -L -A "$UA" https://example.com/the/audited/path | gr
 `-L` follows the redirects, so the last `HTTP/` line is the final status. It should be `200`. Check the hostname (bare or `www`), the path and any trailing slash against the exact address on the run page.
 
 **What to do.** Publish the page, or audit the right address: **Run New Audit** lets you change it for one run, and adding the site's real home page as a website makes it stick. A site that moved to a new domain usually shows up as a [redirect to another site](#offsite-redirect) instead.
+
+### Payment required (402) \{#payment-required\}
+
+**What the crawler observed.** The audited address answered `402 Payment Required`. Two different situations look like this:
+
+- **The site charges crawlers (pay per crawl).** The response carries a `crawler-price` or `crawler-error` header, or an x402 JSON body. squirrelscan does not pay, and it never sends the `crawler-exact-price` or `crawler-max-price` headers that accept a charge.
+- **A paused or unpaid plan or store.** The `402` has none of those signals, as on a hosting or store account whose billing lapsed. Every visitor gets it, not only crawlers.
+
+A `402` with `cf-mitigated: challenge` is a [challenge](#waf-challenge) instead.
+
+**How it is classified.** `http_4xx` with status `402`. The reason line says "the site charges crawlers (pay per crawl)" or "the site's plan or account looks paused or unpaid", and the next step differs to match.
+
+**Attribution.** The site, unless the [site-side rules](#attribution) make it **Both** or **Unknown**.
+
+**How to check.**
+
+```bash
+curl -sS -o /dev/null -D - https://example.com/ | grep -i -E '^(HTTP/|crawler-price|crawler-error)'
+```
+
+A `crawler-price` or `crawler-error` line means pay per crawl. A bare `HTTP/2 402` for your own request too points at the plan or account.
+
+**What to do.** For pay per crawl, exempt the squirrelscan crawler in your CDN settings, or audit a copy of the site that does not charge crawlers. For a paused or unpaid plan, restore the plan or store account and re-run the audit. Allowlisting the crawler does not change a `402` that every visitor gets.
 
 ### Other 4xx responses \{#client-error\}
 

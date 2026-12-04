@@ -2,6 +2,7 @@
 // Decoupled from AuditContext, uses storage layer and emits events
 
 import type {
+  AuditFailureCategory,
   AuditFailureDetail,
   AuditFailureSource,
   DiscoveryProbe,
@@ -356,6 +357,11 @@ function buildErrorPageRecord(
  * for an unparseable URL, which would render as a hostname in the sentence
  * ("unknown returned 404"); drop it so the reason falls back to "the site".
  */
+/** A 402 that carried payment terms charges crawlers; a bare one is a paused or unpaid account (#2474). */
+function paymentCategoryOf(signal: string | undefined): AuditFailureCategory {
+  return signal && signal !== "http-402" ? "pay_per_crawl" : "payment_required";
+}
+
 function failureHostOf(url: string): string | undefined {
   const host = urlHostKey(url);
   return host === "unknown" ? undefined : host;
@@ -2286,6 +2292,9 @@ export function createCrawler(
               rootFailure: auditFailureDetail({
                 code: result.status >= 500 ? "http_5xx" : "http_4xx",
                 status: result.status,
+                ...(result.status === 402
+                  ? { category: paymentCategoryOf(result.paymentSignal) }
+                  : {}),
                 host: failureHostOf(entry.normalizedUrl),
                 source: failureSourceFor(entry.source),
               }),

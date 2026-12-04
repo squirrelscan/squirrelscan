@@ -96,7 +96,7 @@ import { techOpenTag, techOriginAttr } from "../technologies";
 /** Bounded page sample per fix group in LLM output. */
 const LLM_FIX_GROUP_PAGES = 3;
 import { stripControlChars } from "@squirrelscan/core-contracts/control-chars";
-import { AUDIT_FAILURE_NEXT_STEP_THIRD } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { LLM_REPORT } from "@squirrelscan/core-contracts/limits";
 
 import { refusedFetchLines, reportFailureReasonCode } from "../failure-notice";
@@ -408,7 +408,7 @@ export function renderLlm(
       // `unknown` keeps the pre-#1822 sentence.
       const code = reportFailureReasonCode(report);
       lines.push(
-        `${indent(1)}${escapeXml(AUDIT_FAILURE_NEXT_STEP_THIRD[code])}`
+        `${indent(1)}${escapeXml(auditFailureNextStep(code, "third", report.statusReason))}`
       );
       // squirrelscan/repo#3480: retrying a URL that redirects off-site fails
       // the same way. The destination is the SITE's choice, so it is offered
