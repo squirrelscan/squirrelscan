@@ -274,12 +274,28 @@ describe("reciprocal hreflang region variants, identically on both paths", () =>
     ]);
   });
 
-  test("a one-way hreflang reference is reported", async () => {
+  test("a one-way hreflang reference across languages is reported", async () => {
+    const result = await statuses([
+      {
+        path: GB,
+        canonical: "self",
+        alternates: [
+          ["en-gb", GB],
+          ["de", US],
+        ],
+      },
+      { path: US, canonical: "self", alternates: [["en-us", US]] },
+    ]);
+    expectAll(result, "warn");
+  });
+
+  // The missing return link is `i18n/hreflang-targets`' finding, not a duplicate (#2460).
+  test("a one-way hreflang reference between pages of one language gets no finding", async () => {
     const result = await statuses([
       { path: GB, canonical: "self", alternates: REPRO_ALTERNATES },
       { path: US, canonical: "self", alternates: [["en-us", US]] },
     ]);
-    expectAll(result, "warn");
+    expectAll(result, "pass");
   });
 
   // The pair is not merged as region variants, so core/title-unique still

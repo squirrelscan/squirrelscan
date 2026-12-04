@@ -3203,6 +3203,12 @@ export interface ParsedPage {
    */
   hreflangAlternates?: HreflangAlternate[];
   /**
+   * The `lang` attribute of `<html>`, trimmed and clamped. Absent when the page declares none, and
+   * on parsed records stored before the field existed. `schema/entity-conflicts` compares an
+   * entity only between pages of one language (#2460).
+   */
+  htmlLang?: string;
+  /**
    * The page classifier's answer for this page: page type and why it degraded, when it ran. Absent
    * when it did not (`--no-classifier`, `classifier.enabled = false`, or a parse stored before it
    * existed). `pageType` above is the schema and URL based label; this is the model's.
