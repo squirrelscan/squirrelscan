@@ -16,6 +16,28 @@ name: Release
 #   5. Everything that publishes from inside the run, and every job Turntable
 #      cannot run, carries `if: vars.TURNTABLE_CI != 'true'`. Turntable sets the
 #      variable; on GitHub it is unset, so the same file still releases there.
+#   6. With TURNTABLE_CI == 'true' no job that runs asks for `id-token: write`
+#      and nothing passes `--provenance`. The only two places that do,
+#      `github-release` (build attestation) and `npm`, are gated off there:
+#      the lane publishes npm with its own granular token and puts provenance
+#      on the GitHub Release. Keep any new OIDC or provenance use behind the
+#      same `if:`.
+#
+# Signing is NOT done by this workflow, on either runner. Shipped clients
+# (0.0.190-beta.1 and later) require a pinned-key ECDSA P-256 signature (key id
+# in release-keys.json), or a GitHub attestation, which Turntable cannot make.
+# The maintainer signs on their own machine after the run, from the recorded
+# `release-binaries` artifact (a zip holding manifest.json and the seven
+# binaries, each matched by the sha256 in manifest.json and in SHA256SUMS), and
+# attaches these assets to the release next to the files from the run. Each is
+# a DER signature, as `openssl dgst -sha256 -sign` writes it:
+#   manifest.json.sig
+#   squirrel-<version>-<os>-<arch>.sig         one per binary, named
+#   squirrel-<version>-<os>-<arch>.exe.sig     after it plus `.sig`
+# (the same names as the manifest's `binaries.*.filename` values).
+# The darwin `codesign`/`rcodesign` step inside `make build-all` is an ad-hoc
+# signature for macOS to run the binary. It uses no key and is not the release
+# signature above.
 on:
   push:
     tags: ["v*"]
