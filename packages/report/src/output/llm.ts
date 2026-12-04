@@ -45,6 +45,8 @@ import {
 } from "../component-presentation";
 import { uncoveredItems } from "../component-presentation";
 import {
+  creditClampOf,
+  creditClampSentence,
   followedStartRedirect,
   publishedReportNote,
   scanScopeErrorPages,
@@ -567,6 +569,11 @@ export function renderLlm(
     // Present only on a time stop: the crawl budget, not the page limit, ended it.
     const stop = s.stopReason ? ` stop-reason="${s.stopReason}"` : "";
     // In-scope URLs left queued: how much more of the site the crawl knew of.
+    // Only when credits lowered the limit (#2476); a validated enum, so no escaping.
+    const creditClamp = creditClampOf(s);
+    const limitedBy = creditClamp
+      ? ` credit-limited-by="${creditClamp.limitedBy}"`
+      : "";
     const left = scanScopeUnfetched(report);
     const unfetched = left > 0 ? ` unfetched="${left}"` : "";
     // Query-string variants counted with their canonical page (#858).
@@ -583,8 +590,13 @@ export function renderLlm(
       ? ` respect-robots="${robots.respectRobots}" robots-blocked-pages="${robots.robotsBlockedPages}"`
       : "";
     lines.push(
-      `<scan-scope origin="${s.origin}" crawled="${s.pagesCrawled}"${cap}${requested} capped="${s.capped}"${stop}${unfetched}${variants}${robotsAttrs}${scanScopeErrorPages(report) > 0 ? ` error-pages="${scanScopeErrorPages(report)}"` : ""}/>`
+      `<scan-scope origin="${s.origin}" crawled="${s.pagesCrawled}"${cap}${requested}${limitedBy} capped="${s.capped}"${stop}${unfetched}${variants}${robotsAttrs}${scanScopeErrorPages(report) > 0 ? ` error-pages="${scanScopeErrorPages(report)}"` : ""}/>`
     );
+    if (creditClamp) {
+      lines.push(
+        `<credit-clamp limited-by="${creditClamp.limitedBy}">${escapeXml(`${creditClampSentence(creditClamp)}.`)}</credit-clamp>`
+      );
+    }
     const robotsNote = robotsHonouredNote(report);
     if (robotsNote)
       lines.push(`<robots-note>${escapeXml(robotsNote)}</robots-note>`);
