@@ -387,6 +387,65 @@ describe("content/terminology-consistency", () => {
     expect((await run(ctx))[0]?.status).toBe("skipped");
   });
 
+  describe("page language", () => {
+    const langPage = (lang: string, i: number, body: string): Spec => ({
+      path: `/${lang}/p${String(i).padStart(3, "0")}`,
+      html: `<!DOCTYPE html><html lang="${lang}"><head><title>t</title></head><body><main>${body}</main></body></html>`,
+    });
+    const many = (lang: string, n: number, body: string): Spec[] =>
+      Array.from({ length: n }, (_, i) => langPage(lang, i, body));
+
+    test("languages with different dominant spellings report no page", async () => {
+      const check = await bothPaths([
+        ...many("en", 8, "<p>Send us an email at the desk. Email us.</p>"),
+        ...many("de", 8, "<p>Schreiben Sie uns eine E-Mail. E-mail hilft.</p>"),
+      ]);
+      expect(check.status).toBe("pass");
+      expect(check.items).toBeUndefined();
+    });
+
+    test("a region subtag folds into its language", async () => {
+      const check = await bothPaths([
+        ...many("en-GB", 6, "<p>Email us. Email now.</p>"),
+        ...many("en-US", 6, "<p>Email us. Email now.</p>"),
+        ...many("de-AT", 8, "<p>E-mail uns. E-mail jetzt.</p>"),
+      ]);
+      expect(check.status).toBe("pass");
+    });
+
+    test("mixed spellings inside one language are still reported, naming it", async () => {
+      const check = await bothPaths([
+        ...many("en", 8, "<p>Email us. Email now.</p>"),
+        ...many("de", 8, "<p>E-mail uns. E-mail jetzt.</p>"),
+        langPage("de", 20, "<p>Email uns. Email jetzt.</p>"),
+      ]);
+      expect(check.status).toBe("warn");
+      expect(check.items).toHaveLength(1);
+      expect(check.items?.[0]?.id).toBe("email.email.de");
+      expect(check.items?.[0]?.sourcePages).toEqual([u("/de/p020")]);
+      expect(check.message).toContain("in de pages");
+    });
+
+    test("a language with too few uses is insufficient while another is judged", async () => {
+      const check = await bothPaths([
+        ...many("en", 8, "<p>Email us. Email now.</p>"),
+        langPage("de", 0, "<p>E-mail uns.</p>"),
+        ...many("fr", 3, "<p>Contactez-nous par e-mail.</p>"),
+      ]);
+      expect(check.status).toBe("pass");
+    });
+
+    test("the language is stored beside the counts and not counted as a variant", () => {
+      const map = pageTerminologyVariants(
+        parsePage(
+          '<html lang="de-AT"><body><p>E-mail</p></body></html>',
+          u("/x")
+        )
+      );
+      expect(map).toEqual({ "email.e_mail": 1, "lang.de": 1 });
+    });
+  });
+
   test("legacy path with no pages skips", async () => {
     expect((await run(legacyCtx([])))[0]?.status).toBe("skipped");
   });
