@@ -3993,6 +3993,12 @@
    "form-https|info|No forms detected||"
   ]
  },
+ "security/get-state-change": {
+  "digest": "55322850100400",
+  "lines": [
+   "get-state-change|skipped|No form submitted by GET in scope on this page||"
+  ]
+ },
  "security/graphql-get-mutations": {
   "digest": "128221944866545",
   "lines": [
@@ -4099,6 +4105,12 @@
   "digest": "242163993264146",
   "lines": [
    "security-txt|skipped|security.txt not checked: the discovery probe was not sent|\"not-checked\"|"
+  ]
+ },
+ "security/serialized-account-data": {
+  "digest": "40027771618545",
+  "lines": [
+   "serialized-account-data|pass|No serialised account records found in framework data||"
   ]
  },
  "security/sitemap-sensitive-urls": {

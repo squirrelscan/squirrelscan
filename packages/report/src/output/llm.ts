@@ -75,6 +75,7 @@ import { ignoredLine, safeIgnored } from "../ignored";
 import { collectInfoChecks } from "../info-checks";
 import { lockedRuleView, lockedRulesMessage } from "../locked-rules";
 import { notCheckedLine, notCheckedRules } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import {
   privateTargetLine,
   privateTargetSkippedRules,
@@ -791,7 +792,9 @@ export function renderLlm(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
 
   if (categoryIssues.length > 0) {
@@ -866,7 +869,7 @@ export function renderLlm(
           `${indent(2)}<fix-once scope="site-resource" pages="${group.affectedPageCount}" resources="${group.resourceKeys.length}">${escapeXml(
             siteResourceFixLine(group, LLM_FIX_GROUP_PAGES, (page) =>
               compressUrl(page, baseOrigin)
-            )
+            ) + pageShareSuffix(group.pageShare)
           )}</fix-once>`
         );
       }
@@ -885,7 +888,7 @@ export function renderLlm(
             // serialize exactly as it did before rollups existed.
             rollup.groups.length > 1 ? ` elements="${rollup.elementCount}"` : ""
           }>${escapeXml(
-            `${fixRollupLine(rollup, LLM_FIX_GROUP_PAGES, (page) => compressUrl(page, baseOrigin), false)}${
+            `${fixRollupLine(rollup, LLM_FIX_GROUP_PAGES, (page) => compressUrl(page, baseOrigin), false)}${pageShareSuffix(rollup.pageShare)}${
               // One group is one element; its slot still locates the fix. For a
               // unit spanning several, the block anchor inside the line replaces it.
               rollup.groups.length === 1
