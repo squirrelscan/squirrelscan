@@ -98,6 +98,14 @@ describe("runStreamingRules — canonical 518-page v1↔v2 merge gate", () => {
     // 58 -> 59 (#2332): security/html-comment-exposure passes on each of the 500 pages (the fixture holds no
     // sensitive comment, pinned by its tally below), which lifts the weighted overall past one more rounding
     // boundary. Without the rule the number is 58.
+    // 58 -> 59 (#2320): security/serialized-account-data passes on all 500 pages (the fixture serialises no
+    // framework payload, so it is a real pass and never a finding), which lifts the security score past
+    // one more rounding boundary, the same shape as the token-storage move above. The 59 holds with the rule unregistered too.
+    // #2337: security/get-state-change emits a declared skipped (not-applicable) row on each of the 500 pages
+    // (the synthetic site has no GET form), the same shape as security/password-form-get. Skipped rows do not
+    // score, so the number does not move and only that rule's total (500) does.
+    // 59 stays (#2338): security/url-sensitive-params passes on all 500 pages (no synthetic URL carries a token or
+    // email in its query string); the overall is pinned below.
     expect(v1.healthScore.overall).toBe(59);
     // Per-rule finding totals live in golden/canonical-rule-totals.json, one
     // sorted line per rule, so two new-rule PRs touch different lines and

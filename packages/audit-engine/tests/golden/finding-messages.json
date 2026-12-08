@@ -3993,6 +3993,12 @@
    "form-https|info|No forms detected||"
   ]
  },
+ "security/get-state-change": {
+  "digest": "55322850100400",
+  "lines": [
+   "get-state-change|skipped|No form submitted by GET in scope on this page||"
+  ]
+ },
  "security/graphql-get-mutations": {
   "digest": "128221944866545",
   "lines": [
@@ -4107,6 +4113,12 @@
    "security-txt|skipped|security.txt not checked: the discovery probe was not sent|\"not-checked\"|"
   ]
  },
+ "security/serialized-account-data": {
+  "digest": "40027771618545",
+  "lines": [
+   "serialized-account-data|pass|No serialised account records found in framework data||"
+  ]
+ },
  "security/sitemap-sensitive-urls": {
   "digest": "51605781840100",
   "lines": [
@@ -4153,6 +4165,12 @@
   "digest": "21302860716081",
   "lines": [
    "unpaginated-api-unchecked|skipped|Probing is passive, so no API endpoint was probed. Run with --probe active to check for unpaginated API endpoints.||"
+  ]
+ },
+ "security/url-sensitive-params": {
+  "digest": "216985917874707",
+  "lines": [
+   "url-sensitive-params|pass|No sensitive data found in URL query parameters||"
   ]
  },
  "security/version-disclosure": {
