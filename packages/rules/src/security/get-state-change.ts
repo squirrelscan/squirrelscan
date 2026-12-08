@@ -113,12 +113,16 @@ export const MAX_FIELDS = 200;
 
 /** Lowercase tokens split on non-alphanumerics and camelCase, so `deleteAccount` reads as delete, account. */
 function tokens(text: string): string[] {
-  return text
-    .slice(0, MAX_TEXT)
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t !== "");
+  return (
+    text
+      .slice(0, MAX_TEXT)
+      // PayPal is a brand, not "pay" + "pal".
+      .replace(/paypal/gi, "paypal")
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t !== "")
+  );
 }
 
 /**
@@ -207,18 +211,34 @@ function isSearchForm(
   return named.length > 0 && named.every((n) => READ_ONLY_FIELDS.has(n));
 }
 
-/** An email or username field: the form collects who someone is. */
+/**
+ * A real secret field: an OTP or verification code, a PIN or a card number or CVC. Email and
+ * username fields never count: an email-capture form (newsletter, signup prefill) is ordinary.
+ * Password fields belong to security/password-form-get.
+ */
 function credentialField(fields: Element[]): string | null {
   for (const el of fields) {
-    if (fieldType(el) === "email") return "email";
     const auto = (el.getAttribute("autocomplete") ?? "").toLowerCase();
-    if (/\b(username|email)\b/.test(auto)) return "username or email";
+    if (/\bone-time-code\b/.test(auto)) return "one-time code";
+    if (/\bcc-(number|csc|exp)\b/.test(auto)) return "card";
     const ids = tokens(
       `${el.getAttribute("name") ?? ""} ${el.getAttribute("id") ?? ""}`
     );
-    if (ids.some((t) => t === "email" || t === "username" || t === "login")) {
-      return "login or email";
+    if (
+      ids.some(
+        (t) =>
+          t === "otp" ||
+          t === "totp" ||
+          t === "pin" ||
+          t === "cvc" ||
+          t === "cvv"
+      )
+    ) {
+      return "PIN, one-time code or card";
     }
+    if (ids.includes("verification") && ids.includes("code"))
+      return "verification code";
+    if (ids.includes("card") && ids.includes("number")) return "card number";
   }
   return null;
 }
@@ -262,9 +282,15 @@ export const getStateChangeRule: Rule = {
     let assessed = 0;
 
     forms.forEach((form, index) => {
+      // Submit buttons are kept past the cap: their label decides the verdict.
+      let kept = 0;
+      let keptSubmits = 0;
       const controls = allControls
         .filter((el) => belongsTo(el, form))
-        .slice(0, MAX_FIELDS);
+        .filter((el) => {
+          if (isSubmitControl(el)) return keptSubmits++ < MAX_FIELDS;
+          return kept++ < MAX_FIELDS;
+        });
       const hasPassword = controls.some(
         (el) =>
           el.tagName.toLowerCase() === "input" && fieldType(el) === "password"
@@ -348,7 +374,7 @@ export const getStateChangeRule: Rule = {
       if (cred !== null) {
         credential.push(
           item(
-            `${position} (${action}) submits ${cred === "email" ? "an" : "a"} ${cred} field by GET, which puts it in the URL`,
+            `${position} (${action}) submits a ${cred} field by GET, which puts it in the URL`,
             "credential-field",
             cred
           )
@@ -371,7 +397,7 @@ export const getStateChangeRule: Rule = {
       checks.push({
         name: "get-credential-form",
         status: "warn",
-        message: `${credential.length} form(s) submit a login or email field by GET`,
+        message: `${credential.length} form(s) submit a secret field by GET`,
         items: credential,
         details,
       });

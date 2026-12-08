@@ -210,25 +210,83 @@ describe("read-only forms", () => {
 });
 
 describe("credential forms", () => {
-  test("flags an email field submitted by GET", () => {
-    const checks = run(
-      `<form action="/join" method="get"><input type="email" name="addr"><button>Go</button></form>`
-    );
-    const warn = named(checks, "get-credential-form");
-    expect(warn?.status).toBe("warn");
-    expect(warn?.items?.[0]?.meta?.reason).toBe("credential-field");
-    expect(warn?.items?.[0]?.label).toContain("submits an email field by GET");
+  const clean = (html: string) =>
+    expect(named(run(html), "get-credential-form")).toBeUndefined();
+
+  test("flags a one-time code, PIN or card field submitted by GET", () => {
+    for (const field of [
+      `<input name="code" autocomplete="one-time-code">`,
+      `<input name="pin">`,
+      `<input name="verification_code">`,
+      `<input name="cardNumber">`,
+      `<input name="x" autocomplete="cc-number">`,
+    ]) {
+      const warn = named(
+        run(
+          `<form action="/go" method="get">${field}<button>Go</button></form>`
+        ),
+        "get-credential-form"
+      );
+      expect(warn?.status).toBe("warn");
+      expect(warn?.items?.[0]?.meta?.reason).toBe("credential-field");
+    }
   });
 
-  test("flags a username field", () => {
+  test("an email-capture form never counts (GitHub signup prefill)", () => {
+    clean(
+      `<form action="/signup" method="get"><input type="email" name="user_email" autocomplete="email"><button>Sign up for GitHub</button></form>`
+    );
+  });
+
+  test("footer newsletter forms never count (Zappos, Brooklinen)", () => {
+    clean(
+      `<form action="/newsletter" method="get"><input type="email" name="email"><button>Sign up</button></form>`
+    );
+    clean(
+      `<form action="/pages/email-signup" method="get"><input type="email" name="contact[email]" id="Email"><button>Join</button></form>`
+    );
+  });
+
+  test("a React Router GET form with an email field never counts", () => {
+    clean(
+      `<form method="get" action="/"><input type="email" name="email"><button type="submit">Continue</button></form>`
+    );
+  });
+
+  test("a username field alone never counts", () => {
+    clean(
+      `<form action="/signin" method="get"><input name="username"><button>Go</button></form>`
+    );
+  });
+
+  test("a subscribe action still fails as state-changing (Klaviyo)", () => {
+    const checks = run(
+      `<form action="https://manage.kmail-lists.com/subscriptions/subscribe" method="get"><input type="email" name="email"><button>Go</button></form>`
+    );
+    expect(named(checks, "get-state-change")?.status).toBe("fail");
+  });
+
+  test("PayPal is not read as pay", () => {
     expect(
       named(
         run(
-          `<form action="/signin" method="get"><input name="username"><button>Go</button></form>`
+          `<form action="/cart" method="get"><input type="image" alt="PayPal"></form>`
         ),
-        "get-credential-form"
-      )
-    ).toBeDefined();
+        "get-state-change"
+      )?.status
+    ).not.toBe("fail");
+  });
+
+  test("a trailing Delete button past the control cap is still read", () => {
+    const many = '<input name="a">'.repeat(250);
+    expect(
+      named(
+        run(
+          `<form action="/items" method="get">${many}<button>Delete selected</button></form>`
+        ),
+        "get-state-change"
+      )?.status
+    ).toBe("fail");
   });
 
   test("leaves password forms to password-form-get", () => {
@@ -281,11 +339,14 @@ describe("hostile input", () => {
     ).toEqual(PASS);
   });
 
-  test("only the first MAX_FIELDS controls of a form are read", () => {
+  test("only the first MAX_FIELDS non-submit controls are read, but submit buttons always are", () => {
     const filler = "<input name=a>".repeat(MAX_FIELDS);
     expect(
-      run(`<form action="/x">${filler}<button>Delete</button></form>`)
-    ).toEqual(PASS);
+      named(
+        run(`<form action="/x">${filler}<button>Delete</button></form>`),
+        "get-state-change"
+      )?.status
+    ).toBe("fail");
     expect(
       named(
         run(`<form action="/x"><button>Delete</button>${filler}</form>`),
