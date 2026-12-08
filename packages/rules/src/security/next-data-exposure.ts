@@ -81,12 +81,26 @@ export interface NextDataInfo {
   buildId: string;
   /** Active locale on an i18n site, or null. Part of the data file path. */
   locale: string | null;
+  /**
+   * The page carries a `__NEXT_DATA__` script that could not be read (too large,
+   * not JSON, unusable buildId or locale). buildId is empty: its data file is
+   * unverified, never clean.
+   */
+  unreadable?: boolean;
 }
+
+const UNREADABLE: NextDataInfo = {
+  buildId: "",
+  locale: null,
+  unreadable: true,
+};
 
 export interface NextDataSelection {
   candidates: NextDataCandidate[];
   skippedRobots: number;
   skippedCap: number;
+  /** Server-rendered-looking pages whose `__NEXT_DATA__` could not be read. */
+  unreadable: number;
   /** Crawled pages carrying a `__NEXT_DATA__` script, server-rendered or not. */
   nextPages: number;
 }
@@ -109,22 +123,24 @@ export function readNextDataFromDocument(
     return null;
   }
   const text = el?.textContent ?? "";
-  if (text.length === 0 || text.length > MAX_NEXT_DATA_CHARS) return null;
+  if (text.length === 0) return null;
+  if (text.length > MAX_NEXT_DATA_CHARS) return UNREADABLE;
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return null;
+    return UNREADABLE;
   }
-  if (typeof data !== "object" || data === null) return null;
+  if (typeof data !== "object" || data === null) return UNREADABLE;
   const rec = data as Record<string, unknown>;
   const id = rec.buildId;
   if (
     typeof id !== "string" ||
     id.length > MAX_BUILD_ID_CHARS ||
     !BUILD_ID_RE.test(id)
-  )
-    return null;
+  ) {
+    return rec.gssp === true || rec.gsp === true ? UNREADABLE : null;
+  }
   // Auto-exported pages have no data file to request.
   if (rec.gssp !== true && rec.gsp !== true) return null;
   // On an i18n site the data file sits under the locale, so a page whose
@@ -132,7 +148,7 @@ export function readNextDataFromDocument(
   let locale: string | null = null;
   if (rec.locale !== undefined && rec.locale !== null) {
     if (typeof rec.locale !== "string" || !LOCALE_RE.test(rec.locale))
-      return null;
+      return UNREADABLE;
     locale = rec.locale;
   }
   return { buildId: id, locale };
@@ -181,6 +197,7 @@ export function selectNextDataCandidates(
     candidates: [],
     skippedRobots: 0,
     skippedCap: 0,
+    unreadable: 0,
     nextPages: 0,
   };
   const baseUrl = ctx.site?.baseUrl;
@@ -219,8 +236,12 @@ export function selectNextDataCandidates(
       ? (collected.get(page.url) ?? null)
       : readServerRenderedNextData(page);
     if (next === null) continue;
-    const { buildId } = next;
     selection.nextPages++;
+    if (next.unreadable) {
+      selection.unreadable++;
+      continue;
+    }
+    const { buildId } = next;
     const url = `${u.origin}${nextDataPath(u.pathname, buildId, next.locale)}`;
     if (seen.has(url)) continue;
     seen.add(url);
@@ -232,7 +253,11 @@ export function selectNextDataCandidates(
       selection.skippedCap++;
       continue;
     }
-    selection.candidates.push({ page: u.href, url, buildId });
+    selection.candidates.push({
+      page: `${u.origin}${u.pathname}`,
+      url,
+      buildId,
+    });
   }
   return selection;
 }
@@ -321,8 +346,10 @@ export const nextDataExposureRule: Rule = {
       nextPages: selection.nextPages,
       skippedRobots: selection.skippedRobots,
       skippedCap: selection.skippedCap,
+      unreadable: selection.unreadable,
     };
-    const leftOut = selection.skippedRobots + selection.skippedCap;
+    const leftOut =
+      selection.skippedRobots + selection.skippedCap + selection.unreadable;
     if (selection.candidates.length === 0 && leftOut > 0) {
       // Server-rendered pages were found but none of their data files may be
       // requested: that is not checked, not "no Next.js page".
@@ -330,7 +357,10 @@ export const nextDataExposureRule: Rule = {
         name: CHECK_CLEAN,
         status: "skipped",
         skipReason: PROBE_INCOMPLETE_SKIP_REASON,
-        message: `Not checked: robots.txt disallows the data file(s) of ${selection.skippedRobots} server-rendered Next.js page(s), so nothing was requested. Run with --probe aggressive to request them anyway`,
+        message:
+          selection.skippedRobots > 0
+            ? `Not checked: robots.txt disallows the data file(s) of ${selection.skippedRobots} server-rendered Next.js page(s), so nothing was requested. Run with --probe aggressive to request them anyway`
+            : `Not checked: ${selection.unreadable} Next.js page(s) carry a __NEXT_DATA__ script that could not be read (too large, not JSON or an unusable buildId or locale), so nothing was requested`,
         value: "not-checked",
         details,
       });
@@ -419,8 +449,14 @@ export const nextDataExposureRule: Rule = {
 
       if (isBulkPii(scan.pii)) {
         flagged++;
+        // The walker roots paths at `$`; name the root as the sensitive-field
+        // items and the docs do.
         const items: CheckItem[] = (
-          scan.pii.paths.length > 0 ? scan.pii.paths : ["pageProps"]
+          scan.pii.paths.length > 0
+            ? scan.pii.paths.map((p) =>
+                p.startsWith("$") ? `pageProps${p.slice(1)}` : p
+              )
+            : ["pageProps"]
         ).map((path) => ({
           id: `${candidate.url} ${path}`,
           label: path,
@@ -506,6 +542,10 @@ export const nextDataExposureRule: Rule = {
       if (selection.skippedCap > 0)
         why.push(
           `${selection.skippedCap} more data file(s) were not requested because the rule requests at most ${MAX_NEXT_DATA_PAGES} per run`
+        );
+      if (selection.unreadable > 0)
+        why.push(
+          `${selection.unreadable} page(s) carry a __NEXT_DATA__ script that could not be read`
         );
       if (selection.skippedRobots > 0)
         why.push(

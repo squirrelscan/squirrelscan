@@ -412,4 +412,66 @@ describe("run", () => {
     ctx.site = { ...ctx.site!, robotsUserAgent: "SquirrelScan" };
     expect(selectNextDataCandidates(ctx).skippedRobots).toBe(1);
   });
+
+  test("the crawled page's query string never reaches a result", async () => {
+    const secret = "QSSECRET7";
+    const { checks } = await run(
+      {
+        [dataUrl("/a")]: () =>
+          json({
+            pageProps: {
+              apiKey: "sk_live_abcdefghijklmnop1234",
+              password: BCRYPT,
+            },
+          }),
+      },
+      [nextPage(`/a?token=${secret}`)]
+    );
+    expect(checks.some((c) => c.status === "fail")).toBe(true);
+    expect(JSON.stringify(checks)).not.toContain(secret);
+  });
+
+  test("an unreadable __NEXT_DATA__ is left out as not checked, never a pass", async () => {
+    const big = nextPage("/big");
+    const bad = nextPage("/bad");
+    const unreadable = (p: ReturnType<typeof nextPage>, body: string) =>
+      ({
+        ...p,
+        parsed: parsePage(
+          `<html><body><script id="__NEXT_DATA__" type="application/json">${body}</script></body></html>`,
+          p.url
+        ),
+      }) as typeof p;
+    const pages = [
+      nextPage("/ok"),
+      unreadable(big, `{"gssp":true,"pad":"${"x".repeat(2 * 1024 * 1024)}"}`),
+      unreadable(bad, "{not json"),
+    ];
+    const sel = selectNextDataCandidates(ctxFor(pages));
+    expect(sel.unreadable).toBe(2);
+    const { checks } = await run(
+      { [dataUrl("/ok")]: () => json({ pageProps: { title: "hi" } }) },
+      pages
+    );
+    expect(checks.some((c) => c.status === "pass")).toBe(false);
+    expect(checks[checks.length - 1]).toMatchObject({
+      status: "skipped",
+      value: "not-checked",
+    });
+  });
+
+  test("bulk personal data items are rooted at pageProps", async () => {
+    const people = Array.from({ length: 8 }, (_, i) => ({
+      name: `P${i}`,
+      email: `p${i}@example.org`,
+    }));
+    const { checks } = await run(
+      { [dataUrl("/team")]: () => json({ pageProps: { people } }) },
+      [nextPage("/team")]
+    );
+    const bulk = checks.find((c) => c.name === "next-data-bulk-pii");
+    expect(bulk?.items?.every((it) => it.label?.startsWith("pageProps"))).toBe(
+      true
+    );
+  });
 });

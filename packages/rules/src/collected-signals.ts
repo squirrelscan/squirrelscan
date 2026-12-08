@@ -244,6 +244,7 @@ export function detachNextData(n: NextDataInfo | null): NextDataInfo | null {
   return {
     buildId: detached(n.buildId),
     locale: n.locale === null ? null : detached(n.locale),
+    ...(n.unreadable ? { unreadable: true } : {}),
   };
 }
 
