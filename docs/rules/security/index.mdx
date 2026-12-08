@@ -25,7 +25,7 @@ Cloud audits also run the [third-party rules](/cloud/third-party): who else load
 
 ## Security rules
 
-HTTPS, headers, and safe link practices (46 rules).
+HTTPS, headers, and safe link practices (47 rules).
 
 ## Run only these rules
 
@@ -91,6 +91,7 @@ These carry the highest severity and weight in the category.
 | [Sensitive URLs in your sitemap that answer](/rules/security/sitemap-sensitive-urls) | A sitemap is public, so an /admin/ or /staging/ entry points visitors at it. squirrel probes each sensitive-looking entry and reports those that answer. | warning | Site-wide |
 | [Sequential resource IDs: easy-to-enumerate endpoints](/rules/security/sequential-resource-ids) | An API endpoint keyed by a small integer like /api/orders/42 is easy to enumerate. squirrel flags the pattern as an IDOR advisory, sending no requests. | info | Site-wide |
 | [Serialized account data: hashes and codes in page data](/rules/security/serialized-account-data) | A page that serializes a user record into __NEXT_DATA__ or __NUXT__ publishes its password hash and codes. squirrel names the field, never the value. | error | Per-page |
+| [State-changing forms sent by GET: delete, pay, logout](/rules/security/get-state-change) | A form that deletes, pays or logs out over GET can be triggered by prefetch, crawlers and link previews. squirrel flags GET forms that look state-changing. | warning | Per-page |
 | [Subresource Integrity: which scripts need an integrity hash](/rules/security/sri) | Cross-origin scripts and stylesheets with no integrity hash can be swapped by a compromised CDN. squirrel lists every one, page by page. | warning | Per-page |
 | [Supabase Row Level Security off: tables anon can read](/rules/security/supabase-rls) | A Supabase table without Row Level Security answers anyone holding the public anon key. squirrel counts the rows each queried table shows, via HEAD. | error | Site-wide |
 | [Third-party cookies: which external domains a page loads](/rules/security/third-party-cookies) | Trackers and 1x1 pixels set cookies from domains you do not control. squirrel inventories the third-party scripts, iframes and pixels per page. | info | Per-page |
