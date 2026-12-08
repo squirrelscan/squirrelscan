@@ -20,6 +20,7 @@
 import type { SiteResourceOccurrence } from "@squirrelscan/core-contracts";
 
 import type { GroupedCheck, GroupedRule } from "./grouping";
+
 import { type UnitPageShare, unitPageShare } from "./page-share";
 
 /**

@@ -37,7 +37,6 @@ import { getScoreGrade } from "../scoring";
 /** "in the site footer, ..." from "In the site footer, ...", to sit inside a sentence. */
 const lowerFirst = (text: string): string =>
   text.charAt(0).toLowerCase() + text.slice(1);
-import { pageShareSuffix } from "../page-share";
 import {
   describeSlot,
   fixRollupLine,
@@ -76,6 +75,7 @@ import { ignoredLine, safeIgnored } from "../ignored";
 import { collectInfoChecks } from "../info-checks";
 import { lockedRuleView, lockedRulesMessage } from "../locked-rules";
 import { notCheckedLine, notCheckedRules } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import {
   privateTargetLine,
   privateTargetSkippedRules,

@@ -49,7 +49,6 @@ import {
   getGroupTitle,
   severityLabel,
 } from "../categories";
-import { pageShareSuffix } from "../page-share";
 import {
   describeRoot,
   fixRollupLine,
@@ -125,6 +124,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,

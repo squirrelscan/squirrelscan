@@ -74,7 +74,6 @@ import {
 } from "../grouping";
 import { hostRows } from "../host";
 import { ignoredLine, ignoredNoteLines } from "../ignored";
-import { pageShareSuffix } from "../page-share";
 import {
   affectedPagesSuffix,
   itemSourceView,
@@ -91,6 +90,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedDetailLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,

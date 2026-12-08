@@ -48,6 +48,7 @@ import {
 
 import type { ComponentFixGroup } from "../component-fix-groups";
 import type { GroupedCheck } from "../grouping";
+import type { UnitPageShare } from "../page-share";
 import type {
   AuditReport,
   AuditStatus,
@@ -105,7 +106,6 @@ import {
 import { ruleRuns, type RuleRun } from "../rule-runs";
 import { getScoreGrade } from "../scoring";
 import { domainAgeYears, siteProfileRows } from "../site-metadata";
-import type { UnitPageShare } from "../page-share";
 import { siteResourceFixGroups } from "../site-resource-fix-groups";
 import { isRenderableSiteResourceGroup } from "../site-resource-presentation";
 import { siteWideContext, siteWideItem } from "../site-wide-items";
