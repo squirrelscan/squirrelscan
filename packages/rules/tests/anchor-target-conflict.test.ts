@@ -273,6 +273,56 @@ describe("links/anchor-target-conflict: page language", () => {
     expect(c.status).toBe("warn");
   });
 
+  test("the same text conflicting in two languages renders both conflicts", async () => {
+    const pages: PageSpec[] = [{ url: BASE }];
+    for (const l of ["da", "nb"])
+      for (const t of ["x", "y"])
+        pages.push({ url: `https://example.com/${l}/${t}` });
+    for (const l of ["da", "nb"])
+      for (let i = 0; i < 10; i++)
+        pages.push({
+          url: `https://example.com/${l}/p${i}`,
+          links: [body(i < 8 ? `/${l}/x` : `/${l}/y`, "Bowlingsko")],
+        });
+    const c = await check(pages);
+    expect(c.status).toBe("warn");
+    const ids = (c.items ?? []).map((i) => i.id);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids.length).toBe(2);
+  });
+
+  test("a locale root page is bucketed by its language (#2483)", async () => {
+    const pages: PageSpec[] = [{ url: BASE }, { url: "https://example.com/x" }];
+    pages.push({ url: "https://example.com/nb-no/x" });
+    for (let i = 0; i < 10; i++)
+      pages.push({
+        url: `https://example.com/a${i}`,
+        links: [body("/x", "Bowlingsko")],
+      });
+    pages.push({
+      url: "https://example.com/nb-no",
+      links: [body("/nb-no/x", "Bowlingsko")],
+    });
+    const c = await check(pages);
+    expect(c.status).toBe("pass");
+  });
+
+  test("es-419 and pt_BR segments are locales", async () => {
+    const pages: PageSpec[] = [{ url: BASE }, { url: "https://example.com/x" }];
+    pages.push({ url: "https://example.com/es-419/x" });
+    for (let i = 0; i < 10; i++)
+      pages.push({
+        url: `https://example.com/a${i}`,
+        links: [body("/x", "Bowlingsko")],
+      });
+    pages.push({
+      url: "https://example.com/es-419/a",
+      links: [body("/es-419/x", "Bowlingsko")],
+    });
+    const c = await check(pages);
+    expect(c.status).toBe("pass");
+  });
+
   test("pages without a locale segment are still compared together", async () => {
     const c = await check(
       site(11, (i) => [body(i < 9 ? "/pricing" : "/plans", "Pricing")], [

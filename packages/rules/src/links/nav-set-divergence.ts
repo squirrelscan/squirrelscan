@@ -32,6 +32,7 @@ import { normalizeUrl } from "@squirrelscan/utils";
 import { createHash } from "node:crypto";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+import { localeKey } from "../shared/locale-segment";
 
 /** Crawl-wide page floor: below this there is no site navigation to compare against. */
 export const NAV_MIN_PAGES = 10;
@@ -137,22 +138,6 @@ function emptyRollup(): NavRollup {
 function groupKey(pageType: string | null): string {
   const key = pageType?.trim().toLowerCase() ?? "";
   return key === "unknown" ? "" : key;
-}
-
-const LOCALE_SEGMENT = /^[a-z]{2}(?:[-_][a-z0-9]{2,4})?$/i;
-
-/** The locale of a URL: its first path segment when that looks like one (/fr/, /pt-br/), else "". */
-function localeKey(url: string): string {
-  let path: string;
-  try {
-    path = new URL(url).pathname;
-  } catch {
-    return "";
-  }
-  const first = path.split("/")[1] ?? "";
-  return LOCALE_SEGMENT.test(first)
-    ? first.toLowerCase().replace("_", "-")
-    : "";
 }
 
 function accumulatePage(rollup: NavRollup, record: NavPageRecord): void {

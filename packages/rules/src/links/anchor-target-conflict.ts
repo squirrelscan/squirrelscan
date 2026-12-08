@@ -39,6 +39,7 @@ import {
 } from "../shared/conventional-link-labels";
 import { frontDoorTest } from "../shared/front-door";
 import { isGenericInPageLanguage } from "../shared/generic-link-phrases";
+import { localeKey } from "../shared/locale-segment";
 import { AnchorGraphBuilder, meaningfulTokens } from "./anchor-mismatch";
 
 const CHECK_NAME = "anchor-target-conflict";
@@ -122,6 +123,7 @@ function isGenericAnchor(text: string): boolean {
 
 interface AnchorUse {
   text: string;
+  language: string;
   // target -> source pages (insertion order is graph order: sorted by target, then source)
   targets: Map<string, Set<string>>;
   sources: Set<string>;
@@ -148,12 +150,10 @@ function isJudgeableTarget(graph: AnchorGraph, target: string): boolean {
 }
 
 // The anchor graph carries no `<html lang>`, so the page language is the leading locale segment of
-// the source URL (`/nb-no/`, `/da/`), reduced to its primary subtag: `da-dk` and `da-eu` are one
+// the source URL (`/nb-no/`, `/da/`, `/nb-no` for a locale root), reduced to its primary subtag: `da-dk` and `da-eu` are one
 // language. Pages without a locale segment share one bucket, as before.
-const SOURCE_LOCALE = /^\/([a-z]{2})(?:-[a-z]{2,4})?(?=\/)/i;
-
 function sourceLanguage(source: string): string {
-  return SOURCE_LOCALE.exec(getPathname(source))?.[1]?.toLowerCase() ?? "";
+  return localeKey(source).split("-")[0] ?? "";
 }
 
 function clipPath(url: string): string {
@@ -208,12 +208,18 @@ export function evaluateAnchorConflicts(
       if (isGenericAnchor(text)) continue;
       const key = pair.textKeys[i]!;
       // A word two languages share is two anchors: each language is judged on its own links.
-      const anchorKey = JSON.stringify([sourceLanguage(pair.source), key]);
+      const language = sourceLanguage(pair.source);
+      const anchorKey = JSON.stringify([language, key]);
       let use = byAnchor.get(anchorKey);
       if (!use) {
         byAnchor.set(
           anchorKey,
-          (use = { text, targets: new Map(), sources: new Set() })
+          (use = {
+            text,
+            language,
+            targets: new Map(),
+            sources: new Set(),
+          })
         );
         judgedAnchors += 1;
       }
@@ -256,8 +262,12 @@ export function evaluateAnchorConflicts(
     );
     conflicts.push({
       kind: "anchor",
-      id: `anchor: ${use.text}`,
-      label: `"${use.text}" points at ${use.targets.size} URLs: ${clipPath(norm)} (${normSources.size} of ${use.sources.size} pages) but also ${deviants
+      // Ids stay `anchor: <text>` without a locale; a locale bucket adds its language so the same
+      // text conflicting in two languages stays two items in the grouped report.
+      id: use.language
+        ? `anchor: [${use.language}] ${use.text}`
+        : `anchor: ${use.text}`,
+      label: `"${use.text}"${use.language ? ` (${use.language})` : ""} points at ${use.targets.size} URLs: ${clipPath(norm)} (${normSources.size} of ${use.sources.size} pages) but also ${deviants
         .map(([t, s]) => `${clipPath(t)} (${s.size})`)
         .join(", ")}`,
       sourcePages: examples,

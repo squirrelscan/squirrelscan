@@ -18,7 +18,7 @@ The rule is site-wide and emits a single check named `anchor-target-conflict`. I
 
 - Only contextual links count. Links inside a `nav`, `header`, `footer` or `aside` landmark are template text and are left out, as are `nofollow` links, fragment links, `rel="next"` and `rel="prev"` links and paginated URLs.
 - Anchor text is compared without case and extra whitespace.
-- Anchors are compared only among source pages of the same language, read from the leading locale segment of the page URL (`/nb-no/` and `/da-dk/` are two languages, `/da-dk/` and `/da-eu/` are one). Pages with no locale segment are compared together.
+- Anchors are compared only among source pages of the same language, read from a two-letter first path segment of the page URL, with an optional region (`/nb-no/` and `/da-dk/` are two languages, `/da-dk/` and `/da-eu/` are one). A segment such as `/hr/` or `/go/` counts as a language whether or not it is a locale. Each language reports its own conflict. Pages with no locale segment are compared together.
 - Generic anchors never count: `read more`, `learn more`, `click here`, `view all`, `next`, their translations, and conventional account and legal labels such as `Log in` and `Privacy`. They point everywhere by design.
 - Only pages that answered 2xx with HTML are targets.
 - The rule is skipped below 10 crawled pages.
