@@ -147,6 +147,15 @@ function isJudgeableTarget(graph: AnchorGraph, target: string): boolean {
   return !page.contentType || /html/i.test(page.contentType);
 }
 
+// The anchor graph carries no `<html lang>`, so the page language is the leading locale segment of
+// the source URL (`/nb-no/`, `/da/`), reduced to its primary subtag: `da-dk` and `da-eu` are one
+// language. Pages without a locale segment share one bucket, as before.
+const SOURCE_LOCALE = /^\/([a-z]{2})(?:-[a-z]{2,4})?(?=\/)/i;
+
+function sourceLanguage(source: string): string {
+  return SOURCE_LOCALE.exec(getPathname(source))?.[1]?.toLowerCase() ?? "";
+}
+
 function clipPath(url: string): string {
   const path = getPathname(url);
   return path === "" ? url : path;
@@ -198,10 +207,12 @@ export function evaluateAnchorConflicts(
       const text = pair.texts[i]!;
       if (isGenericAnchor(text)) continue;
       const key = pair.textKeys[i]!;
-      let use = byAnchor.get(key);
+      // A word two languages share is two anchors: each language is judged on its own links.
+      const anchorKey = JSON.stringify([sourceLanguage(pair.source), key]);
+      let use = byAnchor.get(anchorKey);
       if (!use) {
         byAnchor.set(
-          key,
+          anchorKey,
           (use = { text, targets: new Map(), sources: new Set() })
         );
         judgedAnchors += 1;
