@@ -22,7 +22,7 @@ The outcomes:
 - Warn when only body copy was cut: a paragraph or list item that ends in an ellipsis glued to a partial word, with no "read more" link beside it.
 - Skipped when the page is noindex (it never appears in a search result) or has no title, description or body copy to read.
 
-An ellipsis after a whole word is ordinary writing and does not fire. A word counts as whole only when the page has it elsewhere without an ellipsis right after it, so a copy of the same cut text (in `og:description`, `og:title` or a duplicate excerpt) does not excuse a mid-word cut. Quotations (`<blockquote>`, `<q>`), code, navigation and anything inside a link, such as a clickable card, are left alone.
+An ellipsis after a whole word is ordinary writing and does not fire. A word counts as whole only when the page has it elsewhere with a following word in the same field and no ellipsis (`…`, `...` or `[…]`) right after it, so the last word of a field never counts and a copy of the same cut text (in `og:description`, `og:title` or a duplicate excerpt) does not excuse a mid-word cut. Quotations (`<blockquote>`, `<q>`), code, navigation and anything inside a link, such as a clickable card, are left alone.
 
 ## How to fix it
 

@@ -55,7 +55,10 @@ const DESCRIPTION_LIMITS = new Set([
 const BODY_LIMITS = new Set([100, 120, 150, 155, 160, 200, 250, 300]);
 
 /** Trailing ellipsis in any of its common spellings, including the bracketed WordPress form. */
-const TRAILING_ELLIPSIS = /\s*(?:\[\s*(?:\.{3}|…)\s*\]|\.{3,}|…)\s*$/u;
+const ELLIPSIS_SOURCE = String.raw`\s*(?:\[\s*(?:\.{3}|…)\s*\]|\.{3,}|…)`;
+const TRAILING_ELLIPSIS = new RegExp(`${ELLIPSIS_SOURCE}\\s*$`, "u");
+/** The same spellings, matched at a fixed position (sticky). */
+const ELLIPSIS_AT = new RegExp(ELLIPSIS_SOURCE, "uy");
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** Words that cannot be the last word of a finished title or sentence. */
@@ -154,19 +157,26 @@ export function cutInsideWord(
 const TOKEN = /[\p{L}\p{N}]+/gu;
 
 /**
- * Counts the words of `source` that end on a word boundary with no ellipsis right after,
- * so a copy of the cut text ("langu…" in og:description) never vouches for itself.
+ * Counts the words of each field that end on a word boundary: a token counts only when
+ * another token follows it in the same field (a field's last token may be a hard cut) and
+ * no ellipsis spelling follows it, so a copy of the cut text never vouches for itself.
  * One linear pass: callers build it once per page, not once per block.
  */
-function wholeWordCounts(source: string): Map<string, number> {
+function wholeWordCounts(fields: readonly string[]): Map<string, number> {
   const out = new Map<string, number>();
-  const src = source.toLowerCase();
-  for (const m of src.matchAll(TOKEN)) {
-    const word = m[0];
-    if (word.length > 64) continue;
-    const end = (m.index ?? 0) + word.length;
-    if (src.startsWith("\u2026", end) || src.startsWith("...", end)) continue;
-    out.set(word, (out.get(word) ?? 0) + 1);
+  for (const field of fields) {
+    const src = field.toLowerCase();
+    let prev: { word: string; end: number } | undefined;
+    for (const m of src.matchAll(TOKEN)) {
+      const at = m.index ?? 0;
+      if (prev) {
+        ELLIPSIS_AT.lastIndex = prev.end;
+        if (!ELLIPSIS_AT.test(src))
+          out.set(prev.word, (out.get(prev.word) ?? 0) + 1);
+      }
+      prev =
+        m[0].length > 64 ? undefined : { word: m[0], end: at + m[0].length };
+    }
   }
   return out;
 }
@@ -246,10 +256,7 @@ export function judgeSerpField(
       split.glued &&
       atLimit &&
       fragment.length >= MIN_FRAGMENT &&
-      !endsOnWholeWord(
-        fragment,
-        wholeWordCounts([bodyText, ...longer].join(" "))
-      )
+      !endsOnWholeWord(fragment, wholeWordCounts([bodyText, ...longer]))
     )
       return finding("ellipsis-at-limit");
     return undefined;
@@ -303,8 +310,8 @@ export function findBodyTruncations(
     const proven = cutInsideWord(split.fragment, rest, true);
     if (!proven && !atLimit) continue;
     if (!proven) {
-      pageWords ??= wholeWordCounts(bodyText);
-      if (endsOnWholeWord(split.fragment, pageWords, wholeWordCounts(text)))
+      pageWords ??= wholeWordCounts([bodyText]);
+      if (endsOnWholeWord(split.fragment, pageWords, wholeWordCounts([text])))
         continue;
     }
     out.push({

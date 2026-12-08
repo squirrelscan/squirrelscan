@@ -169,7 +169,8 @@ describe("content/truncation-artifacts", () => {
       `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
     const badDesc = pad("Choose the right for your langu", "…");
     expect(badDesc.length).toBe(160);
-    const body = "<main><p>Choose the right for your language and country.</p></main>";
+    const body =
+      "<main><p>Choose the right for your language and country.</p></main>";
     const head = `<meta property="og:description" content="${badDesc}"><meta property="og:title" content="Choose the right for your langu…">`;
     expect(run(body, { description: badDesc, head }).status).not.toBe("pass");
     // A duplicate excerpt in the body with the same stump does not vouch either.
@@ -187,25 +188,27 @@ describe("content/truncation-artifacts", () => {
     expect(c.status).not.toBe("pass");
   });
 
-  test("whole-word body excerpt and title ending in an ellipsis pass (#2480)", () => {
-    const text =
-      `${"Notes about the release process and how our team ships fixes ".repeat(2)}to productio`.slice(
-        0,
-        100
-      );
-    // Cut the 100 character excerpt back to a whole word; the page continues after it.
-    const whole = text.slice(0, 99).padEnd(99, "x");
-    const word = "fixes";
-    const excerpt =
-      `${"Notes about the release process and how our team ships ".repeat(2)}${word}`.slice(
-        0,
-        100
-      );
-    expect(whole.length).toBe(99);
-    const c = run(
-      `<p>${"Notes about the release process and how our team ships ".repeat(2)}${word} and more.</p><p>${excerpt.slice(0, 100 - word.length)}${word}...</p>`
-    );
+  test("whole-word body excerpt ending in an ellipsis passes (#2480)", () => {
+    const excerpt = `${"Notes ".repeat(16)}done`;
+    expect(excerpt.length).toBe(100);
+    const c = run(`<p>${excerpt} and more.</p><p>${excerpt}...</p>`);
     expect(c.status).toBe("pass");
+  });
+
+  test("a bracketed [\u2026] or hard-cut og copy does not vouch for a mid-word cut (#2480)", () => {
+    const pad = (core: string, tail: string): string =>
+      `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
+    const badDesc = pad("Choose the right for your langu", "…");
+    const body =
+      "<main><p>Choose the right for your language and country.</p></main>";
+    const bracket = `<meta property="og:description" content="Choose the right for your langu[…]">`;
+    expect(run(body, { description: badDesc, head: bracket }).status).not.toBe(
+      "pass"
+    );
+    const hardCut = `<meta property="og:description" content="Choose the right for your langu"><meta property="og:title" content="Choose the right for your langu">`;
+    expect(run(body, { description: badDesc, head: hardCut }).status).not.toBe(
+      "pass"
+    );
   });
 
   test("pass: the same cut body copy with a read more link beside it", () => {
