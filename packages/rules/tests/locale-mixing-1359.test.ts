@@ -235,5 +235,47 @@ describe("i18n/locale-mixing", () => {
       );
       expect(checks.some((c) => c.name === "spelling-lang")).toBe(true);
     });
+    // Real Wikipedia pages (Rogers Centre, Bell Centre) are covered by the name probes below.
+    const probes: Array<[string, boolean]> = [
+      [
+        "<h2>Rogers Centre</h2><p>Parking is at the north center lot.</p>",
+        false,
+      ],
+      [
+        "<ul><li><a>Rogers Centre</a></li><li><a>Honda Center</a></li></ul>",
+        false,
+      ],
+      [
+        "<figcaption>Toronto Pan Am Sports Centre</figcaption><p>Visit the center.</p>",
+        false,
+      ],
+      [
+        "<h2>Northside Sports Centre</h2><p>Use the center entrance.</p>",
+        false,
+      ],
+      [
+        "<a>Centre Bell</a> <a>Terminus Centre-Ville</a><p>The center is open.</p>",
+        false,
+      ],
+      ["<p>Bell Centre was also host to games. The center is open.</p>", false],
+      [
+        "<p>Use the center entrance. Venue: Northside Sports Centre, Leeds.</p>",
+        false,
+      ],
+      ["<h2>What Colour Should I Choose?</h2><p>Pick a color.</p>", true],
+      [
+        "<h2>Find Your Favourite Colour!</h2><p>Pick a favorite color.</p>",
+        true,
+      ],
+      ["<h2>Shop By Colour.</h2><p>Pick a color.</p>", true],
+      ["<h2>Sale: Shop By Colour</h2><p>Pick a color.</p>", true],
+      ["<h2>Shop By Colour</h2><p>Pick a color you like.</p>", true],
+      ["<button>Pick Colour</button><p>Every color ships free.</p>", true],
+      ["<p>Visit the center. The Centre is open.</p>", true],
+      ["<p>Pick a color. Yes Colour matters.</p>", true],
+    ];
+    test.each(probes)("probe %s -> mixed=%p", async (html, expected) => {
+      expect(await mixed(html)).toBe(expected);
+    });
   });
 });

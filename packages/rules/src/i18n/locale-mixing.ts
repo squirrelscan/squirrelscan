@@ -107,25 +107,56 @@ const QUOTED_RE =
   /(?<!\d)"[^"\n]{1,200}"|\u201C[^\u201D\n]{1,200}\u201D|\u2018[^\u2019\n]{1,200}\u2019/g;
 const SENTENCE_RE = /[^.!?\n]{1,1000}[.!?]?/g;
 const SPELLING_TALK_RE = /\b(?:spell(?:ing|ings|ed)?|spelt)\b/i;
-// A capitalized word before the variant, with something ahead of it: a sentence-initial
-// capital ("The Centre", "Pick Colour") is just a sentence start, not a name.
-const CAP_WORD_BEFORE_RE =
-  /\S[^\n]{0,40}?\s\p{Lu}[\p{L}'\u2019-]{0,40}\s{1,3}$/u;
-const TITLE_SMALL_WORDS = new Set(
-  "a an and as at but by for in of on or the to with".split(" ")
+// Words that make a capitalized string UI copy ("Shop By Colour", "Pick Colour", "The
+// Centre") rather than a name ("Rogers Centre"). "of" is left out: names contain it.
+const UI_WORDS = new Set(
+  (
+    "a an and as at but by for in on or the to with our your my this that these those " +
+    "what which who how why when where should can will i we you it is are shop pick " +
+    "choose find select view visit see browse explore discover get buy sign learn read " +
+    "click tap use try add new yes no please welcome all more best top favourite favorite"
+  ).split(" ")
 );
+const TITLE_SMALL_WORDS = new Set(
+  "a an and as at but by for in on or the to with".split(" ")
+);
+const WORD_RE = /[\p{L}][\p{L}'\u2019-]{0,40}/gu;
 
-/** A heading-style sentence: every word but the small ones is capitalized. */
+/** A heading-style string: every word capitalized bar the small ones. */
 function isTitleCase(sentence: string): boolean {
-  const words = sentence.match(/[\p{L}][\p{L}'\u2019-]{0,40}/gu) ?? [];
-  // A heading or label has no sentence punctuation; "Venue: Northside Sports Centre, Leeds."
-  // is a sentence that names a place.
-  if (words.length < 2 || /[.!?,:;]/.test(sentence)) return false;
-  return words.every(
-    (w) => /^\p{Lu}/u.test(w) || TITLE_SMALL_WORDS.has(w.toLowerCase())
+  // Headings end in ?, ! or . and may carry a "Sale: " prefix; a comma or a further
+  // stop means a sentence ("Venue: Northside Sports Centre, Leeds.").
+  const body = sentence.trim().replace(/[.!?]$/, "");
+  const label = body.slice(body.lastIndexOf(":") + 1);
+  if (/[.!?,:;]/.test(label)) return false;
+  const words = label.match(WORD_RE) ?? [];
+  return (
+    words.length >= 2 &&
+    words.every((w) => /^\p{Lu}/u.test(w) || UI_WORDS.has(w.toLowerCase()))
+  );
+}
+
+/** Title case made of common UI words: copy that follows the page locale. */
+function isUiLabel(sentence: string): boolean {
+  return (
+    isTitleCase(sentence) &&
+    (sentence.match(WORD_RE) ?? []).some((w) => {
+      const l = w.toLowerCase();
+      return UI_WORDS.has(l) && !TITLE_SMALL_WORDS.has(l);
+    })
   );
 }
 const CAP_WORD_AFTER_RE = /^\s{1,3}\p{Lu}/u;
+const WORD_BEFORE_RE =
+  /(^|\S[^\n]{0,40}?\s)(\p{Lu}[\p{L}'\u2019-]{0,40})\s{1,3}$/u;
+
+/** A capitalized word just before the variant counts as part of a name, unless it only starts the sentence as a UI word. */
+function capBefore(before: string): boolean {
+  const m = WORD_BEFORE_RE.exec(before.trimStart());
+  if (!m) return false;
+  const atStart = (m[1] ?? "").trim() === "";
+  return !atStart || !UI_WORDS.has((m[2] ?? "").toLowerCase());
+}
 
 /**
  * Counts a spelling form, ignoring the uses that cannot follow the page locale: a variant
@@ -142,14 +173,14 @@ function countSpelling(p: SpellingPair, form: RegExp, text: string): number {
     ) {
       continue;
     }
-    const title = isTitleCase(sentence);
+    const label = isUiLabel(sentence);
     for (const m of sentence.matchAll(form)) {
       const last = m[0].split(/\s+/).pop() ?? "";
-      if (!title && /^\p{Lu}/u.test(last)) {
+      if (!label && /^\p{Lu}/u.test(last)) {
         const at = (m.index ?? 0) + m[0].length - last.length;
         const before = sentence.slice(Math.max(0, at - 60), at);
         const after = sentence.slice(at + last.length, at + last.length + 4);
-        if (CAP_WORD_BEFORE_RE.test(before) || CAP_WORD_AFTER_RE.test(after)) {
+        if (capBefore(before) || CAP_WORD_AFTER_RE.test(after)) {
           continue;
         }
       }
