@@ -101,6 +101,46 @@ function count(re: RegExp, text: string): number {
   return (text.match(re) ?? []).length;
 }
 
+// Text inside quotation marks is quoted, not the page's own voice. Bounded so a stray
+// quote cannot make the scan quadratic.
+const QUOTED_RE =
+  /"[^"\n]{1,200}"|\u201C[^\u201D\n]{1,200}\u201D|\u2018[^\u2019\n]{1,200}\u2019/g;
+const SENTENCE_RE = /[^.!?\n]{1,1000}[.!?]?/g;
+const SPELLING_TALK_RE = /\b(?:spell(?:ing|ings|ed)?|spelt|variants?)\b/i;
+const CAP_WORD_BEFORE_RE = /\b\p{Lu}[\p{L}'\u2019-]{0,40}\s{1,3}$/u;
+const CAP_WORD_AFTER_RE = /^\s{1,3}\p{Lu}/u;
+
+/**
+ * Counts a spelling form, ignoring the uses that cannot follow the page locale: a variant
+ * capitalized inside a multi-word proper noun ("Sports Centre") and a sentence that names
+ * both forms as spellings ("Center is the American spelling of centre").
+ */
+function countSpelling(p: SpellingPair, form: RegExp, text: string): number {
+  let n = 0;
+  for (const sentence of text.match(SENTENCE_RE) ?? []) {
+    if (
+      SPELLING_TALK_RE.test(sentence) &&
+      count(p.us, sentence) > 0 &&
+      count(p.uk, sentence) > 0
+    ) {
+      continue;
+    }
+    for (const m of sentence.matchAll(form)) {
+      const last = m[0].split(/\s+/).pop() ?? "";
+      if (/^\p{Lu}/u.test(last)) {
+        const at = m.index ?? 0;
+        const before = sentence.slice(Math.max(0, at - 60), at);
+        const after = sentence.slice(at + m[0].length, at + m[0].length + 4);
+        if (CAP_WORD_BEFORE_RE.test(before) || CAP_WORD_AFTER_RE.test(after)) {
+          continue;
+        }
+      }
+      n++;
+    }
+  }
+  return n;
+}
+
 const skipped = (message: string, skipReason: string): RuleResult => ({
   checks: [
     { name: "locale-mixing-skipped", status: "skipped", message, skipReason },
@@ -160,9 +200,10 @@ export const localeMixingRule: Rule = {
     const mixed: Array<{ word: string; us: number; uk: number }> = [];
     let ukOnly: string[] = [];
     let usOnly: string[] = [];
+    const spellingText = text.replace(QUOTED_RE, " ");
     for (const p of SPELLING_PAIRS) {
-      const us = count(p.us, text);
-      const uk = count(p.uk, text);
+      const us = countSpelling(p, p.us, spellingText);
+      const uk = countSpelling(p, p.uk, spellingText);
       if (us > 0 && uk > 0) mixed.push({ word: p.word, us, uk });
       else if (!p.oxford && uk > 0) ukOnly = [...ukOnly, p.word.split("/")[1]!];
       else if (!p.oxford && us > 0) usOnly = [...usOnly, p.word.split("/")[0]!];

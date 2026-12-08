@@ -167,4 +167,34 @@ describe("i18n/locale-mixing", () => {
     );
     expect(checks[0]!.status).toBe("pass");
   });
+
+  describe("spelling context (#2482)", () => {
+    const mixed = async (body: string) =>
+      (await run(body)).some((c) => c.name === "spelling-mix");
+
+    test("a multi-word proper noun and a spelling explanation are not counted", async () => {
+      expect(
+        await mixed(
+          "<p>Use the center entrance. Venue: Northside Sports Centre, Leeds. Center is the American spelling of centre.</p>"
+        )
+      ).toBe(false);
+    });
+    test("a quoted variant is not counted", async () => {
+      expect(
+        await mixed('<p>Use the center entrance. The sign says "centre".</p>')
+      ).toBe(false);
+    });
+    test("real mixing is still reported", async () => {
+      expect(
+        await mixed(
+          "<p>Use the center entrance. The cafe is in the centre.</p>"
+        )
+      ).toBe(true);
+    });
+    test("a lowercase variant next to a capitalized word still counts", async () => {
+      expect(
+        await mixed("<p>Visit the center. Leeds has a fine centre.</p>")
+      ).toBe(true);
+    });
+  });
 });
