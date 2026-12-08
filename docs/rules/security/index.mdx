@@ -25,7 +25,7 @@ Cloud audits also run the [third-party rules](/cloud/third-party): who else load
 
 ## Security rules
 
-HTTPS, headers, and safe link practices (48 rules).
+HTTPS, headers, and safe link practices (49 rules).
 
 ## Run only these rules
 
@@ -78,6 +78,7 @@ These carry the highest severity and weight in the category.
 | [Information disclosure: traces, paths and errors](/rules/security/info-disclosure) | A stack trace, filesystem path, debug page or database error in a page hands an attacker your internals. squirrel reads each crawled 2xx page for them. | warning | Per-page |
 | [Leaked API key in client-side code: how to find one](/rules/security/leaked-secrets) | An API key shipped in HTML or a bundle can be read by anyone who views source. squirrel scans every page and script against 136 key patterns. | error | Site-wide |
 | [Mixed content: HTTP resources on an HTTPS page](/rules/security/mixed-content) | An HTTPS page that loads a script or stylesheet over HTTP is not secure and browsers block it. squirrel lists every HTTP resource per page. | error | Per-page |
+| [Next.js data files exposing tokens and records](/rules/security/next-data-exposure) | Flags secrets and bulk personal data in the Next.js /_next/data JSON that squirrel fetches for each crawled page without cookies. | error | Site-wide |
 | [Open directory listing: folders open to anyone](/rules/security/directory-listing) | A server with autoindex on lists every file in a folder. On an aggressive run squirrel checks parent folders of crawled assets for a file index. | warning | Site-wide |
 | [Open redirects: parameters that send visitors anywhere](/rules/security/open-redirect) | A next, url or returnTo parameter that redirects to any host lends your domain to phishing links. squirrel sends an off-site value and reads Location. | warning | Site-wide |
 | [Password form submitted by GET: password in the URL](/rules/security/password-form-get) | A form with a password field and method=get, or no method, puts the password in the URL. squirrel checks method and formmethod on every password form. | error | Per-page |
