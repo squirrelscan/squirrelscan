@@ -3993,6 +3993,12 @@
    "form-https|info|No forms detected||"
   ]
  },
+ "security/get-state-change": {
+  "digest": "55322850100400",
+  "lines": [
+   "get-state-change|skipped|No form submitted by GET in scope on this page||"
+  ]
+ },
  "security/graphql-get-mutations": {
   "digest": "128221944866545",
   "lines": [

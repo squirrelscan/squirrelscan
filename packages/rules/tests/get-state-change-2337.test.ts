@@ -27,6 +27,7 @@ function run(body: string): CheckResult[] {
 }
 
 const PASS = [expect.objectContaining({ status: "pass" })];
+const SKIPPED = [expect.objectContaining({ status: "skipped" })];
 const named = (checks: CheckResult[], name: string) =>
   checks.find((c) => c.name === name && c.status !== "pass");
 const isPass = (checks: CheckResult[]) =>
@@ -138,7 +139,7 @@ describe("state-changing verbs", () => {
   test("a POST form is not assessed", () => {
     expect(
       run(`<form action="/delete" method="post"><button>Delete</button></form>`)
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
   });
 
   test("the query string is not the action path", () => {
@@ -193,7 +194,7 @@ describe("read-only forms", () => {
       run(
         `<form action="/items"><input type="submit" formmethod="post" value="Delete"></form>`
       )
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
   });
 
   test("a script-driven form (no method, no action) is skipped", () => {
@@ -201,10 +202,10 @@ describe("read-only forms", () => {
       run(
         `<form onsubmit="go()"><input type="email" name="email"><button>Save</button></form>`
       )
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
     expect(
       run(`<form><input type="email" name="email"><button>Save</button></form>`)
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
   });
 });
 
@@ -235,7 +236,7 @@ describe("credential forms", () => {
       run(
         `<form action="/login" method="get"><input name="email"><input type="password" name="p"><button>Log out</button></form>`
       )
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
   });
 
   test("POST credential forms are not assessed", () => {
@@ -243,16 +244,16 @@ describe("credential forms", () => {
       run(
         `<form action="/login" method="post"><input type="email" name="e"></form>`
       )
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
   });
 });
 
 describe("no assessed form", () => {
-  test("a page with no form, or only POST forms, emits nothing", () => {
-    expect(run(`<p>hi</p>`)).toEqual([]);
+  test("a page with no form, or only POST forms, is skipped as not applicable", () => {
+    expect(run(`<p>hi</p>`)).toEqual(SKIPPED);
     expect(
       run(`<form action="/x" method="post"><button>Go</button></form>`)
-    ).toEqual([]);
+    ).toEqual(SKIPPED);
   });
 });
 

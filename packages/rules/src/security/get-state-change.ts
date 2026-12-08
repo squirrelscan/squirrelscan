@@ -2,6 +2,8 @@
 
 import type { CheckItem } from "@squirrelscan/core-contracts";
 
+import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import {
@@ -243,6 +245,7 @@ export const getStateChangeRule: Rule = {
         outcome: "clean",
         clears: ["get-state-change", "get-credential-form"],
       },
+      { name: "get-state-change", outcome: "skipped" },
     ],
   },
 
@@ -379,6 +382,15 @@ export const getStateChangeRule: Rule = {
         status: "pass",
         message: "No form that looks state-changing submits by GET",
         details,
+      });
+    }
+    if (checks.length === 0) {
+      checks.push({
+        name: "get-state-change",
+        status: "skipped",
+        skipReason: CHECK_NOT_APPLICABLE_SKIP_REASON,
+        details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON },
+        message: "No form submitted by GET in scope on this page",
       });
     }
     return { checks };
