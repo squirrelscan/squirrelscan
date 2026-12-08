@@ -132,4 +132,32 @@ describe("perf/lcp-fetchpriority", () => {
     );
     expect(c.status).toBe("warn");
   });
+
+  const grid = [1, 2, 3]
+    .map((i) => `<img src="/icons/service-${i}.png" width="500" height="500">`)
+    .join("");
+
+  test("passes: preloaded CSS background hero, then a grid of 500px icons", async () => {
+    const c = await run(
+      makeCtx(
+        `<section style="background-image:url(/hero-bg.webp)"></section>${grid}`,
+        `<link rel="preload" as="image" href="/hero-bg.webp" fetchpriority="high">`
+      )
+    );
+    expect(c.status).toBe("pass");
+    expect(c.message).toBe("Hero is a preloaded background image");
+  });
+
+  test("warns: preload without fetchpriority does not clear an unrelated img", async () => {
+    const c = await run(
+      makeCtx(grid, `<link rel="preload" as="image" href="/hero-bg.webp">`)
+    );
+    expect(c.status).toBe("warn");
+  });
+
+  test("warns: real hero img still checked when nothing is preloaded", async () => {
+    const c = await run(makeCtx(`<img src="/hero.jpg">${grid}`));
+    expect(c.status).toBe("warn");
+    expect(c.items?.[0]?.id).toBe("/hero.jpg");
+  });
 });
