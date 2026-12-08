@@ -520,4 +520,39 @@ describe("run", () => {
       false
     );
   });
+
+  test("ordinary leaked user lists warn", async () => {
+    const users = Array.from({ length: 8 }, (_, i) => ({
+      id: i,
+      name: `U${i}`,
+      email: `u${i}@example.org`,
+    }));
+    const { checks } = await run(
+      { [dataUrl("/u")]: () => json({ pageProps: { users } }) },
+      [nextPage("/u")]
+    );
+    expect(
+      checks.some((c) => c.name === "next-data-bulk-pii" && c.status === "warn")
+    ).toBe(true);
+  });
+
+  test("an Elasticsearch api key is still a secret", async () => {
+    const { checks } = await run(
+      {
+        [dataUrl("/es")]: () =>
+          json({
+            pageProps: {
+              elasticsearchApiKey:
+                "VnVhQ2ZHY0JDZGJrUW0tZTVhT3g6dWkybHAyYXhUTm1zeWFrdzl0dk5udw",
+            },
+          }),
+      },
+      [nextPage("/es")]
+    );
+    expect(
+      checks.some(
+        (c) => c.name === "next-data-sensitive-fields" || c.status === "fail"
+      )
+    ).toBe(true);
+  });
 });

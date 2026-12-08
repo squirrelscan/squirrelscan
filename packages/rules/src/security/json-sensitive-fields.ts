@@ -397,6 +397,8 @@ const CREDENTIAL_SUFFIXES: ReadonlyArray<[string, CredentialClass]> = [
   ["password", "password"],
   ["privatekey", "secret"],
   ["secretkey", "secret"],
+  ["masterkey", "secret"],
+  ["adminkey", "secret"],
   ["apikey", "secret"],
   ["secret", "secret"],
   ["accesstoken", "token"],
@@ -424,29 +426,34 @@ const PUBLIC_TOKEN_KEYS = new Set([
   "captchatoken",
 ]);
 
-// Keys whose values are shipped to every browser by design: Datadog RUM
-// `clientToken`, Algolia search-only keys, publishable and analytics keys.
-const PUBLIC_KEY_SUFFIXES = [
+// Keys whose values are shipped to every browser by design, matched exactly
+// and vendor by vendor. Never a suffix: `elasticsearchApiKey`,
+// `opensearchApiKey` and Meilisearch master or admin keys are server secrets.
+const PUBLIC_KEYS = new Set([
+  // Datadog RUM
   "clienttoken",
-  "publictoken",
-  "publishabletoken",
-  "publishablekey",
-  "publishableapikey",
-  "publicapikey",
+  "datadogclienttoken",
+  "ddclienttoken",
+  // Algolia search-only key
+  "algoliasearchonlyapikey",
+  "algoliasearchapikey",
   "searchapikey",
   "searchonlyapikey",
-  "searchkey",
-  "analyticstoken",
-  "analyticsapikey",
-  "writekey",
-];
+  // Stripe publishable
+  "publishablekey",
+  "stripepublishablekey",
+  // Google browser key
+  "googlebrowserkey",
+  "googlemapsapikey",
+  "browserkey",
+]);
 
 /** The credential class a key names, or null. */
 export function credentialClass(key: string): CredentialClass | null {
   const k = normalizeKey(key);
   if (k.length === 0 || k.length > 64) return null;
   if (PUBLIC_TOKEN_KEYS.has(k)) return null;
-  if (PUBLIC_KEY_SUFFIXES.some((s) => k.endsWith(s))) return null;
+  if (PUBLIC_KEYS.has(k)) return null;
   const exact = CREDENTIAL_EXACT[k];
   if (exact) return exact;
   for (const [suffix, cls] of CREDENTIAL_SUFFIXES) {
@@ -517,6 +524,41 @@ const PERSON_NAME_KEYS = new Set([
 ]);
 const DOB_KEYS = new Set(["dob", "dateofbirth", "birthdate", "birthday"]);
 const EMAIL_KEYS = new Set(["email", "emailaddress", "mail"]);
+
+const BUSINESS_KEYS = new Set([
+  "name",
+  "title",
+  "slug",
+  "businessname",
+  "category",
+  "categories",
+  "cuisine",
+  "storename",
+  "companyname",
+  "openinghours",
+  "hours",
+  "rating",
+  "website",
+]);
+const BUSINESS_TYPE_RE =
+  /^(?:listing|place|business|store|restaurant|location|venue|dispensary|organization|localbusiness)$/i;
+
+/** A directory listing: an address with a business name or category, or a listing type. */
+function isBusinessShape(
+  obj: Record<string, unknown>,
+  normalized: string[],
+  hasAddress: boolean
+): boolean {
+  const keys = Object.keys(obj);
+  for (let i = 0; i < keys.length; i++) {
+    const k = normalized[i]!;
+    if (k === "type" || k === "kind" || k === "recordtype") {
+      const v = obj[keys[i]!];
+      if (typeof v === "string" && BUSINESS_TYPE_RE.test(v.trim())) return true;
+    }
+  }
+  return hasAddress && normalized.some((k) => BUSINESS_KEYS.has(k));
+}
 
 function isPhoneKey(k: string): boolean {
   return PHONE_KEYS.has(k) || k.endsWith("phone") || k.endsWith("phonenumber");
@@ -661,11 +703,12 @@ export interface JsonScanResult {
     distinctPhones: number;
     personalRecords: number;
     /**
-     * Objects that look like a private individual: a person-name key plus two
-     * or more of email, phone, address, birth date. Business listings (a
-     * single `name` with public contact details) are not counted.
+     * Objects with an email or phone that are not business listings (an
+     * address plus a business name or category, or a listing or place type).
      */
     individualRecords: number;
+    /** Email addresses that are bare array elements (a list of emails). */
+    bareEmails: number;
     privilegeFields: number;
     /** Field paths carrying the personal data, folded and clamped. */
     paths: string[];
@@ -718,6 +761,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
   const publicMemo = new Map<string, boolean>();
   let personalRecords = 0;
   let individualRecords = 0;
+  let bareEmails = 0;
   let privilegeFields = 0;
   let nodes = 0;
   let walkTruncated = false;
@@ -765,6 +809,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
         } else if (PII_EMAIL_RE.test(value)) {
           emails.add(fingerprint(value));
           piiPaths.add(clampPath(path));
+          if (path.endsWith("[]")) bareEmails++;
         }
       }
       continue;
@@ -859,7 +904,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       }
     }
     if (personal) personalRecords++;
-    if (personName && contactKinds.size >= 2) individualRecords++;
+    if (contactKinds.size >= 1 && !isBusinessShape(value, normalized, personal))
+      individualRecords++;
   }
 
   return {
@@ -869,6 +915,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       distinctPhones: phones.size,
       personalRecords,
       individualRecords,
+      bareEmails,
       privilegeFields,
       paths: [...piiPaths].sort().slice(0, MAX_ITEMS_PER_ENDPOINT),
     },
@@ -892,7 +939,10 @@ export function isBulkPii(pii: JsonScanResult["pii"]): boolean {
  * directories, so only records shaped like a person count.
  */
 export function isBulkIndividualPii(pii: JsonScanResult["pii"]): boolean {
-  return pii.individualRecords >= BULK_PII_MIN_RECORDS;
+  return (
+    pii.individualRecords >= BULK_PII_MIN_RECORDS ||
+    pii.bareEmails >= BULK_PII_MIN_RECORDS
+  );
 }
 
 /**
@@ -971,6 +1021,8 @@ export function scanJsonResponse(
         distinctEmails: emails.size,
         distinctPhones: 0,
         personalRecords: 0,
+        individualRecords: 0,
+        bareEmails: 0,
         privilegeFields: 0,
         paths: [],
       },
