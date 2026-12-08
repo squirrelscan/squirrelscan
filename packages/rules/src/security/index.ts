@@ -35,6 +35,7 @@ import { queryErrorFuzzRule } from "./query-error-fuzz";
 import { referrerPolicyRule } from "./referrer-policy";
 import { securityTxtRule } from "./security-txt";
 import { sequentialResourceIdsRule } from "./sequential-resource-ids";
+import { serializedAccountDataRule } from "./serialized-account-data";
 import { sitemapSensitiveUrlsRule } from "./sitemap-sensitive-urls";
 import { sriRule } from "./sri";
 import { supabaseRlsRule } from "./supabase-rls";
@@ -68,6 +69,7 @@ export const rules: Rule[] = [
   leakedSecretsRule,
   htmlCommentExposureRule,
   tokenStorageRule,
+  serializedAccountDataRule,
   thirdPartyCookiesRule,
   sriRule,
   sitemapSensitiveUrlsRule,
@@ -129,6 +131,7 @@ export {
   infoDisclosureRule,
   securityTxtRule,
   sequentialResourceIdsRule,
+  serializedAccountDataRule,
   sriRule,
   sitemapSensitiveUrlsRule,
   supabaseRlsRule,
