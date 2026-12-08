@@ -155,6 +155,35 @@ function isInertValue(value: string): boolean {
   return /^(?:[{<[$%:*]|\$\{)/.test(v) || /^\*+$/.test(v);
 }
 
+const PLACEHOLDER_WORDS: ReadonlySet<string> = new Set([
+  "demo",
+  "test",
+  "example",
+  "sample",
+  "placeholder",
+  "changeme",
+  "dummy",
+  "fake",
+  "none",
+  "null",
+  "undefined",
+  "true",
+  "false",
+]);
+
+/** A documentation or demo value (`demo`, `YOUR_API_KEY`, `xxxxxxxx`, `<token>`, `{{token}}`, `%s`) is not a leaked secret. */
+function isPlaceholderValue(value: string): boolean {
+  const v = value.trim();
+  if (PLACEHOLDER_WORDS.has(v.toLowerCase())) return true;
+  if (/^YOUR_[A-Z0-9_]{1,64}$/.test(v)) return true;
+  if (
+    /^[A-Z][A-Z0-9]{0,31}(?:_[A-Z0-9]{1,32}){0,8}_(?:KEY|TOKEN|SECRET)$/.test(v)
+  )
+    return true;
+  if (/^(.)\1{3,}$/su.test(v)) return true;
+  return /^(?:<[^>]{0,256}>|\{[^}]{0,256}\}|\$\{[^}]{0,256}\}|%s)$/.test(v);
+}
+
 /** Names whose value is an identifier built to sit in a URL: an OAuth client id is shown to every visitor. */
 const PUBLIC_NAMES: ReadonlySet<string> = new Set([
   "clientid",
@@ -212,7 +241,8 @@ function credentialValueOk(
 ): boolean {
   const v = value.trim();
   if (v.length < 4) return false;
-  if (tier === "strong") return !isPublicByDesign(name, v);
+  if (tier === "strong")
+    return !isPlaceholderValue(v) && !isPublicByDesign(name, v);
   if (PUBLIC_NAMES.has(normalizeName(name)) || AWS_KEY_ID_RE.test(v))
     return false;
   if (looksSecret()) return true;
@@ -240,7 +270,8 @@ export function sensitiveParamsOf(url: string): SensitiveParam[] {
   let count = 0;
   for (const [name, value] of parsed.searchParams) {
     if (++count > MAX_PARAMS_PER_URL) break;
-    if (seen.has(name) || isInertValue(value)) continue;
+    if (seen.has(name) || isInertValue(value) || isPlaceholderValue(value))
+      continue;
     let found: SensitiveParam | null = null;
     // One leaked-secrets scan per parameter, shared by the name and value branches.
     let secretShape: boolean | undefined;
