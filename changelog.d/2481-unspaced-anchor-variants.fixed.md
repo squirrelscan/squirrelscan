@@ -1,0 +1,1 @@
+- `links/anchor-target-conflict` no longer reports Japanese, Chinese and Thai variants of one label (`初心者向けガイド`, `初心者のためのランニングガイド`) as unrelated anchor texts: words in scripts written without spaces are now found with a word segmenter (#2481)

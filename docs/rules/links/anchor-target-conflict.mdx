@@ -22,7 +22,7 @@ The rule is site-wide and emits a single check named `anchor-target-conflict`. I
 - Only pages that answered 2xx with HTML are targets.
 - The rule is skipped below 10 crawled pages.
 - Anchor to several URLs: an anchor is reported only when one destination takes at least 70% of the pages that use that anchor. That destination is the norm, and the finding lists the deviating destinations with up to five example source pages. An even split has no norm to deviate from and is not reported.
-- URL with divergent anchors: a URL is reported when at least four anchor texts that share no word each come from at least two source pages. Anchors that share a word (`Pricing`, `Our pricing`) are one variant. The homepage is never reported here, because it is linked as `Home`, the brand name and the logo.
+- URL with divergent anchors: a URL is reported when at least four anchor texts that share no word each come from at least two source pages. Anchors that share a word (`Pricing`, `Our pricing`) are one variant. Japanese, Chinese and Thai are written without spaces, so their words are found with a word segmenter: `初心者向けガイド` and `初心者のためのランニングガイド` share `初心者` and are one variant. One-character and hiragana-only words, such as the particles `の` and `ため`, do not count as a shared word. The homepage is never reported here, because it is linked as `Home`, the brand name and the logo.
 - The link graph is bounded. A very large crawl can leave out some link pairs, and the number left out is in `details.droppedPairs`. Each page pair keeps at most eight distinct anchor texts, in the order the links appear on the page.
 
 Outcomes:
