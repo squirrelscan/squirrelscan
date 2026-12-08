@@ -181,7 +181,10 @@ export function sensitiveParamsOf(url: string): SensitiveParam[] {
 function bareUrl(url: string): string {
   try {
     const u = new URL(url);
-    return redactSecretsInUrl(`${u.origin}${maskPath(u.pathname)}`).slice(0, 200);
+    return redactSecretsInUrl(`${u.origin}${maskPath(u.pathname)}`).slice(
+      0,
+      200
+    );
   } catch {
     return "(unparsable URL)";
   }
@@ -207,7 +210,10 @@ function maskPath(pathname: string): string {
       if (EMAIL_SEGMENT_RE.test(seg)) return "[redacted]";
       const parts = seg.split(";");
       const masked = parts.map((part, i) => {
-        if (i === 0) return OPAQUE_SEGMENT_RE.test(part) && /\d/.test(part) ? "[redacted]" : part;
+        if (i === 0)
+          return OPAQUE_SEGMENT_RE.test(part) && /\d/.test(part)
+            ? "[redacted]"
+            : part;
         const eq = part.indexOf("=");
         if (eq < 0) return part;
         const name = part.slice(0, eq);

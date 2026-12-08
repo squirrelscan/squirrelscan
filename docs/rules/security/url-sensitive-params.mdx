@@ -22,7 +22,7 @@ Empty values, template placeholders (`{token}`, `${token}`, `<token>`), `*` mask
 - Warn with `N URL parameter(s) carry personal data such as an email address` (check `url-personal-params`).
 - Pass with `No sensitive data found in URL query parameters`.
 
-Each item names where the URL was found (page URL, link, form action, canonical or og:url), its origin and path, and the parameter. At most 25 items are kept per check. The value is never printed, and neither is the rest of the query string: an item shows `?<param>=[redacted]`. A path segment that looks like a secret is masked, and a parameter whose name itself looks like a secret is shown as `[redacted]`.
+Each item names where the URL was found (page URL, link, form action, canonical or og:url), its origin and path, and the parameter. At most 25 items are kept per check. The value is never printed, and neither is the rest of the query string: an item shows `?<param>=[redacted]`. A path is masked too: long opaque segments, email addresses and `;name=value` matrix parameters with a credential or personal name show as `[redacted]`, and a parameter whose name itself looks like a secret is shown as `[redacted]`.
 
 ## How to fix it
 
