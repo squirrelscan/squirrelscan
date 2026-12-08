@@ -9,14 +9,20 @@ Query strings travel far. A URL is written to server and proxy access logs, kept
 
 ## What squirrel checks
 
-The rule runs on every crawled page. It reads the page's own URL, every `a[href]` link, every `form[action]`, the canonical URL and the `og:url`, resolved against the page. Only `http:` and `https:` URLs with a query string are assessed, at most 500 distinct ones per page: the page URL, canonical and `og:url` first, then links and form actions in document order. When a page has more, the check's details carry `capped: true`. It sends no requests.
+The rule runs on every crawled page. It reads the page's own URL, every `a[href]` link, every `form[action]`, the canonical URL and the `og:url`, resolved against the page. Only `http:` and `https:` URLs of at most 8192 characters with a query string are assessed, at most 500 distinct ones per page: the page URL, canonical and `og:url` first, then links and form actions in document order. When a page has more, the check's details carry `capped: true`. It sends no requests.
 
 A parameter is flagged in two ways:
 
-- **By name.** Credential names such as `token`, `access_token`, `api_key`, `secret`, `client_secret`, `password`, `sessionid`, `jwt`, `signature` and `auth`, and any name that ends in `token`, `secret`, `password` or `apikey`. Names are compared without case, `_`, `-` or `.`. Names that mean something else are left alone: pagination cursors (`next_page_token`), CSRF and captcha tokens, nonces and unsubscribe tokens (`unsubscribe_token`). Personal data names such as `email`, `phone` and `ssn`.
-- **By value.** A value shaped like a secret is flagged whatever its parameter is called. The check reuses the detectors of [security/leaked-secrets](/rules/security/leaked-secrets) through the same URL scan it uses to redact its own findings, so the two rules agree on what looks like a key. An email-shaped value is flagged as personal data.
+- **By name, in two tiers.** Names are compared without case, `_`, `-` or `.`.
+  - **Strong names** say the value is a secret: `password`, `passwd`, `pwd`, `api_key`, `access_token`, `refresh_token`, `id_token`, `client_secret`, `secret`, `private_key`, `jwt`, `authorization`, `bearer`, `signature`, `X-Amz-Security-Token`, and any name ending in `secret`, `password` or `apikey`. Any value of 4 or more characters is flagged, unless it is a placeholder or a key that is public by design.
+  - **Ambiguous names** are also ordinary words or counters: `pass`, `auth`, `token`, `session`, `session_id`, `sessionId`, `sid`, `key`, `code`, and any other name ending in `token`. These are flagged only when the value looks like a secret: a known secret shape, or a value of 16 or more characters with letters, digits and some entropy. `pass=season`, `auth=sso`, `token=expired` and `session_id=42` are not flagged.
+  - Names that mean something else are left alone: pagination cursors (`next_page_token`), CSRF and captcha tokens, nonces and unsubscribe tokens (`unsubscribe_token`). Personal data names such as `email`, `phone` and `ssn` are flagged by name.
+  - There is no length cap on a credential value beyond the 8192-character limit on the whole URL, so long session tokens are flagged.
+- **By value.** A value shaped like a secret is flagged under any other parameter name. The check reuses the detectors of [security/leaked-secrets](/rules/security/leaked-secrets) through the same URL scan it uses to redact its own findings, so the two rules agree on what looks like a key. An email-shaped value is flagged as personal data.
 
-Empty values, template placeholders (`{token}`, `${token}`, `<token>`), `*` masks and flags (`true`, `false`, `yes`, `no`, `0`, `1`) are skipped. Ordinary parameters such as `page`, `utm_*`, `id`, `q` and `sort` are never flagged.
+Keys that are public by design are never flagged, under any name: an OAuth `client_id`, Google browser keys (`AIza...`), Stripe publishable keys (`pk_live_`, `pk_test_`) and a lone AWS access key id (`AKIA...`, `AWSAccessKeyId`, `X-Amz-Credential`). The secret half of an AWS key, and a presigned URL's `X-Amz-Security-Token`, are still flagged.
+
+Empty values, `null`, `undefined`, template placeholders (`{{token}}`, `${token}`, `<token>`), `*` masks and flags (`true`, `false`, `yes`, `no`, `0`, `1`) are skipped. Ordinary parameters such as `page`, `utm_*`, `id`, `q` and `sort` are never flagged.
 
 - Fail with `N URL parameter(s) carry a token, key, password or other secret` (check `url-sensitive-params`). Severity error.
 - Warn with `N URL parameter(s) carry personal data such as an email address` (check `url-personal-params`).

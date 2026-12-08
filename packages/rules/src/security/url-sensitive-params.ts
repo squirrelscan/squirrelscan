@@ -17,7 +17,7 @@ const PERSONAL_CHECK = "url-personal-params";
 /** Items kept per check: a site that links a token on every page must not grow the report. */
 const MAX_ITEMS = 25;
 /** Query strings longer than this are not parsed: they are attacker-sized input. */
-const MAX_URL_LENGTH = 4096;
+const MAX_URL_LENGTH = 8192;
 const MAX_PARAMS_PER_URL = 100;
 /**
  * Query-bearing URLs examined per page. The scan is synchronous and the rule time budget cannot interrupt it, so a
@@ -26,9 +26,11 @@ const MAX_PARAMS_PER_URL = 100;
 export const MAX_QUERY_URLS_PER_PAGE = 500;
 const MAX_NAME_LENGTH = 100;
 
-/** Names compared without case, `_`, `-` or `.`. */
-const CREDENTIAL_NAMES: ReadonlySet<string> = new Set([
-  "token",
+/**
+ * Strong credential names, compared without case, `_`, `-` or `.`: the name says the value is a secret, so any
+ * non-placeholder value of 4+ characters is flagged (`password=hunter2`).
+ */
+const STRONG_NAMES: ReadonlySet<string> = new Set([
   "accesstoken",
   "authtoken",
   "idtoken",
@@ -46,20 +48,35 @@ const CREDENTIAL_NAMES: ReadonlySet<string> = new Set([
   "password",
   "passwd",
   "pwd",
+  "jwt",
+  "authorization",
+  "xamzsecuritytoken",
+  "signature",
+]);
+
+/**
+ * Ambiguous names: they are also ordinary words or counters (`pass=season`, `auth=sso`, `session_id=42`), so
+ * the value must look like a secret: a known shape, or length plus entropy.
+ */
+const AMBIGUOUS_NAMES: ReadonlySet<string> = new Set([
+  "token",
   "pass",
+  "auth",
+  "session",
   "sessionid",
   "sessid",
+  "sid",
   "phpsessid",
   "jsessionid",
   "aspsessionid",
-  "jwt",
-  "signature",
-  "auth",
-  "authorization",
+  "key",
+  "code",
 ]);
 
-/** A name ending in one of these is a credential too (`user_token`, `stripe_secret`). */
-const CREDENTIAL_SUFFIXES = ["token", "secret", "password", "apikey"];
+/** A name ending in one of these is a strong credential name too (`stripe_secret`, `user_password`). */
+const STRONG_SUFFIXES = ["secret", "password", "apikey"];
+/** `user_token` and the like: a token by name, but still needs a secret-looking value. */
+const AMBIGUOUS_SUFFIXES = ["token"];
 /** Tokens that are not credentials: pagination cursors, CSRF and captcha tokens, unsubscribe ids. */
 const BENIGN_NAME_PARTS = [
   "page",
@@ -114,11 +131,21 @@ function normalizeName(name: string): string {
   return name.toLowerCase().replace(/[_\-.\s]/g, "");
 }
 
-function isCredentialName(name: string): boolean {
+type NameTier = "strong" | "ambiguous" | null;
+
+function credentialTier(name: string): NameTier {
   const n = normalizeName(name);
-  if (CREDENTIAL_NAMES.has(n)) return true;
-  if (BENIGN_NAME_PARTS.some((part) => n.includes(part))) return false;
-  return CREDENTIAL_SUFFIXES.some((suffix) => n.endsWith(suffix));
+  if (STRONG_NAMES.has(n)) return "strong";
+  if (AMBIGUOUS_NAMES.has(n)) return "ambiguous";
+  if (BENIGN_NAME_PARTS.some((part) => n.includes(part))) return null;
+  if (STRONG_SUFFIXES.some((suffix) => n.endsWith(suffix))) return "strong";
+  if (AMBIGUOUS_SUFFIXES.some((suffix) => n.endsWith(suffix)))
+    return "ambiguous";
+  return null;
+}
+
+function isCredentialName(name: string): boolean {
+  return credentialTier(name) !== null;
 }
 
 /** A template placeholder or a flag is not a value somebody could have leaked. */
@@ -173,15 +200,29 @@ function shannonEntropy(v: string): number {
 }
 
 /**
- * A credential NAME alone is not enough: `session_id=42`, `auth=sso` and `token=expired` are not secrets.
- * The value must be a known secret shape, or long, mixed letters and digits, with some entropy.
+ * Does a credential-named parameter carry a credential? A strong name needs only a real value (4+ characters, not
+ * public by design). An ambiguous name also needs a secret shape, or length, letters, digits and entropy. There is
+ * no length cap: the URL is already capped at MAX_URL_LENGTH, and an STS session token is over a thousand characters.
  */
-function valueLooksLikeCredential(name: string, value: string): boolean {
+function credentialValueOk(
+  tier: "strong" | "ambiguous",
+  name: string,
+  value: string,
+  looksSecret: () => boolean
+): boolean {
   const v = value.trim();
-  if (v.length > 512 || isPublicByDesign(name, v)) return false;
-  if (valueLooksSecret(name, v)) return true;
+  if (v.length < 4) return false;
+  if (tier === "strong") return !isPublicByDesign(name, v);
+  if (PUBLIC_NAMES.has(normalizeName(name)) || AWS_KEY_ID_RE.test(v))
+    return false;
+  if (looksSecret()) return true;
   if (v.length < 16 || /\s/.test(v)) return false;
-  return /\d/.test(v) && /[A-Za-z]/.test(v) && shannonEntropy(v) >= 3;
+  return (
+    /\d/.test(v) &&
+    /[A-Za-z]/.test(v) &&
+    shannonEntropy(v) >= 3 &&
+    !isPublicByDesign(name, v)
+  );
 }
 
 /** The sensitive parameters of one URL. Ordinary ones (page, utm_*, id, q, sort) are never returned. */
@@ -201,15 +242,16 @@ export function sensitiveParamsOf(url: string): SensitiveParam[] {
     if (++count > MAX_PARAMS_PER_URL) break;
     if (seen.has(name) || isInertValue(value)) continue;
     let found: SensitiveParam | null = null;
-    if (
-      isCredentialName(name) &&
-      (normalizeName(name) === "signature" ||
-        valueLooksLikeCredential(name, value))
-    )
+    // One leaked-secrets scan per parameter, shared by the name and value branches.
+    let secretShape: boolean | undefined;
+    const looksSecret = (): boolean =>
+      (secretShape ??= valueLooksSecret(name, value));
+    const tier = credentialTier(name);
+    if (tier && credentialValueOk(tier, name, value, looksSecret))
       found = { name, kind: "credential", reason: "name" };
     else if (PERSONAL_NAMES.has(normalizeName(name)))
       found = { name, kind: "personal", reason: "name" };
-    else if (valueLooksSecret(name, value))
+    else if (looksSecret())
       found = { name, kind: "credential", reason: "value" };
     else if (EMAIL_VALUE_RE.test(value))
       found = { name, kind: "personal", reason: "value" };

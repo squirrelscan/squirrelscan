@@ -207,8 +207,35 @@ describe("security/url-sensitive-params", () => {
   });
 
   test("a signed URL signature is still flagged by name", () => {
-    expect(sensitiveParamsOf("https://example.com/f?signature=abc")).toEqual([
+    expect(sensitiveParamsOf("https://example.com/f?signature=abcd")).toEqual([
       { name: "signature", kind: "credential", reason: "name" },
     ]);
+  });
+
+  test.each([
+    "password=hunter2",
+    "api_key=abcdefghijkl",
+    "access_token=abc123def456",
+    "jwt=zzzz1111",
+    `token=${"Zq8LmT2vXc9WbN4hJk7RdP5yGs3FaE6u".repeat(17).slice(0, 513)}`,
+    `X-Amz-Security-Token=${"Ab1/".repeat(250)}`,
+    `X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20260101%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Security-Token=${"IQoJb3JpZ2luX2Vj".repeat(60)}&X-Amz-Signature=0123456789abcdef`,
+  ])("a strong name or a long credential is flagged: %s", (query) => {
+    expect(
+      sensitiveParamsOf(`https://example.com/?${query}`).some(
+        (p) => p.kind === "credential"
+      )
+    ).toBe(true);
+  });
+
+  test.each([
+    "password=",
+    "password=null",
+    "api_key=*****",
+    "secret={{s}}",
+    "jwt=${JWT}",
+    "pwd=abc",
+  ])("a placeholder under a strong name is not flagged: %s", (query) => {
+    expect(sensitiveParamsOf(`https://example.com/?${query}`)).toEqual([]);
   });
 });

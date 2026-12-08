@@ -34,6 +34,7 @@ import { permissionsPolicyRule } from "./permissions-policy";
 import { queryErrorFuzzRule } from "./query-error-fuzz";
 import { referrerPolicyRule } from "./referrer-policy";
 import { securityTxtRule } from "./security-txt";
+import { sequentialResourceIdsRule } from "./sequential-resource-ids";
 import { sitemapSensitiveUrlsRule } from "./sitemap-sensitive-urls";
 import { sriRule } from "./sri";
 import { supabaseRlsRule } from "./supabase-rls";
@@ -91,6 +92,7 @@ export const rules: Rule[] = [
   firebaseOpenRulesRule,
   infoDisclosureRule,
   securityTxtRule,
+  sequentialResourceIdsRule,
   versionDisclosureRule,
   queryErrorFuzzRule,
   wordpressExposureRule,
@@ -128,6 +130,7 @@ export {
   referrerPolicyRule,
   infoDisclosureRule,
   securityTxtRule,
+  sequentialResourceIdsRule,
   sriRule,
   sitemapSensitiveUrlsRule,
   supabaseRlsRule,
