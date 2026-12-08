@@ -1,6 +1,6 @@
 ---
 title: "Query error pages: malformed values that leak a stack trace"
-description: "A quote, a NUL byte or a huge number in a query value that makes a page print a PHP, database or framework error. squirrel sends a fixed list of harmless tokens with GET only, one value at a time, on aggressive probing."
+description: "A quote, NUL byte or huge number in a query value that makes a page print a PHP, database or framework error. squirrel sends harmless GET tokens."
 ---
 
 ## Why an error page is a problem
