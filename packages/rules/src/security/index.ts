@@ -45,6 +45,7 @@ import { tlsCertificateRule } from "./tls-certificate";
 import { tokenStorageRule } from "./token-storage";
 import { unauthenticatedApiRule } from "./unauthenticated-api";
 import { unpaginatedApiRule } from "./unpaginated-api";
+import { urlSensitiveParamsRule } from "./url-sensitive-params";
 import { versionDisclosureRule } from "./version-disclosure";
 import { wordpressExposureRule } from "./wordpress-exposure";
 import { xContentTypeRule } from "./x-content-type";
@@ -67,6 +68,7 @@ export const rules: Rule[] = [
   formCaptchaRule,
   newTabRule,
   passwordFormGetRule,
+  urlSensitiveParamsRule,
   getStateChangeRule,
   leakedSecretsRule,
   htmlCommentExposureRule,
