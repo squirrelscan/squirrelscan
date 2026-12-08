@@ -31,7 +31,7 @@ const STRIPE = `${"sk_"}${"live_"}${"A1b2C3d4E5f6G7h8I9j0K1l2"}`;
 describe("security/url-sensitive-params", () => {
   test("flags a credential-named parameter in a link at fail", async () => {
     const checks = await runPage(
-      `<a href="/dash?access_token=abc123def456">x</a>`
+      `<a href="/dash?access_token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">x</a>`
     );
     const check = checks.find((c) => c.name === "url-sensitive-params");
     expect(check?.status).toBe("fail");
@@ -64,7 +64,7 @@ describe("security/url-sensitive-params", () => {
       redactSecretsInUrl(`https://example.com/reset/${jwt}`)
     ).not.toContain(jwt);
     const checks = await runPage(
-      `<a href="/reset/${jwt}?token=abcdefgh1234">x</a><a href="/hook?${STRIPE}=subscribed">y</a>`
+      `<a href="/reset/${jwt}?token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">x</a><a href="/hook?${STRIPE}=subscribed">y</a>`
     );
     const check = checks.find((c) => c.name === "url-sensitive-params");
     expect(check?.items?.length).toBe(2);
@@ -83,10 +83,10 @@ describe("security/url-sensitive-params", () => {
 
   test("reads form actions, canonical, og:url and the page URL", async () => {
     const checks = await runPage(
-      `<form action="/go?apikey=k1k2k3k4k5"><input name=q></form>`,
-      `<link rel="canonical" href="https://example.com/a?jwt=zzzz1111">
-       <meta property="og:url" content="https://example.com/b?secret=s3cr3t00">`,
-      "https://example.com/p?sessionid=1234abcd"
+      `<form action="/go?apikey=Xk9mQ2vL7pR4tY8wZ3nB5cD1"><input name=q></form>`,
+      `<link rel="canonical" href="https://example.com/a?jwt=Xk9mQ2vL7pR4tY8wZ3nB5cD1">
+       <meta property="og:url" content="https://example.com/b?secret=Xk9mQ2vL7pR4tY8wZ3nB5cD1">`,
+      "https://example.com/p?sessionid=Xk9mQ2vL7pR4tY8wZ3nB5cD1"
     );
     const sources = (
       checks.find((c) => c.name === "url-sensitive-params")?.items ?? []
@@ -135,7 +135,7 @@ describe("security/url-sensitive-params", () => {
       { length: n },
       (_, i) => `<a href="/l${i}?page=${i}">x</a>`
     ).join("");
-  const leak = `<a href="/dash?access_token=abc123def456">x</a>`;
+  const leak = `<a href="/dash?access_token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">x</a>`;
 
   test("exactly 500 query-bearing URLs are all read and the page is not capped", async () => {
     const checks = await runPage(benign(499) + leak);
@@ -176,11 +176,39 @@ describe("security/url-sensitive-params", () => {
   test("masks matrix credentials, opaque segments and emails in the path", async () => {
     const h = "0123456789abcdef0123456789abcdef";
     const checks = await runPage(
-      `<a href="/shop;jsessionid=${h}?token=abcdefgh1">x</a><a href="/reset/${h}${h}?token=abcdefgh1">y</a><a href="/users/jane@example.com/x?token=abcdefgh1">z</a><a href="/blog/a-normal-slug?token=abcdefgh1">w</a>`
+      `<a href="/shop;jsessionid=${h}?token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">x</a><a href="/reset/${h}${h}?token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">y</a><a href="/users/jane@example.com/x?token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">z</a><a href="/blog/a-normal-slug?token=Xk9mQ2vL7pR4tY8wZ3nB5cD1">w</a>`
     );
     const out = JSON.stringify(checks);
     expect(out).not.toContain(h);
     expect(out).not.toContain("jane@example.com");
     expect(out).toContain("/blog/a-normal-slug");
+  });
+
+  test.each([
+    [
+      "OAuth client_id",
+      "client_id=123456789012-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com",
+    ],
+    ["Google browser key", "key=AIzaSyA1234567890abcdefghijklmnopqrstuv12"],
+    ["Stripe publishable key", "key=pk_live_51H8abcdefghijklmnopqrstuvwx"],
+    ["lone AWS access key id", "AWSAccessKeyId=AKIAIOSFODNN7EXAMPLE&Expires=1"],
+  ])("a public-by-design key is not a leak: %s", (_label, query) => {
+    expect(sensitiveParamsOf(`https://example.com/?${query}`)).toEqual([]);
+  });
+
+  test.each([
+    "session_id=42",
+    "sessionId=keynote",
+    "auth=sso",
+    "pass=season",
+    "token=expired",
+  ])("a credential name with a plain value is not flagged: %s", (query) => {
+    expect(sensitiveParamsOf(`https://example.com/?${query}`)).toEqual([]);
+  });
+
+  test("a signed URL signature is still flagged by name", () => {
+    expect(sensitiveParamsOf("https://example.com/f?signature=abc")).toEqual([
+      { name: "signature", kind: "credential", reason: "name" },
+    ]);
   });
 });

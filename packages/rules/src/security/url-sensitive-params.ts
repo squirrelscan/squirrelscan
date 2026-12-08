@@ -10,7 +10,7 @@ import type { CheckItem } from "@squirrelscan/core-contracts";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
-import { redactSecretsInUrl } from "./leaked-secrets";
+import { redactSecretsInUrl, scanContentBounded } from "./leaked-secrets";
 
 const CHECK = "url-sensitive-params";
 const PERSONAL_CHECK = "url-personal-params";
@@ -128,17 +128,60 @@ function isInertValue(value: string): boolean {
   return /^(?:[{<[$%:*]|\$\{)/.test(v) || /^\*+$/.test(v);
 }
 
-/** Does a value alone look like a secret, by the leaked-secrets matchers? */
+/** Names whose value is an identifier built to sit in a URL: an OAuth client id is shown to every visitor. */
+const PUBLIC_NAMES: ReadonlySet<string> = new Set([
+  "clientid",
+  "xamzcredential",
+  "awsaccesskeyid",
+]);
+/** A lone AWS access key id (optionally with its credential scope) is an identifier, not the secret half. */
+const AWS_KEY_ID_RE = /^(?:AKIA|ASIA)[A-Z2-7]{16}(?:\/[\w\-/]{0,100})?$/;
+
+function isPublicByDesign(name: string, value: string): boolean {
+  if (PUBLIC_NAMES.has(normalizeName(name)) || AWS_KEY_ID_RE.test(value))
+    return true;
+  const { secrets } = scanContentBounded(
+    `${JSON.stringify(name)}:${JSON.stringify(value)}`,
+    "external-script"
+  );
+  return secrets.length > 0 && secrets.every((s) => s.publicByDesign);
+}
+
+/** Does a value alone look like a secret, by the leaked-secrets matchers? Public-by-design keys do not count. */
 function valueLooksSecret(name: string, value: string): boolean {
   if (value.length < 8) return false;
   try {
     const probe = new URL("https://example.com/");
     probe.searchParams.set(name, value);
     const href = probe.href;
-    return redactSecretsInUrl(href) !== href;
+    if (redactSecretsInUrl(href) === href) return false;
+    return !isPublicByDesign(name, value);
   } catch {
     return false;
   }
+}
+
+function shannonEntropy(v: string): number {
+  const counts = new Map<string, number>();
+  for (const ch of v) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let h = 0;
+  for (const c of counts.values()) {
+    const p = c / v.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
+}
+
+/**
+ * A credential NAME alone is not enough: `session_id=42`, `auth=sso` and `token=expired` are not secrets.
+ * The value must be a known secret shape, or long, mixed letters and digits, with some entropy.
+ */
+function valueLooksLikeCredential(name: string, value: string): boolean {
+  const v = value.trim();
+  if (v.length > 512 || isPublicByDesign(name, v)) return false;
+  if (valueLooksSecret(name, v)) return true;
+  if (v.length < 16 || /\s/.test(v)) return false;
+  return /\d/.test(v) && /[A-Za-z]/.test(v) && shannonEntropy(v) >= 3;
 }
 
 /** The sensitive parameters of one URL. Ordinary ones (page, utm_*, id, q, sort) are never returned. */
@@ -158,7 +201,11 @@ export function sensitiveParamsOf(url: string): SensitiveParam[] {
     if (++count > MAX_PARAMS_PER_URL) break;
     if (seen.has(name) || isInertValue(value)) continue;
     let found: SensitiveParam | null = null;
-    if (isCredentialName(name))
+    if (
+      isCredentialName(name) &&
+      (normalizeName(name) === "signature" ||
+        valueLooksLikeCredential(name, value))
+    )
       found = { name, kind: "credential", reason: "name" };
     else if (PERSONAL_NAMES.has(normalizeName(name)))
       found = { name, kind: "personal", reason: "name" };
