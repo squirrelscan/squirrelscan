@@ -11,12 +11,14 @@
 // bodies, it cannot see an `id` field inside JSON; it judges the URL alone.
 //
 // What counts. A same-origin endpoint that looks like an API (an `api`, `rest`,
-// `v1`-style or `.json` path, or a call found in script rather than a plain
-// link) whose path has a small-integer segment after a collection word
-// (`/orders/42`), or whose query string has an id-named key with a small
-// integer (`?user_id=7`). Small means 1 to 6 digits without a leading zero.
-// UUIDs, ULIDs, hashes, slugs and other opaque ids are never flagged, nor are
-// page numbers, versions, years and other counters (`/page/2`, `/v1`).
+// `v1`-style or `.json` path, or a call found in a served script file) whose
+// path has a small-integer segment after a collection word (`/orders/42`), or
+// whose query string has an id-named key with a small integer (`?user_id=7`).
+// Calls in inline `<script>` blocks are recorded with the page (`static-html`),
+// so they count only on an API-looking path. Small means 1 to 6 digits without
+// a leading zero. UUIDs, ULIDs, hashes, slugs and other opaque ids are never
+// flagged, nor are page numbers, versions, sizes, `/YYYY/MM` dates, config ids
+// (`store_id`, `lang_id`) and other counters (`/page/2`, `/top/10`, `/v1`).
 //
 // This is an advisory about a pattern, not a vulnerability: whether the server
 // checks ownership is invisible to an unauthenticated crawl.
@@ -41,6 +43,8 @@ const COUNTER_WORDS = new Set([
   "page",
   "pages",
   "p",
+  "top",
+  "resize",
   "v",
   "version",
   "versions",
@@ -103,6 +107,28 @@ const CURSOR_KEYS = new Set([
 const cursorKey = (key: string): string =>
   key.toLowerCase().replaceAll("-", "").replaceAll("_", "");
 
+// Config ids pick one of a small fixed set (a store, a country, a language);
+// they name no enumerable record. Folded like the cursor keys.
+const CONFIG_KEYS = new Set([
+  "storeid",
+  "shopid",
+  "siteid",
+  "websiteid",
+  "countryid",
+  "regionid",
+  "stateid",
+  "zoneid",
+  "langid",
+  "languageid",
+  "localeid",
+  "currencyid",
+  "channelid",
+]);
+
+// A `/YYYY/MM` date path: the year is a date part, not a record id.
+const YEAR = /^(?:19|20)\d{2}$/;
+const MONTH = /^(?:0?[1-9]|1[0-2])$/;
+
 // API words that never name a collection: `/api/42` is not a record of `api`.
 // `services` is left out, since `/api/services/42` is a services record.
 const NON_COLLECTION_API_WORDS = new Set([
@@ -115,9 +141,9 @@ const NON_COLLECTION_API_WORDS = new Set([
 
 export interface SequentialIdHit {
   url: string;
-  /** Path with the id replaced by `{id}` so one pattern groups its endpoints. */
+  /** Path with every id replaced by `{id}` so one pattern groups its endpoints. */
   pattern: string;
-  /** The id value as a string (digits only). */
+  /** The innermost id value as a string (digits only). */
   id: string;
   where: "path" | "query";
   discoveredVia: string;
@@ -157,22 +183,30 @@ export function findSequentialId(
   if (!apiPath && LINK_VIA.has(c.discoveredVia)) return null;
   if (!apiPath && c.source === "static-html") return null;
 
+  // Every id is templated, so `/users/1/orders/2` and `/users/1/orders/3`
+  // share one pattern. The innermost id is the record the URL names.
+  const parts = [...segments];
+  let id: string | undefined;
   for (let i = 1; i < segments.length; i++) {
     const raw = segments[i]!;
     if (raw.length > MAX_SEGMENT_LENGTH) continue;
     const isJson = raw.toLowerCase().endsWith(".json");
     const seg = isJson ? raw.slice(0, -5) : raw;
     if (!SMALL_INT.test(seg)) continue;
+    if (YEAR.test(seg) && MONTH.test(segments[i + 1] ?? "")) continue;
     const prev = segments[i - 1]!.toLowerCase();
     if (NON_COLLECTION_API_WORDS.has(prev)) continue;
     if (COUNTER_WORDS.has(prev) || /^v\d{1,3}$/.test(prev)) continue;
     // The collection word must be a word, not another number or an id.
     if (!/^[a-z][a-z0-9_-]{1,63}$/.test(prev)) continue;
-    const pattern = `/${[...segments.slice(0, i), isJson ? "{id}.json" : "{id}", ...segments.slice(i + 1)].join("/")}`;
+    parts[i] = isJson ? "{id}.json" : "{id}";
+    id = seg;
+  }
+  if (id !== undefined) {
     return {
       url: u.origin + u.pathname,
-      pattern,
-      id: seg,
+      pattern: `/${parts.join("/")}`,
+      id,
       where: "path",
       discoveredVia: c.discoveredVia,
     };
@@ -183,7 +217,9 @@ export function findSequentialId(
   for (const [key, value] of u.searchParams) {
     if (++n > MAX_QUERY_PARAMS) break;
     if (key.length > 64 || !ID_KEY.test(key)) continue;
-    if (CURSOR_KEYS.has(cursorKey(key)) || !SMALL_INT.test(value)) continue;
+    const folded = cursorKey(key);
+    if (CURSOR_KEYS.has(folded) || CONFIG_KEYS.has(folded)) continue;
+    if (!SMALL_INT.test(value)) continue;
     return {
       url: `${u.origin}${u.pathname}?${key}=${value}`,
       pattern: `${u.pathname}?${key}={id}`,
