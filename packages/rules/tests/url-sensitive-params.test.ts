@@ -172,4 +172,15 @@ describe("security/url-sensitive-params", () => {
       sensitiveParamsOf(`https://example.com/?token=${"a".repeat(5000)}`)
     ).toEqual([]);
   });
+
+  test("masks matrix credentials, opaque segments and emails in the path", async () => {
+    const h = "0123456789abcdef0123456789abcdef";
+    const checks = await runPage(
+      `<a href="/shop;jsessionid=${h}?token=abcdefgh1">x</a><a href="/reset/${h}${h}?token=abcdefgh1">y</a><a href="/users/jane@example.com/x?token=abcdefgh1">z</a><a href="/blog/a-normal-slug?token=abcdefgh1">w</a>`
+    );
+    const out = JSON.stringify(checks);
+    expect(out).not.toContain(h);
+    expect(out).not.toContain("jane@example.com");
+    expect(out).toContain("/blog/a-normal-slug");
+  });
 });

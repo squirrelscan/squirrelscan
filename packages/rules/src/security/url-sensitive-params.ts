@@ -181,10 +181,43 @@ export function sensitiveParamsOf(url: string): SensitiveParam[] {
 function bareUrl(url: string): string {
   try {
     const u = new URL(url);
-    return redactSecretsInUrl(`${u.origin}${u.pathname}`).slice(0, 200);
+    return redactSecretsInUrl(`${u.origin}${maskPath(u.pathname)}`).slice(0, 200);
   } catch {
     return "(unparsable URL)";
   }
+}
+
+const OPAQUE_SEGMENT_RE = /^[A-Za-z0-9_-]{24,256}$/;
+const EMAIL_SEGMENT_RE = /^[^\s@/]{1,64}@[^\s@/]{1,255}$/;
+
+/**
+ * Masks what a path can carry that the leaked-secrets matchers miss: `;name=value` matrix parameters with a
+ * credential or personal name, long opaque segments (session ids, reset tokens), and email addresses.
+ */
+function maskPath(pathname: string): string {
+  return pathname
+    .split("/")
+    .map((raw) => {
+      let seg = raw;
+      try {
+        seg = decodeURIComponent(raw);
+      } catch {
+        // keep the raw segment
+      }
+      if (EMAIL_SEGMENT_RE.test(seg)) return "[redacted]";
+      const parts = seg.split(";");
+      const masked = parts.map((part, i) => {
+        if (i === 0) return OPAQUE_SEGMENT_RE.test(part) && /\d/.test(part) ? "[redacted]" : part;
+        const eq = part.indexOf("=");
+        if (eq < 0) return part;
+        const name = part.slice(0, eq);
+        return isCredentialName(name) || PERSONAL_NAMES.has(normalizeName(name))
+          ? `${name.slice(0, MAX_NAME_LENGTH)}=[redacted]`
+          : part;
+      });
+      return masked.join(";");
+    })
+    .join("/");
 }
 
 /** A parameter name as a finding shows it: a name that is itself a secret (`?sk_live_...=1`) is never printed. */
