@@ -184,6 +184,8 @@ function pages(): SiteData["pages"] {
               chainLength: 1,
               isLoop: false,
               endsInError: false,
+              httpsToHttp: false,
+              httpToHttps: false,
             },
           }
         : {}),
