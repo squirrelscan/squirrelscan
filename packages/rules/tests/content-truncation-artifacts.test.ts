@@ -146,6 +146,45 @@ describe("content/truncation-artifacts", () => {
     expect(run(`<p>${text}...</p>`).status).toBe("warn");
   });
 
+  test("whole-word cut at a round description limit passes, a mid-word cut warns (#2480)", () => {
+    const stem =
+      "…Choose the right settings for the dashboard. Choose the right for your";
+    const page = "Choose the right for your language and country.";
+    const whole = `${stem}…`;
+    expect(whole.length).toBe(72);
+    // Pad to exactly 160 characters with whole words before the cut.
+    const pad = (core: string, tail: string): string =>
+      `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
+    const okDesc = pad("Choose the right for your", "…");
+    const badDesc = pad("Choose the right for your langu", "…");
+    expect(okDesc.length).toBe(160);
+    expect(badDesc.length).toBe(160);
+    const body = `<main><p>${page}</p></main>`;
+    expect(run(body, { description: okDesc }).status).toBe("pass");
+    expect(run(body, { description: badDesc }).status).not.toBe("pass");
+  });
+
+  test("whole-word body excerpt and title ending in an ellipsis pass (#2480)", () => {
+    const text =
+      `${"Notes about the release process and how our team ships fixes ".repeat(2)}to productio`.slice(
+        0,
+        100
+      );
+    // Cut the 100 character excerpt back to a whole word; the page continues after it.
+    const whole = text.slice(0, 99).padEnd(99, "x");
+    const word = "fixes";
+    const excerpt =
+      `${"Notes about the release process and how our team ships ".repeat(2)}${word}`.slice(
+        0,
+        100
+      );
+    expect(whole.length).toBe(99);
+    const c = run(
+      `<p>${"Notes about the release process and how our team ships ".repeat(2)}${word} and more.</p><p>${excerpt.slice(0, 100 - word.length)}${word}...</p>`
+    );
+    expect(c.status).toBe("pass");
+  });
+
   test("pass: the same cut body copy with a read more link beside it", () => {
     const text =
       `${"Notes about the release process and how our team ships fixes ".repeat(2)}to productio`.slice(

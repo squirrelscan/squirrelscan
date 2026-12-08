@@ -151,6 +151,27 @@ export function cutInsideWord(
   }
 }
 
+/**
+ * True when the word before a glued ellipsis occurs in `source` as a whole word, so the
+ * cut sat on a word boundary. A real mid-word cut (`langu…`) has no such occurrence.
+ */
+function endsOnWholeWord(fragment: string, source: string): boolean {
+  const word = /[\p{L}\p{N}]{1,64}$/u.exec(fragment.slice(-65))?.[0];
+  if (!word) return false;
+  const src = source.toLowerCase();
+  const w = word.toLowerCase();
+  for (let at = src.indexOf(w); at !== -1; at = src.indexOf(w, at + 1)) {
+    const before = at === 0 ? "" : src.charAt(at - 1);
+    const after = src.charAt(at + w.length);
+    if (
+      (before === "" || !WORD_CHAR.test(before)) &&
+      (after === "" || !WORD_CHAR.test(after))
+    )
+      return true;
+  }
+  return false;
+}
+
 function lastWord(fragment: string): string {
   return fragment.split(/\s+/).pop()?.toLowerCase() ?? "";
 }
@@ -206,7 +227,12 @@ export function judgeSerpField(
   const atLimit = limits.has(fragment.length) || limits.has(visible);
 
   if (split.hadEllipsis) {
-    if (split.glued && atLimit && fragment.length >= MIN_FRAGMENT)
+    if (
+      split.glued &&
+      atLimit &&
+      fragment.length >= MIN_FRAGMENT &&
+      !endsOnWholeWord(fragment, [bodyText, ...longer].join(" "))
+    )
       return finding("ellipsis-at-limit");
     return undefined;
   }
@@ -257,6 +283,7 @@ export function findBodyTruncations(
     const atLimit = BODY_LIMITS.has(split.fragment.length);
     const proven = cutInsideWord(split.fragment, rest, true);
     if (!proven && !atLimit) continue;
+    if (!proven && endsOnWholeWord(split.fragment, rest)) continue;
     out.push({
       field: "body",
       reason: proven ? "prefix-of-longer-text" : "ellipsis-at-limit",
