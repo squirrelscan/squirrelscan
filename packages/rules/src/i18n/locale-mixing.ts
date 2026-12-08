@@ -104,10 +104,27 @@ function count(re: RegExp, text: string): number {
 // Text inside quotation marks is quoted, not the page's own voice. Bounded so a stray
 // quote cannot make the scan quadratic.
 const QUOTED_RE =
-  /"[^"\n]{1,200}"|\u201C[^\u201D\n]{1,200}\u201D|\u2018[^\u2019\n]{1,200}\u2019/g;
+  /(?<!\d)"[^"\n]{1,200}"|\u201C[^\u201D\n]{1,200}\u201D|\u2018[^\u2019\n]{1,200}\u2019/g;
 const SENTENCE_RE = /[^.!?\n]{1,1000}[.!?]?/g;
-const SPELLING_TALK_RE = /\b(?:spell(?:ing|ings|ed)?|spelt|variants?)\b/i;
-const CAP_WORD_BEFORE_RE = /\b\p{Lu}[\p{L}'\u2019-]{0,40}\s{1,3}$/u;
+const SPELLING_TALK_RE = /\b(?:spell(?:ing|ings|ed)?|spelt)\b/i;
+// A capitalized word before the variant, with something ahead of it: a sentence-initial
+// capital ("The Centre", "Pick Colour") is just a sentence start, not a name.
+const CAP_WORD_BEFORE_RE =
+  /\S[^\n]{0,40}?\s\p{Lu}[\p{L}'\u2019-]{0,40}\s{1,3}$/u;
+const TITLE_SMALL_WORDS = new Set(
+  "a an and as at but by for in of on or the to with".split(" ")
+);
+
+/** A heading-style sentence: every word but the small ones is capitalized. */
+function isTitleCase(sentence: string): boolean {
+  const words = sentence.match(/[\p{L}][\p{L}'\u2019-]{0,40}/gu) ?? [];
+  // A heading or label has no sentence punctuation; "Venue: Northside Sports Centre, Leeds."
+  // is a sentence that names a place.
+  if (words.length < 2 || /[.!?,:;]/.test(sentence)) return false;
+  return words.every(
+    (w) => /^\p{Lu}/u.test(w) || TITLE_SMALL_WORDS.has(w.toLowerCase())
+  );
+}
 const CAP_WORD_AFTER_RE = /^\s{1,3}\p{Lu}/u;
 
 /**
@@ -125,12 +142,13 @@ function countSpelling(p: SpellingPair, form: RegExp, text: string): number {
     ) {
       continue;
     }
+    const title = isTitleCase(sentence);
     for (const m of sentence.matchAll(form)) {
       const last = m[0].split(/\s+/).pop() ?? "";
-      if (/^\p{Lu}/u.test(last)) {
-        const at = m.index ?? 0;
+      if (!title && /^\p{Lu}/u.test(last)) {
+        const at = (m.index ?? 0) + m[0].length - last.length;
         const before = sentence.slice(Math.max(0, at - 60), at);
-        const after = sentence.slice(at + m[0].length, at + m[0].length + 4);
+        const after = sentence.slice(at + last.length, at + last.length + 4);
         if (CAP_WORD_BEFORE_RE.test(before) || CAP_WORD_AFTER_RE.test(after)) {
           continue;
         }

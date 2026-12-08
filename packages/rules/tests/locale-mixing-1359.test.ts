@@ -196,5 +196,44 @@ describe("i18n/locale-mixing", () => {
         await mixed("<p>Visit the center. Leeds has a fine centre.</p>")
       ).toBe(true);
     });
+    test("title-case headings and buttons next to US copy still count", async () => {
+      expect(
+        await mixed("<h2>Shop By Colour</h2><p>Pick a color you like.</p>")
+      ).toBe(true);
+      expect(
+        await mixed(
+          "<button>Pick Colour</button><p>Every color ships free.</p>"
+        )
+      ).toBe(true);
+    });
+    test("a sentence-initial capital is not proof of a name", async () => {
+      expect(await mixed("<p>Visit the center. The Centre is open.</p>")).toBe(
+        true
+      );
+      expect(await mixed("<p>Pick a color. Yes Colour matters.</p>")).toBe(
+        true
+      );
+    });
+    test("an inch mark does not open a quote", async () => {
+      expect(
+        await mixed(
+          '<p>A 27" monitor sits in the centre, a 32" one by the center wall.</p>'
+        )
+      ).toBe(true);
+    });
+    test("variants in commerce copy does not hide mixing", async () => {
+      expect(
+        await mixed(
+          "<p>The variants list shows the colour and the color options.</p>"
+        )
+      ).toBe(true);
+    });
+    test("a title-case heading is flagged by spelling-lang too", async () => {
+      const checks = await run(
+        "<h1>Our Favourite Colours</h1><p>Visit The Centre</p>",
+        "en-US"
+      );
+      expect(checks.some((c) => c.name === "spelling-lang")).toBe(true);
+    });
   });
 });
