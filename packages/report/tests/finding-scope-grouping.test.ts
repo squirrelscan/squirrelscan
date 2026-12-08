@@ -16,7 +16,7 @@ import { groupIssuesByCategory } from "../src/grouping";
 import { pageShareTag } from "../src/page-share";
 import { siteResourceFixGroups } from "../src/site-resource-fix-groups";
 
-const ORIGIN = "https://example.test";
+const ORIGIN = "https://example.com";
 
 function occurrence(
   pageUrl: string,
@@ -90,6 +90,56 @@ describe("findingScope in grouping", () => {
     expect(grouped.findingScope).toBe("page");
     expect(siteResourceFixGroups(grouped)).toHaveLength(0);
     expect(grouped.componentFixGroups).toBeUndefined();
+  });
+});
+
+describe("findingScope on component fix groups", () => {
+  const compChecks = () =>
+    PAGES.map(
+      (p) =>
+        ({
+          name: "link-text",
+          status: "warn",
+          message: "Generic link text",
+          pageUrl: p,
+          pages: [p],
+          componentOccurrences: [
+            {
+              version: 1,
+              pageUrl: p,
+              siteOrigin: ORIGIN,
+              provenance: { source: "page-dom", rendered: true },
+              groupable: true,
+              confidence: "observed",
+              region: {
+                role: "footer",
+                nestedIn: "none",
+                structuralSignature: "region",
+              },
+              family: { key: "family", structuralSignature: "family" },
+              variant: {
+                key: "variant",
+                structuralSignature: "variant",
+                contentHash: "content",
+              },
+              element: {
+                locator: "footer>a:1",
+                structuralSignature: "element",
+              },
+              defect: {
+                kind: "link-text-generic",
+                values: { text: "Read more" },
+                valueHashes: { text: "h" },
+              },
+            },
+          ],
+        }) as unknown as CheckResult
+    );
+  test("a resource rule collapses into a component group", () => {
+    expect(rule(compChecks(), "resource").componentFixGroups?.length).toBe(1);
+  });
+  test("a page rule gets no component group", () => {
+    expect(rule(compChecks(), "page").componentFixGroups ?? []).toHaveLength(0);
   });
 });
 

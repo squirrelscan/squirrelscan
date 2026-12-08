@@ -628,7 +628,7 @@ export interface RuleMetaLite {
   weight: number;
   /**
    * Whether a finding is about one page or something shared across pages (repo#1885). Absent on
-   * reports that predate it, which read as "page": silence never collapses a finding.
+   * reports that predate it, and on rules that do not declare it: an absent value collapses like "resource" (grouping.ts), so only an explicit "page" is guarded.
    */
   findingScope?: "page" | "resource";
 }
