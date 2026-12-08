@@ -100,7 +100,7 @@ describe("runStreamingRules — canonical 518-page v1↔v2 merge gate", () => {
     // boundary. Without the rule the number is 58.
     // 58 -> 59 (#2320): security/serialized-account-data passes on all 500 pages (the fixture serialises no
     // framework payload, so it is a real pass and never a finding), which lifts the security score past
-    // one more rounding boundary, the same shape as the token-storage move above. Without the rule it is 58.
+    // one more rounding boundary, the same shape as the token-storage move above. The 59 holds with the rule unregistered too.
     expect(v1.healthScore.overall).toBe(59);
     // Per-rule finding totals live in golden/canonical-rule-totals.json, one
     // sorted line per rule, so two new-rule PRs touch different lines and

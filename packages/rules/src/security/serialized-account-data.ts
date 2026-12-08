@@ -1,7 +1,7 @@
 // security/serialized-account-data - account records serialised into framework data
 //
 // A server-rendered page hands its state to the browser as JSON or script
-// (`__NEXT_DATA__`, `window.__NUXT__`, Qwik state, Astro island props). When a
+// (`__NEXT_DATA__` and plain-JSON `window.__X__ = {...}` state globals). When a
 // page passes a whole database row through, the record can carry the account's
 // password hash, a one-time code, an API key or a session reference next to the
 // fields the page really shows. Visitors, caches and crawlers all read it.
@@ -560,7 +560,7 @@ export const serializedAccountDataRule: Rule = {
     id: "security/serialized-account-data",
     name: "Serialized Account Data in Framework Data",
     description:
-      "Flags password hashes, passwords, one-time codes, API keys and session references serialised into __NEXT_DATA__, __NUXT__ and similar framework data",
+      "Flags password hashes, passwords, one-time codes, API keys and session references serialised into __NEXT_DATA__ and plain-JSON state globals",
     solution:
       "A page that passes a whole database row to the browser publishes every column of it. Serialise an explicit allowlist of public fields (a view model or DTO) instead of the record, and select only those columns in the query. Then purge the cached copies: clear the CDN and server-render caches that held the page, and ask search engines and archives to drop it where you can. Rotating keys and forcing password resets for the accounts that were exposed follows from that, but does not stop the next page leaking the same field.",
     category: "security",
@@ -599,6 +599,9 @@ export const serializedAccountDataRule: Rule = {
       // array, so `{ id: 4, verificationCode: 1050 }` would be read as a code
       // and an id. References are not resolved, so the source is skipped.
       if (source.label === "__NUXT_DATA__") continue;
+      // Qwik's qwik/json stores object values as base-36 slot references, so an
+      // empty login store would read as a plaintext password. Skipped likewise.
+      if (source.label === "qwik/json") continue;
       const value = parsePayload(source);
       if (value === null) continue;
       for (const f of scanAccountData(value, now).findings) {

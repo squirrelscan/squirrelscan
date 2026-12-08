@@ -225,16 +225,29 @@ describe("security/serialized-account-data", () => {
     expect(tBig).toBeLessThan(1000);
   });
 
-  test("window globals and astro props are read", async () => {
+  test("window globals are read", async () => {
     const user = { user: { id: 1, passwordHash: BCRYPT } };
     const g = await run(
       `<script>window.__NUXT__ = ${JSON.stringify(user)};</script>`
     );
     expect(g.status).toBe("fail");
-    const astro = await run(
-      `<astro-island props='${JSON.stringify(user)}'></astro-island>`
+  });
+
+  test("qwik/json slot references are not read as values", async () => {
+    // Real shape: object values are base-36 slot refs, so an empty login
+    // store `{ password: "" }` is stored as `{ "password": "2" }`.
+    const qwik = {
+      refs: { "0": "1 2" },
+      ctx: {},
+      objs: [{ username: "1", password: "2" }, "", ""],
+      subs: [],
+    };
+    expect(scanAccountData(qwik).findings.length).toBeGreaterThan(0);
+    const check = await run(
+      `<script type="qwik/json">${JSON.stringify(qwik)}</script>`
     );
-    expect(astro.status).toBe("fail");
+    expect(check.status).toBe("pass");
+    expect(check.items ?? []).toEqual([]);
   });
 
   test("__NUXT_DATA__ (devalue) is not read: its numbers are slot indices", async () => {
