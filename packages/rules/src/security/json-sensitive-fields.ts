@@ -424,11 +424,29 @@ const PUBLIC_TOKEN_KEYS = new Set([
   "captchatoken",
 ]);
 
+// Keys whose values are shipped to every browser by design: Datadog RUM
+// `clientToken`, Algolia search-only keys, publishable and analytics keys.
+const PUBLIC_KEY_SUFFIXES = [
+  "clienttoken",
+  "publictoken",
+  "publishabletoken",
+  "publishablekey",
+  "publishableapikey",
+  "publicapikey",
+  "searchapikey",
+  "searchonlyapikey",
+  "searchkey",
+  "analyticstoken",
+  "analyticsapikey",
+  "writekey",
+];
+
 /** The credential class a key names, or null. */
 export function credentialClass(key: string): CredentialClass | null {
   const k = normalizeKey(key);
   if (k.length === 0 || k.length > 64) return null;
   if (PUBLIC_TOKEN_KEYS.has(k)) return null;
+  if (PUBLIC_KEY_SUFFIXES.some((s) => k.endsWith(s))) return null;
   const exact = CREDENTIAL_EXACT[k];
   if (exact) return exact;
   for (const [suffix, cls] of CREDENTIAL_SUFFIXES) {
@@ -485,6 +503,19 @@ const RECORD_ID_KEYS = new Set([
   "customerid",
   "memberid",
 ]);
+const PERSON_NAME_KEYS = new Set([
+  "firstname",
+  "lastname",
+  "fullname",
+  "givenname",
+  "familyname",
+  "surname",
+  "dob",
+  "dateofbirth",
+  "birthdate",
+  "birthday",
+]);
+const DOB_KEYS = new Set(["dob", "dateofbirth", "birthdate", "birthday"]);
 const EMAIL_KEYS = new Set(["email", "emailaddress", "mail"]);
 
 function isPhoneKey(k: string): boolean {
@@ -629,6 +660,12 @@ export interface JsonScanResult {
     distinctEmails: number;
     distinctPhones: number;
     personalRecords: number;
+    /**
+     * Objects that look like a private individual: a person-name key plus two
+     * or more of email, phone, address, birth date. Business listings (a
+     * single `name` with public contact details) are not counted.
+     */
+    individualRecords: number;
     privilegeFields: number;
     /** Field paths carrying the personal data, folded and clamped. */
     paths: string[];
@@ -680,6 +717,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
   const flaggedValues = new Set<string>();
   const publicMemo = new Map<string, boolean>();
   let personalRecords = 0;
+  let individualRecords = 0;
   let privilegeFields = 0;
   let nodes = 0;
   let walkTruncated = false;
@@ -742,11 +780,32 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           PII_EMAIL_RE.test(value[keys[i]!] as string))
     );
     let personal = false;
+    let personName = false;
+    const contactKinds = new Set<string>();
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!;
       const k = normalized[i]!;
       const child = value[key];
       const childPath = `${path}${pathSegment(key)}`;
+      if (PERSON_NAME_KEYS.has(k) && typeof child === "string" && child.trim())
+        personName = true;
+      if (
+        EMAIL_KEYS.has(k) &&
+        typeof child === "string" &&
+        PII_EMAIL_RE.test(child)
+      )
+        contactKinds.add("email");
+      if (typeof child === "string" || typeof child === "number") {
+        if (isPhoneKey(k) && String(child).replace(/\D/g, "").length >= 7)
+          contactKinds.add("phone");
+        if (PERSONAL_RECORD_KEYS.has(k) && String(child).trim())
+          contactKinds.add(DOB_KEYS.has(k) ? "dob" : "address");
+      } else if (
+        PERSONAL_RECORD_KEYS.has(k) &&
+        isPlainObject(child) &&
+        Object.keys(child).length > 0
+      )
+        contactKinds.add("address");
 
       if (
         PRIVILEGE_KEYS.has(k) &&
@@ -800,6 +859,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       }
     }
     if (personal) personalRecords++;
+    if (personName && contactKinds.size >= 2) individualRecords++;
   }
 
   return {
@@ -808,6 +868,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       distinctEmails: emails.size,
       distinctPhones: phones.size,
       personalRecords,
+      individualRecords,
       privilegeFields,
       paths: [...piiPaths].sort().slice(0, MAX_ITEMS_PER_ENDPOINT),
     },
@@ -823,6 +884,15 @@ export function isBulkPii(pii: JsonScanResult["pii"]): boolean {
     pii.distinctPhones >= BULK_PII_MIN_RECORDS ||
     pii.personalRecords >= BULK_PII_MIN_RECORDS
   );
+}
+
+/**
+ * Bulk personal data about private individuals. Stricter than `isBulkPii`: a
+ * count of emails, phones or addresses alone also matches public business
+ * directories, so only records shaped like a person count.
+ */
+export function isBulkIndividualPii(pii: JsonScanResult["pii"]): boolean {
+  return pii.individualRecords >= BULK_PII_MIN_RECORDS;
 }
 
 /**

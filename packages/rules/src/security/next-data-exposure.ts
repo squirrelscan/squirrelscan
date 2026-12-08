@@ -41,7 +41,7 @@ import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { isSuccessStatus } from "./graphql-probe";
 import {
-  isBulkPii,
+  isBulkIndividualPii,
   leakedSecretKinds,
   looksLikeJson,
   piiSummary,
@@ -447,7 +447,7 @@ export const nextDataExposureRule: Rule = {
         });
       }
 
-      if (isBulkPii(scan.pii)) {
+      if (isBulkIndividualPii(scan.pii)) {
         flagged++;
         // The walker roots paths at `$`; name the root as the sensitive-field
         // items and the docs do.

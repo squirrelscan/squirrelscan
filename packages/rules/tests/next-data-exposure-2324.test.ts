@@ -250,8 +250,10 @@ describe("run", () => {
 
   test("bulk personal data warns", async () => {
     const people = Array.from({ length: 8 }, (_, i) => ({
-      name: `P${i}`,
+      firstName: `P${i}`,
+      lastName: "Smith",
       email: `p${i}@example.org`,
+      phone: `+1 415 555 01${10 + i}`,
     }));
     const { checks } = await run(
       { [dataUrl("/team")]: () => json({ pageProps: { people } }) },
@@ -462,8 +464,10 @@ describe("run", () => {
 
   test("bulk personal data items are rooted at pageProps", async () => {
     const people = Array.from({ length: 8 }, (_, i) => ({
-      name: `P${i}`,
+      firstName: `P${i}`,
+      lastName: "Smith",
       email: `p${i}@example.org`,
+      phone: `+1 415 555 01${10 + i}`,
     }));
     const { checks } = await run(
       { [dataUrl("/team")]: () => json({ pageProps: { people } }) },
@@ -472,6 +476,48 @@ describe("run", () => {
     const bulk = checks.find((c) => c.name === "next-data-bulk-pii");
     expect(bulk?.items?.every((it) => it.label?.startsWith("pageProps"))).toBe(
       true
+    );
+  });
+
+  test("business directory listings do not count as bulk personal data", async () => {
+    const listings = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      name: `Green Shop ${i}`,
+      slug: `green-shop-${i}`,
+      email: `info${i}@shop${i}.example.com`,
+      phone: `+1 415 555 02${10 + i}`,
+      address: `${i} Main St`,
+    }));
+    const { checks } = await run(
+      { [dataUrl("/dispensaries")]: () => json({ pageProps: { listings } }) },
+      [nextPage("/dispensaries")]
+    );
+    expect(checks.some((c) => c.status === "warn" || c.status === "fail")).toBe(
+      false
+    );
+  });
+
+  test("public client tokens and search keys are not secrets", async () => {
+    const { checks } = await run(
+      {
+        [dataUrl("/watch")]: () =>
+          json({
+            pageProps: {
+              rum: {
+                applicationId: "11111111-2222-3333-4444-555555555555",
+                clientToken: "pub0123456789abcdef0123456789abcdef",
+              },
+              search: {
+                appId: "ABCDEFGHIJ",
+                searchApiKey: "0123456789abcdef0123456789abcdef",
+              },
+            },
+          }),
+      },
+      [nextPage("/watch")]
+    );
+    expect(checks.some((c) => c.status === "warn" || c.status === "fail")).toBe(
+      false
     );
   });
 });
