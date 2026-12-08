@@ -28,6 +28,7 @@
   "a11y/valid-lang",
   "a11y/video-captions",
   "a11y/zoom-disabled",
+  "content/common-misspellings",
   "perf/animated-content",
   "perf/asset-compression",
   "perf/bad-caching",
