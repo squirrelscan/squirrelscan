@@ -82,9 +82,10 @@ function isInsideFooter(el: Element): boolean {
   return el.closest("footer") !== null;
 }
 
-// Header/nav images (logos, often one per breakpoint with one hidden by CSS the
-// rule cannot see) are above the fold by position, so a lazy one still flags,
-// but they must not use up the budget meant for body images (#2479).
+// Header/nav images (logos, mega menu icons, often one per breakpoint with one
+// hidden by CSS the rule cannot see) are never judged (#2479). They still count
+// in the DOM-order window so the set of judged body images is never larger
+// than before; without layout data the rule cannot tell more than that.
 function isInsideHeaderOrNav(el: Element): boolean {
   return el.closest("header, nav") !== null;
 }
@@ -141,11 +142,11 @@ export const lazyAboveFoldRule: Rule = {
         continue;
       }
 
-      if (loading === "lazy" && src) {
+      if (loading === "lazy" && src && !isInsideHeaderOrNav(img)) {
         aboveFoldLazy.push(src);
       }
 
-      if (!isInsideHeaderOrNav(img)) imageIndex++;
+      imageIndex++;
     }
 
     if (aboveFoldLazy.length > 0) {

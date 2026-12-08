@@ -1,1 +1,1 @@
-- `perf/lazy-above-fold` no longer counts images inside `<header>`/`<nav>` (such as per-breakpoint logos) toward its three-image above-the-fold budget, so lazy body images further down the page are no longer flagged. (#2479)
+- `perf/lazy-above-fold` no longer flags lazy images inside `<header>`/`<nav>` (per-breakpoint logos, menu icons), so it raises fewer false positives. (#2479)
