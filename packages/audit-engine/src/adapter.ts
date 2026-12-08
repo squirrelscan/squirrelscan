@@ -4437,7 +4437,7 @@ export function runStreamingRules(
         pageScanBatchSize: batchSize,
         // The scalars the sitemap, hreflang and E-E-A-T site rules read (#2309), from the
         // same pages `site.pages` holds, so the rules see one universe on both paths.
-        pageViews: parsedPages.map(buildSitePageView),
+        pageViews: () => parsedPages.map(buildSitePageView),
         // Only a run with links/anchor-mismatch or links/anchor-target-conflict enabled pays for
         // the anchor graph (#110, #1372).
         anchorGraph: [

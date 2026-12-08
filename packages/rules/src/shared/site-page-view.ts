@@ -41,7 +41,13 @@ export function buildSitePageView(page: SitePage): SitePageView {
     const key = JSON.stringify([link.url, text, link.isInternal]);
     if (seen.has(key)) continue;
     seen.add(key);
-    links.push({ url: link.url, text, isInternal: link.isInternal });
+    // Reference the parsed link itself when it already has the view's shape: copying every
+    // link of every page cost ~20% heap on a large crawl.
+    links.push(
+      link.text === text
+        ? link
+        : { url: link.url, text, isInternal: link.isInternal }
+    );
   }
 
   const nodes = parsed?.schema?.raw

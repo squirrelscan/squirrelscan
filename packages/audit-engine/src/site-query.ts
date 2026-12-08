@@ -86,10 +86,11 @@ export function createSiteQuery(
     anchorGraph?: boolean;
     /**
      * One view per page of the audit universe, redirect sources included (#2309), built by
-     * `buildSitePageView` from the same pages `site.pages` holds. Omitted: `pageViews` is absent
+     * `buildSitePageView` from the same pages `site.pages` holds. Called on first read and
+     * cached, so an audit that never runs these rules builds none. Omitted: `pageViews` is absent
      * and the rules derive the views from `site.pages`.
      */
-    pageViews?: readonly SitePageView[];
+    pageViews?: () => readonly SitePageView[];
   }
 ): Effect.Effect<SiteQuery, StorageError, never> {
   return Effect.gen(function* () {
@@ -110,7 +111,8 @@ export function createSiteQuery(
     );
 
     // page_features rollups (PR-A read API). All bounded by construction.
-    const views = opts?.pageViews;
+    const buildViews = opts?.pageViews;
+    let views: readonly SitePageView[] | undefined;
     const pageCount = yield* storage.getPageFeaturesCount(crawlId);
     const homepageRow = yield* storage.getHomepageFeature(crawlId);
     const dupTitle = yield* storage.getPageFeatureDuplicateGroups(
@@ -162,7 +164,7 @@ export function createSiteQuery(
       sumTransferBytes: () => transferBytes,
       sumSecretHits: () => secretHits,
       pagesMatching: (pred) => iteratePagesMatching(storage, crawlId, pred),
-      ...(views ? { pageViews: () => views } : {}),
+      ...(buildViews ? { pageViews: () => (views ??= buildViews()) } : {}),
       outgoingEdges: () =>
         iterateOutgoingEdges(
           storage,
