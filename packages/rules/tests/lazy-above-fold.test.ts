@@ -112,3 +112,35 @@ describe("perf/lazy-above-fold false-positive fixes (#699)", () => {
     expect(checks[0].items?.some((i) => i.id === "/hero.jpg")).toBe(true);
   });
 });
+
+describe("perf/lazy-above-fold header logos (#2479)", () => {
+  test("header logos do not use up the budget: a lazy hero after three header images still flags", async () => {
+    const html = `<html><body>
+      <header><a href="/"><img src="/logo-desktop.svg"><img src="/logo-mobile.svg" class="mobile-only"></a><img src="/badge.svg"></header>
+      <h1>Welcome</h1>
+      <img src="/hero.jpg" loading="lazy">
+    </body></html>`;
+    const { checks } = await lazyAboveFoldRule.run(ctx(html));
+    expect(checks[0].status).toBe("warn");
+    expect(checks[0].items?.map((i) => i.id)).toEqual(["/hero.jpg"]);
+  });
+
+  test("nav images do not use up the budget either", async () => {
+    const html = `<html><body>
+      <nav><img src="/a.svg"><img src="/b.svg"><img src="/c.svg"></nav>
+      <img src="/1.jpg" loading="lazy">
+    </body></html>`;
+    const { checks } = await lazyAboveFoldRule.run(ctx(html));
+    expect(checks[0].status).toBe("warn");
+  });
+
+  test("a lazy logo inside the header still flags, and a body image past the budget does not", async () => {
+    const html = `<html><body>
+      <header><img src="/logo.svg" loading="lazy"></header>
+      <img src="/1.jpg"><img src="/2.jpg"><img src="/3.jpg">
+      <img src="/4.jpg" loading="lazy">
+    </body></html>`;
+    const { checks } = await lazyAboveFoldRule.run(ctx(html));
+    expect(checks[0].items?.map((i) => i.id)).toEqual(["/logo.svg"]);
+  });
+});

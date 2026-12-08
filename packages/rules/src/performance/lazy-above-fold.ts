@@ -82,6 +82,13 @@ function isInsideFooter(el: Element): boolean {
   return el.closest("footer") !== null;
 }
 
+// Header/nav images (logos, often one per breakpoint with one hidden by CSS the
+// rule cannot see) are above the fold by position, so a lazy one still flags,
+// but they must not use up the budget meant for body images (#2479).
+function isInsideHeaderOrNav(el: Element): boolean {
+  return el.closest("header, nav") !== null;
+}
+
 export const lazyAboveFoldRule: Rule = {
   meta: {
     id: "perf/lazy-above-fold",
@@ -138,7 +145,7 @@ export const lazyAboveFoldRule: Rule = {
         aboveFoldLazy.push(src);
       }
 
-      imageIndex++;
+      if (!isInsideHeaderOrNav(img)) imageIndex++;
     }
 
     if (aboveFoldLazy.length > 0) {
