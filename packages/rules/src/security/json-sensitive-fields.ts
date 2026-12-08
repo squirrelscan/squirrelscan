@@ -560,6 +560,27 @@ function isBusinessShape(
   return hasAddress && normalized.some((k) => BUSINESS_KEYS.has(k));
 }
 
+/** Parent keys whose whole subtree is a business or place record. */
+const BUSINESS_PARENT_KEYS = new Set([
+  "store",
+  "stores",
+  "business",
+  "venue",
+  "place",
+  "restaurant",
+  "dispensary",
+  "location",
+  "company",
+  "organization",
+]);
+
+/** A value that looks like a phone number: phone characters only, 7 to 15 digits. */
+function isPhoneValue(str: string): boolean {
+  if (str.length > 32 || !/^[+()\d\s.\-x]+$/i.test(str)) return false;
+  const digits = str.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 15;
+}
+
 function isPhoneKey(k: string): boolean {
   return PHONE_KEYS.has(k) || k.endsWith("phone") || k.endsWith("phonenumber");
 }
@@ -782,11 +803,14 @@ export function scanJsonValue(root: unknown): JsonScanResult {
     }
   };
 
-  const stack: Array<{ value: unknown; path: string; depth: number }> = [
-    { value: root, path: "$", depth: 0 },
-  ];
+  const stack: Array<{
+    value: unknown;
+    path: string;
+    depth: number;
+    business: boolean;
+  }> = [{ value: root, path: "$", depth: 0, business: false }];
   while (stack.length > 0) {
-    const { value, path, depth } = stack.pop()!;
+    const { value, path, depth, business } = stack.pop()!;
     if (++nodes > MAX_NODES) {
       walkTruncated = true;
       break;
@@ -797,7 +821,12 @@ export function scanJsonValue(root: unknown): JsonScanResult {
     }
     if (Array.isArray(value)) {
       for (let i = value.length - 1; i >= 0; i--)
-        stack.push({ value: value[i], path: `${path}[]`, depth: depth + 1 });
+        stack.push({
+          value: value[i],
+          path: `${path}[]`,
+          depth: depth + 1,
+          business,
+        });
       continue;
     }
     if (!isPlainObject(value)) {
@@ -825,6 +854,11 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           PII_EMAIL_RE.test(value[keys[i]!] as string))
     );
     let personal = false;
+    const children: Array<{
+      value: unknown;
+      path: string;
+      key: string;
+    }> = [];
     let personName = false;
     const contactKinds = new Set<string>();
     for (let i = 0; i < keys.length; i++) {
@@ -841,7 +875,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       )
         contactKinds.add("email");
       if (typeof child === "string" || typeof child === "number") {
-        if (isPhoneKey(k) && String(child).replace(/\D/g, "").length >= 7)
+        if (isPhoneKey(k) && isPhoneValue(String(child).trim()))
           contactKinds.add("phone");
         if (PERSONAL_RECORD_KEYS.has(k) && String(child).trim())
           contactKinds.add(DOB_KEYS.has(k) ? "dob" : "address");
@@ -876,9 +910,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           }
         }
         if (isPhoneKey(k)) {
-          const digits = str.replace(/\D/g, "");
-          if (digits.length >= 7 && digits.length <= 15) {
-            phones.add(fingerprint(digits));
+          if (isPhoneValue(str.trim())) {
+            phones.add(fingerprint(str.replace(/\D/g, "")));
             piiPaths.add(clampPath(childPath));
             continue;
           }
@@ -900,12 +933,25 @@ export function scanJsonValue(root: unknown): JsonScanResult {
         (child !== null && typeof child === "object") ||
         typeof child === "string"
       ) {
-        stack.push({ value: child, path: childPath, depth: depth + 1 });
+        children.push({ value: child, path: childPath, key: k });
       }
     }
     if (personal) personalRecords++;
-    if (contactKinds.size >= 1 && !isBusinessShape(value, normalized, personal))
+    // The address flag, not `personal`: a birth date also sets `personal`.
+    const isBusiness = isBusinessShape(
+      value,
+      normalized,
+      contactKinds.has("address")
+    );
+    if (contactKinds.size >= 1 && !business && !isBusiness)
       individualRecords++;
+    for (const c of children)
+      stack.push({
+        value: c.value,
+        path: c.path,
+        depth: depth + 1,
+        business: business || isBusiness || BUSINESS_PARENT_KEYS.has(c.key),
+      });
   }
 
   return {
@@ -1093,7 +1139,11 @@ export function piiSummary(pii: JsonScanResult["pii"]): string {
     parts.push(
       `${pii.personalRecords} record(s) with an address or date of birth`
     );
-  return parts.join(", ");
+  if (pii.individualRecords > 0)
+    parts.push(`${pii.individualRecords} record(s) with contact details`);
+  if (pii.bareEmails > 0)
+    parts.push(`${pii.bareEmails} email address(es) in a list`);
+  return parts.length > 0 ? parts.join(", ") : "personal data for many records";
 }
 
 export const jsonSensitiveFieldsRule: Rule = {
