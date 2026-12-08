@@ -1,6 +1,6 @@
 ---
-title: "Sensitive data in Next.js data files: tokens and records in pageProps"
-description: "Next.js serves getServerSideProps output as JSON at /_next/data. squirrel requests the data file of each crawled page without cookies and flags secrets and personal data in pageProps."
+title: "Next.js data files exposing tokens and records"
+description: "Flags secrets and bulk personal data in the Next.js /_next/data JSON that squirrel fetches for each crawled page without cookies."
 ---
 
 ## What the exposure is
@@ -30,7 +30,7 @@ One `GET` per page, to `/_next/data/<buildId>/<path>.json` (`/` becomes `index.j
 Only `pageProps` is judged, with the same field walker and secret patterns as [security/json-sensitive-fields](/rules/security/json-sensitive-fields):
 
 - **Fail, `next-data-sensitive-fields`**: a credential in `pageProps`: a password hash by its format, a server-side key the [leaked-secrets](/rules/security/leaked-secrets) patterns recognise, or a password, secret, token, API key, social security number, card number or CVV under a field named for it. Message: `<data file URL> carries <kinds> in pageProps, readable without credentials`.
-- **Warn, `next-data-bulk-pii`**: five or more objects that each look like a private individual: a person-name key (`firstName`, `lastName`, `fullName`, date of birth) plus at least two of email, phone, address or date of birth. Business directory listings with public contact details do not count. Public-by-design keys such as a Datadog `clientToken` or a search-only API key are not reported as secrets. Message: `<data file URL> carries personal data for many records in pageProps, readable without credentials: <summary>`.
+- **Warn, `next-data-bulk-pii`**: five or more objects that each look like a private individual: a user record with an email, a phone, an address or a date of birth, or a list of bare email addresses. Business listings (a business name or category plus an address, or a listing or place type) do not count, and only the business object's own contact fields are exempt: people listed under a company or store, such as `employees[]`, still count. Public-by-design keys such as a Datadog `clientToken` or a search-only API key are not reported as secrets. Message: `<data file URL> carries personal data for many records in pageProps, readable without credentials: <summary>`.
 - **Pass, `next-data-exposure`**: the data file of every crawled server-rendered page was requested, answered with JSON `pageProps`, and none carried either.
 - **Skipped**: probing is passive (`probing-passive`), no crawled page is a server-rendered Next.js page (`no-next-data`), the probe budget ran out (`probe-budget`), or some files were not verified (`probe-incomplete`): a data file skipped for `robots.txt` or past the ten-page limit, a `429`, a bot challenge, a `5xx`, a timeout, an answer over 1 MB, or an answer that is not JSON `pageProps` (a `404`, for example after a redeploy changed the `buildId`, a redirect or an HTML page). A run cut short is never a pass.
 

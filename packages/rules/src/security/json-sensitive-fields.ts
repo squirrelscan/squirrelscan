@@ -557,6 +557,7 @@ function isBusinessShape(
       if (typeof v === "string" && BUSINESS_TYPE_RE.test(v.trim())) return true;
     }
   }
+  if (normalized.some((k) => PERSON_NAME_KEYS.has(k))) return false;
   return hasAddress && normalized.some((k) => BUSINESS_KEYS.has(k));
 }
 
@@ -825,7 +826,9 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           value: value[i],
           path: `${path}[]`,
           depth: depth + 1,
-          business,
+          // An array under a business is not exempt: its elements must be
+          // business-shaped themselves (company.employees[] is people).
+          business: false,
         });
       continue;
     }
@@ -943,14 +946,22 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       normalized,
       contactKinds.has("address")
     );
-    if (contactKinds.size >= 1 && !business && !isBusiness)
+    // A person (name parts or a birth date) is never exempt by inheritance.
+    const inherited = business && !personName && !contactKinds.has("dob");
+    if (contactKinds.size >= 1 && !inherited && !isBusiness)
       individualRecords++;
+    // Only the business object's own sub-objects (address, geo, contact) are
+    // exempt, never arrays or people below it.
+    const exemptChildren =
+      !personName && !contactKinds.has("dob") && (inherited || isBusiness);
     for (const c of children)
       stack.push({
         value: c.value,
         path: c.path,
         depth: depth + 1,
-        business: business || isBusiness || BUSINESS_PARENT_KEYS.has(c.key),
+        business:
+          !Array.isArray(c.value) &&
+          (exemptChildren || BUSINESS_PARENT_KEYS.has(c.key)),
       });
   }
 
