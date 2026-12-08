@@ -159,8 +159,9 @@ function clipPath(url: string): string {
 // Japanese, Chinese and Thai are written without spaces between words, so `meaningfulTokens`
 // yields no words for them and every variant of one label looked unrelated (#2481). Their words
 // come from the ICU word segmenter instead. A one-character or hiragana-only word is a particle or
-// an inflection ("の", "ため"), not a topic, so it never relates two anchors.
-const WORD_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "word" });
+// an inflection ("の", "ため"), not a topic, so it never relates two anchors. The locale is pinned:
+// "und" or no locale falls back to the runtime default, which would let the verdict vary by machine.
+const WORD_SEGMENTER = new Intl.Segmenter("en", { granularity: "word" });
 const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
 
 function relatednessWords(text: string): string[] {
