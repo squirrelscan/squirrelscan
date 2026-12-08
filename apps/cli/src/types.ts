@@ -478,6 +478,8 @@ export interface ReportRuleResult {
     scope: "page" | "site";
     severity: "error" | "warning" | "info";
     weight: number;
+    /** Page-scoped vs shared finding (repo#1885); absent when the rule declares none. */
+    findingScope?: "page" | "resource";
   };
   checks: CheckResult[];
 }

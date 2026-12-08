@@ -124,6 +124,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
@@ -972,11 +973,12 @@ function PageLinks({
  * label at all) renders the sentence untouched.
  */
 function FixSentence({ unit }: { unit: ReturnType<typeof fixUnits>[number] }) {
-  const sentence = fixRollupLine(
-    unit,
-    REPORT_SOURCE_PAGES_PREVIEW,
-    (page) => getPathname(page) || "/"
-  );
+  const sentence =
+    fixRollupLine(
+      unit,
+      REPORT_SOURCE_PAGES_PREVIEW,
+      (page) => getPathname(page) || "/"
+    ) + pageShareSuffix(unit.pageShare);
   const label = describeRoot(unit);
   const at = label ? sentence.indexOf(label) : -1;
   if (!label || at < 0) return <>{sentence}</>;
@@ -1077,7 +1079,7 @@ export function SiteResourceFixCards({
                 group,
                 REPORT_SOURCE_PAGES_PREVIEW,
                 (page) => getPathname(page) || "/"
-              )}
+              ) + pageShareSuffix(group.pageShare)}
             </p>
           </div>
           <PageLinks
@@ -2108,7 +2110,12 @@ function ReportPage({
   const agentLines = agentSignalLines(report);
   const failedRun = isAuditFailed(report.status);
   const issues = flattenIssuesBySeverity(
-    groupIssuesByCategory(report.ruleResults, report.checkTallies)
+    groupIssuesByCategory(
+      report.ruleResults,
+      report.checkTallies,
+      undefined,
+      report.totalPages
+    )
   );
   const es = editorSummaryView(report.editorSummary, report);
   const priorities = es?.priorities ?? [];

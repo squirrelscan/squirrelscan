@@ -707,6 +707,9 @@ export function reconstructReport(
               scope: rule.meta.scope,
               severity: rule.meta.severity,
               weight: rule.meta.weight,
+              ...(rule.meta.findingScope !== undefined
+                ? { findingScope: rule.meta.findingScope }
+                : {}),
             },
             checks,
           }

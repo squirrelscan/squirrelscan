@@ -508,6 +508,9 @@ function toReportRuleResults(
           scope: meta.scope,
           severity: meta.severity,
           weight: meta.weight,
+          ...(meta.findingScope !== undefined
+            ? { findingScope: meta.findingScope }
+            : {}),
         },
         // Per-page rules overflow maxChecksPerRule on 500+ page crawls; fold
         // over-cap arrays into per-issue-class aggregates instead of letting
