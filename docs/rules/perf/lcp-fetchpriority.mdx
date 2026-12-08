@@ -19,7 +19,7 @@ The rule runs on every crawled page. It picks one LCP candidate: the first `<img
 
 An image counts as declared small only when both `width` and `height` parse as numbers and the larger of the two is under 300, so an undimensioned hero stays eligible. The hero is chosen by the same shared finder as [perf/lcp-hints](/rules/perf/lcp-hints). Preload matching is by absolute URL, ignoring the query string and fragment: the rule collects the `href` and every `imagesrcset` URL from each `link[rel~="preload"][as="image"]`, then compares them against the candidate's `src` and its own `srcset` URLs. A preload for some other image is no evidence about this one, so an unmatched preload elsewhere on the page does not clear the check.
 
-A CSS background hero is recognised by its preload. When the page has an image preload with `fetchpriority="high"` whose URL matches none of the first three eligible `<img>` candidates, the hero is most likely a CSS `background-image` that the page already preloads. The rule then passes with the message `Hero is a preloaded background image` and does not flag a later eager image, such as one in a services grid. A preload without `fetchpriority="high"` does not trigger this.
+A CSS background hero is recognised by its preload. When the page has an image preload with `fetchpriority="high"` whose URL matches no `<img>` or `<picture>` source anywhere on the page (a logo, a lazy image and a later eager image all count as matches), the hero is most likely a CSS `background-image` that the page already preloads. The rule then passes with the message `Hero is a preloaded background image` and does not flag a later eager image, such as one in a services grid. A preload without `fetchpriority="high"` does not trigger this.
 
 A page with no parsed document emits nothing at all.
 
@@ -37,7 +37,7 @@ Put the attribute on the one image that paints the largest above-fold element, a
 <link rel="preload" as="image" href="/hero.jpg" fetchpriority="high" />
 ```
 
-A page whose real LCP element is a CSS background image is not flagged when it preloads that image with `fetchpriority="high"`. Without that preload, the rule can still pick the wrong `<img>`, and the same holds for a page whose LCP is text. This rule picks the first eligible `<img>`, which may not be what the browser measures. Check the reported filename against a field measurement before adding the attribute.
+A page whose real LCP element is a CSS background image is not flagged when it preloads that image with `fetchpriority="high"`. A stale preload, or one limited by a `media` attribute, is still read as a background hero because the rule does not parse CSS. The hero `<img>`'s own `fetchpriority` or preload is checked first. Without that preload, the rule can still pick the wrong `<img>`, and the same holds for a page whose LCP is text. This rule picks the first eligible `<img>`, which may not be what the browser measures. Check the reported filename against a field measurement before adding the attribute.
 
 | | |
 |---|---|

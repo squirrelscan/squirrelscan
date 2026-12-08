@@ -160,8 +160,8 @@ export function isImagePreloaded(
 }
 
 /**
- * True when a high-priority image preload matches none of the eligible `<img>`
- * candidates: the hero is then most likely a CSS background that the page already
+ * True when a high-priority image preload matches no `<img>` or `<picture>`
+ * source on the page: the hero is then most likely a CSS background that the page already
  * preloads, and the eager images further down (a services grid) are not the LCP.
  * Only `fetchpriority="high"` preloads count, since that is how a page marks its hero.
  */
@@ -182,6 +182,16 @@ export function hasBackgroundHeroPreload(
     for (const k of srcsetKeys(link.getAttribute("imagesrcset"), pageUrl))
       heroKeys.add(k);
   }
-  if (heroKeys.size === 0) return false;
-  return !candidates.some((img) => isImagePreloaded(img, heroKeys, pageUrl));
+  if (heroKeys.size === 0 || candidates.length === 0) return false;
+  // A preload that matches ANY image on the page (a header logo, a lazy image, the
+  // 5th eager image, a <picture> source) is loaded through an <img>, not CSS.
+  for (const el of querySelectorAllOutsideNoscript(doc, "img, source")) {
+    const src = el.getAttribute("src");
+    const srcKey = src ? urlKey(src, pageUrl) : null;
+    if (srcKey) heroKeys.delete(srcKey);
+    for (const k of srcsetKeys(el.getAttribute("srcset"), pageUrl))
+      heroKeys.delete(k);
+    if (heroKeys.size === 0) return false;
+  }
+  return true;
 }

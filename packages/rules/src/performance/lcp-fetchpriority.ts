@@ -37,17 +37,6 @@ export const lcpFetchpriorityRule: Rule = {
     const candidates = findLcpCandidates(doc, 3);
     const candidate = candidates[0];
 
-    // A high-priority preload that matches no <img> is a CSS background hero
-    // already handled; the next eager image is not the hero.
-    if (hasBackgroundHeroPreload(doc, candidates, ctx.page.url)) {
-      checks.push({
-        name: "lcp-fetchpriority",
-        status: "pass",
-        message: "Hero is a preloaded background image",
-      });
-      return { checks };
-    }
-
     if (!candidate) {
       checks.push({
         name: "lcp-fetchpriority",
@@ -75,6 +64,17 @@ export const lcpFetchpriorityRule: Rule = {
         message: hasHighPriority
           ? "Hero image has fetchpriority='high'"
           : "Hero image is preloaded",
+      });
+      return { checks };
+    }
+
+    // A high-priority preload that matches no <img> is a CSS background hero
+    // already handled; the next eager image is not the hero.
+    if (hasBackgroundHeroPreload(doc, candidates, ctx.page.url)) {
+      checks.push({
+        name: "lcp-fetchpriority",
+        status: "pass",
+        message: "Hero is a preloaded background image",
       });
       return { checks };
     }

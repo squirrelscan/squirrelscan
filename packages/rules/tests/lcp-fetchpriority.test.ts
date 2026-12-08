@@ -160,4 +160,42 @@ describe("perf/lcp-fetchpriority", () => {
     expect(c.status).toBe("warn");
     expect(c.items?.[0]?.id).toBe("/hero.jpg");
   });
+
+  const hi = (h: string) =>
+    `<link rel="preload" as="image" href="${h}" fetchpriority="high">`;
+
+  test("warns: high preload of a header logo is not a background hero", async () => {
+    const c = await run(
+      makeCtx(
+        `<header><img src="/logo.png" width="100" height="40"></header><img src="/hero.jpg" width="1600" height="900">${grid}`,
+        hi("/logo.png")
+      )
+    );
+    expect(c.status).toBe("warn");
+  });
+
+  test("warns: high preload of a lazy image is not a background hero", async () => {
+    const c = await run(
+      makeCtx(
+        `<img src="/hero.jpg" width="1600" height="900"><img src="/below.jpg" loading="lazy" width="800" height="600">`,
+        hi("/below.jpg")
+      )
+    );
+    expect(c.status).toBe("warn");
+  });
+
+  test("warns: high preload of a 5th eager image is not a background hero", async () => {
+    const imgs = [1, 2, 3, 4, 5]
+      .map((n) => `<img src="/i${n}.jpg" width="900" height="600">`)
+      .join("");
+    const c = await run(makeCtx(imgs, hi("/i5.jpg")));
+    expect(c.status).toBe("warn");
+  });
+
+  test("keeps the hero's own fetchpriority message over the background one", async () => {
+    const c = await run(
+      makeCtx(`<img src="/hero.jpg" fetchpriority="high">`, hi("/other.jpg"))
+    );
+    expect(c.message).toBe("Hero image has fetchpriority='high'");
+  });
 });
