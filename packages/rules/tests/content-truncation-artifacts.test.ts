@@ -164,6 +164,29 @@ describe("content/truncation-artifacts", () => {
     expect(run(body, { description: badDesc }).status).not.toBe("pass");
   });
 
+  test("a copy of the cut text with an ellipsis does not vouch for a mid-word cut (#2480)", () => {
+    const pad = (core: string, tail: string): string =>
+      `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
+    const badDesc = pad("Choose the right for your langu", "…");
+    expect(badDesc.length).toBe(160);
+    const body = "<main><p>Choose the right for your language and country.</p></main>";
+    const head = `<meta property="og:description" content="${badDesc}"><meta property="og:title" content="Choose the right for your langu…">`;
+    expect(run(body, { description: badDesc, head }).status).not.toBe("pass");
+    // A duplicate excerpt in the body with the same stump does not vouch either.
+    const dup = `${body}<p>${badDesc}</p>`;
+    expect(run(dup, { description: badDesc }).status).not.toBe("pass");
+  });
+
+  test("a body excerpt cut mid-word stays flagged when another excerpt repeats the stump (#2480)", () => {
+    const lead = "Notes about the release process and how our team ships ";
+    const text = `${lead.repeat(2)}langu`.slice(0, 100);
+    const stump = `${text}…`;
+    const c = run(
+      `<p>${stump}</p><div><p>${stump}</p></div><p>The language of releases.</p>`
+    );
+    expect(c.status).not.toBe("pass");
+  });
+
   test("whole-word body excerpt and title ending in an ellipsis pass (#2480)", () => {
     const text =
       `${"Notes about the release process and how our team ships fixes ".repeat(2)}to productio`.slice(
