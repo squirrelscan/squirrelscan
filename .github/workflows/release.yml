@@ -27,8 +27,9 @@ name: Release
 # (0.0.190-beta.1 and later) require a pinned-key ECDSA P-256 signature (key id
 # in release-keys.json), or a GitHub attestation, which Turntable cannot make.
 # The maintainer signs on their own machine after the run, from the recorded
-# `release-binaries` artifact (a zip holding manifest.json and the seven
-# binaries, each matched by the sha256 in manifest.json and in SHA256SUMS), and
+# `release-binaries` artifact (a zip holding only manifest.json, SHA256SUMS and
+# the seven binaries, each matched by the sha256 in manifest.json and in
+# SHA256SUMS; LICENSE and THIRD_PARTY_NOTICES.md are in `release-notices`), and
 # attaches these assets to the release next to the files from the run. Each is
 # a DER signature, as `openssl dgst -sha256 -sign` writes it:
 #   manifest.json.sig
@@ -295,23 +296,32 @@ jobs:
             await Bun.write(`${dir}/SHA256SUMS`, lines.join("\n") + "\n");
           '
           (cd apps/cli/build && sha256sum --check --strict SHA256SUMS)
-      # One artifact under a version-independent name, holding every file the
-      # release publishes: the seven binaries, manifest.json, SHA256SUMS,
-      # LICENSE and THIRD_PARTY_NOTICES.md. The .sig files are not in it: they
+      # Two artifacts under version-independent names. `release-binaries` holds
+      # exactly the seven binaries, manifest.json and SHA256SUMS: Turntable's
+      # release lane refuses any other file in the manifest's artifact (it must
+      # be the manifest, a binary the manifest lists, or SHA256SUMS). LICENSE
+      # and THIRD_PARTY_NOTICES.md go in `release-notices`, which the GitHub
+      # release target publishes alongside. The .sig files are in neither: they
       # are made from these bytes with the pinned release key, outside this run.
       - name: Stage release assets
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          mkdir release-assets
+          mkdir release-assets release-notices
           cp apps/cli/build/squirrel-"${VERSION}"-* apps/cli/build/manifest.json apps/cli/build/SHA256SUMS \
-            LICENSE THIRD_PARTY_NOTICES.md release-assets/
-          ls -l release-assets
+            release-assets/
+          cp LICENSE THIRD_PARTY_NOTICES.md release-notices/
+          ls -l release-assets release-notices
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binaries
           path: release-assets/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notices
+          path: release-notices/
           if-no-files-found: error
       # The npm package as a recorded tarball, for the release lane's npm
       # target. The lane's npm target has one fixed dist-tag (default
@@ -451,6 +461,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binaries
+          path: release-assets
+      # LICENSE and THIRD_PARTY_NOTICES.md, published next to the binaries.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notices
           path: release-assets
       - name: Attest release artifacts
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
