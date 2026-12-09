@@ -360,14 +360,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun
       - run: bun run docs:check
-      # The code tests that read docs/ pages. CLI tests runs them too, but a
-      # docs-only change skips CLI tests, and these are the ones it can break.
-      # A new test that reads docs/ belongs in this list.
+      # The code tests that read docs/ pages and README.md. The test jobs run
+      # them too, but a docs-only change skips those, and these are the ones it
+      # can break (#2489: a stale rule count reached main this way). A new test
+      # that reads docs/ belongs in this list; scripts/ci-docs-job-2489.test.ts
+      # fails when a test named for the docs is missing from it.
       - name: Code tests that read docs pages
         run: >-
           bun test
           ./packages/rules/tests/docs-rule-pages.test.ts
           ./packages/rules/tests/docs-category-table.test.ts
+          ./packages/rules/tests/docs-index-rule-counts.test.ts
+          ./packages/rules/tests/rule-count-docs-2139.test.ts
           ./apps/cli/tests/mcp/docs-sync.test.ts
       - run: bun run docs:build
 
