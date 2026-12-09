@@ -149,10 +149,10 @@ jobs:
     name: Release quality gate
     needs: version
     runs-on: ubuntu-latest
-    # bun test alone takes 31-36 min (releases 11-12/11-13); a real stall fails here instead of at the 6 h default.
-    # No GitHub token: Turntable refuses a job that holds one with open egress, and main CI runs on Turntable, so
-    # there are no GitHub Actions results at this sha to reuse (the old #1839 reuse step is gone).
-    timeout-minutes: 75
+    # Format, lint, typecheck and the static checks. The test suite runs in the four jobs below, split the way
+    # ci.yml splits it (scripts/test-suites.ts): a Turntable sandbox lives at most 30 min and the whole suite in one
+    # job takes 31-36. No GitHub token anywhere here: Turntable refuses a job that holds one with open egress.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -168,16 +168,86 @@ jobs:
       - run: bun run typecheck
       - run: bun run notices:check
       - run: bun run audit:dependencies
-      - run: bun test
-        # per-test timeouts already default to 5 s; this catches a hook or an open handle that keeps the process alive
-        timeout-minutes: 55
-      - run: bun run test:engine
-      - run: bun run test:release
+      - run: bun run scripts/test-suites.ts --check
 
+  # The whole suite, never --affected: a release tests every file at the tagged sha.
+  cli-tests:
+    name: Release tests (CLI, report, crawler)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup-bun
+      - name: Report tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run scripts/test-suites.ts --run report
+      - name: apps/cli tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run scripts/test-suites.ts --run cli
+      - name: Crawler tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run scripts/test-suites.ts --run crawler
+
+  package-tests:
+    name: Release tests (rules, engine and the rest)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup-bun
+      - name: Rules tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run scripts/test-suites.ts --run rules
+      - name: Remaining package and script tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run scripts/test-suites.ts --run rest
+      - name: Audit engine tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run scripts/test-suites.ts --run audit-engine
+
+  engine-tests:
+    name: Release tests (audit engine goldens)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - run: bun run test:engine
+
+  release-tooling:
+    name: Release tests (release tooling)
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - run: bun run test:release
 
   build:
     name: Build release binaries
-    needs: [version, quality]
+    needs: [version, quality, cli-tests, package-tests, engine-tests, release-tooling]
     runs-on: ubuntu-latest
     permissions:
       contents: read
