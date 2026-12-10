@@ -30,6 +30,8 @@ It emits a single check named `terminology-consistency`:
 - Pass when every concept with enough uses is worded consistently. Message: `4 concept(s) are worded consistently across the site`.
 - Warn when one or two concepts have a minority spelling next to a dominant one. Fail when three or more do.
 
+Pages are compared only with pages of the same language, read from the primary subtag of `<html lang>` (`de-AT` counts as `de`). A site whose English pages say "Email" and whose German pages say "E-mail" has two norms, and neither is reported. Each language has its own floors and verdict, and pages without a usable `lang` vote together. When a site has more than one language, the message and item labels name the language (`in de pages`) and the item id ends with it, such as `email.e_mail.de`.
+
 The dominant spelling needs at least 70% of a concept's uses. Each minority spelling becomes one item, with up to ten pages: `Uses "Log in" where the site mostly says "Sign in" (82% of 140 uses)`.
 
 ## What is left out
