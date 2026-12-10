@@ -257,6 +257,33 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun
 
+      # Turntable's sandbox image has no `make` (and may lack `file`, which
+      # scripts/sign-darwin.sh calls). Install what is missing, then print every
+      # tool this job uses, so a gap shows in the log instead of as exit 127.
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          need=""
+          for t in make file curl tar jq; do command -v "$t" >/dev/null 2>&1 || need="$need $t"; done
+          if [ -n "$need" ]; then
+            echo "installing:$need"
+            if command -v apt-get >/dev/null 2>&1; then
+              SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+              $SUDO apt-get update -qq
+              # shellcheck disable=SC2086
+              $SUDO apt-get install -y -qq --no-install-recommends $need ca-certificates
+            elif command -v apk >/dev/null 2>&1; then
+              # shellcheck disable=SC2086
+              apk add --no-cache $need
+            else
+              echo "::error::missing tools:$need and no apt-get or apk to install them"
+              exit 1
+            fi
+          fi
+          for t in make file curl tar jq sha256sum bash bun; do
+            printf '%-10s %s\n' "$t" "$(command -v "$t" || echo MISSING)"
+          done
+
       # `make build-all` re-signs the darwin binaries after compiling them
       # (#2310). The signature is AD-HOC (scripts/sign-darwin.sh passes no
       # certificate), so this job needs no secret and runs on Turntable. It
@@ -286,7 +313,11 @@ jobs:
       - name: Build all platforms
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: make build-all VERSION="$VERSION"
+        # `-o ci`: build-all depends on `ci` (format, lint, typecheck and the
+        # whole test suite again). The quality and test jobs this job needs
+        # already ran all of that at this sha, and re-running it here would push
+        # the job past Turntable's 30-minute sandbox limit.
+        run: make -o ci build-all VERSION="$VERSION"
       # Signing happens inside `make build-all`, so the hashes below are taken
       # from the signed bytes. Never move this step above the build.
       - name: Generate manifest
