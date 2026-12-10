@@ -24,7 +24,7 @@ runtime dependency closure of `apps/cli`.
 | `consola@3.4.2` | MIT | [source](https://github.com/unjs/consola) |
 | `content-type@1.0.5` | MIT | [source](https://github.com/jshttp/content-type) |
 | `css-select@7.0.0` | BSD-2-Clause | [source](https://github.com/fb55/css-select) |
-| `css-what@8.0.0` | BSD-2-Clause | [source](https://github.com/fb55/css-what) |
+| `css-what@8.1.0` | BSD-2-Clause | [source](https://github.com/fb55/css-what) |
 | `cssom@0.5.0` | MIT | [source](https://github.com/NV/CSSOM) |
 | `dom-serializer@2.0.0` | MIT | [source](https://github.com/cheeriojs/dom-serializer) |
 | `dom-serializer@3.1.1` | MIT | [source](https://github.com/cheeriojs/dom-serializer) |
@@ -151,7 +151,7 @@ Packages: `smol-toml@1.9.0`
 
 ### LICENSE (0e57eeaccc07)
 
-Packages: `css-select@7.0.0`, `css-what@8.0.0`, `domelementtype@2.3.0`, `domelementtype@3.0.0`, `domhandler@5.0.3`, `domhandler@6.0.1`, `domutils@3.2.2`, `domutils@4.0.2`, `entities@4.5.0`, `entities@7.0.1`, `entities@8.0.0`, `nth-check@3.0.1`
+Packages: `css-select@7.0.0`, `css-what@8.1.0`, `domelementtype@2.3.0`, `domelementtype@3.0.0`, `domhandler@5.0.3`, `domhandler@6.0.1`, `domutils@3.2.2`, `domutils@4.0.2`, `entities@4.5.0`, `entities@7.0.1`, `entities@8.0.0`, `nth-check@3.0.1`
 
     Copyright (c) Felix Böhm
     All rights reserved.
