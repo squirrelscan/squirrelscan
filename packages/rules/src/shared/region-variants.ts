@@ -53,7 +53,7 @@ export function identity(url: string, base?: string): string | null {
 }
 
 /** Primary language subtag (`en` in `en-gb`), or null for `x-default` and junk. */
-function primaryLanguage(hreflang: string): string | null {
+export function primaryLanguage(hreflang: string): string | null {
   const value = hreflang.trim().toLowerCase();
   if (!value || value === "x-default") return null;
   return value.split(/[-_]/)[0] || null;

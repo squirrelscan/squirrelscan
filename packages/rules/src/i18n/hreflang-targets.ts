@@ -18,6 +18,7 @@ import type {
 } from "../types";
 
 import { didRedirect, documentUrl } from "../shared/redirect-evidence";
+import { primaryLanguage } from "../shared/region-variants";
 import {
   buildHreflangSignal,
   type HreflangPageSignal,
@@ -183,6 +184,13 @@ export const hreflangTargetsRule: Rule = {
       const alternates = signalOf(source).alternates;
       if (alternates.length === 0) continue;
       const sourceIds = pageIdentities(source);
+      const ownLanguages = new Set<string>();
+      for (const own of alternates) {
+        const lang = primaryLanguage(own.hreflang);
+        if (lang && sourceIds.has(normalizePageUrl(own.href))) {
+          ownLanguages.add(lang);
+        }
+      }
       const seenPairs = new Set<string>();
 
       for (const alt of alternates) {
@@ -255,7 +263,14 @@ export const hreflangTargetsRule: Rule = {
         }
 
         // The target names other versions but not this page.
-        if (signal.alternates.length > 0) {
+        // A target with no hreflang is reported only when the link is same-language (the source
+        // gives itself that language too): the duplicate rules join such pages and leave this
+        // finding as the only report of the missing return link (#2460).
+        const sameLanguageLink =
+          signal.alternates.length === 0 &&
+          !reasons.some((r) => r.startsWith("canonical")) &&
+          ownLanguages.has(primaryLanguage(alt.hreflang) ?? "");
+        if (signal.alternates.length > 0 || sameLanguageLink) {
           const returns = signal.alternates.some((back) =>
             sourceIds.has(normalizePageUrl(back.href))
           );
