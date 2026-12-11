@@ -1,0 +1,1 @@
+- `content/terminology-consistency` now compares each page only with pages of the same `<html lang>` language, so "E-mail" on German pages is no longer reported against "Email" on English ones. (#2459)
