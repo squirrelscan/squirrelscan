@@ -1,0 +1,1 @@
+- `perf/lazy-above-fold` no longer flags lazy images inside `<header>`/`<nav>` (per-breakpoint logos, menu icons), so it raises fewer false positives. (#2479)
