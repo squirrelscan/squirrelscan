@@ -73,7 +73,7 @@ import {
 } from "../coverage";
 import { getDocsUrl } from "../docs";
 import { allPositionBands, domainStatRows } from "../domain-stats";
-import { editorSummaryView } from "../editor-summary";
+import { editorSummaryView, summarySections } from "../editor-summary";
 import { entitySummaryLine } from "../entities";
 import {
   ENTITY_VIEWER_STYLES,
@@ -112,6 +112,7 @@ import {
   lockedRuleView,
   lockedRulesMessage,
 } from "../locked-rules";
+import { notCheckedRules } from "../not-checked";
 import {
   checkPagesScopedAway,
   checkScopeLine,
@@ -120,7 +121,12 @@ import {
   regionScopeLine,
 } from "../region-scope";
 import { scoreAdjustmentNoteFor } from "../score-adjustment";
-import { GROUP_COLORS, getGroupColor, getScoreGrade } from "../scoring";
+import {
+  GROUP_COLORS,
+  getGroupColor,
+  getScoreGrade,
+  getScoreInkColor,
+} from "../scoring";
 import { siteProfileFlags, siteProfileRows } from "../site-metadata";
 import {
   ruleSiteResourceCoverage,
@@ -336,6 +342,84 @@ const formatWhen = (ts: string | number | Date): string => {
   if (Number.isNaN(d.getTime())) return String(ts);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())} UTC`;
 };
+
+/** Rule names in a text link to their finding on this page; a name the page has no finding for stays plain. */
+function LinkedRules({
+  text,
+  rules,
+}: {
+  text: string;
+  rules: ReadonlyArray<{ id: string; name: string }>;
+}) {
+  const names = rules
+    .filter((r) => r.name.length >= 4)
+    .sort((a, b) => b.name.length - a.name.length);
+  if (names.length === 0) return <>{text}</>;
+  const escaped = names.map((r) =>
+    r.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  );
+  const re = new RegExp(`(?<![\\w-])(${escaped.join("|")})(?![\\w-])`, "g");
+  const byName = new Map(names.map((r) => [r.name, r.id]));
+  const parts = text.split(re);
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 && byName.has(part) ? (
+          <a key={i} href={`#rule-${byName.get(part)}`} className="lnk">
+            {part}
+          </a>
+        ) : (
+          <React.Fragment key={i}>{part}</React.Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+/** A category's score as a small chip in the score's own colour (red to green), like the score rings. */
+function ScoreChip({ score }: { score: number }) {
+  const ink = getScoreInkColor(Math.max(0, Math.min(100, score)));
+  return (
+    <span
+      className="inline-flex items-center gap-1 border px-1.5 py-0.5 text-xs font-bold tabular-nums"
+      style={{ color: ink, borderColor: ink }}
+      data-score-chip
+    >
+      {score}
+      <span className="font-semibold">{getScoreGrade(score)}</span>
+    </span>
+  );
+}
+
+/** The one-line coverage footnote the page writes itself, once: partial audit, what did not run, how to scan more. */
+function coverageFootnote(args: {
+  scanned: number;
+  discovered: string;
+  partial: boolean;
+  notChecked: string[];
+}): string | null {
+  const kinds = [
+    ...new Set(
+      args.notChecked.map((id) =>
+        id.startsWith("links/")
+          ? "link checks"
+          : id.startsWith("security/")
+            ? "security probes"
+            : id.startsWith("crawl/")
+              ? "crawl checks"
+              : "some checks"
+      )
+    ),
+  ].slice(0, 3);
+  const bits = [
+    args.partial
+      ? `Partial audit: ${args.scanned.toLocaleString("en-US")} of ${args.discovered} pages scanned`
+      : "",
+    kinds.length > 0 ? `${kinds.join(", ")} not run` : "",
+  ].filter(Boolean);
+  if (bits.length === 0) return null;
+  return `${bits.join("; ")}.${args.partial ? " Raise the audit level or page limit to scan more." : ""}`;
+}
 
 /** The audited site's own host ("www.gymshark.com"), as the report's `baseUrl` has it. */
 const auditedHost = (baseUrl: string): string => {
@@ -2065,6 +2149,14 @@ function ReportPage({
   );
   const es = editorSummaryView(report.editorSummary, report);
   const priorities = es?.priorities ?? [];
+  const sections = summarySections(
+    es?.paragraphs ?? [],
+    (report.healthScore?.categories ?? []).map((c) => ({
+      name: c.name,
+      score: c.score,
+    }))
+  );
+  const linkRules = issues.map((i) => ({ id: i.id, name: i.name }));
   const passedRules = reportPassedRules(report, includePassed);
   const known: Known = new Map(issues.map((i) => [i.id, i.group]));
   const techName = new Map(
@@ -2107,6 +2199,12 @@ function ReportPage({
     gap,
     canRerun: !clamped,
   };
+  const footnote = coverageFootnote({
+    scanned: totalPages,
+    discovered: discoveredCount,
+    partial: !!gap,
+    notChecked: notCheckedRules(report).map((r) => r.ruleId),
+  });
   const strategic = strategicIssues(report);
   const top = failedRun ? [] : mergeIssues(priorities, strategic);
   const notice = getAuditFailureNotice(
@@ -2495,11 +2593,48 @@ function ReportPage({
             <section id="summary">
               <SectionHead title="Summary" />
               <Panel>
-                <div className="grid gap-x-8 gap-y-3 text-sm leading-relaxed text-muted-foreground md:grid-cols-2">
-                  {es.paragraphs.map((p, i) => (
-                    <p key={i}>{p}</p>
-                  ))}
-                </div>
+                {sections.categories.length > 0 ? (
+                  <div className="text-sm leading-relaxed">
+                    {sections.overview.map((p, i) => (
+                      <p key={i} className="mb-3 text-muted-foreground">
+                        {p}
+                      </p>
+                    ))}
+                    <ul className="mt-4 divide-y divide-border border-y border-border">
+                      {sections.categories.map((c) => (
+                        <li
+                          key={c.name}
+                          className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[13rem_minmax(0,1fr)]"
+                          data-summary-category
+                        >
+                          <div className="flex items-start gap-2">
+                            <span className="font-semibold text-foreground">
+                              {c.name}
+                            </span>
+                            <ScoreChip score={c.score} />
+                          </div>
+                          <p className="text-muted-foreground">
+                            <LinkedRules text={c.text} rules={linkRules} />
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    {footnote && (
+                      <p
+                        className="mt-3 text-xs text-muted-foreground"
+                        data-summary-footnote
+                      >
+                        {footnote}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid gap-x-8 gap-y-3 text-sm leading-relaxed text-muted-foreground md:grid-cols-2">
+                    {es.paragraphs.map((p, i) => (
+                      <p key={i}>{p}</p>
+                    ))}
+                  </div>
+                )}
                 {top.length === 0 && es.bigTicket.length > 0 && (
                   <ul
                     data-big-ticket

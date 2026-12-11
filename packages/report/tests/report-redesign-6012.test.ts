@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { AuditReport } from "../src/types";
 
+import { summarySections } from "../src/editor-summary";
 import {
   renderHtml,
   stripQualifier,
@@ -251,5 +252,86 @@ describe("preview mode withholds the fix prompts", () => {
     expect(preview).not.toContain(head!);
     // The triage itself (action and reasons) is still shown.
     expect(preview).toContain("Raise the CSP.");
+  });
+});
+
+describe("the summary as rows", () => {
+  const cats = [
+    { name: "Agent Experience", score: 37 },
+    { name: "Accessibility", score: 36 },
+  ];
+  const paragraphs = [
+    "Overview sentence one. Two.",
+    "Accessibility, 36: Fix Content Security Policy first.",
+    "Agent experience (AX), 37: publish llms.txt.",
+    "Partial audit again. The page limit again.",
+  ];
+
+  test("summarySections tells overview, category rows and footnote apart, by the report's own category names", () => {
+    const s = summarySections(paragraphs, cats);
+    expect(s.overview).toEqual(["Overview sentence one. Two."]);
+    expect(s.categories.map((c) => [c.name, c.score])).toEqual([
+      ["Accessibility", 36],
+      ["Agent experience (AX)", 37],
+    ]);
+    expect(s.footnote).toEqual(["Partial audit again. The page limit again."]);
+  });
+
+  test("a paragraph that only looks like a category (unknown name) is not a row; old prose has no rows", () => {
+    expect(
+      summarySections(["Overview.", "Banana, 50: text"], cats).categories
+    ).toEqual([]);
+    expect(summarySections(["One.", "Two."], cats).categories).toEqual([]);
+    expect(
+      summarySections(["Agent experience (AX) (37): fallback line."], cats)
+        .categories[0]?.score
+    ).toBe(37);
+  });
+
+  const withRows = report({
+    healthScore: {
+      overall: 40,
+      groups: [],
+      categories: [
+        {
+          category: "ax",
+          name: "Agent Experience",
+          score: 37,
+          failed: 0,
+          warnings: 1,
+        },
+        {
+          category: "security",
+          name: "Security",
+          score: 46,
+          failed: 0,
+          warnings: 1,
+        },
+      ],
+    } as never,
+    scanScope: { capped: true, origin: "cloud", pagesCrawled: 10 } as never,
+    totalPages: 10,
+    editorSummary: {
+      ...SUMMARY,
+      prose:
+        "Overview here.\n\nAgent experience (AX), 37: add Content Security Policy notes.\n\nSecurity, 46: tighten Content Security Policy.\n\nFootnote one. Footnote two page limit. Page limit again.",
+    },
+  });
+
+  test("the page shows the overview, one row per category with a coloured score chip, rule names as links, one footnote", () => {
+    const html = renderHtml(withRows, { preview: true });
+    const sum = html.slice(
+      html.indexOf('id="summary"'),
+      html.indexOf('id="issues"')
+    );
+    expect(sum.match(/data-summary-category/g)).toHaveLength(2);
+    expect(sum).toMatch(/data-score-chip/);
+    expect(sum).toMatch(/color:#[0-9a-f]{3,8}|color:rgb|color:oklch/i);
+    expect(sum).toContain('href="#rule-security/csp"');
+    // The model's footnote paragraphs are replaced by the page's own single line.
+    expect(sum).not.toContain("Footnote two");
+    expect(sum.match(/data-summary-footnote/g)).toHaveLength(1);
+    expect(sum).toContain("Partial audit: 10 of");
+    expect(sum).not.toContain("md:grid-cols-2");
   });
 });

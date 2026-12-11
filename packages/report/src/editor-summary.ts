@@ -498,6 +498,64 @@ export interface EditorSummaryView extends EditorSummary {
   priorities: EditorSummaryPriority[];
 }
 
+/** One per-category row of the summary: the category, its score, and the fix text. */
+export interface SummaryCategoryRow {
+  name: string;
+  score: number;
+  text: string;
+}
+
+/** The summary's prose, told apart: an overview, one row per category, and what follows the rows (a footnote). */
+export interface SummarySections {
+  overview: string[];
+  categories: SummaryCategoryRow[];
+  footnote: string[];
+}
+
+const normName = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\(ax\)/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** "Accessibility, 36: text" and "Agent experience (AX) (37): text" (the model's form and the fallback's). */
+const CATEGORY_PARAGRAPH =
+  /^([A-Z][^:\n]{1,60}?)(?:,\s*|\s*\()(\d{1,3})\)?:\s+([\s\S]+)$/;
+
+/**
+ * Tells the category paragraphs from the overview and the footnote. A paragraph is a category row only when it
+ * opens with a category the report scores, under its own name, with a score: nothing else is guessed, so a summary
+ * written before this layout (no such paragraphs) gets `categories: []` and renders as before.
+ */
+export function summarySections(
+  paragraphs: string[],
+  categories: ReadonlyArray<{ name: string; score: number }>
+): SummarySections {
+  const known = new Map(categories.map((c) => [normName(c.name), c]));
+  const rows: Array<{ at: number; row: SummaryCategoryRow }> = [];
+  paragraphs.forEach((p, at) => {
+    const m = CATEGORY_PARAGRAPH.exec(p);
+    if (!m) return;
+    const cat = known.get(normName(m[1]!));
+    if (!cat) return;
+    rows.push({
+      at,
+      row: { name: m[1]!.trim(), score: Number(m[2]), text: m[3]!.trim() },
+    });
+  });
+  if (rows.length === 0) {
+    return { overview: paragraphs, categories: [], footnote: [] };
+  }
+  const first = rows[0]!.at;
+  const last = rows[rows.length - 1]!.at;
+  return {
+    overview: paragraphs.slice(0, first),
+    categories: rows.map((r) => r.row),
+    footnote: paragraphs.slice(last + 1),
+  };
+}
+
 /**
  * Renderer-side guard: normalize a report's stored editor summary into what the
  * output formats need, or null when there is nothing safe to render.
