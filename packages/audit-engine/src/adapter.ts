@@ -2814,6 +2814,7 @@ export function runRulesOnStorage(
       resourceSizes,
       sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(scope?.siteMetadata ? { siteMetadata: scope.siteMetadata } : {}),
     };
   });
 }
@@ -4492,6 +4493,9 @@ export function runStreamingRules(
       resourceSizes: assets.resourceSizes,
       sitemapUrlStatuses: assets.sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(runnerScope?.siteMetadata
+        ? { siteMetadata: runnerScope.siteMetadata }
+        : {}),
       tallies,
       peakLiveDocsPageStream: streamed.peakLiveDocs,
       pagesNotEvaluated: streamed.pagesNotEvaluated,

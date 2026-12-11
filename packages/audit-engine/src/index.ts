@@ -60,6 +60,7 @@ export {
   countCarriedNotEvaluated,
   // Streaming fold-to-tallies scoring (#1021)
   calculateHealthScoreFromTallies,
+  rescoreStoredHealthScore,
   foldRuleResultIntoTallies,
   addChecksToTally,
   isCarriedContinuation,

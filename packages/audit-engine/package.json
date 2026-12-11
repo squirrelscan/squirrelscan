@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./smart-audits": "./src/smart-audits.ts",
+    "./scoring": "./src/scoring.ts",
     "./publish-cap": "./src/publish-cap.ts",
     "./page-map-rows": "./src/page-map-rows.ts",
     "./published-checks": "./src/published-checks.ts",

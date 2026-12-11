@@ -732,3 +732,24 @@ export function legacyNameToDisplay(code: string): DisplayCategory | undefined {
   if (isDisplayCategory(code)) return code;
   return LEGACY_TO_DISPLAY.get(LEGACY_ALIAS.get(code) ?? code);
 }
+
+/**
+ * Does a display category apply to this site? Same contract as rule applicability
+ * (packages/rules/src/applicability.ts): no site profile, or a low-confidence one, never
+ * makes a category not applicable, so offline and unclassified runs score as before.
+ */
+export function displayCategoryApplies(
+  code: DisplayCategory,
+  meta: { siteType: string; confidence: "low" | "medium" | "high" } | undefined
+): { applies: true } | { applies: false; reason: string } {
+  const gate = DISPLAY_CATEGORIES[code].appliesWhen;
+  if (!gate || !meta) return { applies: true };
+  if (meta.confidence === "low") return { applies: true };
+  if (gate.siteTypes.includes(meta.siteType)) return { applies: true };
+  return {
+    applies: false,
+    reason:
+      DISPLAY_CATEGORIES[code].notApplicableReason ??
+      `${DISPLAY_CATEGORIES[code].name} does not apply to this site`,
+  };
+}

@@ -93,6 +93,7 @@ import type { CompactResolutionSignal, ResolutionSignal } from "./resolution";
 import type { SeedRedirectHop, SeedRedirectRecord } from "./seed-redirect";
 import type { SeedVerification } from "./seed-verification";
 import type { SiteMetadata } from "./site-metadata";
+import type { DisplayCategory } from "./rule-categories";
 import type {
   AgentAccessProbe,
   CacheHitReason,
@@ -708,7 +709,11 @@ export type RuleCategory =
 export type RuleGroup = "seo" | "performance" | "security" | "ai";
 
 export interface CategoryScore {
-  category: RuleCategory;
+  /**
+   * A display category (rule categories v2: `DisplayCategory`) on a score with `taxonomy: 2`; a
+   * legacy category code on a score stored before v2.
+   */
+  category: RuleCategory | DisplayCategory;
   name: string;
   score: number;
   passed: number;
@@ -733,7 +738,26 @@ export interface GroupScore {
   total: number;
 }
 
+/**
+ * A display category that does not apply to this site (Commerce on a blog): unscored and excluded
+ * from the overall score, but its findings stay visible. Counts are over its rules' checks.
+ */
+export interface NotApplicableCategory {
+  category: DisplayCategory;
+  name: string;
+  reason: string;
+  passed: number;
+  warnings: number;
+  failed: number;
+  total: number;
+}
+
 export interface HealthScore {
+  /**
+   * 2: `categories` are display categories (rule categories v2). Absent on a score stored before v2,
+   * whose `categories` are legacy category codes: renderers re-score such a report by rule id.
+   */
+  taxonomy?: 2;
   /** null when no real audit happened (0 pages / down / blocked) — N/A, not 0 (#586). */
   overall: number | null;
   categories: CategoryScore[];
@@ -743,6 +767,8 @@ export interface HealthScore {
    * `calculateHealthScore` always populates it.
    */
   groups?: GroupScore[];
+  /** Display categories that do not apply to this site (unscored, not in the overall score). */
+  notApplicable?: NotApplicableCategory[];
   errorCount: number;
   warningCount: number;
   passedCount: number;

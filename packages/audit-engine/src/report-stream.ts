@@ -30,6 +30,7 @@ import type {
   SchemaData,
   SitemapDiscovery,
   SitemapUrlStatusData,
+  SiteMetadata,
   TwitterData,
 } from "@squirrelscan/core-contracts";
 import type {
@@ -464,6 +465,11 @@ export interface RuleExecutionResult {
    * resource checks measured. Absent when none was, and on hand-built results.
    */
   javascript?: JavascriptShipped;
+  /**
+   * The run's resolved Stage-0 site profile. Scoring reads it to decide which display categories
+   * apply (Commerce). Absent: every category is scored.
+   */
+  siteMetadata?: SiteMetadata;
 }
 
 /** The report's `javascript` field, shared by both builders so v1 and v2 agree. */
@@ -796,6 +802,7 @@ export function buildV1Report(
     // Calculate health score
     const healthScore: HealthScore = calculateHealthScore({
       results: ruleResults.ruleResultsMap,
+      siteMetadata: ruleResults.siteMetadata,
     });
 
     // After the score: every variant page keeps its own checks, so folding never moves it (#858).
@@ -1349,7 +1356,8 @@ export function buildV2Report(
     // robots/sitemap lookup, which reads the same rows either way.
     const healthScore: HealthScore = calculateHealthScoreFromTallies(
       input.tallies,
-      input.ruleResultsMap
+      input.ruleResultsMap,
+      input.siteMetadata
     );
 
     // Totals from the folded tallies (item-aware advisory logic already applied at
