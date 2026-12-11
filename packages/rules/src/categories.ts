@@ -372,3 +372,26 @@ export function getSubcategoryPriority(code: string): number {
     (SUBCATEGORIES as Record<string, { priority: number }>)[code]?.priority ?? 0
   );
 }
+
+// ── Rule categories v2 (display taxonomy) ───────────────────────────────────
+// Canonical data lives in core-contracts (shared with the dep-free report
+// package, so the two cannot drift). Re-exported here: this is where rule
+// consumers look for categories.
+export {
+  ACCEPTED_CATEGORY_CODES,
+  DISPLAY_CATEGORIES,
+  DISPLAY_CATEGORY_IDS,
+  LEGACY_ONLY_CATEGORY_CODES,
+  RULE_DISPLAY_CATEGORY,
+  displayCategoriesInOrder,
+  displayCategoryOf,
+  groupOverrideOf,
+  isDisplayCategory,
+  legacyNameToDisplay,
+  ruleMatchesCategoryFilter,
+} from "@squirrelscan/core-contracts";
+export type {
+  DisplayCategory,
+  DisplayCategoryInfo,
+  DisplayGroup,
+} from "@squirrelscan/core-contracts";
