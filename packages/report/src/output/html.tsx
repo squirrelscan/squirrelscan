@@ -337,6 +337,15 @@ const formatWhen = (ts: string | number | Date): string => {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())} UTC`;
 };
 
+/** The audited site's own host ("www.gymshark.com"), as the report's `baseUrl` has it. */
+const auditedHost = (baseUrl: string): string => {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
+};
+
 const hostOf = (report: AuditReport): string => {
   try {
     return new URL(report.baseUrl).hostname.replace(/^www\./, "");
@@ -604,7 +613,8 @@ function TopIssues({
       <div className="mb-4 mt-12 flex flex-wrap items-baseline gap-x-3 gap-y-2 border-b border-border pb-3">
         <h2 className="text-xl font-bold tracking-tight">Issues</h2>
         <span className="text-sm text-muted-foreground">
-          What to fix, in order. Each one may clear several findings.
+          {plural(items.length, "issue")} to fix, in order. Each one may clear
+          several findings.
         </span>
         <span className="flex-1" />
         <CopyPrompt text={fixPlanPrompt(items, ctx)} label="Copy fix plan" />
@@ -1359,7 +1369,7 @@ function Issues({
     <section id="findings">
       <SectionHead
         title="Findings"
-        sub={`${plural(issues.length, "rule")} flagged, ranked by severity then impact`}
+        sub={`${plural(issues.length, "finding")}, ranked by severity then impact`}
       />
       <span className="filter-anchor group-filter" id="g-all" />
       {present.map((g) => (
@@ -2322,7 +2332,12 @@ function ReportPage({
           </div>
         </DecorativeHeader>
 
-        <main className="mx-auto max-w-6xl px-4 pb-16 pt-6">
+        <main
+          className="mx-auto max-w-6xl px-4 pb-16 pt-6"
+          data-report-host={auditedHost(report.baseUrl)}
+          data-issue-count={top.length > 0 ? top.length : fixFirst.length}
+          data-finding-count={issues.length}
+        >
           {notice && (
             <Card
               id="failure-notice"

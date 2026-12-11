@@ -165,6 +165,22 @@ describe("an issue whose rules flagged nothing", () => {
   });
 });
 
+describe("issues and findings are counted apart", () => {
+  const html = renderHtml(report({ baseUrl: "https://www.acme.example/" }), {
+    preview: true,
+  });
+  test("main carries the audited host, the number of issues listed and the number of findings flagged", () => {
+    expect(html).toContain('data-report-host="www.acme.example"');
+    expect(html).toContain('data-issue-count="1"');
+    expect(html).toContain('data-finding-count="1"');
+  });
+  test("the headers say issues and findings, not rules", () => {
+    expect(html).toContain("1 issue");
+    expect(html).toContain("1 finding, ranked by severity then impact");
+    expect(html).not.toContain("rule flagged");
+  });
+});
+
 describe("the effort chip", () => {
   const html = renderHtml(report(), { preview: true });
   test("reads as effort: its own labels, neutral styling, a tooltip", () => {
