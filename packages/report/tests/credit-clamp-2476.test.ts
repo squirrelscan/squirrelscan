@@ -38,6 +38,25 @@ function report(creditClamp?: {
     warnings: 0,
     failed: 0,
     ruleResults: {},
+    // One scored category, so the redesigned summary (which carries the coverage footnote) renders.
+    healthScore: {
+      overall: 80,
+      taxonomy: 2,
+      categories: [
+        {
+          category: "onpage",
+          name: "On-page SEO",
+          score: 80,
+          passed: 4,
+          warnings: 1,
+          failed: 0,
+          total: 5,
+        },
+      ],
+      errorCount: 0,
+      warningCount: 1,
+      passedCount: 4,
+    },
     scanScope: { ...scope, ...(creditClamp ? { creditClamp } : {}) },
   };
 }
@@ -82,7 +101,13 @@ describe("credit clamp (#2476)", () => {
       const r = report(clamp);
       test("html", () => {
         const html = renderHtml(r, { reportId: "TESTID" });
-        expect(html).toContain(line.replace("'", "&#x27;").replace(/\.$/, ""));
+        // The redesigned report folds the cause into its one coverage footnote.
+        expect(html).toContain("Partial audit: 40 of");
+        expect(html).toContain(
+          name === "balance"
+            ? "(limited by your credit balance)"
+            : "(limited by the website&#x27;s per-audit credit cap)"
+        );
         expect(html).not.toContain(OLD);
         expect(html).not.toMatch(/upgrade/i);
       });

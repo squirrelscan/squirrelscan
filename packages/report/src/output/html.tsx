@@ -4,6 +4,7 @@ import type {
   ReportBranding,
   ReportStructure,
 } from "@squirrelscan/core-contracts";
+
 import {
   isAuditFailed,
   validateBrandColor,
@@ -23,6 +24,8 @@ import {
   PiCopy,
   PiLockSimple,
 } from "react-icons/pi";
+
+import type { AuditReport } from "../types";
 
 import {
   affectedPages,
@@ -68,9 +71,7 @@ import {
   publishedReportNote,
   ruleCarriedRollupLine,
   clampedPageLimit,
-  creditClampLineAfter,
   creditClampOf,
-  creditClampSentence,
 } from "../coverage";
 import { getDocsUrl } from "../docs";
 import { allPositionBands, domainStatRows } from "../domain-stats";
@@ -115,7 +116,6 @@ import {
 } from "../locked-rules";
 import { notCheckedRules } from "../not-checked";
 import { pageShareSuffix } from "../page-share";
-import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
   checkScopeLine,
@@ -152,7 +152,6 @@ import {
   techIconUrl,
 } from "../technologies";
 import { count, discoveredPages } from "../top-line";
-import type { AuditReport } from "../types";
 import { getPathname } from "../url";
 import { formatBytes, sanitizeUrl } from "../utils";
 import { safeWafBlocked } from "../waf-blocked";
@@ -568,6 +567,8 @@ function coverageFootnote(args: {
   discovered: string;
   partial: boolean;
   notChecked: string[];
+  /** What lowered the page limit, when the report carries the credit clamp (#2476). */
+  limitedBy?: "balance" | "cap";
 }): string | null {
   const kinds = [
     ...new Set(
@@ -584,7 +585,13 @@ function coverageFootnote(args: {
   ].slice(0, 3);
   const bits = [
     args.partial
-      ? `Partial audit: ${args.scanned.toLocaleString("en-US")} of ${args.discovered} pages scanned`
+      ? `Partial audit: ${args.scanned.toLocaleString("en-US")} of ${args.discovered} pages scanned${
+          args.limitedBy === "balance"
+            ? " (limited by your credit balance)"
+            : args.limitedBy === "cap"
+              ? " (limited by the website's per-audit credit cap)"
+              : ""
+        }`
       : "",
     kinds.length > 0 ? `${kinds.join(", ")} not run` : "",
   ].filter(Boolean);
@@ -1850,7 +1857,7 @@ export const techDisplayName = (id: string, reported?: string): string =>
 /** "Shopify Payments (enabled in shop config)" as "Shopify Payments": a detector's qualifier is not part of the name. */
 export function stripQualifier(name: string): string {
   let out = name.trim();
-  for (let prev = ""; prev !== out;) {
+  for (let prev = ""; prev !== out; ) {
     prev = out;
     out = out.replace(/\s*[([][^()[\]]*[)\]]\s*$/, "").trim();
   }
@@ -2427,11 +2434,16 @@ function ReportPage({
     gap,
     canRerun: !clamped && !creditClampOf(report.scanScope),
   };
+  const creditClamp = creditClampOf(report.scanScope);
   const footnote = coverageFootnote({
     scanned: totalPages,
     discovered: discoveredCount,
-    partial: !!gap,
+    // A credit clamp is a partial audit even when no coverage gap was computed.
+    partial: !!gap || !!creditClamp,
     notChecked: notCheckedRules(report).map((r) => r.ruleId),
+    ...(creditClamp
+      ? { limitedBy: creditClamp.limitedBy as "balance" | "cap" }
+      : {}),
   });
   const strategic = strategicIssues(report);
   const top = failedRun ? [] : mergeIssues(priorities, strategic);
