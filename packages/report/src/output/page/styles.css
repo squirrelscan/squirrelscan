@@ -76,41 +76,9 @@
   }
 }
 
-/* Header backdrop (DecorativeHeader): a faint pixel grid with drifting icons. */
-@keyframes drift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  25% {
-    transform: translate3d(3px, -4px, 0);
-  }
-  50% {
-    transform: translate3d(-2px, -6px, 0);
-  }
-  75% {
-    transform: translate3d(4px, -3px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-.animate-drift {
-  will-change: transform;
-  animation: drift 8s ease-in-out infinite;
-}
-.pixel-grid {
-  background-image:
-    linear-gradient(to right, oklch(0.85 0.01 85 / 0.3) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.85 0.01 85 / 0.3) 1px, transparent 1px);
-  background-size: 8px 8px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-  .animate-drift {
-    animation: none;
   }
 }
 

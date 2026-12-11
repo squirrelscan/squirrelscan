@@ -1,0 +1,1 @@
+- The HTML report has one neat default design: no pixel grid and no tab bar, no notice lines (the coverage and not-checked notes stay in the console, text, Markdown, LLM, XML and JSON reports), technology badges with inline SVG logos and proper names, a severity on the left of each ranked issue and no rule chips; the summary drops its auto-generated line

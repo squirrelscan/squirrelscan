@@ -89,7 +89,14 @@ describe("followedStartRedirect", () => {
 });
 
 describe("every renderer carries the original URL and the chain", () => {
-  for (const { name, render } of RENDERERS) {
+  // The HTML report page carries no in-page notices, so it does not disclose
+  // the start redirect (the standalone redirected-outcome page below does).
+  test("html: the report page has no in-page redirect notice", () => {
+    const out = renderHtml(report(), { reportId: "rep_1" });
+    expect(count(out, "https://bit.ly/x")).toBe(0);
+  });
+
+  for (const { name, render } of RENDERERS.filter((r) => r.name !== "html")) {
     test(name, () => {
       const out = render(report());
       expect(count(out, "https://bit.ly/x")).toBeGreaterThanOrEqual(1);

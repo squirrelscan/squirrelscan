@@ -23,8 +23,6 @@ import {
   PiCheck,
   PiCopy,
   PiLockSimple,
-  PiWarning,
-  PiX,
 } from "react-icons/pi";
 
 import type { AuditReport } from "../types";
@@ -39,7 +37,6 @@ import {
   ruleAffectedRollup,
   ruleCarriedPageCount,
 } from "../affected-pages";
-import { agentSignalLines } from "../agent-signals";
 import { cacheHitRatePercent, cacheReasonsLabel } from "../cache-stats";
 import {
   getBadgeName,
@@ -69,13 +66,9 @@ import {
   robotsHonouredNote,
   checkCarriedLabel,
   checkUnrenderedLabel,
-  coverageLine,
   fullScanHint,
-  partialAuditLine,
   publishedReportNote,
   ruleCarriedRollupLine,
-  seedRedirectLine,
-  startRedirectLine,
   clampedPageLimit,
 } from "../coverage";
 import { getDocsUrl } from "../docs";
@@ -102,7 +95,6 @@ import {
   type PassedRule,
 } from "../grouping";
 import { hostRows } from "../host";
-import { ignoredLine, ignoredNoteLines } from "../ignored";
 import {
   affectedPagesSuffix,
   hasItemSources,
@@ -120,8 +112,6 @@ import {
   lockedRuleView,
   lockedRulesMessage,
 } from "../locked-rules";
-import { notCheckedLines } from "../not-checked";
-import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
   checkScopeLine,
@@ -151,12 +141,11 @@ import {
   isLocalOnlyTech,
   TECH_LOCAL_MARK,
   techChangeSummary,
-  techIconUrl,
 } from "../technologies";
 import { count, discoveredPages } from "../top-line";
 import { getPathname } from "../url";
 import { formatBytes, sanitizeUrl } from "../utils";
-import { safeWafBlocked, wafBlockedPagesLines } from "../waf-blocked";
+import { safeWafBlocked } from "../waf-blocked";
 import {
   coverageGap,
   fixPlanPrompt,
@@ -165,10 +154,10 @@ import {
   issuePromptBody,
   NOTE_TOKEN,
   sharedPromptParts,
-  type CoverageGap,
   type PromptContext,
 } from "./page/prompts";
 import { REPORT_CSS } from "./page/styles.generated";
+import { TECH_BRANDS } from "./page/tech-icons.generated";
 // Design-system pieces copied from the squirrelscan UI kit (MIT, like this package).
 import { Badge, type BadgeColor } from "./page/ui/badge";
 import { SquirrelLogo } from "./page/ui/brand";
@@ -214,10 +203,19 @@ export interface HtmlRenderOptions {
    * `https://squirrelscan.com/tech-icons`. Only used when `offline` is false.
    */
   techIconBaseUrl?: string;
+  /**
+   * The signed-out public preview: every fix prompt is withheld. The "Copy fix prompt" and "Copy fix plan"
+   * buttons become a sign-up action (`data-sq-signin`, which the embedding page wires up), and no prompt text
+   * is written into the page at all (not in a `<pre>`, not in the `#fix-prompts` data block).
+   */
+  preview?: boolean;
 }
 
-/** Render-wide asset hosts, read by deep components without prop drilling. */
-const RenderAssets = React.createContext<{ techIconBaseUrl?: string }>({});
+/** Render-wide settings, read by deep components without prop drilling. */
+const RenderAssets = React.createContext<{
+  techIconBaseUrl?: string;
+  preview?: boolean;
+}>({});
 
 /** The default link for a published report id, before #3182's per-org hosts. */
 function defaultReportUrl(reportId: string): string {
@@ -385,6 +383,16 @@ const actionSteps = (md: string): string[] =>
     .map((l) => plainInline(l.trim().replace(/^(\d+[.)]|[-*+])\s+/, "")))
     .filter(Boolean);
 
+/** The preview's stand-in for every copy-prompt button: no prompt in the page, a sign-up action instead. */
+function SignUpToCopy() {
+  return (
+    <button type="button" className="cp-btn" data-sq-signin>
+      <Sym id="copy" className="copy-icon size-3.5" />
+      <span>Sign up to copy the fix</span>
+    </button>
+  );
+}
+
 /**
  * Copy-to-agent button. With script it copies the prompt and says so; without
  * (or if the clipboard is refused) it opens to show the prompt for selection.
@@ -396,6 +404,8 @@ function CopyPrompt({
   text: string;
   label?: string;
 }) {
+  const { preview } = React.useContext(RenderAssets);
+  if (preview) return <SignUpToCopy />;
   return (
     <details className="copy-prompt">
       <summary
@@ -437,129 +447,6 @@ const LOCAL_TIME_SCRIPT = `document.querySelectorAll("time[data-local-time]").fo
 export const AUDIT_LEVELS_DOCS_URL =
   "https://docs.squirrelscan.com/guides/audit-levels";
 
-/** localStorage key prefix for a dismissed notice; the notice's key follows it. */
-export const NOTICE_STORAGE_PREFIX = "squirrelscan:notice-dismissed:";
-
-/**
- * The dismiss control on every notice line (the coverage notice, pub#1046, and
- * the notes under it). A notice is visible as rendered; this only hides it, for
- * this report in this browser. The button stays hidden without script (it could
- * do nothing), and every storage access is guarded: a private window, blocked
- * site data or a file:// page that refuses storage still renders the notice and
- * still dismisses it for the visit. The prefix is a literal (no interpolation
- * into script text); a test pins it to NOTICE_STORAGE_PREFIX.
- */
-const NOTICE_SCRIPT = `(function(){var p="squirrelscan:notice-dismissed:";document.querySelectorAll("[data-notice-key]").forEach(function(n){var k=p+n.getAttribute("data-notice-key"),b=n.querySelector("[data-dismiss-notice]");try{if(window.localStorage.getItem(k)==="1"){n.hidden=true;return}}catch(e){}if(!b)return;b.hidden=false;b.addEventListener("click",function(){n.hidden=true;try{window.localStorage.setItem(k,"1")}catch(e){}})})})();`;
-
-/** 32-bit FNV-1a, hex: a stable, short storage key from report fields. */
-function fnv1a(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  // Math.imul keeps it a signed 32-bit int: read it as unsigned.
-  return (h < 0 ? h + 0x1_0000_0000 : h).toString(16).padStart(8, "0");
-}
-
-/**
- * Which report a dismissal belongs to: the published report id, or for a local
- * report (no id) a hash of the site and the time it was generated, so a new
- * audit of the same site shows its notice again.
- */
-export function coverageNoticeKey(
-  report: Pick<AuditReport, "baseUrl" | "timestamp">,
-  reportId?: string
-): string {
-  const id = (reportId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
-  if (id) return `r-${id}`;
-  return `h-${fnv1a(`${String(report.baseUrl ?? "")}\n${String(report.timestamp ?? "")}`)}`;
-}
-
-/** A notice's dismiss button; NOTICE_SCRIPT reveals and wires it. */
-function DismissButton() {
-  return (
-    <button
-      type="button"
-      data-dismiss-notice
-      hidden
-      aria-label="Dismiss this notice"
-      title="Dismiss"
-      className="-my-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
-    >
-      <PiX className="size-3.5" />
-    </button>
-  );
-}
-
-/** A note's dismiss key: the report's key plus a hash of its text, so each note is dismissed on its own. */
-export function noteKey(reportKey: string, text: string): string {
-  return `${reportKey}:${fnv1a(text)}`;
-}
-
-/**
- * The one-line partial-coverage notice (pub#1046): the report may not cover the
- * whole site, how to raise the audit depth, and the audit levels guide. A count
- * is printed only when pages beyond the scanned set are known; a capped crawl
- * with nothing known past it never reads "0+ pages".
- */
-function CoverageNotice({
-  gap,
-  carried,
-  clamped,
-  noticeKey,
-}: {
-  gap: CoverageGap;
-  /** The rest of the known pages are carried from earlier audits (smart audits). */
-  carried: boolean;
-  /** The page limit was reduced below the one requested (#1909). */
-  clamped: { requested: number; effective: number } | null;
-  noticeKey: string;
-}) {
-  const more = gap.moreKnown;
-  const known =
-    more > 0
-      ? carried
-        ? ` (${more.toLocaleString("en-US")} more known ${more === 1 ? "page" : "pages"} carried from earlier audits)`
-        : ` (${more.toLocaleString("en-US")}+ more ${more === 1 ? "page" : "pages"} known)`
-      : "";
-  const code = "bg-muted px-1 py-px font-mono text-[11px] text-foreground";
-  return (
-    <>
-      <div
-        id="coverage-notice"
-        role="note"
-        data-notice-key={noticeKey}
-        className="mb-6 flex items-start gap-2 border border-border border-l-[3px] border-l-accent bg-card px-3 py-1.5 text-xs leading-5 text-muted-foreground"
-      >
-        <PiWarning className="mt-0.5 size-4 shrink-0 text-primary" />
-        <p className="min-w-0 flex-1">
-          {`This report may not cover the whole site${known}. `}
-          {clamped ? (
-            `This run was limited to ${clamped.effective.toLocaleString("en-US")} of the ${clamped.requested.toLocaleString("en-US")} pages requested, so raising the limit alone will not extend it. `
-          ) : (
-            <>
-              Raise the audit depth in the CLI (
-              <code className={code}>--level full</code>,{" "}
-              <code className={code}>--max-pages N</code>) or in the cloud
-              website settings.{" "}
-            </>
-          )}
-          <a
-            href={AUDIT_LEVELS_DOCS_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="lnk"
-          >
-            Audit levels
-          </a>
-        </p>
-        <DismissButton />
-      </div>
-    </>
-  );
-}
-
 /** Rule id → its parent group (the rule's row when on this page, else its category). */
 type Known = Map<string, string>;
 const ruleGroup = (id: string, known: Known): string =>
@@ -583,38 +470,6 @@ const groupsOf = (ids: string[], known: Known): string[] => {
     (a, b) => count.get(b)! - count.get(a)!
   );
 };
-
-/** Rule ids as chips in their group's colour; the ones with a row on this page link to it. */
-function RuleChips({ ids, known }: { ids: string[]; known: Known }) {
-  if (ids.length === 0) return null;
-  return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      {ids.map((id) => {
-        const c = getGroupColor(ruleGroup(id, known));
-        const style = {
-          color: c.text,
-          background: c.bg,
-          borderColor: c.border,
-        };
-        const cls = "border px-1.5 py-0.5 font-mono text-[11px]";
-        return known.has(id) ? (
-          <a
-            key={id}
-            href={`#rule-${id}`}
-            className={`${cls} hover:underline`}
-            style={style}
-          >
-            {id}
-          </a>
-        ) : (
-          <span key={id} className={cls} style={style}>
-            {id}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
 
 /**
  * One merged issue: an editor's-summary priority, a strategic fix, or both when
@@ -703,20 +558,38 @@ function mergeIssues(
   return [...out, ...rest];
 }
 
+/** The badge on an issue's left: the strategic fix's own severity, else the worst of the rules it covers. */
+function issueSeverity(
+  t: TopIssue,
+  ruleSeverity: Map<string, Severity>
+): { label: string; color: BadgeColor } | null {
+  if (t.severity) {
+    return {
+      label: t.severity.charAt(0).toUpperCase() + t.severity.slice(1),
+      color: STRATEGIC_SEVERITY[t.severity] ?? "neutral",
+    };
+  }
+  const found = new Set(t.ruleIds.map((id) => ruleSeverity.get(id)));
+  const worst = (["error", "warning", "info"] as const).find((sev) =>
+    found.has(sev)
+  );
+  return worst
+    ? { label: severityLabel(worst), color: SEVERITY[worst].color }
+    : null;
+}
+
 function TopIssues({
   items,
   known,
+  ruleSeverity,
   ctx,
   techName,
-  techIcon,
-  offline,
 }: {
   items: TopIssue[];
   known: Known;
+  ruleSeverity: Map<string, Severity>;
   ctx: PromptContext;
   techName: Map<string, string>;
-  techIcon: Map<string, string | undefined>;
-  offline: boolean;
 }) {
   return (
     <section id="issues" data-issues="ranked">
@@ -731,28 +604,32 @@ function TopIssues({
       <ol className="grid gap-3">
         {items.map((t, i) => {
           const gs = groupsOf(t.ruleIds, known);
+          const sev = issueSeverity(t, ruleSeverity);
           return (
             <li key={t.key}>
               <Panel
-                className="grid grid-cols-[2rem_minmax(0,1fr)] gap-4 border-l-[3px] border-l-[var(--gc)]"
+                className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4 border-l-[3px] border-l-[var(--gc)]"
                 style={gcVar(gs[0] ?? "")}
               >
-                <span className="flex size-8 items-center justify-center border border-border bg-muted text-sm font-bold text-muted-foreground">
-                  {i + 1}
-                </span>
+                <div className="flex flex-col items-start gap-2">
+                  <span className="flex size-8 items-center justify-center border border-border bg-muted text-sm font-bold text-muted-foreground">
+                    {i + 1}
+                  </span>
+                  {sev && (
+                    <Badge
+                      color={sev.color}
+                      appearance="tag"
+                      data-issue-severity
+                    >
+                      {sev.label}
+                    </Badge>
+                  )}
+                </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-semibold tracking-tight">
                       {t.title}
                     </h3>
-                    {t.severity && (
-                      <Badge
-                        color={STRATEGIC_SEVERITY[t.severity] ?? "neutral"}
-                        appearance="tag"
-                      >
-                        {t.severity}
-                      </Badge>
-                    )}
                     <Badge
                       color={EFFORT_COLOR[t.effort] ?? "blue"}
                       appearance="tag"
@@ -761,12 +638,6 @@ function TopIssues({
                     </Badge>
                     {gs.map((g) => (
                       <GroupBadge key={g} group={g} />
-                    ))}
-                    {t.technologies.map((id) => (
-                      <Badge key={id} color="neutral" size="md">
-                        <TechIcon icon={techIcon.get(id)} offline={offline} />
-                        {techName.get(id) ?? id}
-                      </Badge>
                     ))}
                   </div>
                   {t.why && (
@@ -784,7 +655,22 @@ function TopIssues({
                       ))}
                     </ol>
                   )}
-                  <RuleChips ids={t.ruleIds} known={known} />
+                  {t.technologies.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {t.technologies.map((id) => (
+                        <Badge
+                          key={id}
+                          variant="outline"
+                          size="md"
+                          className="bg-card"
+                          data-tech-badge={id}
+                        >
+                          <TechIcon id={id} />
+                          {techDisplayName(id, techName.get(id))}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
                   <div className="mt-3">
                     <CopyPrompt text={fixPrompt(t, ctx)} />
                   </div>
@@ -1317,6 +1203,7 @@ function IssueRow({
   totalPages: number;
   structure: ReportStructure | undefined;
 }) {
+  const { preview } = React.useContext(RenderAssets);
   const r = reach(rule, totalPages);
   const live = rule.checks.filter(
     (c) => c.status === "fail" || c.status === "warn"
@@ -1384,17 +1271,21 @@ function IssueRow({
         )}
         {live.length > 0 && (
           <div>
-            {/* Built from #fix-prompts on click; hidden until the page script runs. */}
-            <button
-              type="button"
-              className="cp-btn"
-              data-copy-rule={rule.id}
-              hidden
-            >
-              <Sym id="copy" className="copy-icon size-3.5" />
-              <Sym id="check" className="copied-icon size-3.5 text-primary" />
-              <span data-copy-label>Copy fix prompt</span>
-            </button>
+            {preview ? (
+              <SignUpToCopy />
+            ) : (
+              // Built from #fix-prompts on click; hidden until the page script runs.
+              <button
+                type="button"
+                className="cp-btn"
+                data-copy-rule={rule.id}
+                hidden
+              >
+                <Sym id="copy" className="copy-icon size-3.5" />
+                <Sym id="check" className="copied-icon size-3.5 text-primary" />
+                <span data-copy-label>Copy fix prompt</span>
+              </button>
+            )}
           </div>
         )}
         {r.carriedRollup && (
@@ -1450,6 +1341,7 @@ function Issues({
   ctx: PromptContext;
   structure: ReportStructure | undefined;
 }) {
+  const { preview } = React.useContext(RenderAssets);
   const counts: Record<string, number> = {};
   for (const i of issues) counts[i.group] = (counts[i.group] ?? 0) + 1;
   const present = GROUPS.filter((g) => counts[g]);
@@ -1489,25 +1381,27 @@ function Issues({
           </p>
         ) : null;
       })()}
-      <script
-        type="application/json"
-        id="fix-prompts"
-        dangerouslySetInnerHTML={{
-          __html: inlineJson({
-            ...sharedPromptParts(ctx),
-            token: NOTE_TOKEN,
-            rules: Object.fromEntries(
-              issues
-                .filter((r) =>
-                  r.checks.some(
-                    (c) => c.status === "fail" || c.status === "warn"
+      {!preview && (
+        <script
+          type="application/json"
+          id="fix-prompts"
+          dangerouslySetInnerHTML={{
+            __html: inlineJson({
+              ...sharedPromptParts(ctx),
+              token: NOTE_TOKEN,
+              rules: Object.fromEntries(
+                issues
+                  .filter((r) =>
+                    r.checks.some(
+                      (c) => c.status === "fail" || c.status === "warn"
+                    )
                   )
-                )
-                .map((r) => [r.id, issuePromptBody(r, ctx)])
-            ),
-          }),
-        }}
-      />
+                  .map((r) => [r.id, issuePromptBody(r, ctx)])
+              ),
+            }),
+          }}
+        />
+      )}
       <div className="bands">
         {BAND_ORDER.map((sev) => {
           const rows = issues.filter((i) => i.severity === sev);
@@ -1608,33 +1502,39 @@ function PassedRules({ rules }: { rules: PassedRule[] }) {
   );
 }
 
+/** A neutral cube for a technology we have no logo for. */
+const GENERIC_TECH_ICON =
+  "M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.5 3.6L12 11.5 5.5 7.9 12 4.3ZM5 9.6l6 3.3v6.8l-6-3.3V9.6Zm14 0v6.8l-6 3.3v-6.8l6-3.3Z";
+
 /**
- * A technology logo from our own asset host; hidden by the page script if it
- * fails to load. Never in an offline (local) report: that would be a remote request.
+ * A technology's logo as inline SVG (paths from simple-icons, CC0, in tech-icons.generated.ts), so the report
+ * stays one self-contained file that loads nothing, offline or not. A technology without a logo gets a cube.
  */
-function TechIcon({
-  icon,
-  offline,
-}: {
-  icon?: string | null;
-  offline: boolean;
-}) {
-  const { techIconBaseUrl } = React.useContext(RenderAssets);
-  if (offline) return null;
-  const url = techIconUrl(icon, techIconBaseUrl);
-  if (!url || sanitizeUrl(url) === "#") return null;
+function TechIcon({ id }: { id: string }) {
   return (
-    <img
-      src={sanitizeUrl(url)}
-      alt=""
-      width={14}
-      height={14}
-      loading="lazy"
-      className="size-3.5 shrink-0 object-contain"
-      data-hide-broken
-    />
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="currentColor"
+      className="size-3.5 shrink-0"
+      data-tech-icon={id}
+    >
+      <path d={TECH_BRANDS[id]?.path ?? GENERIC_TECH_ICON} />
+    </svg>
   );
 }
+
+/** "google-tag-manager" as "Google Tag Manager": the fallback when the detector's own name is not known. */
+const humanizeTechId = (id: string): string =>
+  id
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+
+/** The name a technology badge shows: the report's own, else the catalogue's, else the id made readable. */
+export const techDisplayName = (id: string, reported?: string): string =>
+  reported?.trim() || TECH_BRANDS[id]?.name || humanizeTechId(id);
 
 /** GroupBadge colours as one stylesheet, keyed by data-g (instead of inline styles on every tag). */
 const GROUP_TAG_CSS = Object.entries(GROUP_COLORS)
@@ -1705,13 +1605,7 @@ const PanelTitle = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** Site profile and tech stack, the search footprint, and the entity graph: each its own titled section. */
-function SiteContext({
-  report,
-  offline,
-}: {
-  report: AuditReport;
-  offline: boolean;
-}) {
+function SiteContext({ report }: { report: AuditReport }) {
   const tech = report.technologies;
   const meta = report.siteMetadata;
   const stats = report.domainStats;
@@ -1806,7 +1700,7 @@ function SiteContext({
                             key={t.id}
                             className="bg-card"
                           >
-                            <TechIcon icon={t.icon} offline={offline} />
+                            <TechIcon id={t.id} />
                             {t.name}
                             {t.version && (
                               <span className="text-muted-foreground">
@@ -1977,7 +1871,7 @@ function PageStructure({
 function brandColorCss(input: string | undefined): string | null {
   const v = validateBrandColor(input);
   if (!v.ok) return null;
-  return `header.sticky{border-top:4px solid ${v.color}}header.sticky a[href$=".md"],header.sticky a[href$=".json"]{background:${v.color};border-color:${v.color};color:${v.textColor}}`;
+  return `body>header{border-top:4px solid ${v.color}}body>header a[href$=".md"],body>header a[href$=".json"]{background:${v.color};border-color:${v.color};color:${v.textColor}}`;
 }
 
 /**
@@ -2097,7 +1991,6 @@ function ReportPage({
   const score = report.healthScore?.overall;
   const groups = report.healthScore?.groups ?? [];
   const scoreNote = scoreAdjustmentNoteFor(report.healthScore);
-  const agentLines = agentSignalLines(report);
   const failedRun = isAuditFailed(report.status);
   const issues = flattenIssuesBySeverity(
     groupIssuesByCategory(report.ruleResults, report.checkTallies)
@@ -2109,8 +2002,8 @@ function ReportPage({
   const techName = new Map(
     (report.technologies?.items ?? []).map((t) => [t.id, t.name])
   );
-  const techIcon = new Map(
-    (report.technologies?.items ?? []).map((t) => [t.id, t.icon ?? undefined])
+  const ruleSeverity = new Map<string, Severity>(
+    issues.map((i) => [i.id, i.severity])
   );
   const gap = failedRun
     ? null
@@ -2169,49 +2062,8 @@ function ReportPage({
   );
   const level = auditLevelLine(report);
   const robotsNote = robotsHonouredNote(report);
-  const cov =
-    report.coverage &&
-    (report.coverage.carriedFindings > 0 ||
-      (report.coverage.unrenderedFindings ?? 0) > 0 ||
-      (report.coverage.pagesWithStaleCarry ?? 0) > 0 ||
-      report.coverage.seedVerification !== undefined)
-      ? coverageLine(report)
-      : null;
-  // The coverage notice replaces the generic partial-scan hint.
-  const hint = gap ? null : fullScanHint(report);
-  const seed = seedRedirectLine(report);
-  const startRedirect = startRedirectLine(report);
-  const ignoredNote = ignoredLine(report);
-  // Each entry's reason and the entries that matched nothing, beside the totals line (#1262).
-  const ignoredEntryNotes = ignoredNoteLines(report);
-  const priv = privateTargetLine(report);
-  // repo#2729: checks this audit did not run, so a skipped check never reads as a clean one.
-  const notChecked = notCheckedLines(report);
   // repo#2661: a capped published report lists samples; said once, in the footer.
   const capped = publishedReportNote(report);
-  // The header already says how many pages were scanned and at what level, and
-  // the coverage notice says when that is partial, so no scope line here.
-  // #1253: pages a WAF or bot manager blocked were not audited: say so, and which.
-  const [blockedSummary, ...blockedListed] = wafBlockedPagesLines(report);
-  const blockedNote = blockedSummary
-    ? `${blockedSummary}${blockedListed.length > 0 ? ` ${blockedListed.slice(0, 3).join("; ")}` : ""}`
-    : null;
-  // repo#1082, pub#2024: a run narrowed by --rule-include, --rule-exclude or a
-  // WCAG level says so, so the saved HTML never reads as a full audit.
-  const partial = partialAuditLine(report);
-  const notes = [
-    cov,
-    partial,
-    priv,
-    ...notChecked,
-    seed,
-    startRedirect,
-    ignoredNote,
-    ...ignoredEntryNotes,
-    blockedNote,
-    hint,
-  ].filter((t): t is string => !!t);
-  const reportKey = coverageNoticeKey(report, reportId);
   const byReach = (a: FlatIssue, b: FlatIssue) =>
     reach(b, totalPages).count - reach(a, totalPages).count;
   const fixFirst = [
@@ -2273,7 +2125,7 @@ function ReportPage({
           aria-hidden="true"
           dangerouslySetInnerHTML={{ __html: SPRITE_MARKUP }}
         />
-        <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
+        <header className="border-b border-border bg-background">
           <div className="mx-auto flex h-13 max-w-6xl items-center gap-5 px-4">
             {/* White-label (#810): the org's logo or name, linked to its website
                 when it set one, and no squirrelscan link. */}
@@ -2289,40 +2141,6 @@ function ReportPage({
               >
                 <SquirrelLogo height="h-6" />
               </a>
-            )}
-            {!failedRun && (
-              <nav
-                className="hidden items-center gap-1 text-sm md:flex"
-                aria-label="Report sections"
-              >
-                {[
-                  ["#top", "Overview"],
-                  ...(es ? [["#summary", "Summary"]] : []),
-                  ...(top.length > 0 ? [["#issues", "Issues"]] : []),
-                  ...(issues.length > 0
-                    ? [
-                        ["#findings", "Findings"],
-                        ["#pages", "Pages"],
-                      ]
-                    : []),
-                  ...(passedRules.length > 0 ? [["#passed", "Passed"]] : []),
-                  ...(report.technologies?.items.length ||
-                  report.technologies?.truncated ||
-                  report.siteMetadata
-                    ? [["#site", "Site"]]
-                    : []),
-                  ...(report.domainStats ? [["#footprint", "Search"]] : []),
-                  ...(report.entityMap ? [["#entities", "Entities"]] : []),
-                ].map(([href, label]) => (
-                  <a
-                    key={href}
-                    href={href}
-                    className="px-2.5 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    {label}
-                  </a>
-                ))}
-              </nav>
             )}
             <div className="flex-1" />
             {base && (
@@ -2447,36 +2265,6 @@ function ReportPage({
         </DecorativeHeader>
 
         <main className="mx-auto max-w-6xl px-4 pb-16 pt-6">
-          {gap && (
-            <CoverageNotice
-              gap={gap}
-              carried={carriedRest}
-              clamped={clamped}
-              noticeKey={reportKey}
-            />
-          )}
-
-          {notes.length > 0 && (
-            <div className="mb-6 grid gap-2">
-              {notes.map((t, i) => (
-                <div
-                  key={i}
-                  role="note"
-                  data-notice-key={noteKey(reportKey, t)}
-                  className="flex items-start gap-2 border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
-                >
-                  <PiWarning className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span className="min-w-0 flex-1">{t}</span>
-                  <DismissButton />
-                </div>
-              ))}
-            </div>
-          )}
-          {(gap || notes.length > 0) && (
-            // Right after the notices, so a dismissed one never flashes.
-            <script dangerouslySetInnerHTML={{ __html: NOTICE_SCRIPT }} />
-          )}
-
           {notice && (
             <Card
               id="failure-notice"
@@ -2559,18 +2347,6 @@ function ReportPage({
                         </>
                       )}
                     </p>
-                    {g.group === "ai" && agentLines.length > 0 && (
-                      <p
-                        className="mt-1.5 text-xs text-muted-foreground"
-                        data-agent-signals
-                      >
-                        {agentLines.map((l) => (
-                          <span key={l} className="block">
-                            {l}
-                          </span>
-                        ))}
-                      </p>
-                    )}
                   </>
                 );
                 return issueGroups.has(g.group) ? (
@@ -2644,10 +2420,7 @@ function ReportPage({
 
           {!failedRun && es && (
             <section id="summary">
-              <SectionHead
-                title="Summary"
-                sub="Auto-generated from this audit's findings and the detected stack. Informational, not scored."
-              />
+              <SectionHead title="Summary" />
               <Panel>
                 <div className="grid gap-x-8 gap-y-3 text-sm leading-relaxed text-muted-foreground md:grid-cols-2">
                   {es.paragraphs.map((p, i) => (
@@ -2677,10 +2450,9 @@ function ReportPage({
             <TopIssues
               items={top}
               known={known}
+              ruleSeverity={ruleSeverity}
               ctx={ctx}
               techName={techName}
-              techIcon={techIcon}
-              offline={offline}
             />
           ) : (
             !failedRun &&
@@ -2752,7 +2524,7 @@ function ReportPage({
 
           {passedRules.length > 0 && <PassedRules rules={passedRules} />}
 
-          <SiteContext report={report} offline={offline} />
+          <SiteContext report={report} />
 
           <PageStructure structure={report.structure} />
 
@@ -2855,7 +2627,6 @@ function ReportPage({
 export function reportInlineScripts(): readonly string[] {
   return [
     COPY_SCRIPT + FINDING_COPY_SCRIPT + PAGES_SCRIPT + LOCAL_TIME_SCRIPT,
-    NOTICE_SCRIPT,
     entityViewerScript(),
   ];
 }
@@ -2874,7 +2645,10 @@ export function renderHtml(
     "<!DOCTYPE html>" +
     renderToStaticMarkup(
       <RenderAssets.Provider
-        value={{ techIconBaseUrl: options?.techIconBaseUrl }}
+        value={{
+          techIconBaseUrl: options?.techIconBaseUrl,
+          preview: options?.preview ?? false,
+        }}
       >
         <ReportPage
           report={report}

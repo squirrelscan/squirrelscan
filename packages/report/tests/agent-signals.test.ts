@@ -129,10 +129,9 @@ describe("renderers", () => {
     }
   });
 
-  test("html carries them in the Agents card", async () => {
+  test("html has no agent-score explainer", async () => {
     const out = await renderHtml(report(ruleSet, agents));
-    expect(out).toContain("data-agent-signals");
-    expect(out).toContain("Markdown response missing");
+    expect(out).not.toContain("data-agent-signals");
   });
 
   test("no line without an Agents group", async () => {

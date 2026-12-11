@@ -82,6 +82,7 @@ runtime dependency closure of `apps/cli`.
 | DB-IP IP to ASN Lite, snapshot 2026-11 (source sha256 `0ea3ba480ed39127fb2ff6bcbea44db14bc978f387efedc28f0411c054c4b1e4`), reduced to the ASNs of edge providers | CC BY 4.0 | [db-ip.com](https://db-ip.com/db/download/ip-to-asn-lite) |
 | Cloudflare, Amazon CloudFront, Fastly, Google Cloud and Azure Front Door published IP ranges, fetched 2026-11-13 | Provider-published lists | cloudflare.com/ips, ip-ranges.amazonaws.com, api.fastly.com/public-ip-list, gstatic.com/ipranges/cloud.json, Microsoft Service Tags |
 | DB-IP IP to Country Lite, snapshot 2026-11 (source sha256 `e5c8459d638a272ece7f4d7cfa49dce18d91b4f403f6940ba9249bf0db3781fd`) | CC BY 4.0 | [db-ip.com](https://db-ip.com/db/download/ip-to-country-lite) |
+| simple-icons 14.15.0, the SVG paths of technology logos in `packages/report/src/output/page/tech-icons.generated.ts` (`packages/report/scripts/generate-tech-icons.ts`) | CC0 1.0 | [simpleicons.org](https://simpleicons.org) |
 
 IP Geolocation by [DB-IP](https://db-ip.com). The database is licensed under the Creative Commons
 Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/). It is compiled
@@ -90,6 +91,9 @@ modified from the original CSV only by merging adjacent ranges of the same count
 data is under the same licence and is reduced to the rows of a fixed list of edge-provider ASNs
 (`scripts/refresh-edge-data.ts`). The provider range lists are the providers' own published files, reduced
 to the CloudFront service, the AzureFrontDoor.Frontend tag and the other lists as published.
+
+Technology logos in the HTML report are the simple-icons project's SVG paths (CC0 1.0). Brand names and logos
+are trademarks of their owners and appear only to identify the technology a site uses.
 
 ## License And Notice Texts
 

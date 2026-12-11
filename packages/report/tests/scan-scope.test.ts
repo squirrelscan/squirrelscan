@@ -142,9 +142,9 @@ describe("time-stopped scans", () => {
     expect(renderMarkdown(timeStopped)).toContain(
       "Partial scan: the crawl ran out of time"
     );
-    // The HTML page has no scope line: the coverage notice says the report is partial.
+    // The HTML page has no scope line and no in-page notice.
     const html = renderHtml(timeStopped, { reportId: "TESTID" });
-    expect(html).toContain('id="coverage-notice"');
+    expect(html).not.toContain('id="coverage-notice"');
     expect(html).not.toContain("Scan: ");
     expect(renderLlm(timeStopped)).toContain('stop-reason="time"');
   });
@@ -237,16 +237,11 @@ describe("renderer wiring (#1180)", () => {
     expect(out).toContain("Partial scan:");
   });
 
-  test("html output carries the one-line coverage notice in place of the scope line and hint", () => {
+  test("html output carries neither the scope line, the hint nor an in-page notice", () => {
     const out = renderHtml(report, { reportId: "TESTID" });
     // The header says what was scanned; no separate scope line.
     expect(out).not.toContain("Scan: 100 pages crawled");
-    // pub#1046: one line says the report may not cover the site and how to go deeper.
-    expect(out).toContain('id="coverage-notice"');
-    // Smart-audit carry: the rest is carried forward, not missing.
-    expect(out).toContain(
-      "This report may not cover the whole site (405 more known pages carried from earlier audits)."
-    );
+    expect(out).not.toContain('id="coverage-notice"');
     expect(out).not.toContain("Partial scan:");
     expect(out).not.toContain(
       "squirrel audit &#x27;https://example.com/&#x27; --max-pages"
@@ -368,17 +363,15 @@ describe("a reduced page limit (#1909)", () => {
     expect(hint).not.toContain("Raise the audit page limit");
   });
 
-  test("every human-readable renderer carries both numbers", () => {
+  test("the text and markdown renderers carry both numbers", () => {
     // The gap this closes: json and llm already emitted `requestedMaxPages`,
     // and the three renderers a person actually reads did not.
     const report = baseReport({ scanScope: clampedScope });
     for (const rendered of [renderText(report), renderMarkdown(report)]) {
       expect(rendered).toContain("4320 of 10000 requested");
     }
-    // The HTML page says it in the coverage notice.
-    expect(renderHtml(report)).toContain(
-      "limited to 4,320 of the 10,000 pages requested"
-    );
+    // The HTML page has no in-page notice.
+    expect(renderHtml(report)).not.toContain("pages requested");
   });
 });
 

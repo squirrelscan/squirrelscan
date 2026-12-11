@@ -139,7 +139,8 @@ describe("blocked pages that did not stop the audit", () => {
     expect(renderLlm(someBlocked)).toContain(
       "Do not report them as broken pages."
     );
-    expect(renderHtml(someBlocked)).toContain(
+    // The HTML page has no in-page notices.
+    expect(renderHtml(someBlocked)).not.toContain(
       "3 of 15 pages blocked by DataDome"
     );
     expect(JSON.parse(renderJson(someBlocked)).wafBlocked).toMatchObject({

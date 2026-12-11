@@ -1,0 +1,163 @@
+// The report redesign (2026-12-11): one neat default design for the CLI/cloud report and the public preview.
+// Tech badges are inline-SVG logos with proper names, the ranked issues carry a severity on the left and no rule
+// chips, and `preview` withholds every fix prompt (a sign-up action instead).
+
+import type { EditorSummary } from "@squirrelscan/core-contracts";
+
+import { describe, expect, test } from "bun:test";
+
+import type { AuditReport } from "../src/types";
+
+import { renderHtml, techDisplayName } from "../src/output/html";
+
+const SUMMARY: EditorSummary = {
+  prose: "The site needs work.",
+  bigTicket: [],
+  verdict: "Fix the headers.",
+  model: "openai/gpt-6-luna",
+  generatedAt: "2026-12-11T00:00:00.000Z",
+  priorities: [
+    {
+      title: "Tighten the security headers",
+      why: "The CSP is weak.",
+      action: "Raise the CSP.",
+      effort: "quick-win",
+      ruleIds: ["security/csp"],
+      technologies: [
+        "shopify",
+        "google-tag-manager",
+        "some-new-vendor",
+        "clarity",
+      ],
+    },
+  ],
+};
+
+function report(extra: Partial<AuditReport> = {}): AuditReport {
+  return {
+    baseUrl: "https://acme.example",
+    timestamp: "2026-12-11T00:00:00.000Z",
+    totalPages: 3,
+    passed: 1,
+    warnings: 1,
+    failed: 1,
+    ruleResults: {
+      "security/csp": {
+        meta: {
+          name: "Content Security Policy",
+          category: "security",
+          severity: "warning",
+          weight: 5,
+          description: "CSP is weak.",
+          solution: "Tighten it.",
+        },
+        checks: [
+          {
+            name: "csp-weak",
+            status: "warn",
+            message: "CSP allows unsafe-inline",
+          },
+        ],
+      },
+    } as unknown as AuditReport["ruleResults"],
+    editorSummary: SUMMARY,
+    ...extra,
+  } as AuditReport;
+}
+
+describe("technology badges", () => {
+  const html = renderHtml(report());
+
+  test("a known vendor shows its logo as inline SVG and its proper name, with no remote image", () => {
+    expect(html).toContain('data-tech-badge="shopify"');
+    expect(html).toMatch(/data-tech-icon="shopify"[^>]*><path d="M15\.337/);
+    expect(html).toContain("Google Tag Manager");
+    expect(html).toContain("Microsoft Clarity");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("tech-icons");
+  });
+
+  test("an unknown vendor gets the generic icon and a readable name", () => {
+    expect(html).toContain('data-tech-icon="some-new-vendor"');
+    expect(html).toContain("Some New Vendor");
+    expect(techDisplayName("some-new-vendor")).toBe("Some New Vendor");
+    expect(techDisplayName("clarity")).toBe("Microsoft Clarity");
+    expect(techDisplayName("shopify", "Shopify Plus")).toBe("Shopify Plus");
+  });
+
+  test("the badges sit after the issue's text, not beside its title", () => {
+    const title = html.indexOf("Tighten the security headers");
+    const badges = html.indexOf('data-tech-badge="shopify"');
+    const action = html.indexOf("Raise the CSP.");
+    expect(title).toBeGreaterThan(-1);
+    expect(badges).toBeGreaterThan(action);
+  });
+});
+
+describe("the ranked issues list", () => {
+  // The preview carries no copy-prompt blocks (which name the rule ids), so any rule id left is a chip.
+  const html = renderHtml(report(), { preview: true });
+
+  test("has no rule chips", () => {
+    const issues = html.slice(
+      html.indexOf('id="issues"'),
+      html.indexOf('id="findings"')
+    );
+    expect(issues).not.toContain("security/csp");
+    expect(issues).not.toContain('href="#rule-security/csp"');
+  });
+
+  test("shows the severity of the worst rule it covers, left of the title, apart from the tags", () => {
+    const issues = html.slice(
+      html.indexOf('id="issues"'),
+      html.indexOf('id="findings"')
+    );
+    const sev = issues.indexOf("data-issue-severity");
+    expect(sev).toBeGreaterThan(-1);
+    expect(sev).toBeLessThan(issues.indexOf("Tighten the security headers"));
+    expect(issues.slice(sev, sev + 400)).toMatch(/>warning</i);
+  });
+});
+
+describe("the default design", () => {
+  const html = renderHtml(report());
+  test("no pixel grid, no nav, no sticky header, no notes, no agent explainer", () => {
+    expect(html).not.toContain("pixel-grid");
+    expect(html).not.toContain("animate-drift");
+    expect(html).not.toContain("<nav");
+    expect(html).not.toContain("sticky");
+    expect(html).not.toContain('role="note"');
+    expect(html).not.toContain("data-agent-signals");
+  });
+  test("the summary has no auto-generated line", () => {
+    expect(html).toContain("Summary");
+    expect(html).not.toContain("Auto-generated from this audit");
+    expect(html).not.toContain("Informational, not scored");
+  });
+});
+
+describe("preview mode withholds the fix prompts", () => {
+  const full = renderHtml(report());
+  const preview = renderHtml(report(), { preview: true });
+
+  test("the full report keeps the real copy buttons and the prompt data", () => {
+    expect(full).toContain("Copy fix prompt");
+    expect(full).toContain("Copy fix plan");
+    expect(full).toContain('id="fix-prompts"');
+    expect(full).not.toContain("data-sq-signin");
+  });
+
+  test("the preview asks to sign up instead and carries no prompt text at all", () => {
+    expect(preview).toContain("data-sq-signin");
+    expect(preview).toContain("Sign up to copy the fix");
+    expect(preview).not.toContain("Copy fix prompt");
+    expect(preview).not.toContain("Copy fix plan");
+    expect(preview).not.toContain('id="fix-prompts"');
+    // Text only the fix prompts carry (the shared head and an issue's prompt body).
+    const head = /"head":"([^"]{20,60})/.exec(full)?.[1];
+    expect(head).toBeTruthy();
+    expect(preview).not.toContain(head!);
+    // The triage itself (action and reasons) is still shown.
+    expect(preview).toContain("Raise the CSP.");
+  });
+});

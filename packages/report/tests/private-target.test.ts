@@ -147,9 +147,9 @@ describe("every renderer says it once and never as an issue", () => {
     expect(count(out, LINE)).toBe(1);
   });
 
-  test("html", () => {
+  test("html: no in-page notice", () => {
     const out = renderHtml(localReport());
-    expect(count(out, LINE)).toBe(1);
+    expect(count(out, LINE)).toBe(0);
   });
 
   test("llm: one not-applicable element listing the rules, and no issues", () => {

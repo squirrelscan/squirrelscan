@@ -290,7 +290,8 @@ describe("brand colour (#3130)", () => {
     expect(html).not.toBe(base);
     expect(html).toContain("border-top:4px solid #1d4ed8");
     expect(html).toContain("color:#ffffff");
-    expect(html.replace(/<style>header\.sticky[^<]*<\/style>/, "")).toBe(base);
+    expect(html).toContain("body>header{border-top:4px solid #1d4ed8}");
+    expect(html.replace(/<style>body>header[^<]*<\/style>/, "")).toBe(base);
   });
 
   test("xml: carries brand-color on the root only when valid", () => {

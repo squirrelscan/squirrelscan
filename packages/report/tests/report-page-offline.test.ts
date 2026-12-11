@@ -1,8 +1,8 @@
 // Offline mode (the default): a local HTML report opens with no network
 // request. No remote image (favicon, technology icons), no stylesheet or
 // script from anywhere else, no remote font or CSS url(). Links (<a href>) are
-// fine: they load nothing until clicked. The cloud passes `offline: false` to
-// show first-party tech icons and the stored favicon.
+// fine: they load nothing until clicked. Technology logos are inline SVG in
+// every mode. The cloud passes `offline: false` to show the stored favicon.
 
 import { describe, expect, test } from "bun:test";
 
@@ -118,9 +118,10 @@ describe("offline (default)", () => {
     expect(html).not.toContain("<img");
   });
 
-  test("tech icons are never emitted, even with offline left implicit", () => {
+  test("tech icons are inline SVG, never remote, even with offline left implicit", () => {
     const html = renderHtml(report());
     expect(html).not.toContain("squirrelscan.com/tech-icons");
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="react"/);
     // The technology itself still shows, as text.
     expect(html).toContain("React");
   });
@@ -178,13 +179,14 @@ describe("the offline default and the cloud's offline: false", () => {
     }
   });
 
-  test("offline: false emits the first-party tech icons and the given faviconUrl", () => {
+  test("offline: false emits the given faviconUrl; tech icons stay inline SVG", () => {
     const html = renderHtml(report(), { offline: false, faviconUrl: FAVICON });
     const imgs = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].map(
       (m) => m[1]
     );
     expect(imgs).toContain(FAVICON);
-    expect(imgs).toContain("https://squirrelscan.com/tech-icons/react.png");
+    expect(html).not.toContain("squirrelscan.com/tech-icons");
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="react"/);
     // Only first-party hosts: nothing else is loaded.
     for (const src of imgs)
       expect(src).toMatch(/^https:\/\/(assets\.)?squirrelscan\.com\//);
@@ -226,19 +228,16 @@ describe("a hostile site title and rule message", () => {
 });
 
 describe("online (offline: false, the cloud)", () => {
-  test("first-party tech icons and the favicon render", () => {
+  test("inline tech icons and the favicon render", () => {
     const html = renderHtml(report(), {
       offline: false,
       faviconUrl: "https://assets.squirrelscan.com/favicons/x.png",
     });
-    expect(html).toContain(
-      'src="https://squirrelscan.com/tech-icons/react.png"'
-    );
+    expect(html).not.toContain("squirrelscan.com/tech-icons");
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="react"/);
     expect(html).toMatch(
       /<img [^>]*src="https:\/\/assets\.squirrelscan\.com\/favicons\/x\.png"[^>]*data-favicon/
     );
-    // Each image hides itself (not a broken icon) if it fails to load.
-    expect(html).toMatch(/<img [^>]*react\.png"[^>]*data-hide-broken/);
   });
 
   test("a non-http favicon is refused and falls back to the tile", () => {
@@ -399,10 +398,7 @@ describe("odd report data", () => {
         },
       })
     );
-    // pub#1046: the one-line notice names them as carried, not as unknown pages.
-    expect(html).toContain(
-      "This report may not cover the whole site (30 more known pages carried from earlier audits)."
-    );
+    // The in-page notice is gone from html; it must not claim missing pages.
     expect(html).not.toContain("more pages known");
     expect(html).not.toContain("are not in this report");
   });

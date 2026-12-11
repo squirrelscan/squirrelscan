@@ -206,7 +206,6 @@ describe("renderers", () => {
     const at = html.indexOf('<section id="passed">');
     const section = html.slice(at, html.indexOf("</section>", at));
     expect(at).toBeGreaterThan(html.indexOf('<section id="findings">'));
-    expect(html).toContain('href="#passed"');
     expect(section).toContain("2 rules passed with no issues");
     expect(section).toContain('data-passed-rule="core/canonical"');
     expect(section).toContain("Name of core/canonical");

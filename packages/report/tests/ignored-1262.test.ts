@@ -148,7 +148,6 @@ describe("every renderer carries it", () => {
   const renderers: Array<[string, (x: AuditReport) => string]> = [
     ["text", (x) => renderText(x)],
     ["markdown", (x) => renderMarkdown(x)],
-    ["html", (x) => renderHtml(x, { reportId: "rep_1" })],
     ["llm", (x) => renderLlm(x)],
     ["xml", (x) => renderXml(x)],
   ];
@@ -164,6 +163,12 @@ describe("every renderer carries it", () => {
     });
   }
 
+  test("html carries no notice for it (the page shows the findings only)", () => {
+    expect(renderHtml(r, { reportId: "rep_1" })).not.toContain(
+      "Ignored by squirrel.toml"
+    );
+  });
+
   test("text and markdown list the entry that matched nothing", () => {
     expect(renderText(r)).toContain(
       "Ignore entry 2 (never/matches) matched nothing."
@@ -174,18 +179,12 @@ describe("every renderer carries it", () => {
   });
 
   // #1262: the HTML report lists an entry that matched nothing, and every report shows an entry's reason.
-  test("the HTML report lists the entry that matched nothing", () => {
-    expect(renderHtml(r, { reportId: "rep_1" })).toContain(
-      "Ignore entry 2 (never/matches) matched nothing."
-    );
-  });
 
-  test("text, markdown and HTML show an entry's reason and what it waived", () => {
+  test("text and markdown show an entry's reason and what it waived", () => {
     const line =
       "Ignore entry 1 (security/cookie-flags), Shopify sets these: 3 findings waived.";
     expect(renderText(r)).toContain(line);
     expect(renderMarkdown(r)).toContain("Shopify sets these");
-    expect(renderHtml(r, { reportId: "rep_1" })).toContain(line);
   });
 
   test("a reason on an entry that matched nothing is kept; an entry with neither reason nor waiver says only that", () => {
@@ -269,12 +268,9 @@ describe("a stored report is untrusted", () => {
     }
     expect(renderLlm(r)).not.toContain("<script>");
     expect(XMLValidator.validate(renderLlm(r))).toBe(true);
-    // The reason and the rule are shown in the HTML and the Markdown reports, and the stored markup is inert in
-    // both. (The HTML page has <b> and <script> of its own, so the check is on the hostile text itself.)
-    expect(html).not.toContain("why[31m<b>");
+    // The HTML page carries no ignore notice, so none of the stored text reaches it.
+    expect(html).not.toContain("why[31m");
     expect(html).not.toContain('r/x[2J"><script>');
-    expect(html).toContain("why[31m&lt;b&gt;");
-    expect(html).toContain("&lt;script&gt;");
     expect(renderMarkdown(r)).toContain("\\<b\\>");
   });
 });

@@ -106,15 +106,17 @@ describe("reportUrl", () => {
 });
 
 describe("techIconBaseUrl", () => {
-  test("technology logos load from the given host", () => {
-    const html = renderHtml(report({ technologies: TECH }), {
+  test("technology logos are inline SVG: the base URL no longer affects output", () => {
+    const withBase = renderHtml(report({ technologies: TECH }), {
       offline: false,
       techIconBaseUrl: "https://assets.squirrel.report/tech-icons/",
     });
-    expect(html).toContain(
-      'src="https://assets.squirrel.report/tech-icons/nextjs.png"'
+    expect(withBase).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
+    expect(withBase).not.toContain("assets.squirrel.report/tech-icons");
+    expect(withBase).not.toContain("squirrelscan.com/tech-icons");
+    expect(withBase).toBe(
+      renderHtml(report({ technologies: TECH }), { offline: false })
     );
-    expect(html).not.toContain("squirrelscan.com/tech-icons");
   });
 
   test("trailing slashes on the base are dropped, in linear time", () => {
@@ -128,11 +130,10 @@ describe("techIconBaseUrl", () => {
     expect(performance.now() - started).toBeLessThan(250);
   });
 
-  test("the default is unchanged", () => {
+  test("the default renders inline SVG, not a remote image", () => {
     const html = renderHtml(report({ technologies: TECH }), { offline: false });
-    expect(html).toContain(
-      'src="https://squirrelscan.com/tech-icons/nextjs.png"'
-    );
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
+    expect(html).not.toContain("squirrelscan.com/tech-icons");
   });
 });
 

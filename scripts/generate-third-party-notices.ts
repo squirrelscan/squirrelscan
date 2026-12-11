@@ -232,6 +232,7 @@ lines.push(
   `| DB-IP IP to ASN Lite, snapshot ${geoipSnapshot.edge.asn.snapshot} (source sha256 \`${geoipSnapshot.edge.asn.sourceSha256}\`), reduced to the ASNs of edge providers | CC BY 4.0 | [db-ip.com](https://db-ip.com/db/download/ip-to-asn-lite) |`,
   `| Cloudflare, Amazon CloudFront, Fastly, Google Cloud and Azure Front Door published IP ranges, fetched ${geoipSnapshot.edge.fetchedAt} | Provider-published lists | cloudflare.com/ips, ip-ranges.amazonaws.com, api.fastly.com/public-ip-list, gstatic.com/ipranges/cloud.json, Microsoft Service Tags |`,
   `| DB-IP IP to Country Lite, snapshot ${geoipSnapshot.snapshot} (source sha256 \`${geoipSnapshot.sourceSha256}\`) | CC BY 4.0 | [db-ip.com](https://db-ip.com/db/download/ip-to-country-lite) |`,
+  "| simple-icons 14.15.0, the SVG paths of technology logos in `packages/report/src/output/page/tech-icons.generated.ts` (`packages/report/scripts/generate-tech-icons.ts`) | CC0 1.0 | [simpleicons.org](https://simpleicons.org) |",
   "",
   "IP Geolocation by [DB-IP](https://db-ip.com). The database is licensed under the Creative Commons",
   "Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/). It is compiled",
@@ -240,6 +241,9 @@ lines.push(
   "data is under the same licence and is reduced to the rows of a fixed list of edge-provider ASNs",
   "(`scripts/refresh-edge-data.ts`). The provider range lists are the providers' own published files, reduced",
   "to the CloudFront service, the AzureFrontDoor.Frontend tag and the other lists as published.",
+  "",
+  "Technology logos in the HTML report are the simple-icons project's SVG paths (CC0 1.0). Brand names and logos",
+  "are trademarks of their owners and appear only to identify the technology a site uses.",
 );
 
 lines.push("", "## License And Notice Texts", "");
