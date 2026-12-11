@@ -145,19 +145,6 @@ describe("LockedRulesSection quick-coverage copy (#747)", () => {
 });
 
 describe("Agents locked score slot (#747)", () => {
-  test("signed-in quick run with no ai group renders the locked placeholder", () => {
-    const html = renderHtml(
-      baseReport({
-        cloudPlan: "paid",
-        coverageMode: "quick",
-        healthScore: scoreWithoutAi(),
-      })
-    );
-    expect(html).toContain(LOCKED_SLOT);
-    expect(html).toContain("Agents");
-    expect(html).toContain("Not scored at the quick level");
-  });
-
   test("no placeholder when the ai group scored (cloud checks ran)", () => {
     const score = scoreWithoutAi();
     score.groups!.push(group("ai"));

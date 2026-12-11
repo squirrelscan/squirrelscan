@@ -14,6 +14,7 @@ import type {
   EditorSummaryCoverageInput,
   EditorSummaryIssueInput,
   EditorSummaryNotCheckedInput,
+  EditorSummaryCategory,
   EditorSummaryPriority,
   EditorSummaryRequest,
   EditorSummarySiteProfile,
@@ -379,6 +380,9 @@ export function toEditorSummary(res: unknown): EditorSummary | null {
   const r = res as Partial<Record<keyof EditorSummary, unknown>>;
   if (typeof r.prose !== "string" || r.prose.trim() === "") return null;
   const priorities = toPriorities(r.priorities);
+  const categories = toCategoryTexts(
+    (r as { categories?: unknown }).categories
+  );
   return {
     prose: r.prose,
     bigTicket: Array.isArray(r.bigTicket)
@@ -388,6 +392,7 @@ export function toEditorSummary(res: unknown): EditorSummary | null {
     model: typeof r.model === "string" ? r.model : "",
     generatedAt: typeof r.generatedAt === "string" ? r.generatedAt : "",
     ...(priorities.length > 0 ? { priorities } : {}),
+    ...(categories.length > 0 ? { categories } : {}),
   };
 }
 
@@ -406,6 +411,28 @@ const stringIds = (value: unknown): string[] =>
         .slice(0, MAX_PRIORITY_IDS)
         .map((id) => clampItemString(id, REPORT_LIMITS.maxShortString))
     : [];
+
+/** The fix text per category from a response or a stored report, or [] when absent (older summaries). */
+function toCategoryTexts(value: unknown): EditorSummaryCategory[] {
+  if (!Array.isArray(value)) return [];
+  const out: EditorSummaryCategory[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const c = item as Partial<Record<keyof EditorSummaryCategory, unknown>>;
+    if (typeof c.id !== "string" || c.id.trim() === "" || seen.has(c.id))
+      continue;
+    if (typeof c.text !== "string" || c.text.trim() === "") continue;
+    seen.add(c.id);
+    out.push({
+      id: clampItemString(c.id.trim(), REPORT_LIMITS.maxShortString),
+      text: clampItemString(c.text.trim(), REPORT_LIMITS.maxMediumString),
+      ruleIds: stringIds(c.ruleIds),
+    });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
 
 /**
  * Ranked priorities from a response or a stored report, or [] when absent.
@@ -458,6 +485,14 @@ function guardedSummary(
     prose: text.prose,
     verdict: text.verdict,
     bigTicket: summary.bigTicket.map(stripOutOf100),
+    ...(summary.categories
+      ? {
+          categories: summary.categories.map((c) => ({
+            ...c,
+            text: stripOutOf100(c.text),
+          })),
+        }
+      : {}),
     ...(summary.priorities
       ? {
           priorities: summary.priorities.map((p) => ({

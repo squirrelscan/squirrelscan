@@ -218,50 +218,6 @@ describe("renderers surface groups (#626)", () => {
     expect(out).not.toContain("AI Readiness");
   });
 
-  test("html: renders the 4 group score circles linking to their issues section", () => {
-    const html = renderHtml(reportWithGroups());
-    expect((html.match(/data-group-score="/g) || []).length).toBe(4);
-    // Every group has issues in this fixture, so every circle links to its
-    // Findings filter, and the filter anchor exists.
-    for (const code of ["seo", "performance", "security", "ai"]) {
-      expect(html).toContain(`href="#g-${code}"`);
-      expect(html).toContain(`id="g-${code}"`);
-    }
-    // Short name from the group code (stored name says "AI Readiness"),
-    // full title on the hover tooltip.
-    expect(html).toContain('title="Agent Experience">Agents</span>');
-    expect(html).toContain('title="Agent Experience"');
-    expect(html).not.toContain("AI Readiness");
-    // Circle names carry the per-group accent from GROUP_COLORS.
-    expect(html).toContain(GROUP_COLORS.ai.text);
-    // No terminal command strip in the header. (The copy fix prompts carry a
-    // verify command on purpose, so "squirrel audit" itself is not pinned here.)
-    expect(html).not.toContain("terminal-cmd");
-    // Footer draws a single rule (border-top) — no extra divider div.
-    expect(html).not.toContain('class="divider"');
-  });
-
-  test("html: group score rings, numbers and grades use the score color; the card keeps the group color", () => {
-    const r = reportWithGroups();
-    const html = renderHtml(r);
-    for (const g of r.healthScore!.groups!) {
-      const at = html.indexOf(`data-group-score="${g.group}"`);
-      const next = html.indexOf("data-group-score=", at + 1);
-      const card = html.slice(
-        html.lastIndexOf("<", at),
-        next === -1 ? undefined : next
-      );
-      const ink = getScoreInkColor(g.score);
-      // Ring stroke, score number and grade letter: the score band (red to green).
-      expect(card).toContain(`stroke="${ink}"`);
-      expect(card.split(`fill:${ink}`).length - 1).toBe(2);
-      // The group's own color is never on the score itself.
-      expect(card).not.toContain(`stroke="${getGroupColor(g.group).base}"`);
-      // ...but stays on the card's identity (border and badge).
-      expect(card).toContain(getGroupColor(g.group).base);
-    }
-  });
-
   test("score ink colors read on the white card: AA text (4.5:1) and ring (3:1)", () => {
     const channel = (c: number) => {
       const v = c / 255;
@@ -278,17 +234,6 @@ describe("renderers surface groups (#626)", () => {
         4.5
       );
     }
-  });
-
-  test("html: a group with a score but no issues renders a non-link circle", () => {
-    const r = reportWithGroups();
-    delete (r.ruleResults as Record<string, unknown>)["ax/x"];
-    const html = renderHtml(r);
-    expect((html.match(/data-group-score="/g) || []).length).toBe(4);
-    expect(html).not.toContain('href="#g-ai"');
-    expect(html).not.toContain('id="g-ai"');
-    // The other three still link.
-    expect(html).toContain('href="#g-seo"');
   });
 });
 

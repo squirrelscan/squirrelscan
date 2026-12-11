@@ -1826,6 +1826,22 @@ export interface EditorSummary {
    * that predate it; renderers fall back to `bigTicket`.
    */
   priorities?: EditorSummaryPriority[];
+  /**
+   * The fix text per scored category, keyed by category id (`a11y`, `ax`, ...). The renderer lays out one row per
+   * category from the report's own scores and puts this text beside each; a category with no entry gets a line the
+   * renderer writes from its flagged rules. The model never writes scores. Absent on older summaries.
+   */
+  categories?: EditorSummaryCategory[];
+}
+
+/** The fix text for one category in the editor's summary. */
+export interface EditorSummaryCategory {
+  /** Category id, as `CategoryScore.category` has it. */
+  id: string;
+  /** One or two sentences: the top fixes, named after the flagged rules. No scores. */
+  text: string;
+  /** Rule ids of the category the text covers. */
+  ruleIds: string[];
 }
 
 /** One ranked next step in the editor's summary. */

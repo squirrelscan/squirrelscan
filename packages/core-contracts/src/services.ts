@@ -4,6 +4,7 @@
 
 import type {
   DomainStatsMetrics,
+  EditorSummaryCategory,
   EditorSummaryPriority,
   ReportTechnology,
   SoftwareAdvisory,
@@ -487,6 +488,8 @@ export interface EditorSummaryResponse {
    * `bigTicket` is still sent for older clients.
    */
   priorities?: EditorSummaryPriority[];
+  /** The fix text per scored category (see `EditorSummary.categories`). */
+  categories?: EditorSummaryCategory[];
   /** Model id that produced this (e.g. "openai/gpt-6-luna"). */
   model: string;
   /** ISO timestamp the summary was generated. */

@@ -310,13 +310,4 @@ describe("SUMMARY surfaces all 4 group scores incl. Agent Experience (#4, #626)"
     const summaryBlock = out.split("SUMMARY")[1].split("ISSUES")[0];
     expect(summaryBlock).not.toContain("/100");
   });
-
-  test("html: the group-scores summary already renders all 4 groups incl. Agent Experience", () => {
-    const html = renderHtml(reportAcrossSeverities());
-    expect((html.match(/data-group-score="/g) || []).length).toBe(4);
-    // Short label from the group CODE ("ai" → "Agents"); full title on hover.
-    expect(html).toContain('title="Agent Experience">Agents</span>');
-    expect(html).toContain('title="Agent Experience"');
-    expect(html).not.toContain("AI Readiness");
-  });
 });

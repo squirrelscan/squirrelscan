@@ -120,13 +120,7 @@ import {
   itemRegionScope,
   regionScopeLine,
 } from "../region-scope";
-import { scoreAdjustmentNoteFor } from "../score-adjustment";
-import {
-  GROUP_COLORS,
-  getGroupColor,
-  getScoreGrade,
-  getScoreInkColor,
-} from "../scoring";
+import { GROUP_COLORS, getGroupColor, getScoreGrade } from "../scoring";
 import { siteProfileFlags, siteProfileRows } from "../site-metadata";
 import {
   ruleSiteResourceCoverage,
@@ -376,20 +370,65 @@ function LinkedRules({
   );
 }
 
-/** A category's score as a small chip in the score's own colour (red to green), like the score rings. */
-function ScoreChip({ score }: { score: number }) {
-  const ink = getScoreInkColor(Math.max(0, Math.min(100, score)));
+/** One row of the per-category scores: the score ring, the name and counts, and that category's fix text. */
+interface CategoryRowData {
+  id: string;
+  name: string;
+  score: number;
+  passed: number;
+  warnings: number;
+  failed: number;
+  /** The fix text, or null when nothing is flagged. */
+  text: string | null;
+}
+
+function CategoryRows({
+  rows,
+  rules,
+}: {
+  rows: CategoryRowData[];
+  rules: ReadonlyArray<{ id: string; name: string }>;
+}) {
   return (
-    <span
-      className="inline-flex items-center gap-1 border px-1.5 py-0.5 text-xs font-bold tabular-nums"
-      style={{ color: ink, borderColor: ink }}
-      data-score-chip
+    <ul
+      className="divide-y divide-border border-y border-border"
+      data-category-rows
     >
-      {score}
-      <span className="font-semibold">{getScoreGrade(score)}</span>
-    </span>
+      {rows.map((c) => (
+        <li
+          key={c.id}
+          className="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center"
+          data-summary-category={c.id}
+        >
+          <div className="flex items-center gap-3">
+            <ScoreCircle score={c.score} size={56} />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">{c.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {c.passed.toLocaleString("en-US")} pass
+                {" · "}
+                {c.warnings.toLocaleString("en-US")} warn
+                {" · "}
+                {c.failed.toLocaleString("en-US")} fail
+              </p>
+            </div>
+          </div>
+          {c.text ? (
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              <LinkedRules text={c.text} rules={rules} />
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground/70">No issues found</p>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
+
+/** A sentence that states coverage: the page writes its own coverage line, so the overview leaves these out. */
+const COVERAGE_SENTENCE =
+  /page limit|may not cover|not fetched|did not (?:check|run)|were not checked|not checked|raise the audit level/i;
 
 /** The one-line coverage footnote the page writes itself, once: partial audit, what did not run, how to scan more. */
 function coverageFootnote(args: {
@@ -847,9 +886,6 @@ function CloudUpsell({ report }: { report: AuditReport }) {
     </section>
   );
 }
-
-const groupCard =
-  "flex flex-col items-center gap-2 border border-border border-t-[3px] border-t-[var(--gc)] bg-card p-4 text-center";
 
 /** The header's small .md / .json links for agents. */
 const agentLink =
@@ -2142,21 +2178,67 @@ function ReportPage({
   const description = report.homepage?.description?.trim();
   const score = report.healthScore?.overall;
   const groups = report.healthScore?.groups ?? [];
-  const scoreNote = scoreAdjustmentNoteFor(report.healthScore);
   const failedRun = isAuditFailed(report.status);
   const issues = flattenIssuesBySeverity(
     groupIssuesByCategory(report.ruleResults, report.checkTallies)
   );
   const es = editorSummaryView(report.editorSummary, report);
   const priorities = es?.priorities ?? [];
+  const scored = report.healthScore?.categories ?? [];
+  // Structured category texts are preferred; a summary written before them has its category paragraphs read out of
+  // the prose by name (the fallback); with neither, the prose shows as it always did.
   const sections = summarySections(
     es?.paragraphs ?? [],
-    (report.healthScore?.categories ?? []).map((c) => ({
-      name: c.name,
-      score: c.score,
-    }))
+    scored.map((c) => ({ name: c.name, score: c.score }))
   );
+  const structured = (es?.categories?.length ?? 0) > 0;
+  const overview = structured
+    ? (es?.paragraphs ?? [])
+        .map((p) =>
+          p
+            .split(/(?<=[.!?])\s+/)
+            .filter((sentence) => !COVERAGE_SENTENCE.test(sentence))
+            .join(" ")
+        )
+        .filter(Boolean)
+    : sections.overview;
   const linkRules = issues.map((i) => ({ id: i.id, name: i.name }));
+  const categoryRows: CategoryRowData[] = [...scored]
+    .sort((a, b) => a.score - b.score)
+    .map((c) => {
+      const own = issues
+        .filter((i) => i.categoryCode === c.category)
+        .sort(
+          (a, b) =>
+            Number(b.severity === "error") - Number(a.severity === "error")
+        );
+      const model =
+        es?.categories?.find((t) => t.id === c.category)?.text ??
+        sections.categories.find(
+          (r) =>
+            r.name.toLowerCase().replace(/\s*\(ax\)/, "") ===
+            c.name.toLowerCase()
+        )?.text;
+      const names = own.slice(0, 3).map((i) => i.name);
+      const more = own.length - names.length;
+      const line =
+        names.length === 0
+          ? null
+          : `Fix ${
+              names.length === 1
+                ? names[0]
+                : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+            }${more > 0 ? `, and ${more} more flagged` : ""}.`;
+      return {
+        id: c.category,
+        name: c.name,
+        score: c.score,
+        passed: count(c.passed),
+        warnings: count(c.warnings),
+        failed: count(c.failed),
+        text: own.length === 0 ? null : (model ?? line),
+      };
+    });
   const passedRules = reportPassedRules(report, includePassed);
   const known: Known = new Map(issues.map((i) => [i.id, i.group]));
   const techName = new Map(
@@ -2216,12 +2298,7 @@ function ReportPage({
       ? (safeWafBlocked(report)?.seed ?? undefined)
       : undefined
   );
-  const issueGroups = new Set(issues.map((i) => i.group));
   const signedIn = report.cloudPlan === "free" || report.cloudPlan === "paid";
-  const lockedAi =
-    signedIn &&
-    report.coverageMode === "quick" &&
-    !groups.some((g) => g.group === "ai");
   const locked = branding?.whiteLabel ? null : lockedRulesMessage(report);
   const brandStyle = brandColorCss(
     branding?.whiteLabel ? branding.brandColor : undefined
@@ -2483,88 +2560,6 @@ function ReportPage({
             </Card>
           )}
 
-          {scoreNote && (
-            <p
-              className="mb-3 text-xs text-muted-foreground"
-              data-score-adjustment
-            >
-              {scoreNote}
-            </p>
-          )}
-
-          {groups.length > 0 && (
-            <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {groups.map((g) => {
-                const body = (
-                  <>
-                    <ScoreCircle score={g.score} size={88} />
-                    <GroupBadge group={g.group} />
-                    <p className="mt-1.5 text-xs text-muted-foreground">
-                      {g.failed === 0 && g.warnings === 0 ? (
-                        "No issues"
-                      ) : (
-                        <>
-                          {g.failed > 0 && (
-                            <span className="text-destructive">
-                              {plural(g.failed, "error")}
-                            </span>
-                          )}
-                          {g.failed > 0 && g.warnings > 0 && " · "}
-                          {g.warnings > 0 && (
-                            <span className="text-amber-600">
-                              {plural(g.warnings, "warning")}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </p>
-                  </>
-                );
-                return issueGroups.has(g.group) ? (
-                  <a
-                    key={g.group}
-                    href={`#g-${g.group}`}
-                    className={`${groupCard} transition-colors hover:border-[var(--gc)] hover:bg-[var(--gc-bg)]`}
-                    style={gcVar(g.group)}
-                    data-group-score={g.group}
-                  >
-                    {body}
-                  </a>
-                ) : (
-                  <div
-                    key={g.group}
-                    className={groupCard}
-                    style={gcVar(g.group)}
-                    data-group-score={g.group}
-                  >
-                    {body}
-                  </div>
-                );
-              })}
-              {lockedAi && (
-                <div
-                  data-group-locked="ai"
-                  className="flex flex-col items-center gap-2 border border-dashed border-border border-t-[3px] border-t-[var(--gc)] p-4 text-center text-muted-foreground"
-                  style={gcVar("ai")}
-                >
-                  <div
-                    className="flex size-[88px] items-center justify-center rounded-full border-[7px]"
-                    style={{
-                      borderColor: getGroupColor("ai").border,
-                      color: getGroupColor("ai").text,
-                    }}
-                  >
-                    <PiLockSimple className="size-6" />
-                  </div>
-                  <GroupBadge group="ai" />
-                  <p className="mt-1.5 text-xs">
-                    Not scored at the quick level. Re-run at surface or full.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
           {!failedRun && (
             <Metrics
               items={[
@@ -2589,36 +2584,37 @@ function ReportPage({
             />
           )}
 
+          {!failedRun && !es && categoryRows.length > 0 && (
+            <section id="scores">
+              <SectionHead title="Scores by category" />
+              <Panel>
+                <CategoryRows rows={categoryRows} rules={linkRules} />
+                {footnote && (
+                  <p
+                    className="mt-3 text-xs text-muted-foreground"
+                    data-summary-footnote
+                  >
+                    {footnote}
+                  </p>
+                )}
+              </Panel>
+            </section>
+          )}
+
           {!failedRun && es && (
             <section id="summary">
               <SectionHead title="Summary" />
               <Panel>
-                {sections.categories.length > 0 ? (
+                {categoryRows.length > 0 ? (
                   <div className="text-sm leading-relaxed">
-                    {sections.overview.map((p, i) => (
+                    {overview.map((p, i) => (
                       <p key={i} className="mb-3 text-muted-foreground">
                         {p}
                       </p>
                     ))}
-                    <ul className="mt-4 divide-y divide-border border-y border-border">
-                      {sections.categories.map((c) => (
-                        <li
-                          key={c.name}
-                          className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[13rem_minmax(0,1fr)]"
-                          data-summary-category
-                        >
-                          <div className="flex items-start gap-2">
-                            <span className="font-semibold text-foreground">
-                              {c.name}
-                            </span>
-                            <ScoreChip score={c.score} />
-                          </div>
-                          <p className="text-muted-foreground">
-                            <LinkedRules text={c.text} rules={linkRules} />
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="mt-4">
+                      <CategoryRows rows={categoryRows} rules={linkRules} />
+                    </div>
                     {footnote && (
                       <p
                         className="mt-3 text-xs text-muted-foreground"

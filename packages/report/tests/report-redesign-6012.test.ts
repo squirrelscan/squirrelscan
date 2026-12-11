@@ -314,24 +314,70 @@ describe("the summary as rows", () => {
     editorSummary: {
       ...SUMMARY,
       prose:
-        "Overview here.\n\nAgent experience (AX), 37: add Content Security Policy notes.\n\nSecurity, 46: tighten Content Security Policy.\n\nFootnote one. Footnote two page limit. Page limit again.",
+        "Overview here.\n\nThis audit reached its page limit, footnote two.",
+      categories: [
+        {
+          id: "ax",
+          text: "Publish llms.txt and fix Content Security Policy notes.",
+          ruleIds: [],
+        },
+        {
+          id: "security",
+          text: "Tighten Content Security Policy.",
+          ruleIds: ["security/csp"],
+        },
+      ],
     },
   });
 
-  test("the page shows the overview, one row per category with a coloured score chip, rule names as links, one footnote", () => {
+  test("the page shows every scored category worst first as a ring row, the model's text with rule links, one footnote", () => {
     const html = renderHtml(withRows, { preview: true });
     const sum = html.slice(
       html.indexOf('id="summary"'),
       html.indexOf('id="issues"')
     );
-    expect(sum.match(/data-summary-category/g)).toHaveLength(2);
-    expect(sum).toMatch(/data-score-chip/);
-    expect(sum).toMatch(/color:#[0-9a-f]{3,8}|color:rgb|color:oklch/i);
+    // Structured category texts win; the prose is the overview only.
+    expect(sum.match(/data-summary-category="/g)).toHaveLength(2);
+    expect(sum.indexOf('data-summary-category="ax"')).toBeLessThan(
+      sum.indexOf('data-summary-category="security"')
+    );
+    expect(sum).toContain("37");
     expect(sum).toContain('href="#rule-security/csp"');
-    // The model's footnote paragraphs are replaced by the page's own single line.
     expect(sum).not.toContain("Footnote two");
     expect(sum.match(/data-summary-footnote/g)).toHaveLength(1);
     expect(sum).toContain("Partial audit: 10 of");
     expect(sum).not.toContain("md:grid-cols-2");
+  });
+
+  test("the top group cards and the adjustment line are gone; the overall score circle and stats stay", () => {
+    const html = renderHtml(withRows, { preview: true });
+    expect(html).not.toContain("data-group-score");
+    expect(html).not.toContain("data-score-adjustment");
+    expect(html).toContain("Scanned");
+  });
+
+  test("a category with nothing flagged says so; one with no model text gets a line from its flagged rules", () => {
+    const html = renderHtml(withRows, { preview: true });
+    const sec = html.slice(html.indexOf('data-summary-category="security"'));
+    expect(sec).toContain("Content Security Policy");
+    const clean = report({
+      healthScore: {
+        overall: 90,
+        groups: [],
+        categories: [
+          {
+            category: "legal",
+            name: "Legal Compliance",
+            score: 100,
+            passed: 5,
+            warnings: 0,
+            failed: 0,
+            total: 5,
+          },
+        ],
+      } as never,
+      editorSummary: { ...SUMMARY, categories: [] },
+    });
+    expect(renderHtml(clean, { preview: true })).toContain("No issues found");
   });
 });
