@@ -59,6 +59,7 @@ interface BadgeProps {
   icon?: ReactElement;
   children: ReactNode;
   className?: string;
+  title?: string;
   [dataAttribute: `data-${string}`]: string | boolean | undefined;
 }
 

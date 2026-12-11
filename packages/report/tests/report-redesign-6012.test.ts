@@ -165,6 +165,36 @@ describe("an issue whose rules flagged nothing", () => {
   });
 });
 
+describe("the effort chip", () => {
+  const html = renderHtml(report(), { preview: true });
+  test("reads as effort: its own labels, neutral styling, a tooltip", () => {
+    expect(html).toContain("Quick win");
+    expect(html).not.toMatch(/>(Moderate|Significant)</);
+    const at = html.indexOf('data-effort="quick-win"');
+    const chip = html.slice(
+      html.lastIndexOf("<span", at),
+      html.indexOf("</span>", at)
+    );
+    expect(chip).toContain('title="Estimated effort to fix"');
+    expect(chip).toContain("bg-muted");
+    expect(chip).not.toMatch(/oklch\(0\.\d+_0\.1[0-9]/);
+  });
+  test("the three labels", () => {
+    for (const [effort, label] of [
+      ["moderate", "Medium effort"],
+      ["significant", "Big fix"],
+    ] as const) {
+      const r = report({
+        editorSummary: {
+          ...SUMMARY,
+          priorities: [{ ...SUMMARY.priorities![0]!, effort }],
+        },
+      });
+      expect(renderHtml(r, { preview: true })).toContain(label);
+    }
+  });
+});
+
 describe("the default design", () => {
   const html = renderHtml(report());
   test("no pixel grid, no nav, no sticky header, no notes, no agent explainer", () => {

@@ -73,7 +73,7 @@ import {
 } from "../coverage";
 import { getDocsUrl } from "../docs";
 import { allPositionBands, domainStatRows } from "../domain-stats";
-import { editorSummaryView, priorityEffortLabel } from "../editor-summary";
+import { editorSummaryView } from "../editor-summary";
 import { entitySummaryLine } from "../entities";
 import {
   ENTITY_VIEWER_STYLES,
@@ -353,10 +353,11 @@ const SectionHead = ({ title, sub }: { title: string; sub?: string }) => (
 );
 
 type Effort = "quick-win" | "moderate" | "significant";
-const EFFORT_COLOR: Record<Effort, BadgeColor> = {
-  "quick-win": "green",
-  moderate: "blue",
-  significant: "purple",
+/** The page's own effort wording (the other formats keep `priorityEffortLabel`): it must not read as a severity. */
+const EFFORT_LABEL: Record<Effort, string> = {
+  "quick-win": "Quick win",
+  moderate: "Medium effort",
+  significant: "Big fix",
 };
 
 /**
@@ -638,10 +639,12 @@ function TopIssues({
                       {t.title}
                     </h3>
                     <Badge
-                      color={EFFORT_COLOR[t.effort] ?? "blue"}
+                      variant="secondary"
                       appearance="tag"
+                      title="Estimated effort to fix"
+                      data-effort={t.effort}
                     >
-                      {priorityEffortLabel(t.effort)}
+                      {EFFORT_LABEL[t.effort] ?? EFFORT_LABEL.moderate}
                     </Badge>
                     {gs.map((g) => (
                       <GroupBadge key={g} group={g} />
