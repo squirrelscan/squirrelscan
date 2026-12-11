@@ -63,7 +63,7 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 
 **Total: 350+ rules across 15 categories**
 
-Cloud audits also run eleven [third-party rules](https://docs.squirrelscan.com/cloud/third-party) (compromised, proxied and unpinned vendor scripts, session replay and tag managers on sign-in and checkout pages, vendor counts). They are cloud-only and are not counted above.
+Cloud audits also run ten [third-party rules](https://docs.squirrelscan.com/cloud/third-party) (compromised, proxied and unpinned vendor scripts, session replay and tag managers on sign-in and checkout pages, vendor counts). They are cloud-only and are not counted above.
 
 See the [rules reference](https://docs.squirrelscan.com/rules) for full details.
 

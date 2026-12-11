@@ -1,7 +1,7 @@
 ---
 title: "Third-party rules: who else runs code on your pages"
 sidebarTitle: "Third-party"
-description: "Eleven cloud audit rules that inventory the third-party companies a page loads and flag compromised, proxied, unpinned, unattributed and over-crowded ones, with the pages and thresholds they use."
+description: "Ten cloud audit rules that inventory the third-party companies a page loads and flag compromised, proxied, unpinned, unattributed and over-crowded ones, with the pages and thresholds they use."
 icon: "plug"
 ---
 
@@ -14,7 +14,7 @@ Every third-party script, pixel and iframe runs with the access of your own code
 1. **Sampling.** The audit picks at most **8 pages** per run: the home page first, then pages whose path looks like sign-in, sign-up, register, checkout, cart, basket, payment, billing, account or wallet, then the rest spread evenly across the crawl. Findings are about those pages, not the whole site.
 2. **Capture.** A browser renders each sampled page and records every request it makes: the page itself, iframes, workers, service workers, scripts injected after load and requests that reach a vendor through a first-party proxy.
 3. **Classification.** Each request is matched against a curated catalogue of vendors, grouped by company and by purpose (analytics, session replay, tag manager, payments, captcha, chat and so on). A host the catalogue does not know is unknown, not safe. Public tracker lists name hosts the catalogue has no vendor for.
-4. **Rules.** Eleven rules read the result, one of them (`low-trust-script`) enabled per organization. The audit's step has a time budget (60 seconds from the container, 45 seconds on the API's side) and never fails the audit: a scan that could not run is reported as skipped.
+4. **Rules.** Ten rules read the result. An eleventh, `low-trust-script`, is enabled per organization (beta) and is not counted here. The audit's step has a time budget (60 seconds from the container, 45 seconds on the API's side) and never fails the audit: a scan that could not run is reported as skipped.
 
 A rule that could not look says so. When the scan service was unavailable, the browser recorded no requests on any page, or the scan did not run for the audit, each rule reports a skipped check such as `Third-party scan skipped: the scan service was unavailable. Try the audit again later.` It never reports a pass for something it did not check. A vendor list the report shows may be incomplete when a capture was cut short, a blocklist was unavailable or truncated, or the list was capped; the dashboard says so rather than implying there are no trackers.
 
@@ -43,7 +43,7 @@ The keyword must be a whole path segment at the start of the path (after an opti
 | [`third-party/missing-sri-versioned`](/cloud/third-party/missing-sri-versioned) | warning | A version-pinned script from a vendor that supports integrity has no integrity value |
 | [`third-party/unattributed-origin`](/cloud/third-party/unattributed-origin) | warning | A request goes to a bare IP, a raw storage bucket or a shared serverless host |
 | [`third-party/unidentified-tracker`](/cloud/third-party/unidentified-tracker) | warning | A request matches a public tracker list but no known vendor |
-| [`third-party/low-trust-script`](/cloud/third-party/low-trust-script) | error | A script comes from a lookalike CDN host or a vendor listed as abandoned or suspicious (enabled per organization) |
+| [`third-party/low-trust-script`](/cloud/third-party/low-trust-script) | error | A script comes from a lookalike CDN host or a vendor listed as abandoned or suspicious (enabled per organization, beta; not in the count of ten) |
 
 Severity is the rule's own level. Once findings become issues in the dashboard, a failing `compromised-script` is rated critical, and `session-replay-on-sensitive-page` and the sensitive-page count are rated at least high.
 
