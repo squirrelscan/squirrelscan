@@ -82,6 +82,7 @@ These carry the highest severity and weight in the category.
 | [Password form submitted by GET: password in the URL](/rules/reliability/password-form-get) | A form with a password field and method=get, or no method, puts the password in the URL. squirrel checks method and formmethod on every password form. | error | Per-page |
 | [Public forms without CAPTCHA: what counts as public](/rules/reliability/form-captcha) | A contact or newsletter form with no bot protection collects spam within days. squirrel classifies forms and flags the unprotected public ones. | warning | Per-page |
 | [Requests ad blockers stop: links and resources on EasyList](/rules/reliability/blocked-links) | A resource on an EasyList domain never loads for a visitor running a blocker. squirrel reports each one with what it is. | warning | Site-wide |
+| [State-changing forms sent by GET: delete, pay, logout](/rules/reliability/get-state-change) | A form that deletes, pays or logs out over GET can be triggered by prefetch, crawlers and link previews. squirrel flags GET forms that look state-changing. | warning | Per-page |
 | [Template discontinuity: a page that is not on your theme](/rules/reliability/template-discontinuity) | An injected standalone page loads none of your site's CSS, hosts or chrome. squirrel fingerprints every page and scores it against the site baseline. | warning | Site-wide |
 
 {/* hub:rules:end */}

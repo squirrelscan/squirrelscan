@@ -305,7 +305,6 @@
               "rules/security/exposed-backups",
               "rules/security/exposed-files",
               "rules/security/firebase-open-rules",
-              "rules/security/get-state-change",
               "rules/security/graphql-get-mutations",
               "rules/security/graphql-introspection",
               "rules/security/hsts",
@@ -671,7 +670,8 @@
               "rules/reliability/password-form-get",
               "rules/reliability/privacy-blocked",
               "rules/reliability/seo-doorway",
-              "rules/reliability/template-discontinuity"
+              "rules/reliability/template-discontinuity",
+              "rules/reliability/get-state-change"
             ]
           },
           {
@@ -2228,6 +2228,21 @@
     {
       "source": "/og/rules/security/form-https.png",
       "destination": "/og/rules/reliability/form-https.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/get-state-change",
+      "destination": "/rules/reliability/get-state-change",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/get-state-change.md",
+      "destination": "/rules/reliability/get-state-change.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/security/get-state-change.png",
+      "destination": "/og/rules/reliability/get-state-change.png",
       "permanent": true
     },
     {

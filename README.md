@@ -46,7 +46,7 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 | Category | Rules | What it covers |
 |----------|-------|----------------|
 | Accessibility | 63 | WCAG coverage: ARIA roles and names, form labels and autocomplete tokens, colour contrast, heading order, landmarks, tables and lists, focus visibility, touch targets, captions |
-| Security | 46 | Transport and header hygiene: HTTPS and HSTS, CSP, cookie flags, mixed content, subresource integrity, leaked secrets, tokens in web storage, exposed files, open redirects, third-party cookies, and outdated JavaScript libraries with known vulnerabilities |
+| Security | 45 | Transport and header hygiene: HTTPS and HSTS, CSP, cookie flags, mixed content, subresource integrity, leaked secrets, tokens in web storage, exposed files, open redirects, third-party cookies, and outdated JavaScript libraries with known vulnerabilities |
 | Performance | 31 | Core Web Vitals and delivery: LCP, CLS and INP hints, TTFB, compression, caching, render-blocking resources, DOM size, font delivery, legacy and unminified JS/CSS |
 | Agent experience (AX) | 19 | How ready you are for AI agents to read, discover and act on the site: whether GPTBot and Claude-User get the same content a browser does, AGENTS.md, llms.txt, Markdown responses, content signals, agent manifests |
 | On-page SEO | 32 | The per-page fundamentals: title, meta description, H1, canonical, charset, doctype, robots meta, URL shape and slugs, Open Graph and Twitter cards, social profiles, and local business signals such as NAP consistency |
@@ -57,7 +57,7 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 | Trust | 20 | Evidence a reader uses to trust a site: author bylines and credentials, about and contact pages, citations, editorial policy, disclaimers, privacy policy, terms of service, cookie consent and subprocessor disclosure |
 | Images and media | 19 | Alt text, modern formats, responsive `srcset`, intrinsic dimensions and aspect-ratio mismatches, lazy loading above versus below the fold, file weight, plus video markup, thumbnails and captions |
 | Mobile | 8 | Viewport configuration, tap-target size, legible font sizes, horizontal scroll, blocked zoom, form fields small enough to zoom the page on focus, intrusive interstitials, the web app manifest |
-| Reliability | 22 | Does it work: scripts, stylesheets and fonts that fail to load, JavaScript errors on rendered pages, broken forms and form actions, signs of compromise (injected pages, phishing kits, cloaking), content that breaks under ad blockers, and analytics tags |
+| Reliability | 23 | Does it work: scripts, stylesheets and fonts that fail to load, JavaScript errors on rendered pages, broken forms and form actions, signs of compromise (injected pages, phishing kits, cloaking), content that breaks under ad blockers, and analytics tags |
 | Commerce | 2 | Product structured data and shopping-agent readiness. Scored for ecommerce and marketplace sites only; shown as Not applicable on any other site |
 | Domain and email trust | 8 | The domain behind the site: TLS certificate health and expiry, SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload eligibility |
 

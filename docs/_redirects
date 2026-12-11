@@ -258,6 +258,9 @@
 /rules/security/form-https /rules/reliability/form-https 301
 /rules/security/form-https.md /rules/reliability/form-https.md 301
 /og/rules/security/form-https.png /og/rules/reliability/form-https.png 301
+/rules/security/get-state-change /rules/reliability/get-state-change 301
+/rules/security/get-state-change.md /rules/reliability/get-state-change.md 301
+/og/rules/security/get-state-change.png /og/rules/reliability/get-state-change.png 301
 /rules/security/password-form-get /rules/reliability/password-form-get 301
 /rules/security/password-form-get.md /rules/reliability/password-form-get.md 301
 /og/rules/security/password-form-get.png /og/rules/reliability/password-form-get.png 301

@@ -116,6 +116,7 @@ import {
 } from "../locked-rules";
 import { notCheckedRules } from "../not-checked";
 import { pageShareSuffix } from "../page-share";
+import { privateTargetSkippedRules } from "../private-target";
 import {
   checkPagesScopedAway,
   checkScopeLine,
@@ -569,6 +570,8 @@ function coverageFootnote(args: {
   notChecked: string[];
   /** What lowered the page limit, when the report carries the credit clamp (#2476). */
   limitedBy?: "balance" | "cap";
+  /** The audited host is local or private: transport and delivery rules were skipped (pub#629). */
+  privateTarget?: boolean;
 }): string | null {
   const kinds = [
     ...new Set(
@@ -594,6 +597,9 @@ function coverageFootnote(args: {
         }`
       : "",
     kinds.length > 0 ? `${kinds.join(", ")} not run` : "",
+    args.privateTarget
+      ? "local or private address target, some network checks skipped"
+      : "",
   ].filter(Boolean);
   if (bits.length === 0) return null;
   return `${bits.join("; ")}.${args.partial ? " Raise the audit level or page limit to scan more." : ""}`;
@@ -2444,6 +2450,7 @@ function ReportPage({
     ...(creditClamp
       ? { limitedBy: creditClamp.limitedBy as "balance" | "cap" }
       : {}),
+    privateTarget: privateTargetSkippedRules(report).length > 0,
   });
   const strategic = strategicIssues(report);
   const top = failedRun ? [] : mergeIssues(priorities, strategic);

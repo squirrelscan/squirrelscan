@@ -273,7 +273,6 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "security/directory-listing",
     "security/exposed-backups",
     "security/firebase-open-rules",
-    "security/get-state-change",
     "security/html-comment-exposure",
     "security/http-methods",
     "security/info-disclosure",
@@ -593,6 +592,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "mobile/web-app-manifest",
   ],
   reliability: [
+    "security/get-state-change",
     "adblock/blocked-links",
     "adblock/element-hiding",
     "adblock/privacy-blocked",
