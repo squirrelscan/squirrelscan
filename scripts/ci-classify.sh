@@ -38,13 +38,15 @@ while IFS= read -r path || [ -n "$path" ]; do
   case "$path" in
     # Docs set: only "Docs check and build" reads these (docs=true). Checked
     # for the root files:
-    # nothing in a test, script, notices or release step reads them (npm/
-    # ships its own README.md and LICENSE). docs/** is read by three tests
-    # (packages/rules/tests/docs-*.test.ts, apps/cli/tests/mcp/docs-sync.test.ts);
-    # the docs job runs those itself. docs/package.json counts too: docs is a
-    # root workspace member, so a dependency change there also moves bun.lock
-    # (which runs everything), and without that the docs job's frozen install
-    # fails.
+    # nothing in a script, notices or release step reads them (npm/ ships its
+    # own README.md and LICENSE), and only the two rule-count tests read the
+    # root README.md. docs/** is read by five tests
+    # (packages/rules/tests/docs-*.test.ts,
+    # packages/rules/tests/rule-count-docs-2139.test.ts,
+    # apps/cli/tests/mcp/docs-sync.test.ts); the docs job runs those itself.
+    # docs/package.json counts too: docs is a root workspace member, so a
+    # dependency change there also moves bun.lock (which runs everything), and
+    # without that the docs job's frozen install fails.
     # changelog.d/ entries: the changelog guard job (not path-gated) validates them.
     changelog.d/*)
       ;;
