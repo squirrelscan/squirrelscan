@@ -338,9 +338,11 @@ describe("the summary as rows", () => {
     );
     // Structured category texts win; the prose is the overview only.
     expect(sum.match(/data-summary-category="/g)).toHaveLength(2);
-    expect(sum.indexOf('data-summary-category="ax"')).toBeLessThan(
+    // Only the flagged category gets a full row; the clean one is a compact chip under it.
+    expect(sum.indexOf("data-clean-categories")).toBeGreaterThan(
       sum.indexOf('data-summary-category="security"')
     );
+    expect(sum).toContain("Also checked, no issues:");
     expect(sum).toContain("37");
     expect(sum).toContain('href="#rule-security/csp"');
     expect(sum).not.toContain("Footnote two");
@@ -356,7 +358,7 @@ describe("the summary as rows", () => {
     expect(html).toContain("Scanned");
   });
 
-  test("a category with nothing flagged says so; one with no model text gets a line from its flagged rules", () => {
+  test("a category with nothing flagged goes into the compact line; one with no model text gets a line from its flagged rules", () => {
     const html = renderHtml(withRows, { preview: true });
     const sec = html.slice(html.indexOf('data-summary-category="security"'));
     expect(sec).toContain("Content Security Policy");
@@ -378,7 +380,9 @@ describe("the summary as rows", () => {
       } as never,
       editorSummary: { ...SUMMARY, categories: [] },
     });
-    expect(renderHtml(clean, { preview: true })).toContain("No issues found");
+    expect(renderHtml(clean, { preview: true })).toContain(
+      "Also checked, no issues:"
+    );
   });
 });
 

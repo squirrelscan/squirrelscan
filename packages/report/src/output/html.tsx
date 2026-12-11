@@ -120,7 +120,12 @@ import {
   itemRegionScope,
   regionScopeLine,
 } from "../region-scope";
-import { GROUP_COLORS, getGroupColor, getScoreGrade } from "../scoring";
+import {
+  GROUP_COLORS,
+  getGroupColor,
+  getScoreGrade,
+  getScoreInkColor,
+} from "../scoring";
 import { siteProfileFlags, siteProfileRows } from "../site-metadata";
 import {
   ruleSiteResourceCoverage,
@@ -390,40 +395,64 @@ function CategoryRows({
   rows: CategoryRowData[];
   rules: ReadonlyArray<{ id: string; name: string }>;
 }) {
+  // Full rows only for what has something flagged; the clean categories are one compact line below them.
+  const flagged = rows.filter((c) => c.text);
+  const clean = rows.filter((c) => !c.text);
   return (
-    <ul
-      className="divide-y divide-border border-y border-border"
-      data-category-rows
-    >
-      {rows.map((c) => (
-        <li
-          key={c.id}
-          className="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center"
-          data-summary-category={c.id}
-        >
-          <div className="flex items-center gap-3">
-            <ScoreCircle score={c.score} size={56} />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">{c.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {c.passed.toLocaleString("en-US")} pass
-                {" · "}
-                {c.warnings.toLocaleString("en-US")} warn
-                {" · "}
-                {c.failed.toLocaleString("en-US")} fail
+    <div data-category-rows>
+      {flagged.length > 0 && (
+        <ul className="divide-y divide-border border-y border-border">
+          {flagged.map((c) => (
+            <li
+              key={c.id}
+              className="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center"
+              data-summary-category={c.id}
+            >
+              <div className="flex items-center gap-3">
+                <ScoreCircle score={c.score} size={56} />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    {c.name}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {c.passed.toLocaleString("en-US")} pass
+                    {" · "}
+                    {c.warnings.toLocaleString("en-US")} warn
+                    {" · "}
+                    {c.failed.toLocaleString("en-US")} fail
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                <LinkedRules text={c.text ?? ""} rules={rules} />
               </p>
-            </div>
-          </div>
-          {c.text ? (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              <LinkedRules text={c.text} rules={rules} />
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground/70">No issues found</p>
-          )}
-        </li>
-      ))}
-    </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      {clean.length > 0 && (
+        <p
+          className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted-foreground"
+          data-clean-categories
+        >
+          <span>Also checked, no issues:</span>
+          {clean.map((c) => {
+            const ink = getScoreInkColor(Math.max(0, Math.min(100, c.score)));
+            return (
+              <span
+                key={c.id}
+                className="inline-flex items-center gap-1 border px-1.5 py-0.5 font-medium"
+                style={{ color: ink, borderColor: ink }}
+                data-summary-category={c.id}
+              >
+                {c.name}
+                <span className="font-bold tabular-nums">{c.score}</span>
+              </span>
+            );
+          })}
+        </p>
+      )}
+    </div>
   );
 }
 
