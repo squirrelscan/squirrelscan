@@ -3038,6 +3038,48 @@
    "soft-#|pass|Page does not serve # content with a success status||"
   ]
  },
+ "domain-trust/caa": {
+  "digest": "35190979696193",
+  "lines": [
+   "caa-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/dkim": {
+  "digest": "7214827508803",
+  "lines": [
+   "dkim-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/dmarc": {
+  "digest": "158640071183011",
+  "lines": [
+   "dmarc-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/dnssec": {
+  "digest": "60822560755942",
+  "lines": [
+   "dnssec-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/hsts-preload": {
+  "digest": "23798301096257",
+  "lines": [
+   "hsts-preload-not-applicable|skipped|Not applicable: the site is not served over HTTPS (security/https covers it)||"
+  ]
+ },
+ "domain-trust/mx": {
+  "digest": "32965912413278",
+  "lines": [
+   "mx-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/spf": {
+  "digest": "225462771735055",
+  "lines": [
+   "spf-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
  "eeat/about-page": {
   "digest": "190330513754866",
   "lines": [

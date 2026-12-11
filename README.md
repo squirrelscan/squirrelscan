@@ -27,7 +27,7 @@ Combine your coding agent with a deterministic and extensible audit tool.
 
 - **[Built for coding agents](https://docs.squirrelscan.com/developers/agents)** - Skills for Claude Code, Cursor, Codex and any coding agent run the audit, fix and re-audit loop. Connect over the CLI, the hosted or local MCP server, or the API.
 - **[Enriched fixes for you and your coding agent](https://docs.squirrelscan.com/guides/fix-your-site-with-an-ai-agent)** - Every finding says how to fix it, in LLM-optimized output your agent can apply, and every rule has its own docs page. Signed in, the report adds an editor's summary of what to fix first and the technology stack the site runs on.
-- **[350+ rules, 15 categories](https://docs.squirrelscan.com/rules)** - Audit coverage across SEO, accessibility, performance, security, content and more.
+- **[360+ rules, 15 categories](https://docs.squirrelscan.com/rules)** - Audit coverage across SEO, accessibility, performance, security, content and more.
 - **[Agent experience](https://docs.squirrelscan.com/rules/ax)** - Audit how well AI agents can read, discover and act on your site: llms.txt, AGENTS.md, Markdown responses, and what AI crawlers are served.
 - **[Link checking and monitoring](https://docs.squirrelscan.com/guides/link-checking)** - Perch, the cloud link checker, tells a broken link from a blocked one and confirms a failure before reporting it. On Pro and Team, scheduled audits email you when a link breaks.
 - **[Security and site integrity](https://docs.squirrelscan.com/rules/integrity)** - Detect phishing kits, injected pages, leaked credentials and missing security headers.
@@ -59,9 +59,9 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 | Mobile | 8 | Viewport configuration, tap-target size, legible font sizes, horizontal scroll, blocked zoom, form fields small enough to zoom the page on focus, intrusive interstitials, the web app manifest |
 | Reliability | 22 | Does it work: scripts, stylesheets and fonts that fail to load, JavaScript errors on rendered pages, broken forms and form actions, signs of compromise (injected pages, phishing kits, cloaking), content that breaks under ad blockers, and analytics tags |
 | Commerce | 2 | Product structured data and shopping-agent readiness. Scored for ecommerce and marketplace sites only; shown as Not applicable on any other site |
-| Domain and email trust | 1 | The domain behind the site: TLS certificate health and expiry today, with SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload checks on the way |
+| Domain and email trust | 8 | The domain behind the site: TLS certificate health and expiry, SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload eligibility |
 
-**Total: 350+ rules across 15 categories**
+**Total: 360+ rules across 15 categories**
 
 Cloud audits also run ten [third-party rules](https://docs.squirrelscan.com/cloud/third-party) (compromised, proxied and unpinned vendor scripts, session replay and tag managers on sign-in and checkout pages, vendor counts). They are cloud-only and are not counted above.
 

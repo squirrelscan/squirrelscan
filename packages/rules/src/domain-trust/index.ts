@@ -1,8 +1,32 @@
-// Domain and email trust rules: SPF, DMARC, DKIM, MX, CAA, DNSSEC, HSTS preload.
-// Rule ids use the `domain-trust/` prefix and `meta.category: "domain-trust"`. Add a rule here and its
-// id to `RULES_BY_DISPLAY_CATEGORY` (core-contracts/src/rule-categories.ts) under `domain-trust`.
-// `security/tls-certificate` is displayed in this category but keeps its id.
+// Domain and email trust rules: the DNS records and headers that decide who may send mail as the site's
+// domain, who may issue its certificates, and whether browsers are told to only ever use HTTPS.
 
 import type { Rule } from "../types";
 
-export const rules: Rule[] = [];
+import { caaRule } from "./caa";
+import { dkimRule } from "./dkim";
+import { dmarcRule } from "./dmarc";
+import { dnssecRule } from "./dnssec";
+import { hstsPreloadRule } from "./hsts-preload";
+import { mxRule } from "./mx";
+import { spfRule } from "./spf";
+
+export const rules: Rule[] = [
+  spfRule,
+  dmarcRule,
+  dkimRule,
+  mxRule,
+  caaRule,
+  dnssecRule,
+  hstsPreloadRule,
+];
+
+export {
+  caaRule,
+  dkimRule,
+  dmarcRule,
+  dnssecRule,
+  hstsPreloadRule,
+  mxRule,
+  spfRule,
+};

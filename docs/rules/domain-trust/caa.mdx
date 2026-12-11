@@ -1,0 +1,108 @@
+---
+title: "CAA records: which certificate authorities may issue for your domain"
+description: "Without a CAA record any certificate authority may issue a certificate for your domain. squirrel reads CAA at the audited host and the registrable domain and lists the allowed issuers."
+---
+
+## What CAA does
+
+A Certification Authority Authorization record is a DNS record that names the certificate authorities allowed to issue certificates for a domain. Every public CA must check it before issuing. It does not stop a determined attacker, but it removes the easy route of getting a certificate for your name from a CA you never use, and an `iodef` entry tells you when someone tries.
+
+## What squirrel checks
+
+The rule looks up CAA at the audited host and, when that differs, at the registrable domain, once per audit. For `www.example.com` that is `www.example.com` and `example.com`. The record at the host wins when both exist.
+
+The rule does nothing until it has a domain to look up. It resolves the audited host to its registrable domain with the public suffix list, and reports `caa-not-applicable` (skipped) when there is none: an IP address, `localhost` or another single-label name, or a host under a shared suffix such as `someone.github.io`, whose DNS records belong to the hosting provider. A local or private-network host is skipped before the rule runs, as for the other [transport and delivery rules](/guides/local-audits-cli#transport-and-delivery-rules-do-not-apply).
+
+The rule makes no lookup, and reports `caa-not-checked` (skipped), when the audit may not contact other hosts (`--offline`, or external link checking turned off) or when it re-reads stored data (`squirrel analyze`). A lookup that times out or fails (SERVFAIL, a refused connection, no network) is also `caa-not-checked`. The reason is always `dns-not-checked`, so a report lists the rule under Not checked and never counts it as a pass or a finding. Only an answer that says the record does not exist (NXDOMAIN or no data) counts as the record being absent. Lookups are cached for the audit and use a two second deadline.
+
+It emits these checks:
+
+- `caa`: Pass when a CAA record set exists. The message names where it was found and lists the issuers from the `issue` entries (and the `issuewild` ones for wildcard certificates). An empty `issue` value, which forbids issuance, and a set with no `issue` entry, which restricts nothing, are said as such.
+- `caa-missing`: A notice (reported as a warn with `details.level` set to `notice`) when neither name has a CAA record: any certificate authority may issue.
+- `caa-not-checked`: Skipped when a lookup failed and no record was found at the other name.
+
+Severity is info, so the notice is a recommendation and does not lower the score.
+
+## How to fix it
+
+Add a CAA record for each CA you use, and an `iodef` address:
+
+```
+example.com.  CAA  0 issue "letsencrypt.org"
+example.com.  CAA  0 iodef "mailto:security@example.com"
+```
+
+Check your provider's documentation for the CA name it issues from before you publish it, because a record that names the wrong CA blocks your own renewals.
+
+| | |
+|---|---|
+| **Rule ID** | `domain-trust/caa` |
+| **Category** | [Domain and email trust](/rules/domain-trust) |
+| **Scope** | Site-wide |
+| **Severity** | info |
+| **Weight** | 2/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/caa"]
+```
+
+### Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["domain-trust/caa"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `caa-missing` | Problem |  |
+| `caa` | Clean | `caa-missing` |
+| `caa-not-applicable` | Not checked |  |
+| `caa-not-checked` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [security/tls-certificate](/rules/security/tls-certificate): the certificate that CAA constrains the issuer of.
+- [domain-trust/dnssec](/rules/domain-trust/dnssec): protects the CAA answer itself from being forged.
+
+Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.
+
+## References
+
+- [RFC 8659: DNS CAA Resource Record](https://datatracker.ietf.org/doc/html/rfc8659)
+- [CAA records, Let's Encrypt](https://letsencrypt.org/docs/caa/)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Domain and email trust section of the report. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the report looks like on a real site.
+  </Card>
+</CardGroup>

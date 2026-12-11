@@ -646,7 +646,14 @@
             "group": "Domain and email trust",
             "pages": [
               "rules/domain-trust/index",
-              "rules/domain-trust/tls-certificate"
+              "rules/domain-trust/tls-certificate",
+              "rules/domain-trust/spf",
+              "rules/domain-trust/dmarc",
+              "rules/domain-trust/dkim",
+              "rules/domain-trust/mx",
+              "rules/domain-trust/caa",
+              "rules/domain-trust/dnssec",
+              "rules/domain-trust/hsts-preload"
             ]
           }
         ]

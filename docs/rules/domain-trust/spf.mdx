@@ -1,0 +1,119 @@
+---
+title: "SPF record: one valid record that does not allow every sender"
+description: "A missing, duplicated or +all SPF record lets anyone send mail as your domain. squirrel reads the TXT record on the registrable domain and counts its DNS lookups."
+---
+
+## What SPF does
+
+Sender Policy Framework is a TXT record on your domain that lists the servers allowed to send mail as it. A receiving server compares the connecting address with the list and treats mail from anywhere else as suspect. Without it, or with a record that allows everyone, anyone can send mail that claims to come from your domain, which is how phishing and invoice fraud reach your customers under your name.
+
+## What squirrel checks
+
+The rule reads the TXT records of the registrable domain (`example.com` for an audit of `www.example.com`), once per audit, and the MX records to know whether the domain receives mail.
+
+The rule does nothing until it has a domain to look up. It resolves the audited host to its registrable domain with the public suffix list, and reports `spf-not-applicable` (skipped) when there is none: an IP address, `localhost` or another single-label name, or a host under a shared suffix such as `someone.github.io`, whose DNS records belong to the hosting provider. A local or private-network host is skipped before the rule runs, as for the other [transport and delivery rules](/guides/local-audits-cli#transport-and-delivery-rules-do-not-apply).
+
+The rule makes no lookup, and reports `spf-not-checked` (skipped), when the audit may not contact other hosts (`--offline`, or external link checking turned off) or when it re-reads stored data (`squirrel analyze`). A lookup that times out or fails (SERVFAIL, a refused connection, no network) is also `spf-not-checked`. The reason is always `dns-not-checked`, so a report lists the rule under Not checked and never counts it as a pass or a finding. Only an answer that says the record does not exist (NXDOMAIN or no data) counts as the record being absent. Lookups are cached for the audit and use a two second deadline.
+
+It emits these checks:
+
+- `spf-missing`: Warn when no TXT record starts with `v=spf1`. When the domain also has no MX record, the message suggests publishing `v=spf1 -all`.
+- `spf-multiple`: Fail when more than one record starts with `v=spf1`. Receivers treat that as a permanent error and ignore SPF.
+- `spf-permissive`: Fail when the record ends in `+all`, a bare `all` (which means `+all`) or `?all`. `+all` authorises every server on the internet, and `?all` says nothing about servers that are not listed. `~all` and `-all` pass.
+- `spf-too-many-lookups`: Warn when the record needs more than 10 DNS lookups. `include`, `a`, `mx`, `ptr`, `exists` and `redirect` each count, and the rule follows `include:` and `redirect=` records to count the ones inside them (RFC 7208 section 4.6.4). It stops as soon as the count passes 10, and does not follow a name that uses a macro.
+- `spf-null-suggestion`: Info when the domain has no MX and its SPF record is not `v=spf1 -all`. If the domain sends no mail either, replace the record with that one.
+- `spf`: Pass otherwise. The message shows the final `all` term and the lookups used. When an included record could not be read, the count is given as a minimum.
+
+Severity is warning and the scope is site-wide: the domain is judged once, not per page.
+
+## How to fix it
+
+Publish one TXT record on the apex that lists your senders and ends in `~all`, or `-all` once you are sure the list is complete:
+
+```
+example.com.  TXT  "v=spf1 include:_spf.google.com include:mailgun.org ~all"
+```
+
+Merge duplicate records into one. If you are over 10 lookups, remove `include:` entries for services you no longer use or replace them with `ip4:` and `ip6:` ranges, which cost no lookup. A domain that sends no mail should say so:
+
+```
+example.com.  TXT  "v=spf1 -all"
+```
+
+| | |
+|---|---|
+| **Rule ID** | `domain-trust/spf` |
+| **Category** | [Domain and email trust](/rules/domain-trust) |
+| **Scope** | Site-wide |
+| **Severity** | warning |
+| **Weight** | 5/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/spf"]
+```
+
+### Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["domain-trust/spf"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `spf-missing` | Problem |  |
+| `spf-multiple` | Problem |  |
+| `spf-permissive` | Problem |  |
+| `spf-too-many-lookups` | Problem |  |
+| `spf-null-suggestion` | Problem |  |
+| `spf` | Clean | `spf-missing`, `spf-multiple`, `spf-permissive`, `spf-too-many-lookups` |
+| `spf-not-applicable` | Not checked |  |
+| `spf-not-checked` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [domain-trust/dmarc](/rules/domain-trust/dmarc): the policy receivers apply when SPF and DKIM fail.
+- [domain-trust/dkim](/rules/domain-trust/dkim): the signature that survives forwarding, which SPF does not.
+- [domain-trust/mx](/rules/domain-trust/mx): whether the domain receives mail, and how to say it does not.
+
+Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.
+
+## References
+
+- [RFC 7208: Sender Policy Framework](https://datatracker.ietf.org/doc/html/rfc7208)
+- [Email authentication, Google Workspace Admin Help](https://support.google.com/a/answer/174124)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Domain and email trust section of the report. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the report looks like on a real site.
+  </Card>
+</CardGroup>

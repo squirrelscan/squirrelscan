@@ -1,0 +1,108 @@
+---
+title: "MX records: mail targets that resolve, or a declared null MX"
+description: "An MX target without an address record bounces mail, and a domain that receives none should say so. squirrel resolves each MX target and points to null MX (RFC 7505)."
+---
+
+## What MX records do
+
+An MX record names the host that accepts mail for a domain. A target that has no address record cannot accept anything, so mail to the domain bounces or sits in a queue. A website domain that receives no mail at all has no MX record, which senders may read as "try the web server" and retry for days. RFC 7505 defines a null MX, `MX 0 .`, which says plainly that the domain accepts no mail.
+
+## What squirrel checks
+
+The rule reads the MX records of the registrable domain, once per audit. It then looks up the A and AAAA records of up to ten distinct targets, in priority order.
+
+The rule does nothing until it has a domain to look up. It resolves the audited host to its registrable domain with the public suffix list, and reports `mx-not-applicable` (skipped) when there is none: an IP address, `localhost` or another single-label name, or a host under a shared suffix such as `someone.github.io`, whose DNS records belong to the hosting provider. A local or private-network host is skipped before the rule runs, as for the other [transport and delivery rules](/guides/local-audits-cli#transport-and-delivery-rules-do-not-apply).
+
+The rule makes no lookup, and reports `mx-not-checked` (skipped), when the audit may not contact other hosts (`--offline`, or external link checking turned off) or when it re-reads stored data (`squirrel analyze`). A lookup that times out or fails (SERVFAIL, a refused connection, no network) is also `mx-not-checked`. The reason is always `dns-not-checked`, so a report lists the rule under Not checked and never counts it as a pass or a finding. Only an answer that says the record does not exist (NXDOMAIN or no data) counts as the record being absent. Lookups are cached for the audit and use a two second deadline.
+
+It emits these checks:
+
+- `mx-none`: Info when the domain has no MX record. The domain may simply not receive mail, so this is not a finding. The message points to a null MX and an SPF record of `v=spf1 -all` for a domain that sends and receives none.
+- `mx-target-unresolved`: Warn when an MX target has neither an A nor an AAAA record. The message names each such target.
+- `mx`: Pass when every target resolves, or when the domain declares a null MX (the one `0 .` record).
+- `mx-not-checked`: Skipped when the address lookups of the targets failed, so a target is not called unresolved on a timeout.
+
+When some targets resolve and the others could not be looked up, the rule passes and the message says how many resolved.
+
+## How to fix it
+
+Point every MX record at a host with an A or AAAA record, and delete records for services you stopped using. If the domain receives no mail, publish:
+
+```
+example.com.  MX   0 .
+example.com.  TXT  "v=spf1 -all"
+```
+
+| | |
+|---|---|
+| **Rule ID** | `domain-trust/mx` |
+| **Category** | [Domain and email trust](/rules/domain-trust) |
+| **Scope** | Site-wide |
+| **Severity** | warning |
+| **Weight** | 3/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/mx"]
+```
+
+### Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["domain-trust/mx"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `mx-none` | Problem |  |
+| `mx-target-unresolved` | Problem |  |
+| `mx` | Clean | `mx-none`, `mx-target-unresolved` |
+| `mx-not-applicable` | Not checked |  |
+| `mx-not-checked` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [domain-trust/spf](/rules/domain-trust/spf): suggests `v=spf1 -all` for a domain with no MX.
+- [domain-trust/dmarc](/rules/domain-trust/dmarc): the policy for the mail the domain does send.
+
+Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.
+
+## References
+
+- [RFC 7505: A "Null MX" No Service Resource Record](https://datatracker.ietf.org/doc/html/rfc7505)
+- [RFC 5321, section 5: Address resolution and mail handling](https://datatracker.ietf.org/doc/html/rfc5321#section-5)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Domain and email trust section of the report. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the report looks like on a real site.
+  </Card>
+</CardGroup>

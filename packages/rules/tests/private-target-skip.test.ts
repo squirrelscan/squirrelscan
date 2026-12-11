@@ -25,6 +25,13 @@ const PAGE_GATED = [
   "perf/cache-headers",
 ];
 const SITE_GATED = [
+  "domain-trust/caa",
+  "domain-trust/dkim",
+  "domain-trust/dmarc",
+  "domain-trust/dnssec",
+  "domain-trust/hsts-preload",
+  "domain-trust/mx",
+  "domain-trust/spf",
   "security/hsts",
   "security/tls-certificate",
   "security/http-to-https",

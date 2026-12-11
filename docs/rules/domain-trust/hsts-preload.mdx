@@ -1,0 +1,101 @@
+---
+title: "HSTS preload: is the header eligible for the browser preload list"
+description: "The preload list makes browsers use HTTPS for a domain before their first visit. squirrel checks the homepage header for max-age, includeSubDomains and preload, and sends no request."
+---
+
+## What the preload list is
+
+The HSTS header only protects a browser that has already seen it, so the very first visit can still be downgraded. The browser preload list, maintained at hstspreload.org and shipped inside Chrome, Firefox, Safari and Edge, closes that gap: a listed domain is treated as HSTS from the first request. To be accepted, the homepage must send `Strict-Transport-Security` with a `max-age` of at least one year (31536000 seconds), `includeSubDomains` and `preload`. Removal takes months, and `includeSubDomains` applies to every subdomain, so do it only when every subdomain works over HTTPS.
+
+## What squirrel checks
+
+The rule reads the `Strict-Transport-Security` header of the first crawled page, which is the homepage on a full audit. It makes no request of its own and does not call hstspreload.org, so it judges the header only: it does not check the HTTP to HTTPS redirect or the certificate that the list also requires.
+
+- `hsts-preload`: Pass when `max-age` is at least 31536000 and both `includeSubDomains` and `preload` are present. Directive names are case-insensitive.
+- `hsts-preload-ineligible`: A notice (reported as a warn with `details.level` set to `notice`) when any of those is missing. The message says which, and the expected value is the exact header to set: `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, or your own `max-age` when it is already longer.
+- `hsts-preload-not-applicable`: Skipped when the homepage is not served over HTTPS, no page was crawled, or the header is absent, has no `max-age`, or has `max-age=0`. A site with no usable header is left to [security/hsts](/rules/security/hsts), which already reports it, so the gap is not reported twice.
+- `hsts-preload-not-checked`: Skipped when the stored page carries no response headers (`squirrel analyze` over an older audit).
+
+This rule needs no DNS, so it runs on `--offline` audits. It is skipped on a local or private-network host, and on a targeted audit it is not run, as for the other whole-site rules. Severity is info, so the notice is a recommendation and does not lower the score.
+
+## How to fix it
+
+```
+Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+```
+
+Set the header on the HTTPS origin, make sure every subdomain serves HTTPS, and then submit the domain at hstspreload.org.
+
+| | |
+|---|---|
+| **Rule ID** | `domain-trust/hsts-preload` |
+| **Category** | [Domain and email trust](/rules/domain-trust) |
+| **Scope** | Site-wide |
+| **Severity** | info |
+| **Weight** | 1/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/hsts-preload"]
+```
+
+### Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["domain-trust/hsts-preload"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `hsts-preload-ineligible` | Problem |  |
+| `hsts-preload` | Clean | `hsts-preload-ineligible` |
+| `hsts-preload-not-applicable` | Not checked |  |
+| `hsts-preload-not-checked` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [security/hsts](/rules/security/hsts): the header itself: missing, malformed, disabled or short.
+- [security/http-to-https](/rules/security/http-to-https): the redirect the preload list also requires.
+- [security/tls-certificate](/rules/security/tls-certificate): the certificate that has to stay valid for preloaded domains.
+
+Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.
+
+## References
+
+- [HSTS preload list submission](https://hstspreload.org/)
+- [RFC 6797: HTTP Strict Transport Security](https://datatracker.ietf.org/doc/html/rfc6797)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Domain and email trust section of the report. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the report looks like on a real site.
+  </Card>
+</CardGroup>

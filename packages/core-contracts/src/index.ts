@@ -556,6 +556,14 @@ export const TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON =
   "tls-certificate-not-checked";
 
 /**
+ * `skipReason` of a `domain-trust/*` rule when its DNS or DNS-over-HTTPS lookup gave no answer: the
+ * resolver timed out or failed, the audit may not contact other hosts (`--offline`, external link
+ * checking off), or `squirrel analyze` made no live request. An evaluation gap, not a pass and never a
+ * finding: a record that could not be looked up says nothing about whether it exists.
+ */
+export const DNS_NOT_CHECKED_SKIP_REASON = "dns-not-checked";
+
+/**
  * `skipReason` of a rule whose discovery probe gave no verdict (#1794), so a consumer that resolves findings by
  * absence keeps them open: the file may exist. One per cause, from `ax/discovery-probe-state`:
  * - `discovery-probe-not-approved`: the path is not in `[crawler] discovery_probe_paths`, so it was never requested.
