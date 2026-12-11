@@ -141,6 +141,7 @@ import {
   isLocalOnlyTech,
   TECH_LOCAL_MARK,
   techChangeSummary,
+  techIconUrl,
 } from "../technologies";
 import { count, discoveredPages } from "../top-line";
 import { getPathname } from "../url";
@@ -217,6 +218,7 @@ export interface HtmlRenderOptions {
 
 /** Render-wide settings, read by deep components without prop drilling. */
 const RenderAssets = React.createContext<{
+  /** Where the colour logo PNGs are served from; only set for an online (cloud) render. */
   techIconBaseUrl?: string;
   preview?: boolean;
 }>({});
@@ -1525,10 +1527,14 @@ const GENERIC_TECH_ICON =
  * stays one self-contained file that loads nothing, offline or not. A technology without a logo gets a cube.
  */
 function TechIcon({ id }: { id: string }) {
+  const { techIconBaseUrl } = React.useContext(RenderAssets);
   const brand = techBrand(id);
+  const png = techIconBaseUrl
+    ? techIconUrl(brand?.icon, techIconBaseUrl)
+    : null;
   // The logo in its brand colour; the cube (no logo known) stays the badge's neutral text colour.
   const fill = brand?.path && brand.hex ? `#${brand.hex}` : "currentColor";
-  return (
+  const svg = (
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
@@ -1539,7 +1545,27 @@ function TechIcon({ id }: { id: string }) {
       <path d={brand?.path ?? GENERIC_TECH_ICON} />
     </svg>
   );
+  if (!png || sanitizeUrl(png) === "#") return svg;
+  // Online render: the colour logo from our asset host over the inline one. The inline logo stays underneath
+  // until TECH_IMG_SCRIPT sees the image load (it hides the image on error), so a missing PNG leaves the brand
+  // colour SVG or the cube, and nothing renders as a broken image.
+  return (
+    <span className="tech-logo" data-tech-logo>
+      {svg}
+      <img
+        src={sanitizeUrl(png)}
+        alt=""
+        width={14}
+        height={14}
+        loading="lazy"
+        data-tech-img
+      />
+    </span>
+  );
 }
+
+/** Colour logo PNG state: loaded marks its wrapper (the inline logo goes), failed hides the image. */
+const TECH_IMG_SCRIPT = `document.querySelectorAll("img[data-tech-img]").forEach(function(i){var w=i.parentElement;function ok(){w.setAttribute("data-loaded","")}function bad(){i.style.display="none"}if(i.complete){i.naturalWidth?ok():bad()}else{i.addEventListener("load",ok);i.addEventListener("error",bad)}});`;
 
 /** "google-tag-manager" as "Google Tag Manager": the fallback when the detector's own name is not known. */
 const humanizeTechId = (id: string): string =>
@@ -2638,7 +2664,8 @@ function ReportPage({
               COPY_SCRIPT +
               FINDING_COPY_SCRIPT +
               PAGES_SCRIPT +
-              LOCAL_TIME_SCRIPT,
+              LOCAL_TIME_SCRIPT +
+              TECH_IMG_SCRIPT,
           }}
         />
       </body>
@@ -2655,7 +2682,11 @@ function ReportPage({
  */
 export function reportInlineScripts(): readonly string[] {
   return [
-    COPY_SCRIPT + FINDING_COPY_SCRIPT + PAGES_SCRIPT + LOCAL_TIME_SCRIPT,
+    COPY_SCRIPT +
+      FINDING_COPY_SCRIPT +
+      PAGES_SCRIPT +
+      LOCAL_TIME_SCRIPT +
+      TECH_IMG_SCRIPT,
     entityViewerScript(),
   ];
 }
@@ -2675,7 +2706,9 @@ export function renderHtml(
     renderToStaticMarkup(
       <RenderAssets.Provider
         value={{
-          techIconBaseUrl: options?.techIconBaseUrl,
+          // Only an online render loads logos from a host: a local (offline) report makes no request.
+          techIconBaseUrl:
+            options?.offline === false ? options.techIconBaseUrl : undefined,
           preview: options?.preview ?? false,
         }}
       >

@@ -301,3 +301,9 @@ section {
   --em-danger: var(--destructive);
   font-family: var(--font-sans);
 }
+
+.tech-logo{display:inline-grid;place-items:center;width:.875rem;height:.875rem;flex-shrink:0}
+.tech-logo>*{grid-area:1/1}
+.tech-logo>img{width:.875rem;height:.875rem;object-fit:contain;opacity:0}
+.tech-logo[data-loaded]>img{opacity:1}
+.tech-logo[data-loaded]>svg{visibility:hidden}

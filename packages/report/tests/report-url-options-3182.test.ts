@@ -106,17 +106,25 @@ describe("reportUrl", () => {
 });
 
 describe("techIconBaseUrl", () => {
-  test("technology logos are inline SVG: the base URL no longer affects output", () => {
-    const withBase = renderHtml(report({ technologies: TECH }), {
+  test("an online render with a base loads the colour logo over the inline fallback", () => {
+    const html = renderHtml(report({ technologies: TECH }), {
       offline: false,
       techIconBaseUrl: "https://assets.squirrel.report/tech-icons/",
     });
-    expect(withBase).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
-    expect(withBase).not.toContain("assets.squirrel.report/tech-icons");
-    expect(withBase).not.toContain("squirrelscan.com/tech-icons");
-    expect(withBase).toBe(
-      renderHtml(report({ technologies: TECH }), { offline: false })
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
+    expect(html).toContain(
+      'src="https://assets.squirrel.report/tech-icons/nextjs.png"'
     );
+    expect(html).toContain("data-tech-img");
+  });
+
+  test("an offline (local) render never loads a logo, whatever the base", () => {
+    const html = renderHtml(report({ technologies: TECH }), {
+      techIconBaseUrl: "https://assets.squirrel.report/tech-icons/",
+    });
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
+    expect(html).not.toContain("assets.squirrel.report");
+    expect(html).not.toContain("<img");
   });
 
   test("trailing slashes on the base are dropped, in linear time", () => {
