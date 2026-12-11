@@ -18,4 +18,9 @@ export {
   getCategoriesSortedByPriority,
   isValidCategory,
   normalizeCategoryCode,
+  ACCEPTED_CATEGORY_CODES,
+  DISPLAY_CATEGORIES,
+  DISPLAY_CATEGORY_IDS,
+  displayCategoryOf,
+  ruleMatchesCategoryFilter,
 } from "@squirrelscan/rules";

@@ -559,6 +559,9 @@ export function renderMarkdown(
     for (const cat of report.healthScore.categories) {
       lines.push(`| ${cat.name} | ${cat.score}/100 |`);
     }
+    for (const na of report.healthScore.notApplicable ?? []) {
+      lines.push(`| ${na.name} | Not applicable |`);
+    }
     lines.push("");
     const adjustmentNote = scoreAdjustmentNoteFor(report.healthScore);
     if (adjustmentNote) lines.push(`_${adjustmentNote}_`, "");

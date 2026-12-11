@@ -16,6 +16,7 @@ import {
   CATEGORIES as CATEGORIES_REPORT,
 } from "@squirrelscan/report";
 import {
+  DISPLAY_CATEGORY_IDS,
   normalizeCategoryCode as ncRules,
   getCategoryGroup as groupRules,
   getCategoriesInGroup,
@@ -102,10 +103,13 @@ describe("category alias mirrors stay in sync", () => {
     }
   });
 
-  test("the report mirror has an entry for every canonical category, each with a group", () => {
-    for (const code of CATEGORY_CODES) {
-      const info = CATEGORIES_REPORT[code];
-      expect(info).toBeDefined();
+  // The report package's CATEGORIES are the DISPLAY categories (rule categories v2); the legacy
+  // codes live on as a rule's `meta.category` and still resolve to a group (test above).
+  test("the report categories are the display categories, each with a group", () => {
+    expect(Object.keys(CATEGORIES_REPORT).sort()).toEqual(
+      [...DISPLAY_CATEGORY_IDS, "other"].sort()
+    );
+    for (const info of Object.values(CATEGORIES_REPORT)) {
       expect(VALID_GROUPS).toContain(info.group);
     }
   });

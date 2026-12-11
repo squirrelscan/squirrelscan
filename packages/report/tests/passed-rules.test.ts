@@ -134,7 +134,7 @@ describe("listPassedRules", () => {
       ),
     });
     expect(rules.map((r) => r.id)).toEqual(["core/heavy", "core/light"]);
-    expect(rules[0].categoryName).toBe("Core SEO");
+    expect(rules[0].categoryName).toBe("On-page SEO");
   });
 
   test("no pass rows, no passed rules", () => {
@@ -160,7 +160,7 @@ describe("renderers", () => {
     const md = renderMarkdown(r, { includePassed: true });
     expect(md).toContain("## Passed");
     expect(md).toContain(
-      "| Name of core/canonical `core/canonical` | Core SEO | 2 pages |"
+      "| Name of core/canonical `core/canonical` | On-page SEO | 2 pages |"
     );
     expect(md).toContain("site-wide");
     expect(md.slice(md.indexOf("## Passed"))).not.toContain(
@@ -171,7 +171,7 @@ describe("renderers", () => {
   test("text", () => {
     const text = renderText(r, { includePassed: true });
     expect(text).toContain("PASSED (2 rules)");
-    expect(text).toContain("[CORE SEO]");
+    expect(text).toContain("[ON-PAGE SEO]");
     expect(text).toContain(
       "  core/canonical - Name of core/canonical (2 pages)"
     );
@@ -182,7 +182,7 @@ describe("renderers", () => {
     expect(json.passedRules).toContainEqual({
       ruleId: "core/canonical",
       name: "Name of core/canonical",
-      category: "Core SEO",
+      category: "On-page SEO",
       scope: "page",
       pages: 2,
     });
@@ -192,12 +192,12 @@ describe("renderers", () => {
 
   test("llm and xml", () => {
     expect(renderLlm(r, { includePassed: true })).toContain(
-      '<rule id="core/canonical" name="Name of core/canonical" category="Core SEO" scope="page" pages="2"/>'
+      '<rule id="core/canonical" name="Name of core/canonical" category="On-page SEO" scope="page" pages="2"/>'
     );
     const xml = renderXml(r, { includePassed: true });
     expect(xml).toContain('<passed count="2">');
     expect(xml).toContain(
-      '<rule id="crawl/robots-txt" category="Crawlability" scope="site" pages="0">'
+      '<rule id="crawl/robots-txt" category="Crawling and indexing" scope="site" pages="0">'
     );
   });
 

@@ -39,6 +39,11 @@ export interface DisplayCategoryInfo {
   description: string;
   /** Display order, ascending. */
   order: number;
+  /**
+   * Importance, 0-100 (higher first): how issue lists sort categories that tie on severity. Not the
+   * display order: a security finding outranks an accessibility one in a fix list.
+   */
+  priority: number;
   /** Default group for the category header badge. A rule's own group wins (see `groupOverrideOf`). */
   group: DisplayGroup;
   /**
@@ -58,6 +63,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "WCAG: ARIA, form labels, contrast, headings, landmarks, focus, captions",
       order: 1,
+      priority: 60,
       group: "seo",
     },
     security: {
@@ -66,6 +72,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "HTTPS, headers, exposed files, leaked secrets, third-party scripts and trackers, outdated software",
       order: 2,
+      priority: 90,
       group: "security",
     },
     perf: {
@@ -74,6 +81,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Page speed, Core Web Vitals hints, payload size and caching",
       order: 3,
+      priority: 70,
       group: "performance",
     },
     ax: {
@@ -82,6 +90,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "How ready a site is for AI agents to read, discover and operate on it",
       order: 4,
+      priority: 20,
       group: "ai",
     },
     onpage: {
@@ -90,6 +99,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Titles, meta tags, canonicals, URLs, social tags and local SEO",
       order: 5,
+      priority: 95,
       group: "seo",
     },
     crawl: {
@@ -98,6 +108,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Robots, sitemaps, indexability, redirects, language and region targeting",
       order: 6,
+      priority: 100,
       group: "seo",
     },
     schema: {
@@ -105,6 +116,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       name: "Structured data",
       description: "JSON-LD validity, entities and rich-result eligibility",
       order: 7,
+      priority: 75,
       group: "seo",
     },
     links: {
@@ -112,6 +124,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       name: "Links",
       description: "Internal and external link health, anchors, depth, orphans",
       order: 8,
+      priority: 85,
       group: "seo",
     },
     content: {
@@ -120,6 +133,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Text quality, structure, freshness, duplication and placeholder leakage",
       order: 9,
+      priority: 80,
       group: "seo",
     },
     trust: {
@@ -128,6 +142,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Authorship, about and contact pages, policies and disclosures",
       order: 10,
+      priority: 45,
       group: "seo",
     },
     media: {
@@ -135,6 +150,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       name: "Images and media",
       description: "Image optimization, alt text and video markup",
       order: 11,
+      priority: 70,
       group: "seo",
     },
     mobile: {
@@ -142,6 +158,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       name: "Mobile",
       description: "Viewport, tap targets, input zoom and interstitials",
       order: 12,
+      priority: 60,
       group: "seo",
     },
     reliability: {
@@ -150,6 +167,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Does it work: script errors, broken resources and forms, compromise signals, content that breaks under blockers",
       order: 13,
+      priority: 92,
       group: "performance",
     },
     commerce: {
@@ -158,6 +176,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "Can shoppers and shopping agents buy: product data, offers and commerce readiness",
       order: 14,
+      priority: 74,
       group: "seo",
       appliesWhen: { siteTypes: ["ecommerce", "marketplace"] },
       notApplicableReason:
@@ -169,6 +188,7 @@ export const DISPLAY_CATEGORIES: Record<DisplayCategory, DisplayCategoryInfo> =
       description:
         "SPF, DMARC, DKIM, MX, CAA, DNSSEC, TLS certificate expiry and HSTS preload",
       order: 15,
+      priority: 89,
       group: "security",
     },
   };
@@ -625,7 +645,6 @@ const LEGACY_TO_DISPLAY: ReadonlyMap<string, DisplayCategory> = new Map([
   ["blocking", "reliability"],
   ["adblock", "reliability"],
   ["analytics", "reliability"],
-  ["other", "content"],
 ]);
 
 /** Display category codes added by v2 (no legacy meaning). */
@@ -638,13 +657,13 @@ const NEW_DISPLAY_ONLY = new Set([
 ]);
 
 /**
- * The display category of a rule. Resolved by rule id; a rule the map does not
- * know falls back on its legacy category, then its id prefix, then `content`.
+ * The display category of a rule, by rule id, or undefined when nothing knows it: not the map, not
+ * its legacy category, not its id prefix.
  */
-export function displayCategoryOf(
+export function knownDisplayCategoryOf(
   ruleId: string,
   legacyCategory?: string
-): DisplayCategory {
+): DisplayCategory | undefined {
   const mapped = RULE_DISPLAY_CATEGORY.get(ruleId);
   if (mapped) return mapped;
   if (legacyCategory) {
@@ -653,7 +672,19 @@ export function displayCategoryOf(
   }
   const slash = ruleId.indexOf("/");
   const prefix = slash === -1 ? "" : ruleId.slice(0, slash);
-  return LEGACY_TO_DISPLAY.get(prefix) ?? "content";
+  return LEGACY_TO_DISPLAY.get(prefix);
+}
+
+/**
+ * The display category of a rule. Resolved by rule id; a rule the map does not know falls back on
+ * its legacy category, then its id prefix, then `content` (scoring needs a bucket; reports show
+ * such a rule under "Other" via `knownDisplayCategoryOf`).
+ */
+export function displayCategoryOf(
+  ruleId: string,
+  legacyCategory?: string
+): DisplayCategory {
+  return knownDisplayCategoryOf(ruleId, legacyCategory) ?? "content";
 }
 
 export function isDisplayCategory(code: string): code is DisplayCategory {

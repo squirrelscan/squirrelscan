@@ -227,6 +227,11 @@ export function renderXml(
       `${indent(2)}<category name="${escapeXml(cat.name)}" score="${cat.score}"/>`
     );
   }
+  for (const na of report.healthScore?.notApplicable ?? []) {
+    lines.push(
+      `${indent(2)}<category name="${escapeXml(na.name)}" applicable="false" reason="${escapeXml(na.reason)}"/>`
+    );
+  }
   lines.push(`${indent(1)}</health-score>`);
 
   lines.push(

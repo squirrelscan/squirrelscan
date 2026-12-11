@@ -926,6 +926,14 @@ function buildSlimReport(
           name: c.name,
           score: c.score,
         })) ?? [],
+      ...(report.healthScore?.notApplicable?.length
+        ? {
+            notApplicable: report.healthScore.notApplicable.map((c) => ({
+              name: c.name,
+              reason: c.reason,
+            })),
+          }
+        : {}),
     },
     ...((report as { reportBody?: SlimJsonReport["reportBody"] }).reportBody
       ? {

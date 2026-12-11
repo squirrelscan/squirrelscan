@@ -42,6 +42,7 @@ import {
   getBadgeName,
   getBadgeTitle,
   getCategoryGroup,
+  ruleCategoryCode,
   getGroupName,
   getGroupTitle,
   severityLabel,
@@ -388,12 +389,22 @@ interface CategoryRowData {
   text: string | null;
 }
 
+/** A category that does not apply to this site: unscored, out of the overall score, findings still listed. */
+interface NotApplicableRowData {
+  id: string;
+  name: string;
+  reason: string;
+  flagged: number;
+}
+
 function CategoryRows({
   rows,
   rules,
+  notApplicable = [],
 }: {
   rows: CategoryRowData[];
   rules: ReadonlyArray<{ id: string; name: string }>;
+  notApplicable?: NotApplicableRowData[];
 }) {
   // Full rows only for what has something flagged; the clean categories are one compact line below them.
   const flagged = rows.filter((c) => c.text);
@@ -451,6 +462,23 @@ function CategoryRows({
             );
           })}
         </p>
+      )}
+      {notApplicable.length > 0 && (
+        <ul
+          className="mt-3 grid gap-1 text-xs text-muted-foreground"
+          data-not-applicable-categories
+        >
+          {notApplicable.map((c) => (
+            <li key={c.id} data-summary-category={c.id}>
+              <span className="font-semibold text-foreground">{c.name}</span>
+              {": Not applicable. "}
+              {c.reason}
+              {c.flagged > 0
+                ? `. ${c.flagged.toLocaleString("en-US")} ${c.flagged === 1 ? "finding" : "findings"} listed below, not scored.`
+                : "."}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -690,7 +718,7 @@ export const AUDIT_LEVELS_DOCS_URL =
 /** Rule id → its parent group (the rule's row when on this page, else its category). */
 type Known = Map<string, string>;
 const ruleGroup = (id: string, known: Known): string =>
-  known.get(id) ?? getCategoryGroup(id.split("/")[0] ?? "");
+  known.get(id) ?? getCategoryGroup(ruleCategoryCode(id));
 
 /** Group colour as a CSS variable, so Tailwind classes can use `var(--gc)`. */
 const gcVar = (group: string) =>
@@ -1838,7 +1866,7 @@ const GTag = ({ group, category }: { group: string; category?: string }) => (
   <span
     className="gtag"
     data-g={group}
-    title={category ? getBadgeTitle(category) : getGroupTitle(group)}
+    title={category ? getBadgeTitle(category, group) : getGroupTitle(group)}
   >
     {category ? getBadgeName(category) : getGroupName(group)}
   </span>
@@ -2340,6 +2368,14 @@ function ReportPage({
         text: own.length === 0 ? null : (model ?? line),
       };
     });
+  const notApplicableRows: NotApplicableRowData[] = (
+    report.healthScore?.notApplicable ?? []
+  ).map((c) => ({
+    id: c.category,
+    name: c.name,
+    reason: c.reason,
+    flagged: c.failed + c.warnings,
+  }));
   const passedRules = reportPassedRules(report, includePassed);
   const known: Known = new Map(issues.map((i) => [i.id, i.group]));
   const techName = new Map(
@@ -2744,7 +2780,11 @@ function ReportPage({
                     )}
                     {categoryRows.length > 0 && (
                       <div className="mt-4">
-                        <CategoryRows rows={categoryRows} rules={linkRules} />
+                        <CategoryRows
+                          rows={categoryRows}
+                          rules={linkRules}
+                          notApplicable={notApplicableRows}
+                        />
                       </div>
                     )}
                     {footnote && (

@@ -29,7 +29,7 @@ import {
   SERVICE_LIMITS,
 } from "@squirrelscan/core-contracts/limits";
 
-import { normalizeCategoryCode } from "./categories";
+import { ruleCategoryCode } from "./categories";
 import { scanScopeUnfetched } from "./coverage";
 import { notCheckedRules } from "./not-checked";
 import { checkOccurrences } from "./occurrences";
@@ -109,7 +109,7 @@ function buildTopIssues(
     issues.push({
       ruleId,
       title: rr.meta.name,
-      category: normalizeCategoryCode(rr.meta.category),
+      category: ruleCategoryCode(ruleId, rr.meta.category),
       severity: hasFail ? "error" : "warning",
       weight: rr.meta.weight,
       ...(occurrences > 0 ? { occurrences } : {}),

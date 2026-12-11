@@ -3,33 +3,46 @@
 import type { AuditReport, CheckResult } from "@/types";
 
 import {
-  getCategoriesInGroup,
+  ACCEPTED_CATEGORY_CODES,
+  getCategoryGroup,
+  groupOverrideOf,
   GROUP_CODES,
   isValidGroup,
-  normalizeCategoryCode,
-  type RuleCategory,
+  ruleMatchesCategoryFilter,
   type RuleGroup,
-} from "@/rules/categories";
+} from "@squirrelscan/rules";
 
 export type SeverityLevel = "error" | "warning" | "all";
+
+/** Every category code a user may type: the display categories plus the old names, kept as aliases. */
+export const VALID_CATEGORY_CODES: readonly string[] = [
+  ...ACCEPTED_CATEGORY_CODES,
+  "other",
+];
+
+export function isAcceptedCategory(code: string): boolean {
+  return VALID_CATEGORY_CODES.includes(code);
+}
 
 /**
  * Filter report by categories.
  * Filters ruleResults (the authoritative source for grouped reports).
  * page.checks and siteChecks are not filtered since they lack ruleId context.
+ *
+ * A display-category name (`trust`, `onpage`, ...) matches by the rule's display category; a name that
+ * exists only in the old taxonomy (`core`, `eeat`, `legal`, `adblock`, ...) matches the rule's old
+ * category, so saved commands keep selecting what they always did.
  */
 export function filterByCategory(
   report: AuditReport,
-  categories: RuleCategory[]
+  categories: string[]
 ): AuditReport {
-  // Normalize both sides so a legacy stored "adblock" matches "blocking" and
-  // an "adblock" request still filters renamed reports.
-  const categorySet = new Set<string>(categories.map(normalizeCategoryCode));
-
   // Filter ruleResults - this is what groupIssuesByCategory uses
   const filteredRuleResults = Object.fromEntries(
-    Object.entries(report.ruleResults).filter(([_, result]) =>
-      categorySet.has(normalizeCategoryCode(result.meta.category))
+    Object.entries(report.ruleResults).filter(([ruleId, result]) =>
+      categories.some((code) =>
+        ruleMatchesCategoryFilter(code, ruleId, result.meta.category)
+      )
     )
   );
 
@@ -61,10 +74,18 @@ export function filterByGroup(
   report: AuditReport,
   groups: RuleGroup[]
 ): AuditReport {
-  return filterByCategory(
-    report,
-    groups.flatMap((g) => getCategoriesInGroup(g))
-  );
+  // A rule's group is its old category's group (so the four group scores are unchanged), unless overridden.
+  const wanted = new Set<string>(groups);
+  return {
+    ...report,
+    ruleResults: Object.fromEntries(
+      Object.entries(report.ruleResults).filter(([ruleId, result]) =>
+        wanted.has(
+          groupOverrideOf(ruleId) ?? getCategoryGroup(result.meta.category)
+        )
+      )
+    ),
+  };
 }
 
 // Filter report by severity level

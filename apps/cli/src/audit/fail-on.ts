@@ -4,7 +4,7 @@
 // exits 2 when ANY threshold trips (distinct from 1 = operational error,
 // 0 = passed). Grammar is intentionally tiny: `<metric><op><value>`.
 
-import { isAuditFailed } from "@squirrelscan/core-contracts";
+import { isAuditFailed, legacyNameToDisplay } from "@squirrelscan/core-contracts";
 import { timedOutRules, type TimedOutRule } from "@squirrelscan/report";
 
 import type { AuditReport } from "@/types";
@@ -256,8 +256,10 @@ export function evaluateFailOn(
       }
       case "category-score": {
         noteIfScoreOutOfRange(c, notes);
+        // An old category name (`core`, `eeat`) reads the display category its rules moved to.
+        const wanted = legacyNameToDisplay(c.category ?? "") ?? c.category;
         const cat = report.healthScore?.categories.find(
-          (x) => x.category === c.category
+          (x) => x.category === wanted || x.category === c.category
         );
         if (!cat) {
           notes.push(

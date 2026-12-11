@@ -97,7 +97,7 @@ import {
   box,
 } from "@/cli/format";
 import { groupIssuesByCategory } from "@/reports/grouping";
-import { RULE_CATEGORY_VALUES } from "@/rules/categories";
+import { DISPLAY_CATEGORY_IDS } from "@/rules/categories";
 
 /**
  * Every console line in this renderer goes through here.
@@ -553,7 +553,7 @@ function partialAuditLine(
   }
   const scored =
     included && healthScore && healthScore.overall !== null
-      ? ` (scored on ${healthScore.categories.length} of ${RULE_CATEGORY_VALUES.length} categories)`
+      ? ` (scored on ${healthScore.categories.length} of ${DISPLAY_CATEGORY_IDS.length} categories)`
       : "";
   return `partial audit: ${parts.join("; ")}${scored}`;
 }
@@ -882,6 +882,9 @@ function printCategoryBreakdown(score: HealthScore, report: AuditReport): void {
         : fmt.dim(`✗${String(cat.failed).padStart(maxF)}`);
 
     log(`${name} ${bar}  ${pct}   ${p}  ${w}  ${f}`);
+  }
+  for (const na of score.notApplicable ?? []) {
+    log(`${fmt.bold(na.name.padEnd(22))} ${fmt.dim(`Not applicable. ${na.reason}.`)}`);
   }
 
   log("");

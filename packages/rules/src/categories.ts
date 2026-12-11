@@ -237,7 +237,22 @@ export const CATEGORY_CODES = Object.keys(CATEGORIES) as RuleCategory[];
 /**
  * Valid category values for CLI arguments and shell completions
  */
-export const RULE_CATEGORY_VALUES = CATEGORY_CODES;
+/**
+ * Display categories with no legacy meaning (rule categories v2): no rule's `meta.category` or id
+ * prefix is one of these, but a filter or `fail-on` may name them.
+ */
+const DISPLAY_ONLY_CATEGORY_CODES = [
+  "onpage",
+  "trust",
+  "media",
+  "commerce",
+  "domain-trust",
+] as const;
+
+export const RULE_CATEGORY_VALUES: readonly string[] = [
+  ...CATEGORY_CODES,
+  ...DISPLAY_ONLY_CATEGORY_CODES,
+];
 
 /**
  * Code → display name lookup
@@ -286,8 +301,11 @@ export function getCategoriesSortedByPriority(): RuleCategory[] {
 /**
  * Check if a string is a valid category code
  */
-export function isValidCategory(code: string): code is RuleCategory {
-  return code in CATEGORIES;
+export function isValidCategory(code: string): boolean {
+  return (
+    code in CATEGORIES ||
+    (DISPLAY_ONLY_CATEGORY_CODES as readonly string[]).includes(code)
+  );
 }
 
 /**

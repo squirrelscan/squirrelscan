@@ -504,6 +504,11 @@ export function renderLlm(
       `${indent(1)}<cat name="${escapeXml(cat.name)}" score="${cat.score}" scope="category"/>`
     );
   }
+  for (const na of report.healthScore?.notApplicable ?? []) {
+    lines.push(
+      `${indent(1)}<cat name="${escapeXml(na.name)}" applicable="false" scope="category"/>`
+    );
+  }
   const adjustmentNote = scoreAdjustmentNoteFor(report.healthScore);
   if (adjustmentNote)
     lines.push(

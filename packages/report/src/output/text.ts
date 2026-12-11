@@ -199,6 +199,10 @@ function formatHealthScoreText(report: AuditReport): string {
     }
     lines.push("");
   }
+  for (const na of score.notApplicable ?? []) {
+    lines.push(`${na.name}: Not applicable. ${na.reason}.`);
+  }
+  if ((score.notApplicable ?? []).length > 0) lines.push("");
   lines.push(
     `Total: ${score.passedCount} passed, ${score.warningCount} warnings, ${score.errorCount} errors`
   );

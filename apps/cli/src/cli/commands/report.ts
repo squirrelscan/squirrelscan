@@ -9,7 +9,6 @@ import {
 } from "@squirrelscan/report";
 import { defineCommand } from "citty";
 
-import type { RuleCategory } from "@/rules/categories";
 import type { AuditReport } from "@/types";
 
 import {
@@ -52,17 +51,14 @@ import {
 } from "@/reports/diff/output";
 import {
   filterByCategory,
+  isAcceptedCategory,
   filterByGroup,
   parseGroupArg,
   VALID_GROUPS_TEXT,
 } from "@/reports/filters";
 import { wcagChecklistRules } from "@/reports/output/markdown";
 import { writeReportFile } from "@/reports/utils";
-import {
-  isValidCategory,
-  normalizeCategoryCode,
-  RULE_CATEGORY_VALUES,
-} from "@/rules/categories";
+import { DISPLAY_CATEGORY_IDS } from "@squirrelscan/rules";
 import { warnIfSessionUnreadable } from "@/self/credentials";
 import { safeExit } from "@/self/updater";
 import { isUUID, isShortId } from "@/utils";
@@ -263,7 +259,7 @@ export const report = defineCommand({
     category: {
       type: "string",
       description:
-        "Filter by categories: core,content,links,... (comma-separated)",
+        "Filter by categories: security,onpage,content,links,... (comma-separated; old names such as core and eeat still work)",
     },
     group: {
       type: "string",
@@ -510,20 +506,22 @@ export const report = defineCommand({
       if (args.category) {
         const categories = args.category
           .split(",")
-          .map((c) => normalizeCategoryCode(c.trim()));
-        const invalidCategories = categories.filter((c) => !isValidCategory(c));
+          .map((c) => c.trim().toLowerCase());
+        const invalidCategories = categories.filter(
+          (c) => !isAcceptedCategory(c)
+        );
         if (invalidCategories.length > 0) {
           console.error(`Invalid category: ${invalidCategories.join(", ")}`);
-          console.error(`Valid categories: ${RULE_CATEGORY_VALUES.join(", ")}`);
+          console.error(`Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`);
           return safeExit(1);
         }
         currentReport = filterByCategory(
           currentReport,
-          categories as RuleCategory[]
+          categories
         );
         baselineReport = filterByCategory(
           baselineReport,
-          categories as RuleCategory[]
+          categories
         );
       }
 
@@ -597,14 +595,14 @@ export const report = defineCommand({
     if (args.category) {
       const categories = args.category
         .split(",")
-        .map((c) => normalizeCategoryCode(c.trim()));
-      const invalidCategories = categories.filter((c) => !isValidCategory(c));
+        .map((c) => c.trim().toLowerCase());
+      const invalidCategories = categories.filter((c) => !isAcceptedCategory(c));
       if (invalidCategories.length > 0) {
         console.error(`Invalid category: ${invalidCategories.join(", ")}`);
-        console.error(`Valid categories: ${RULE_CATEGORY_VALUES.join(", ")}`);
+        console.error(`Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`);
         return safeExit(1);
       }
-      reportData = filterByCategory(reportData, categories as RuleCategory[]);
+      reportData = filterByCategory(reportData, categories);
     }
 
     if (args.group) {

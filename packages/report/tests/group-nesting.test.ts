@@ -78,7 +78,7 @@ describe("groupCategoriesByGroup (#626)", () => {
     );
 
     const seo = groups.find((g) => g.code === "seo")!;
-    expect(seo.categories.map((c) => c.code).sort()).toEqual(["core", "links"]);
+    expect(seo.categories.map((c) => c.code).sort()).toEqual(["links", "onpage"]);
     expect(
       groups
         .find((g) => g.code === "performance")!
@@ -210,7 +210,7 @@ describe("renderers surface groups (#626)", () => {
     // the group breakdown up in the score section is unaffected.
     expect(out).toContain("=== ERRORS ===");
     expect(out).toContain("=== WARNINGS ===");
-    expect(out).toContain("[CORE SEO]");
+    expect(out).toContain("[ON-PAGE SEO]");
     expect(out).toContain("[PERFORMANCE]");
     expect(out).toContain("Group Breakdown:");
     // Breakdown name derives from the group code, not the stored name.
@@ -250,7 +250,7 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(out).toContain("=== WARNINGS ===");
     expect(out).toContain("[PERFORMANCE]");
     expect(out).toContain("[SECURITY]");
-    expect(out).toContain("[CORE SEO]");
+    expect(out).toContain("[ON-PAGE SEO]");
     expect(out).toContain("[LINKS]");
     // One label per category (5 categories in this fixture, one rule each).
     expect((out.match(/^\[[A-Z]/gm) || []).length).toBe(5);
@@ -285,7 +285,7 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(md).not.toMatch(/^### SEO$/m);
     // Every category gets an h4 now, single-category groups included.
     expect(md).toContain("#### Performance");
-    expect(md).toContain("#### Core SEO");
+    expect(md).toContain("#### On-page SEO");
     expect(md).toContain("#### Links");
     expect(md).toContain("##### core/x");
     expect(md).toContain("##### perf/x");
@@ -350,16 +350,20 @@ describe("severity headings replace the group headings (#1536)", () => {
     // both blocking rules sit in the security group section with its label.
     expect(html).not.toContain("subcategory-header");
     expect(html).toContain('id="g-security"');
+    // Blocking rules sit in Reliability (v2) but still score under Security: badged by category, grouped by score group.
     expect(
-      (html.match(/data-g="security" title="Security">Security<\/span>/g) || [])
-        .length
+      (
+        html.match(
+          /data-g="security" title="Reliability, scored under Security">Reliability<\/span>/g
+        ) || []
+      ).length
     ).toBe(2);
   });
 
   test("markdown: subcategories nest under the category (### sev → #### cat → ##### sub → ###### rule)", () => {
     const md = renderMarkdown(reportBlockingOnly());
     expect(md).toContain("### Errors"); // severity heading (h3), #1536
-    expect(md).toContain("#### Blocking"); // category heading (h4)
+    expect(md).toContain("#### Reliability"); // category heading (h4)
     // Levels stay contiguous: subcategory at h5, rule demoted to h6 beneath it.
     expect(md).toContain("##### Ad blocking");
     expect(md).toContain("###### blocking/tracker");
@@ -367,7 +371,7 @@ describe("severity headings replace the group headings (#1536)", () => {
 
   test("html: rules from multiple categories share one group section and label", () => {
     // A second security category joins blocking in the same #g-security
-    // filter; all three rules carry the same "Security" label.
+    // filter; the blocking rules carry the Reliability badge, the security rule the Security one.
     const r = reportBlockingOnly();
     (r.ruleResults as Record<string, unknown>)["security/https"] = {
       meta: {
@@ -386,6 +390,10 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(
       (html.match(/data-g="security" title="Security">Security<\/span>/g) || [])
         .length
-    ).toBe(3);
+    ).toBe(1);
+    expect(
+      (html.match(/data-g="security" title="Reliability, scored under Security">/g) || [])
+        .length
+    ).toBe(2);
   });
 });

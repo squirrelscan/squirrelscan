@@ -118,18 +118,18 @@ describe("groupIssuesByCategory severity-first ordering (#4)", () => {
 
 describe("groupIssuesByCategory categories are severity-ordered (#1017)", () => {
   test("a category with an error outranks a warning-only category, even at lower topic priority", () => {
-    // "gaps" (priority 15) has an error; "content" (priority 80) has only a
+    // "mobile" (priority 15) has an error; "content" (priority 80) has only a
     // warning. Severity must win over the topic-priority table.
     const results: Record<string, ReportRuleResult> = {
       "content/warn-rule": rule("content/warn-rule", "content", "warning", [
         warn("thin"),
       ]),
-      "gaps/err-rule": rule("gaps/err-rule", "gaps", "error", [
+      "mobile/err-rule": rule("mobile/err-rule", "mobile", "error", [
         fail("missing"),
       ]),
     };
     const grouped = groupIssuesByCategory(results);
-    expect(grouped.map((c) => c.code)).toEqual(["gaps", "content"]);
+    expect(grouped.map((c) => c.code)).toEqual(["mobile", "content"]);
   });
 
   test("a recommendation-only (info) category outranks a warning-only category", () => {
@@ -138,19 +138,19 @@ describe("groupIssuesByCategory categories are severity-ordered (#1017)", () => 
       "content/warn-rule": rule("content/warn-rule", "content", "warning", [
         warn("thin"),
       ]),
-      "gaps/info-rule": rule("gaps/info-rule", "gaps", "info", [
+      "mobile/info-rule": rule("mobile/info-rule", "mobile", "info", [
         warn("could improve"),
       ]),
     };
     const grouped = groupIssuesByCategory(results);
-    expect(grouped.map((c) => c.code)).toEqual(["gaps", "content"]);
+    expect(grouped.map((c) => c.code)).toEqual(["mobile", "content"]);
   });
 
   test("categories tied on severity still fall back to the topic-priority table", () => {
-    // Both categories have an error present; "core" (95) must still lead
-    // "gaps" (15) since severity is tied.
+    // Both categories have an error present; "core" (on-page, 95) must still lead
+    // "mobile" (15) since severity is tied.
     const results: Record<string, ReportRuleResult> = {
-      "gaps/err-rule": rule("gaps/err-rule", "gaps", "error", [
+      "mobile/err-rule": rule("mobile/err-rule", "mobile", "error", [
         fail("missing"),
       ]),
       "core/err-rule": rule("core/err-rule", "core", "error", [
@@ -158,7 +158,7 @@ describe("groupIssuesByCategory categories are severity-ordered (#1017)", () => 
       ]),
     };
     const grouped = groupIssuesByCategory(results);
-    expect(grouped.map((c) => c.code)).toEqual(["core", "gaps"]);
+    expect(grouped.map((c) => c.code)).toEqual(["onpage", "mobile"]);
   });
 });
 

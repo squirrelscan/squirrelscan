@@ -28,6 +28,7 @@ export {
   getGroupName,
   getGroupTitle,
   isValidCategory,
+  ruleCategoryCode,
   isValidGroup,
   getSubcategoryName,
   getSubcategoryPriority,

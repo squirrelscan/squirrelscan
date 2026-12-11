@@ -12,6 +12,8 @@
 
 import type { LockedRuleReason } from "@squirrelscan/core-contracts";
 
+import { ruleCategoryCode } from "./categories";
+
 import {
   CLOUD_PREFETCH_OUT_OF_TIME_SKIP_REASON,
   CRAWL_CAPPED_SKIP_REASON,
@@ -299,7 +301,7 @@ export function timedOutRules(report: NotCheckedReportShape): TimedOutRule[] {
     out.push({
       ruleId,
       name: result.meta.name,
-      category: result.meta.category,
+      category: ruleCategoryCode(ruleId, result.meta.category),
       pages,
       budgetMs: num(skipped[0]!.details?.budgetMs),
       ...(errored

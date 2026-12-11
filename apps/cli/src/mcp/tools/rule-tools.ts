@@ -2,7 +2,12 @@
 
 import type { McpServer } from "@modelcontextprotocol/server";
 
-import { type Rule, getDocsUrl, loadAllRules } from "@squirrelscan/rules";
+import {
+  type Rule,
+  displayCategoryOf,
+  getDocsUrl,
+  loadAllRules,
+} from "@squirrelscan/rules";
 import { z } from "zod";
 
 import { errorResult, jsonResult } from "../result";
@@ -32,7 +37,9 @@ function serializeRule(rule: Rule) {
     name,
     description,
     solution,
-    category,
+    // The display category (rule categories v2); `legacyCategory` is the pre-v2 code.
+    category: displayCategoryOf(id, category),
+    legacyCategory: category,
     subcategory,
     scope,
     severity,
@@ -53,7 +60,15 @@ export function registerRuleTools(server: McpServer): void {
     async () => {
       const rules = [...getRules().values()].map((rule) => {
         const { id, name, category, subcategory, scope, severity } = rule.meta;
-        return { id, name, category, subcategory, scope, severity };
+        return {
+          id,
+          name,
+          category: displayCategoryOf(id, category),
+          legacyCategory: category,
+          subcategory,
+          scope,
+          severity,
+        };
       });
       return jsonResult({ count: rules.length, rules });
     }
