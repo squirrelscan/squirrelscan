@@ -8,7 +8,11 @@ import { describe, expect, test } from "bun:test";
 
 import type { AuditReport } from "../src/types";
 
-import { renderHtml, techDisplayName } from "../src/output/html";
+import {
+  renderHtml,
+  stripQualifier,
+  techDisplayName,
+} from "../src/output/html";
 
 const SUMMARY: EditorSummary = {
   prose: "The site needs work.",
@@ -77,6 +81,29 @@ describe("technology badges", () => {
     expect(html).not.toContain("tech-icons");
   });
 
+  test("a known logo is filled in its brand colour; the generic cube stays neutral", () => {
+    expect(html).toMatch(
+      /<svg[^>]*fill="#[0-9A-F]{6}"[^>]*data-tech-icon="shopify"/
+    );
+    expect(html).toMatch(
+      /<svg[^>]*fill="currentColor"[^>]*data-tech-icon="some-new-vendor"/
+    );
+  });
+
+  test("a detector qualifier is not part of the badge name", () => {
+    expect(stripQualifier("Shopify Payments (enabled in shop config)")).toBe(
+      "Shopify Payments"
+    );
+    expect(stripQualifier("Foo (a) (b)")).toBe("Foo");
+    expect(stripQualifier("Plain")).toBe("Plain");
+    expect(
+      techDisplayName(
+        "shopify-payments",
+        "Shopify Payments (enabled in shop config)"
+      )
+    ).toBe("Shopify Payments");
+  });
+
   test("an unknown vendor gets the generic icon and a readable name", () => {
     expect(html).toContain('data-tech-icon="some-new-vendor"');
     expect(html).toContain("Some New Vendor");
@@ -116,6 +143,25 @@ describe("the ranked issues list", () => {
     expect(sev).toBeGreaterThan(-1);
     expect(sev).toBeLessThan(issues.indexOf("Tighten the security headers"));
     expect(issues.slice(sev, sev + 400)).toMatch(/>warning</i);
+  });
+});
+
+describe("an issue whose rules flagged nothing", () => {
+  test("shows a neutral Info severity", () => {
+    const r = report({
+      editorSummary: {
+        ...SUMMARY,
+        priorities: [
+          {
+            ...SUMMARY.priorities![0]!,
+            ruleIds: ["links/not-run"],
+            technologies: [],
+          },
+        ],
+      },
+    });
+    const html = renderHtml(r, { preview: true });
+    expect(html).toMatch(/data-issue-severity[^>]*>Info</);
   });
 });
 

@@ -157,7 +157,11 @@ import {
   type PromptContext,
 } from "./page/prompts";
 import { REPORT_CSS } from "./page/styles.generated";
-import { TECH_BRANDS } from "./page/tech-icons.generated";
+import {
+  TECH_BRANDS as GENERATED_BRANDS,
+  type TechBrand,
+} from "./page/tech-icons.generated";
+import { EXTRA_TECH_LOGOS } from "./page/tech-logos-extra";
 // Design-system pieces copied from the squirrelscan UI kit (MIT, like this package).
 import { Badge, type BadgeColor } from "./page/ui/badge";
 import { SquirrelLogo } from "./page/ui/brand";
@@ -562,7 +566,7 @@ function mergeIssues(
 function issueSeverity(
   t: TopIssue,
   ruleSeverity: Map<string, Severity>
-): { label: string; color: BadgeColor } | null {
+): { label: string; color: BadgeColor } {
   if (t.severity) {
     return {
       label: t.severity.charAt(0).toUpperCase() + t.severity.slice(1),
@@ -573,9 +577,10 @@ function issueSeverity(
   const worst = (["error", "warning", "info"] as const).find((sev) =>
     found.has(sev)
   );
+  // No rule of it flagged (e.g. "rerun the checks that did not run"): a neutral Info, so the column is never bare.
   return worst
     ? { label: severityLabel(worst), color: SEVERITY[worst].color }
-    : null;
+    : { label: "Info", color: "neutral" };
 }
 
 function TopIssues({
@@ -1502,6 +1507,15 @@ function PassedRules({ rules }: { rules: PassedRule[] }) {
   );
 }
 
+/** The logo map: simple-icons' (generated) with the hand-added ones on top, keyed by technology id. */
+const techBrand = (id: string): TechBrand | undefined => {
+  const generated = GENERATED_BRANDS[id];
+  const extra = EXTRA_TECH_LOGOS[id];
+  return generated || extra
+    ? ({ ...generated, ...extra } as TechBrand)
+    : undefined;
+};
+
 /** A neutral cube for a technology we have no logo for. */
 const GENERIC_TECH_ICON =
   "M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.5 3.6L12 11.5 5.5 7.9 12 4.3ZM5 9.6l6 3.3v6.8l-6-3.3V9.6Zm14 0v6.8l-6 3.3v-6.8l6-3.3Z";
@@ -1511,15 +1525,18 @@ const GENERIC_TECH_ICON =
  * stays one self-contained file that loads nothing, offline or not. A technology without a logo gets a cube.
  */
 function TechIcon({ id }: { id: string }) {
+  const brand = techBrand(id);
+  // The logo in its brand colour; the cube (no logo known) stays the badge's neutral text colour.
+  const fill = brand?.path && brand.hex ? `#${brand.hex}` : "currentColor";
   return (
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      fill="currentColor"
+      fill={fill}
       className="size-3.5 shrink-0"
       data-tech-icon={id}
     >
-      <path d={TECH_BRANDS[id]?.path ?? GENERIC_TECH_ICON} />
+      <path d={brand?.path ?? GENERIC_TECH_ICON} />
     </svg>
   );
 }
@@ -1534,7 +1551,19 @@ const humanizeTechId = (id: string): string =>
 
 /** The name a technology badge shows: the report's own, else the catalogue's, else the id made readable. */
 export const techDisplayName = (id: string, reported?: string): string =>
-  reported?.trim() || TECH_BRANDS[id]?.name || humanizeTechId(id);
+  stripQualifier(reported ?? "") ||
+  stripQualifier(techBrand(id)?.name ?? "") ||
+  humanizeTechId(id);
+
+/** "Shopify Payments (enabled in shop config)" as "Shopify Payments": a detector's qualifier is not part of the name. */
+export function stripQualifier(name: string): string {
+  let out = name.trim();
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/\s*[([][^()[\]]*[)\]]\s*$/, "").trim();
+  }
+  return out;
+}
 
 /** GroupBadge colours as one stylesheet, keyed by data-g (instead of inline styles on every tag). */
 const GROUP_TAG_CSS = Object.entries(GROUP_COLORS)
@@ -1701,7 +1730,7 @@ function SiteContext({ report }: { report: AuditReport }) {
                             className="bg-card"
                           >
                             <TechIcon id={t.id} />
-                            {t.name}
+                            <span title={t.name}>{stripQualifier(t.name)}</span>
                             {t.version && (
                               <span className="text-muted-foreground">
                                 {t.version}
