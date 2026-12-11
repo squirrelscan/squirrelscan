@@ -835,7 +835,8 @@
               "cloud/third-party/rum-in-production",
               "cloud/third-party/missing-sri-versioned",
               "cloud/third-party/unattributed-origin",
-              "cloud/third-party/unidentified-tracker"
+              "cloud/third-party/unidentified-tracker",
+              "cloud/third-party/low-trust-script"
             ]
           },
           {

@@ -805,3 +805,54 @@ export function displayCategoryApplies(
       `${DISPLAY_CATEGORIES[code].name} does not apply to this site`,
   };
 }
+
+/** Technology ids of ecommerce platforms and shopping-cart add-ons (tech-detect fingerprint ids). */
+export const ECOMMERCE_TECH_IDS: ReadonlySet<string> = new Set([
+  "shopify",
+  "woocommerce",
+  "bigcommerce",
+  "magento",
+  "prestashop",
+  "opencart",
+  "shopware",
+  "salesforce-commerce-cloud",
+  "snipcart",
+  "ecwid",
+]);
+
+const CART_PATH = /(?:^|\/)(?:cart|basket|checkout)(?:\/|$)/i;
+
+/** Whether a URL is a cart, basket or checkout page (a path segment, not a substring). */
+export function isCommerceUrl(url: string): boolean {
+  try {
+    return CART_PATH.test(new URL(url, "https://example.invalid").pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** What the engine can see of a site when no site profile classified it. */
+export interface CommerceSignalInput {
+  /** Technologies the scan detected: an ecommerce platform is a strong signal. */
+  technologies?: Iterable<{ id: string }>;
+  /** Crawled page URLs: a cart, basket or checkout path is a strong signal. */
+  urls?: Iterable<string>;
+  /** Product structured data was found on at least one page. */
+  productData?: boolean;
+}
+
+/**
+ * The deterministic stand-in for the site profile, used only when there is none (or only a
+ * low-confidence one): a detected ecommerce platform, Product data, or cart and checkout URLs.
+ * A usable profile always wins over this.
+ */
+export function hasCommerceSignals(
+  input: CommerceSignalInput | undefined
+): boolean {
+  if (!input) return false;
+  if (input.productData) return true;
+  for (const t of input.technologies ?? [])
+    if (ECOMMERCE_TECH_IDS.has(t.id)) return true;
+  for (const u of input.urls ?? []) if (isCommerceUrl(u)) return true;
+  return false;
+}

@@ -15,7 +15,11 @@ import type {
   SiteMetadata,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
-import { displayCategoryApplies } from "@squirrelscan/core-contracts";
+import {
+  displayCategoryApplies,
+  hasCommerceSignals,
+  type CommerceSignalInput,
+} from "@squirrelscan/core-contracts";
 import { unpackComponentOccurrences } from "@squirrelscan/core-contracts/component-evidence";
 import {
   auditFailureDetail,
@@ -79,6 +83,12 @@ export interface ScoringContext {
    * scored, as before.
    */
   siteMetadata?: SiteMetadata;
+  /**
+   * What the engine can see of the site, used only when there is no usable `siteMetadata`: Commerce
+   * is scored when it finds an ecommerce platform, Product data or cart and checkout URLs, and is Not
+   * applicable otherwise. Product data and cart URLs are also read from `results`.
+   */
+  commerce?: CommerceSignalInput;
 }
 
 // ============================================
@@ -1181,10 +1191,32 @@ function groupOfRule(ruleId: string, legacyCategory: string): RuleGroup {
  * a blog) is unscored: it contributes no weight to its group or the overall score, and is listed in
  * `notApplicable` with its counts so findings stay visible.
  */
+/**
+ * Does a display category apply? A usable site profile decides. Without one, a gated category
+ * (Commerce) is scored only when the engine found signals of it, and is Not applicable otherwise: it
+ * is never scored by default.
+ */
+function categoryVerdict(
+  code: DisplayCategory,
+  siteMetadata: SiteMetadata | undefined,
+  commerceSignal: boolean
+): { applies: true } | { applies: false; reason: string } {
+  const gate = DISPLAY_CATEGORIES[code].appliesWhen;
+  const usable =
+    siteMetadata !== undefined && siteMetadata.confidence !== "low";
+  if (!gate || usable) return displayCategoryApplies(code, siteMetadata);
+  if (commerceSignal) return { applies: true };
+  return {
+    applies: false,
+    reason: `${DISPLAY_CATEGORIES[code].notApplicableReason ?? DISPLAY_CATEGORIES[code].name}; no site profile, and no ecommerce platform, product data or cart pages were found`,
+  };
+}
+
 function assembleHealthScore(
   scored: ScoredRule[],
   penaltyResults: Map<string, RuleRunResult>,
-  siteMetadata: SiteMetadata | undefined
+  siteMetadata: SiteMetadata | undefined,
+  commerceSignal: boolean
 ): HealthScore {
   const byCategory = new Map<DisplayCategory, ScoredRule[]>();
   for (const rule of scored) {
@@ -1212,7 +1244,7 @@ function assembleHealthScore(
       catEarnedWeight += rule.earnedWeight;
       addTally(catTally, rule.tally);
     }
-    const verdict = displayCategoryApplies(category, siteMetadata);
+    const verdict = categoryVerdict(category, siteMetadata, commerceSignal);
     // A category with no weight is skipped, unless it does not apply to this site: that one is still
     // listed as Not applicable (below), whatever its rules did.
     if (catTotalWeight === 0 && verdict.applies) continue;
@@ -1273,7 +1305,7 @@ function assembleHealthScore(
   for (const code of DISPLAY_CATEGORY_IDS) {
     if (!DISPLAY_CATEGORIES[code].appliesWhen) continue;
     if (notApplicable.some((n) => n.category === code)) continue;
-    const verdict = displayCategoryApplies(code, siteMetadata);
+    const verdict = categoryVerdict(code, siteMetadata, commerceSignal);
     if (verdict.applies) continue;
     notApplicable.push({
       category: code,
@@ -1383,7 +1415,7 @@ function emptyHealthScore(): HealthScore {
 
 // Main scoring function - only scores enabled rules
 export function calculateHealthScore(ctx: ScoringContext): HealthScore {
-  const { results, siteMetadata } = ctx;
+  const { results, siteMetadata, commerce } = ctx;
 
   // No rules ran (0 pages, or every page errored/was blocked) => no audit happened. Must NOT read
   // as a perfect 100/A: the score is null / N-A (#586), surfaced via AuditReport.status.
@@ -1408,7 +1440,35 @@ export function calculateHealthScore(ctx: ScoringContext): HealthScore {
       tally,
     });
   }
-  return assembleHealthScore(scored, results, siteMetadata);
+  return assembleHealthScore(
+    scored,
+    results,
+    siteMetadata,
+    hasCommerceSignals({
+      ...commerce,
+      productData: commerce?.productData || productDataInResults(results),
+      urls: [...(commerce?.urls ?? []), ...urlsInResults(results)],
+    })
+  );
+}
+
+/** The one check `schema/product` emits for a page with no Product data. */
+const NO_PRODUCT_CHECK = "product-schema";
+
+function productDataInResults(results: Map<string, RuleRunResult>): boolean {
+  const product = results.get("schema/product");
+  return (
+    product?.checks.some(
+      (c) => c.name !== NO_PRODUCT_CHECK && c.status !== "skipped"
+    ) ?? false
+  );
+}
+
+function urlsInResults(results: Map<string, RuleRunResult>): string[] {
+  const urls = new Set<string>();
+  for (const { checks } of results.values())
+    for (const c of checks) if (c.pageUrl) urls.add(c.pageUrl);
+  return [...urls];
 }
 
 // (#2256) The debug fields that say how much of the density penalty came from
@@ -1431,6 +1491,8 @@ function sharedDebug(
 export interface RuleTally {
   meta: RuleRunResult["meta"];
   tally: IssueTally;
+  /** `schema/product` only: Product data was found on a page (a commerce signal). */
+  productData?: boolean;
 }
 
 /**
@@ -1452,6 +1514,13 @@ export function foldRuleResultIntoTallies(
     entry = { meta: result.meta, tally: emptyTally() };
     tallies.set(ruleId, entry);
   }
+  if (
+    ruleId === "schema/product" &&
+    result.checks.some(
+      (c) => c.name !== NO_PRODUCT_CHECK && c.status !== "skipped"
+    )
+  )
+    entry.productData = true;
   const advisory = result.meta.severity === "info";
   addChecksToTally(
     entry.tally,
@@ -1480,7 +1549,8 @@ export function foldRuleResultIntoTallies(
 export function calculateHealthScoreFromTallies(
   tallies: Map<string, RuleTally>,
   penaltyResults: Map<string, RuleRunResult>,
-  siteMetadata?: SiteMetadata
+  siteMetadata?: SiteMetadata,
+  commerce?: CommerceSignalInput
 ): HealthScore {
   if (tallies.size === 0) return emptyHealthScore();
 
@@ -1497,7 +1567,17 @@ export function calculateHealthScoreFromTallies(
       tally,
     });
   }
-  return assembleHealthScore(scored, penaltyResults, siteMetadata);
+  return assembleHealthScore(
+    scored,
+    penaltyResults,
+    siteMetadata,
+    hasCommerceSignals({
+      ...commerce,
+      productData:
+        commerce?.productData ||
+        tallies.get("schema/product")?.productData === true,
+    })
+  );
 }
 
 /**
@@ -1516,8 +1596,15 @@ export function rescoreStoredHealthScore(report: {
   ruleResults?: Record<string, RuleRunResult>;
   checkTallies?: CheckTallies;
   siteMetadata?: SiteMetadata;
+  /** The report's detected technologies and crawled page URLs: commerce signals when there is no profile. */
+  technologies?: Iterable<{ id: string }>;
+  urls?: Iterable<string>;
 }): HealthScore {
   const { healthScore, ruleResults, checkTallies, siteMetadata } = report;
+  const commerce: CommerceSignalInput = {
+    technologies: report.technologies,
+    urls: report.urls,
+  };
   if (healthScore.taxonomy === 2 || healthScore.overall === null)
     return healthScore;
   if (!ruleResults || Object.keys(ruleResults).length === 0) return healthScore;
@@ -1545,18 +1632,31 @@ export function rescoreStoredHealthScore(report: {
         tally.sharedFailUnits =
           (tally.sharedFailUnits ?? 0) + (c.sharedFailUnits ?? 0);
       }
-      tallies.set(ruleId, { meta, tally });
+      const productData =
+        ruleId === "schema/product" &&
+        Object.entries(byCheck).some(
+          ([name, c]) =>
+            name !== NO_PRODUCT_CHECK &&
+            (c.passed ?? 0) + (c.warnings ?? 0) + (c.failed ?? 0) > 0
+        );
+      tallies.set(ruleId, {
+        meta,
+        tally,
+        ...(productData ? { productData } : {}),
+      });
     }
     return calculateHealthScoreFromTallies(
       tallies,
       penaltyResults,
-      siteMetadata
+      siteMetadata,
+      commerce
     );
   }
 
   return calculateHealthScore({
     results: new Map(Object.entries(ruleResults)),
     siteMetadata,
+    commerce,
   });
 }
 

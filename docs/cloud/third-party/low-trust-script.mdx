@@ -1,0 +1,35 @@
+---
+title: "Low-trust third-party scripts: lookalike CDNs and flagged vendors"
+description: "A page loads code from a host that imitates a well-known CDN, or from a vendor the catalogue lists as abandoned or suspicious with a published source."
+---
+
+<Note>**Cloud rule.** The `third-party/*` rules run in cloud audits only. This one is switched on per organization: it appears in a report only for an organization that has it enabled, and a run without it is unchanged. When it is on and the scan could not run, it reports a skipped check rather than a pass. See [Third-party rules](/cloud/third-party).</Note>
+
+## Why it matters
+
+A host that imitates a top CDN (a name one character off `cdnjs` or `jsdelivr`) is a classic way to slip code onto a page: the markup looks right in review. A vendor that nobody maintains stops getting fixes for what it serves, and one that a published source reports as suspicious deserves a second look. Either way the script runs with the access of your own code.
+
+## What squirrel checks
+
+The rule reads two facts from the scan and nothing else, so a request that other rules flag for its own reason never fires here. It emits these checks, each with the page and the host or vendor named.
+
+- `lookalike-host` fails when a sampled page loads a script, stylesheet or request from a host that imitates a well-known CDN. The message names the host, the brand it imitates and how.
+- `vendor-status` fails for a vendor the catalogue lists as `suspicious` and warns for one listed as `abandoned`, with an https source. The message names the vendor, the status and the source.
+
+With neither, the rule passes. It reports a reason, never a score. The scan reads at most 8 pages per audit, so a finding is about those pages.
+
+## How to fix it
+
+Load the file from the real service's own domain, or remove it. For an abandoned or suspicious vendor, check whether the page still needs it, and replace it with a maintained alternative if so.
+
+| | |
+|---|---|
+| **Rule** | `third-party/low-trust-script` |
+| **Category** | [Third-party](/cloud/third-party), part of [Security](/rules/security) |
+| **Scope** | Site (cloud audits only, enabled per organization) |
+| **Severity** | error (warning for an abandoned vendor) |
+| **Weight** | 1/10 |
+
+## Enable / disable
+
+Cloud audits do not read `squirrel.toml`, so this rule cannot be switched off there. It is enabled per organization.

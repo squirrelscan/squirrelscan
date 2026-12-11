@@ -77,12 +77,94 @@ describe("display categories in scoring", () => {
     expect(blog.overall!).toBeGreaterThan(shop.overall!);
   });
 
-  test("a low-confidence or missing site profile never makes a category Not applicable", () => {
-    for (const siteMetadata of [undefined, site("blog", "low")]) {
-      const s = calculateHealthScore({ results: results(), siteMetadata });
-      expect(s.notApplicable).toBeUndefined();
-      expect(s.categories.some((c) => c.category === "commerce")).toBe(true);
-    }
+  describe("with no usable site profile, Commerce is scored only on engine signals", () => {
+    const quiet = () =>
+      new Map<string, RuleRunResult>(
+        [
+          rule("core/meta-title", "core", "pass"),
+          {
+            ...rule("schema/product", "schema", "info"),
+            checks: [
+              {
+                name: "product-schema",
+                status: "info",
+                message: "No Product schema found",
+                pageUrl: "https://example.com/",
+              },
+            ],
+          },
+        ].map((r) => [r.meta.id, r])
+      );
+    const na = (s: ReturnType<typeof calculateHealthScore>) =>
+      s.notApplicable?.map((n) => n.category);
+
+    test("no signals: Not applicable, never scored by default", () => {
+      for (const siteMetadata of [undefined, site("ecommerce", "low")]) {
+        const s = calculateHealthScore({ results: quiet(), siteMetadata });
+        expect(na(s)).toEqual(["commerce"]);
+        expect(s.categories.some((c) => c.category === "commerce")).toBe(false);
+      }
+    });
+
+    test("an ecommerce platform, Product data or a cart URL scores it", () => {
+      const byTech = calculateHealthScore({
+        results: quiet(),
+        commerce: { technologies: [{ id: "shopify" }] },
+      });
+      const byUrl = calculateHealthScore({
+        results: quiet(),
+        commerce: { urls: ["https://example.com/cart"] },
+      });
+      const byData = calculateHealthScore({ results: results() });
+      // Applicable, so not listed Not applicable; it has a score only when a commerce rule scored.
+      for (const s of [byTech, byUrl, byData])
+        expect(s.notApplicable).toBeUndefined();
+      expect(byData.categories.some((c) => c.category === "commerce")).toBe(
+        true
+      );
+      // a path segment, not a substring
+      const not = calculateHealthScore({
+        results: quiet(),
+        commerce: { urls: ["https://example.com/discarding"] },
+      });
+      expect(na(not)).toEqual(["commerce"]);
+    });
+
+    test("a usable profile wins over the signals, both ways", () => {
+      const signals = {
+        technologies: [{ id: "shopify" }],
+        urls: ["https://example.com/checkout"],
+      };
+      expect(
+        na(
+          calculateHealthScore({
+            results: results(),
+            siteMetadata: site("saas"),
+            commerce: signals,
+          })
+        )
+      ).toEqual(["commerce"]);
+      const shop = calculateHealthScore({
+        results: quiet(),
+        siteMetadata: site("ecommerce"),
+      });
+      expect(shop.notApplicable).toBeUndefined();
+    });
+
+    test("stored-report rescoring reads the report's technologies", () => {
+      const fresh = calculateHealthScore({ results: quiet() });
+      const stored = { ...fresh, taxonomy: undefined } as typeof fresh;
+      const ruleResults = Object.fromEntries(quiet());
+      expect(
+        na(rescoreStoredHealthScore({ healthScore: stored, ruleResults }))
+      ).toEqual(["commerce"]);
+      const withTech = rescoreStoredHealthScore({
+        healthScore: stored,
+        ruleResults,
+        technologies: [{ id: "woocommerce" }],
+      });
+      expect(withTech.notApplicable).toBeUndefined();
+    });
   });
 
   test("a gated category whose rules all skipped is still listed Not applicable", () => {
