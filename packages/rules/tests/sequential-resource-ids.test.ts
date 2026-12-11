@@ -87,8 +87,37 @@ describe("findSequentialId", () => {
     "/api/orders?prevId=10",
     "/api/orders?until_id=10",
     "/rest/42",
+    "/top/10",
+    "/resize/300",
+    "/api/products/top/10",
+    "/posts/2024/05",
+    "/posts/2024/5/17",
+    "/api/archive/2024/12/31",
+    "/api/products?store_id=3",
+    "/api/products?country_id=1",
+    "/api/products?langId=2",
+    "/api/products?currency-id=4",
   ])("does not flag %s", (path) => {
     expect(findSequentialId(get(path), BASE)).toBeNull();
+  });
+
+  test("still flags a record id next to a config id", () => {
+    const hit = findSequentialId(
+      get("/api/orders?store_id=3&order_id=42"),
+      BASE
+    );
+    expect(hit?.pattern).toBe("/api/orders?order_id={id}");
+    expect(hit?.id).toBe("42");
+  });
+
+  test("still flags a lone year-like id that no month follows", () => {
+    expect(findSequentialId(get("/api/orders/2024"), BASE)?.id).toBe("2024");
+  });
+
+  test("templates every nested id in the pattern", () => {
+    const hit = findSequentialId(get("/api/users/5/orders/9"), BASE);
+    expect(hit?.pattern).toBe("/api/users/{id}/orders/{id}");
+    expect(hit?.id).toBe("9");
   });
 
   test("does not flag a WordPress wp-json alternate link in the head", () => {
@@ -145,6 +174,30 @@ describe("rule", () => {
     expect(c.message).toContain("unauthenticated crawl cannot show");
     expect(c.items).toHaveLength(3);
     expect(c.message).toContain("3 ids seen (1, 2, 3)");
+  });
+
+  test("groups endpoints that differ only in a nested id", () => {
+    const { checks } = run([
+      get("/api/users/5/orders/9"),
+      get("/api/users/6/orders/10"),
+    ]);
+    expect(checks).toHaveLength(1);
+    expect(checks[0]!.details?.pattern).toBe(
+      `${BASE}/api/users/{id}/orders/{id}`
+    );
+    expect(checks[0]!.items).toHaveLength(2);
+  });
+
+  test("passes on a site that only uses config ids, counters and dates", () => {
+    const { checks } = run([
+      get("/api/products?store_id=1"),
+      get("/api/products?country_id=44"),
+      get("/api/products?lang_id=2"),
+      get("/api/products/top/10"),
+      get("/api/images/resize/300"),
+      get("/api/posts/2024/05"),
+    ]);
+    expect(checks.map((c) => c.status)).toEqual(["pass"]);
   });
 
   test("passes when endpoints are found and none has a small id", () => {
