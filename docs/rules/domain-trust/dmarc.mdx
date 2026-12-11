@@ -1,0 +1,112 @@
+---
+title: "DMARC record: a policy for mail that fails SPF and DKIM"
+description: "Without DMARC, receivers have no instruction for spoofed mail from your domain. squirrel reads the _dmarc TXT record and checks its policy, syntax and report address."
+---
+
+## What DMARC does
+
+DMARC ties SPF and DKIM to the address people see in the From line, and tells receivers what to do when neither passes: nothing (`p=none`), put the mail in spam (`p=quarantine`) or refuse it (`p=reject`). It also asks receivers to send you reports, so you can see who sends as your domain. Large mailbox providers now expect a DMARC record from anyone who sends them bulk mail.
+
+## What squirrel checks
+
+The rule reads the TXT records at `_dmarc.` plus the registrable domain (`_dmarc.example.com`), once per audit.
+
+The rule does nothing until it has a domain to look up. It resolves the audited host to its registrable domain with the public suffix list, and reports `dmarc-not-applicable` (skipped) when there is none: an IP address, `localhost` or another single-label name, or a host under a shared suffix such as `someone.github.io`, whose DNS records belong to the hosting provider. A local or private-network host is skipped before the rule runs, as for the other [transport and delivery rules](/guides/local-audits-cli#transport-and-delivery-rules-do-not-apply).
+
+The rule makes no lookup, and reports `dmarc-not-checked` (skipped), when the audit may not contact other hosts (`--offline`, or external link checking turned off) or when it re-reads stored data (`squirrel analyze`). A lookup that times out or fails (SERVFAIL, a refused connection, no network) is also `dmarc-not-checked`. The reason is always `dns-not-checked`, so a report lists the rule under Not checked and never counts it as a pass or a finding. Only an answer that says the record does not exist (NXDOMAIN or no data) counts as the record being absent. Lookups are cached for the audit and use a two second deadline.
+
+It emits these checks:
+
+- `dmarc-missing`: Warn when no TXT record at that name starts with `v=DMARC1`.
+- `dmarc-invalid`: Fail when the record cannot be parsed, or when there is more than one. Receivers ignore a record they cannot parse, so the domain is unprotected. The message names the first problems found: a record that does not start with `v=DMARC1`, a missing `p=`, a policy that is not `none`, `quarantine` or `reject` (also for `sp=`), a `pct` outside 0 to 100, an `adkim` or `aspf` that is not `r` or `s`, a `rua` or `ruf` entry that is not a `mailto:` address, a tag that appears twice, or text that is not `tag=value`.
+- `dmarc-policy-none`: A notice (reported as a warn with `details.level` set to `notice`) when the policy is `p=none`. The domain is in monitoring mode: failing mail is still delivered. Read the reports, then move to `p=quarantine` and `p=reject`.
+- `dmarc-no-rua`: A notice when the record has no `rua=` address, so no aggregate reports reach you.
+- `dmarc`: Pass when the record parses, the policy is `quarantine` or `reject`, and a `rua` address is present.
+
+Severity is warning and the scope is site-wide. The notices are scored as warnings in this rule.
+
+## How to fix it
+
+Start in monitoring mode with a report address, then tighten:
+
+```
+_dmarc.example.com.  TXT  "v=DMARC1; p=none; rua=mailto:dmarc-reports@example.com"
+```
+
+After a few weeks of reports, fix any legitimate sender that fails, set `p=quarantine`, and finally `p=reject`.
+
+| | |
+|---|---|
+| **Rule ID** | `domain-trust/dmarc` |
+| **Category** | [Security](/rules/security) |
+| **Scope** | Site-wide |
+| **Severity** | warning |
+| **Weight** | 5/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/dmarc"]
+```
+
+### Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["domain-trust/dmarc"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `dmarc-missing` | Problem |  |
+| `dmarc-invalid` | Problem |  |
+| `dmarc-policy-none` | Problem |  |
+| `dmarc-no-rua` | Problem |  |
+| `dmarc` | Clean | `dmarc-missing`, `dmarc-invalid`, `dmarc-policy-none`, `dmarc-no-rua` |
+| `dmarc-not-applicable` | Not checked |  |
+| `dmarc-not-checked` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [domain-trust/spf](/rules/domain-trust/spf): one of the two checks DMARC builds on.
+- [domain-trust/dkim](/rules/domain-trust/dkim): the other one.
+
+Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.
+
+## References
+
+- [RFC 7489: DMARC](https://datatracker.ietf.org/doc/html/rfc7489)
+- [Email sender guidelines, Google](https://support.google.com/a/answer/81126)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Domain and email trust section of the report. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the report looks like on a real site.
+  </Card>
+</CardGroup>

@@ -71,6 +71,8 @@ export const SKIP_REASON_CLASSES: Readonly<Record<string, SkipReasonClass>> = {
   // ax/markdown-response when the strict `Accept: text/markdown` request got no answer (repo#1322): it may still 5xx.
   "strict-probe-unanswered": gap(true),
   "tls-certificate-not-checked": gap(true),
+  // A domain-trust rule whose DNS or DNS-over-HTTPS lookup gave no answer: the record may exist.
+  "dns-not-checked": gap(true),
   "external-links-not-checked": gap(true),
   "link-targets-not-fetched": gap(true),
   // The page record carries no response headers: a missing header proves nothing (repo#4641).

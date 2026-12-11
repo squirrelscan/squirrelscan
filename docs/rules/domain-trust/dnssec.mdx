@@ -1,0 +1,103 @@
+---
+title: "DNSSEC: whether a validating resolver authenticates your domain"
+description: "An unsigned zone lets forged DNS answers pass. squirrel asks Cloudflare's DNS-over-HTTPS resolver for your domain and reads the AD flag; an unreachable resolver is not checked."
+---
+
+## What DNSSEC does
+
+DNSSEC signs the records of a zone so that a resolver can verify they were not forged on the way. Without it, an attacker who can spoof or poison DNS answers can send visitors, or mail, to a server they control. DNSSEC needs two steps: the DNS host signs the zone, and the registrar publishes the matching DS record in the parent zone. Doing only one leaves the domain unvalidated.
+
+## What squirrel checks
+
+The rule sends one DNS-over-HTTPS query to `https://cloudflare-dns.com/dns-query` for the A record of the registrable domain, with `accept: application/dns-json`, and reads the AD (authenticated data) flag. The system resolver is not used for this check because it does not report the flag. The query carries only the domain name, goes through the audit's own HTTP client, and is the one request the domain-trust rules send to a service other than DNS. Nothing else is sent to it.
+
+The rule does nothing until it has a domain to look up. It resolves the audited host to its registrable domain with the public suffix list, and reports `dnssec-not-applicable` (skipped) when there is none: an IP address, `localhost` or another single-label name, or a host under a shared suffix such as `someone.github.io`, whose DNS records belong to the hosting provider. A local or private-network host is skipped before the rule runs, as for the other [transport and delivery rules](/guides/local-audits-cli#transport-and-delivery-rules-do-not-apply).
+
+The rule makes no lookup, and reports `dnssec-not-checked` (skipped), when the audit may not contact other hosts (`--offline`, or external link checking turned off) or when it re-reads stored data (`squirrel analyze`). A lookup that times out or fails (SERVFAIL, a refused connection, no network) is also `dnssec-not-checked`. The reason is always `dns-not-checked`, so a report lists the rule under Not checked and never counts it as a pass or a finding. Only an answer that says the record does not exist (NXDOMAIN or no data) counts as the record being absent. Lookups are cached for the audit and use a two second deadline.
+
+The DNSSEC check is also not checked when the DoH resolver cannot be reached, answers with an HTTP error, answers with something that is not valid JSON, or reports a DNS error status such as SERVFAIL (which is also how a broken chain of trust looks). It never reports a pass or a finding in those cases.
+
+It emits these checks:
+
+- `dnssec`: Pass when the AD flag is set.
+- `dnssec-unsigned`: A notice (reported as a warn with `details.level` set to `notice`) when the AD flag is not set: the zone is not signed, or the DS record is missing at the registrar.
+- `dnssec-not-checked`: Skipped as described above.
+
+Severity is info, so the notice is a recommendation and does not lower the score. A not-checked result is still listed under Not checked in every report.
+
+## How to fix it
+
+Enable DNSSEC at your DNS host, then add the DS record it shows you at your registrar. Many managed DNS hosts and registrars do both from one switch when they are the same company. Wait for the registrar to publish the record, and run the audit again.
+
+| | |
+|---|---|
+| **Rule ID** | `domain-trust/dnssec` |
+| **Category** | [Security](/rules/security) |
+| **Scope** | Site-wide |
+| **Severity** | info |
+| **Weight** | 2/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/dnssec"]
+```
+
+### Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["domain-trust/dnssec"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `dnssec-unsigned` | Problem |  |
+| `dnssec` | Clean | `dnssec-unsigned` |
+| `dnssec-not-applicable` | Not checked |  |
+| `dnssec-not-checked` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [domain-trust/caa](/rules/domain-trust/caa): a record whose answer DNSSEC protects.
+- [security/https](/rules/security/https): the transport protection for the pages themselves.
+
+Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.
+
+## References
+
+- [RFC 4033: DNS Security Introduction and Requirements](https://datatracker.ietf.org/doc/html/rfc4033)
+- [DNS over HTTPS JSON API, Cloudflare](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Domain and email trust section of the report. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the report looks like on a real site.
+  </Card>
+</CardGroup>

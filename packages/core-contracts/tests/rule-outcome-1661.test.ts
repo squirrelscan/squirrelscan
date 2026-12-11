@@ -99,6 +99,7 @@ describe("classifyRuleOutcome", () => {
     ["an unreadable page", skipped("unread-page"), "coverage_gap"],
     ["a scan cut at a work cap", skipped("scan-truncated"), "coverage_gap"],
     ["TLS not checked", skipped("tls-certificate-not-checked"), "coverage_gap"],
+    ["DNS not checked", skipped("dns-not-checked"), "coverage_gap"],
     [
       "external links off",
       skipped("external-links-not-checked"),

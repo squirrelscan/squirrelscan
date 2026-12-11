@@ -581,7 +581,16 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "security/password-form-get",
   ],
   commerce: ["ax/commerce-readiness", "schema/product"],
-  "domain-trust": ["security/tls-certificate"],
+  "domain-trust": [
+    "domain-trust/caa",
+    "domain-trust/dkim",
+    "domain-trust/dmarc",
+    "domain-trust/dnssec",
+    "domain-trust/hsts-preload",
+    "domain-trust/mx",
+    "domain-trust/spf",
+    "security/tls-certificate",
+  ],
 };
 
 export const RULE_DISPLAY_CATEGORY: ReadonlyMap<string, DisplayCategory> =
