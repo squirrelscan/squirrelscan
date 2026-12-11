@@ -22,7 +22,6 @@ import type {
   EditorSummaryTechnologyInput,
   SiteMetadata,
 } from "@squirrelscan/core-contracts";
-
 import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 import {
   REPORT_LIMITS,

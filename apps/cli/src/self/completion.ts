@@ -1,12 +1,11 @@
 import { PAGE_MAP_DUPLICATE, PAGE_MAP_MISSING } from "@squirrelscan/report";
 import { FEEDBACK_CATEGORIES } from "@squirrelscan/utils/constants";
 
-import type { Result } from "@/controllers/types";
-
 import { AUDIT_LEVELS } from "@/cli/audit-level";
 import { ENTITY_FORMATS } from "@/cli/commands/entities";
 import { PAGES_FORMATS } from "@/cli/commands/pages";
 import { OUTPUT_FORMATS } from "@/constants";
+import type { Result } from "@/controllers/types";
 import { ok, err, commandError } from "@/controllers/types";
 import { ENTITY_PROBLEMS } from "@/entities/filters";
 import { TICKET_STATUSES, TICKET_TYPES } from "@/lib/support";

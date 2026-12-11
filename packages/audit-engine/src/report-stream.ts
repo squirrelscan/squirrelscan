@@ -33,17 +33,16 @@ import type {
   SiteMetadata,
   TwitterData,
 } from "@squirrelscan/core-contracts";
+import { isScoreless } from "@squirrelscan/core-contracts";
+import { REPORT_LIMITS } from "@squirrelscan/core-contracts/limits";
 import type {
   CrawlStorage,
   FrontierRecord,
   RobotsTxtRecord,
   ImageAppearanceRecord,
 } from "@squirrelscan/core-contracts/storage";
-import type { ParsedPage, RuleRunResult } from "@squirrelscan/rules";
-
-import { isScoreless } from "@squirrelscan/core-contracts";
-import { REPORT_LIMITS } from "@squirrelscan/core-contracts/limits";
 import { pageTypeFromUrl } from "@squirrelscan/parser";
+import type { ParsedPage, RuleRunResult } from "@squirrelscan/rules";
 import {
   capChecksForPublish,
   capMixedRuleChecksForPublish,

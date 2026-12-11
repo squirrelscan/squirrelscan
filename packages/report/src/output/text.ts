@@ -1,13 +1,10 @@
 // Plain text report output
 
 import type { ReportBranding } from "@squirrelscan/core-contracts";
-
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlChars } from "@squirrelscan/core-contracts/control-chars";
 import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
-
-import type { AuditReport, CheckResult } from "../types";
 
 import {
   affectedPages,
@@ -125,6 +122,7 @@ import {
   TECH_LOCAL_MARK,
   techChangeSummary,
 } from "../technologies";
+import type { AuditReport, CheckResult } from "../types";
 import { wrapText } from "../utils";
 import {
   wafBlockedPagesLines,

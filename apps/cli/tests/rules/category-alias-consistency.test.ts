@@ -1,3 +1,5 @@
+import { describe, expect, test } from "bun:test";
+
 // CATEGORY_ALIASES / normalizeCategoryCode / deriveBlockingSubcategory are
 // intentionally mirrored across four dep-light packages (core-contracts is
 // canonical; rules + report re-define to stay dependency-free; utils inlines a
@@ -25,7 +27,6 @@ import {
   CATEGORY_CODES,
 } from "@squirrelscan/rules";
 import { matchesRulePattern } from "@squirrelscan/utils";
-import { describe, expect, test } from "bun:test";
 
 // Known codes + the legacy alias + an unknown passthrough.
 const CODES = [

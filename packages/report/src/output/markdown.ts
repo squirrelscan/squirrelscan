@@ -1,12 +1,9 @@
 // Markdown report output
 
 import type { ReportBranding } from "@squirrelscan/core-contracts";
-
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
-
-import type { AuditReport } from "../types";
 
 import {
   affectedPages,
@@ -120,6 +117,7 @@ import {
   techChangeSummary,
   techIconUrl,
 } from "../technologies";
+import type { AuditReport } from "../types";
 import { getPathname } from "../url";
 import { formatReportDate } from "../utils";
 import {

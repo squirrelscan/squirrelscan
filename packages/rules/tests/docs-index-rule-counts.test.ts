@@ -10,6 +10,10 @@
 // rules pages, and the same floor rule (the advertised total is the live total rounded DOWN to the
 // nearest 10, so the live total is in [floor, floor + 10), and `PUBLIC_RULE_COUNT_FLOOR` must equal it).
 
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   DISPLAY_CATEGORIES,
   displayCategoryOf,
@@ -18,9 +22,6 @@ import {
   PUBLIC_CATEGORY_COUNT,
   PUBLIC_RULE_COUNT_FLOOR,
 } from "@squirrelscan/utils/constants";
-import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { loadAllRules } from "../src/loader";
 

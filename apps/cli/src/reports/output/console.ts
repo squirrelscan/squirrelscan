@@ -1,10 +1,9 @@
 // Console report output
 
-import type { EditorSummaryView } from "@squirrelscan/report";
-
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlCharsPreservingSgr } from "@squirrelscan/core-contracts/control-chars";
 import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import type { EditorSummaryView } from "@squirrelscan/report";
 import {
   reportFailureReasonCode,
   wafBlockedPagesLines,
@@ -75,17 +74,6 @@ import {
   agentSignalLines,
 } from "@squirrelscan/report";
 
-import type {
-  AuditReport,
-  DomainStats,
-  EntityMap,
-  GroupScore,
-  HealthScore,
-  ReportStructure,
-  ReportTechnologies,
-  SiteMetadata,
-} from "@/types";
-
 import { getScoreGrade } from "@/audit/scoring";
 import {
   fmt,
@@ -98,6 +86,16 @@ import {
 } from "@/cli/format";
 import { groupIssuesByCategory } from "@/reports/grouping";
 import { DISPLAY_CATEGORY_IDS } from "@/rules/categories";
+import type {
+  AuditReport,
+  DomainStats,
+  EntityMap,
+  GroupScore,
+  HealthScore,
+  ReportStructure,
+  ReportTechnologies,
+  SiteMetadata,
+} from "@/types";
 
 /**
  * Every console line in this renderer goes through here.
@@ -884,7 +882,9 @@ function printCategoryBreakdown(score: HealthScore, report: AuditReport): void {
     log(`${name} ${bar}  ${pct}   ${p}  ${w}  ${f}`);
   }
   for (const na of score.notApplicable ?? []) {
-    log(`${fmt.bold(na.name.padEnd(22))} ${fmt.dim(`Not applicable. ${na.reason}.`)}`);
+    log(
+      `${fmt.bold(na.name.padEnd(22))} ${fmt.dim(`Not applicable. ${na.reason}.`)}`
+    );
   }
 
   log("");

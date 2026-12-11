@@ -4,8 +4,6 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { AuditReport, ReportRuleResult } from "../src/types";
-
 import { GROUP_CODES } from "../src/categories";
 import { groupIssuesByCategory, groupCategoriesByGroup } from "../src/grouping";
 import { renderHtml } from "../src/output/html";
@@ -18,6 +16,7 @@ import {
   getGroupColor,
   getScoreInkColor,
 } from "../src/scoring";
+import type { AuditReport, ReportRuleResult } from "../src/types";
 
 function rule(
   id: string,
@@ -78,7 +77,10 @@ describe("groupCategoriesByGroup (#626)", () => {
     );
 
     const seo = groups.find((g) => g.code === "seo")!;
-    expect(seo.categories.map((c) => c.code).sort()).toEqual(["links", "onpage"]);
+    expect(seo.categories.map((c) => c.code).sort()).toEqual([
+      "links",
+      "onpage",
+    ]);
     expect(
       groups
         .find((g) => g.code === "performance")!
@@ -392,8 +394,11 @@ describe("severity headings replace the group headings (#1536)", () => {
         .length
     ).toBe(1);
     expect(
-      (html.match(/data-g="security" title="Reliability, scored under Security">/g) || [])
-        .length
+      (
+        html.match(
+          /data-g="security" title="Reliability, scored under Security">/g
+        ) || []
+      ).length
     ).toBe(2);
   });
 });

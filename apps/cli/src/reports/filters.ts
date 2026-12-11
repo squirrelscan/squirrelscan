@@ -1,7 +1,5 @@
 // Category/severity filtering for reports
 
-import type { AuditReport, CheckResult } from "@/types";
-
 import {
   ACCEPTED_CATEGORY_CODES,
   getCategoryGroup,
@@ -11,6 +9,8 @@ import {
   ruleMatchesCategoryFilter,
   type RuleGroup,
 } from "@squirrelscan/rules";
+
+import type { AuditReport, CheckResult } from "@/types";
 
 export type SeverityLevel = "error" | "warning" | "all";
 

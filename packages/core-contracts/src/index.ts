@@ -90,10 +90,11 @@ import type { ReportCapTier } from "./limits";
 import type { PageMap } from "./page-map";
 import type { RefusedFetch } from "./refused-fetch";
 import type { CompactResolutionSignal, ResolutionSignal } from "./resolution";
+import type { DisplayCategory } from "./rule-categories";
+import { SKIP_REASON_CLASSES } from "./rule-outcome";
 import type { SeedRedirectHop, SeedRedirectRecord } from "./seed-redirect";
 import type { SeedVerification } from "./seed-verification";
 import type { SiteMetadata } from "./site-metadata";
-import type { DisplayCategory } from "./rule-categories";
 import type {
   AgentAccessProbe,
   CacheHitReason,
@@ -107,8 +108,6 @@ import type {
 } from "./storage";
 import type { UndecodableFetch } from "./storage";
 import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
-
-import { SKIP_REASON_CLASSES } from "./rule-outcome";
 
 export interface CheckItem {
   id: string;

@@ -6,8 +6,6 @@ import {
 } from "@squirrelscan/core-contracts";
 import { isWcagLevel } from "@squirrelscan/core-contracts/wcag";
 
-import type { AuditReport } from "../types";
-
 import { affectedPages, itemsNotListed } from "../affected-pages";
 import { getGroupName } from "../categories";
 import {
@@ -44,6 +42,7 @@ import {
   structureSectionName,
 } from "../structure";
 import { techOpenTag, techOriginAttr } from "../technologies";
+import type { AuditReport } from "../types";
 
 /** `<scope page-type="docs" pages="9" type-pages="11"/>` (pub#857). */
 function pageTypeScopeElement(scope: PageTypeScope): string {

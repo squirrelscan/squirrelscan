@@ -1,7 +1,6 @@
 // Rule registry tools — deterministic, free, no auth.
 
 import type { McpServer } from "@modelcontextprotocol/server";
-
 import {
   type Rule,
   displayCategoryOf,

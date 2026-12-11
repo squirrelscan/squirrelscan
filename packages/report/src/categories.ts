@@ -329,7 +329,10 @@ export function isValidCategory(code: string): boolean {
  * The display category of a rule, by id. Never reads a stored category for display: a report
  * stored before v2 shows its rules in the same categories as one stored today.
  */
-export function ruleCategoryCode(ruleId: string, legacyCategory?: string): string {
+export function ruleCategoryCode(
+  ruleId: string,
+  legacyCategory?: string
+): string {
   return knownDisplayCategoryOf(ruleId, legacyCategory) ?? OTHER_CATEGORY;
 }
 
@@ -367,8 +370,7 @@ export function getBadgeName(category: string): string {
 export function getBadgeTitle(category: string, ruleGroup?: string): string {
   const info = CATEGORIES[normalizeCategoryCode(category)];
   // A rule's own score group wins: a category can mix groups (Reliability holds integrity rules scored under Security).
-  const group =
-    ruleGroup ?? getCategoryGroup(normalizeCategoryCode(category));
+  const group = ruleGroup ?? getCategoryGroup(normalizeCategoryCode(category));
   if (info?.badgeByCategory)
     return `${info.name}, scored under ${getGroupTitle(group)}`;
   return getGroupTitle(group);

@@ -5,8 +5,6 @@ import type {
   CheckTallies,
   LinkSection,
 } from "@squirrelscan/core-contracts";
-import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
-
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import {
   addRegions,
@@ -16,14 +14,7 @@ import {
   LCP_PAGE_EVIDENCE,
   PUBLISH_LIMITS,
 } from "@squirrelscan/core-contracts/limits";
-
-import type {
-  ReportRuleResult,
-  CheckItem,
-  CheckResult,
-  ComponentOccurrence,
-  SiteResourceOccurrence,
-} from "./types";
+import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
 
 import { checkAffectedPages } from "./affected-pages";
 import {
@@ -54,6 +45,13 @@ import {
 } from "./message-merge";
 import { checkOccurrences } from "./occurrences";
 import { prevalenceNote, type RulePrevalenceData } from "./rule-prevalence";
+import type {
+  ReportRuleResult,
+  CheckItem,
+  CheckResult,
+  ComponentOccurrence,
+  SiteResourceOccurrence,
+} from "./types";
 
 export interface GroupedCheck {
   name: string;
@@ -765,7 +763,8 @@ export function groupIssuesByCategory(
     const rule: GroupedRule = {
       id: ruleId,
       scoreGroup:
-        groupOverrideOf(ruleId) ?? getCategoryGroup(normalizeCategoryCode(meta.category)),
+        groupOverrideOf(ruleId) ??
+        getCategoryGroup(normalizeCategoryCode(meta.category)),
       name: meta.name,
       description: meta.description,
       solution: meta.solution,

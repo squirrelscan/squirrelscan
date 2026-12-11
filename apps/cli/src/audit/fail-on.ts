@@ -4,12 +4,14 @@
 // exits 2 when ANY threshold trips (distinct from 1 = operational error,
 // 0 = passed). Grammar is intentionally tiny: `<metric><op><value>`.
 
-import { isAuditFailed, legacyNameToDisplay } from "@squirrelscan/core-contracts";
+import {
+  isAuditFailed,
+  legacyNameToDisplay,
+} from "@squirrelscan/core-contracts";
 import { timedOutRules, type TimedOutRule } from "@squirrelscan/report";
 
-import type { AuditReport } from "@/types";
-
 import { RULE_CATEGORY_VALUES } from "@/rules/categories";
+import type { AuditReport } from "@/types";
 
 export type FailOnOp = "<" | "<=" | ">" | ">=" | "=";
 

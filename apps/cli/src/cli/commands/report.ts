@@ -7,9 +7,8 @@ import {
   wcagChecklistCsv,
   wcagChecklistMarkdown,
 } from "@squirrelscan/report";
+import { DISPLAY_CATEGORY_IDS } from "@squirrelscan/rules";
 import { defineCommand } from "citty";
-
-import type { AuditReport } from "@/types";
 
 import {
   generateConsoleReport,
@@ -58,9 +57,9 @@ import {
 } from "@/reports/filters";
 import { wcagChecklistRules } from "@/reports/output/markdown";
 import { writeReportFile } from "@/reports/utils";
-import { DISPLAY_CATEGORY_IDS } from "@squirrelscan/rules";
 import { warnIfSessionUnreadable } from "@/self/credentials";
 import { safeExit } from "@/self/updater";
+import type { AuditReport } from "@/types";
 import { isUUID, isShortId } from "@/utils";
 
 import { printFooter } from "../banner";
@@ -512,17 +511,13 @@ export const report = defineCommand({
         );
         if (invalidCategories.length > 0) {
           console.error(`Invalid category: ${invalidCategories.join(", ")}`);
-          console.error(`Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`);
+          console.error(
+            `Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`
+          );
           return safeExit(1);
         }
-        currentReport = filterByCategory(
-          currentReport,
-          categories
-        );
-        baselineReport = filterByCategory(
-          baselineReport,
-          categories
-        );
+        currentReport = filterByCategory(currentReport, categories);
+        baselineReport = filterByCategory(baselineReport, categories);
       }
 
       if (args.group) {
@@ -596,10 +591,14 @@ export const report = defineCommand({
       const categories = args.category
         .split(",")
         .map((c) => c.trim().toLowerCase());
-      const invalidCategories = categories.filter((c) => !isAcceptedCategory(c));
+      const invalidCategories = categories.filter(
+        (c) => !isAcceptedCategory(c)
+      );
       if (invalidCategories.length > 0) {
         console.error(`Invalid category: ${invalidCategories.join(", ")}`);
-        console.error(`Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`);
+        console.error(
+          `Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`
+        );
         return safeExit(1);
       }
       reportData = filterByCategory(reportData, categories);

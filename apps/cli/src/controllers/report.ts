@@ -1,10 +1,10 @@
 // Generic report command - interface-agnostic
 
-import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
-
-import { Effect } from "effect";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+
+import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
+import { Effect } from "effect";
 
 import type {
   CrawlMetadata,

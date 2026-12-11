@@ -1,11 +1,12 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { displayCategoryOf } from "@squirrelscan/core-contracts";
 import {
   PUBLIC_CATEGORY_COUNT,
   PUBLIC_RULE_COUNT_FLOOR,
 } from "@squirrelscan/utils/constants";
-import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { loadAllRules } from "../src/index";
 
@@ -194,9 +195,7 @@ describe("docs category cards match the registry (repo#2139)", () => {
 
   test("every live category has a card on the rules index", () => {
     const index = pages.find((p) => p.file === `${DIR}/index.mdx`);
-    const documented = new Set(
-      index?.cards.map((c) => c.slug)
-    );
+    const documented = new Set(index?.cards.map((c) => c.slug));
     const owed = [...liveByCategory.keys()]
       .filter((c) => !documented.has(c))
       .sort();

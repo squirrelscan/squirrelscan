@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ReportRuleResult } from "../../src/types";
-
 import { groupIssuesByCategory } from "../../src/reports/grouping";
+import type { ReportRuleResult } from "../../src/types";
 
 describe("groupIssuesByCategory", () => {
   test("returns empty array for empty results", () => {

@@ -4,7 +4,6 @@ import type {
   ReportBranding,
   ReportStructure,
 } from "@squirrelscan/core-contracts";
-
 import {
   isAuditFailed,
   validateBrandColor,
@@ -24,8 +23,6 @@ import {
   PiCopy,
   PiLockSimple,
 } from "react-icons/pi";
-
-import type { AuditReport } from "../types";
 
 import {
   affectedPages,
@@ -150,6 +147,7 @@ import {
   techIconUrl,
 } from "../technologies";
 import { count, discoveredPages } from "../top-line";
+import type { AuditReport } from "../types";
 import { getPathname } from "../url";
 import { formatBytes, sanitizeUrl } from "../utils";
 import { safeWafBlocked } from "../waf-blocked";
@@ -1846,7 +1844,7 @@ export const techDisplayName = (id: string, reported?: string): string =>
 /** "Shopify Payments (enabled in shop config)" as "Shopify Payments": a detector's qualifier is not part of the name. */
 export function stripQualifier(name: string): string {
   let out = name.trim();
-  for (let prev = ""; prev !== out; ) {
+  for (let prev = ""; prev !== out;) {
     prev = out;
     out = out.replace(/\s*[([][^()[\]]*[)\]]\s*$/, "").trim();
   }

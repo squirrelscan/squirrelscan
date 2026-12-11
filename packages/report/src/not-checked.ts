@@ -11,9 +11,6 @@
 // checked" line with the reason and what to run instead.
 
 import type { LockedRuleReason } from "@squirrelscan/core-contracts";
-
-import { ruleCategoryCode } from "./categories";
-
 import {
   CLOUD_PREFETCH_OUT_OF_TIME_SKIP_REASON,
   CRAWL_CAPPED_SKIP_REASON,
@@ -34,6 +31,7 @@ import {
   type RuleOutcome,
 } from "@squirrelscan/core-contracts/rule-outcome";
 
+import { ruleCategoryCode } from "./categories";
 import type { CheckResult, ReportRuleResult } from "./types";
 
 export interface NotCheckedRule {
