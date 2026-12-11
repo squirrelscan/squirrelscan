@@ -20,13 +20,13 @@ For a person using a screen reader, an image with no alt is often just its file 
 
 ## How squirrelscan checks it
 
-[images/alt-text](/rules/images/alt-text) reports a page where any `<img>` has no `alt` attribute at all. An empty or whitespace-only alt counts as decorative and passes, and the rule does not judge the quality of the text. [a11y/image-redundant-alt](/rules/a11y/image-redundant-alt) does look at the text: it flags alt that matches patterns such as "photo of" or a bare "logo", alt that matches the file name, and alt that repeats a `<figcaption>` or the text around the image. Two rules cover elements that are easy to forget. [a11y/input-image-alt](/rules/a11y/input-image-alt) reports a visible `<input type="image">` with no name, which is a submit button with nothing to announce. [a11y/object-alt](/rules/a11y/object-alt) reports a visible `<object>` with no label and no fallback text between its tags.
+[images/alt-text](/rules/media/alt-text) reports a page where any `<img>` has no `alt` attribute at all. An empty or whitespace-only alt counts as decorative and passes, and the rule does not judge the quality of the text. [a11y/image-redundant-alt](/rules/a11y/image-redundant-alt) does look at the text: it flags alt that matches patterns such as "photo of" or a bare "logo", alt that matches the file name, and alt that repeats a `<figcaption>` or the text around the image. Two rules cover elements that are easy to forget. [a11y/input-image-alt](/rules/a11y/input-image-alt) reports a visible `<input type="image">` with no name, which is a submit button with nothing to announce. [a11y/object-alt](/rules/a11y/object-alt) reports a visible `<object>` with no label and no fallback text between its tags.
 
 {/* glossary:rules:start */}
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Missing alt attribute: what an empty alt means](/rules/images/alt-text) | An image with no alt attribute has no name for a screen reader. An empty alt is the correct way to say decorative, and squirrel accepts it. | warning |
+| [Missing alt attribute: what an empty alt means](/rules/media/alt-text) | An image with no alt attribute has no name for a screen reader. An empty alt is the correct way to say decorative, and squirrel accepts it. | warning |
 | [Redundant alt text: image of, filenames and captions](/rules/a11y/image-redundant-alt) | Screen readers already announce that it is an image, so alt starting with 'photo of' wastes the announcement. squirrel checks four ways. | warning |
 | [input type=image without alt: an unnamed submit button](/rules/a11y/input-image-alt) | An image input is a submit button drawn as a picture, and with no alt it announces nothing. squirrel checks every one on the page. | error |
 | [object elements with no alternative content](/rules/a11y/object-alt) | An embedded object with no fallback is announced as nothing at all. squirrel checks every object element on the page. | warning |
@@ -43,7 +43,7 @@ Describe what the image conveys in its context, and mark decoration as decoratio
 <input type="image" src="/icons/search.svg" alt="Search" />
 ```
 
-Skip "image of" and do not paste the caption into the alt ([the redundant alt fix](/rules/a11y/image-redundant-alt#how-to-fix-it)). An icon inside a button that already has a label takes `alt=""` ([the alt attribute fix](/rules/images/alt-text#how-to-fix-it)). An image input is a button, so its alt names the action, never `alt=""` ([the image input fix](/rules/a11y/input-image-alt#how-to-fix-it)). Put a link to the resource between an `<object>`'s tags ([the object fix](/rules/a11y/object-alt#how-to-fix-it)).
+Skip "image of" and do not paste the caption into the alt ([the redundant alt fix](/rules/a11y/image-redundant-alt#how-to-fix-it)). An icon inside a button that already has a label takes `alt=""` ([the alt attribute fix](/rules/media/alt-text#how-to-fix-it)). An image input is a button, so its alt names the action, never `alt=""` ([the image input fix](/rules/a11y/input-image-alt#how-to-fix-it)). Put a link to the resource between an `<object>`'s tags ([the object fix](/rules/a11y/object-alt#how-to-fix-it)).
 
 ## Run the check
 

@@ -20,7 +20,7 @@ For a business with premises, this markup is how the site states its own name, a
 
 ## How squirrelscan checks it
 
-[schema/local-business](/rules/schema/local-business) finds the page's first node of a recognised `LocalBusiness` type, including inside an `@graph`, and warns when it has no `name`. It warns when an address is present but no entry has a street, locality and postal code. It also warns when there is neither an address nor an `areaServed` (or the older `serviceArea`), and notes missing `geo` and other recommended properties at info level. [schema/entity-local-business-per-page](/rules/schema/entity-local-business-per-page) reads the site-wide entity map and, on crawls of five pages or more, warns when one business is declared in full on 80% or more of them. Declaring it on the homepage and the contact page is correct and passes. [local/nap-consistency](/rules/local/nap-consistency) compares the primary phone number and postal address across pages, from `tel:` links and JSON-LD.
+[schema/local-business](/rules/schema/local-business) finds the page's first node of a recognised `LocalBusiness` type, including inside an `@graph`, and warns when it has no `name`. It warns when an address is present but no entry has a street, locality and postal code. It also warns when there is neither an address nor an `areaServed` (or the older `serviceArea`), and notes missing `geo` and other recommended properties at info level. [schema/entity-local-business-per-page](/rules/schema/entity-local-business-per-page) reads the site-wide entity map and, on crawls of five pages or more, warns when one business is declared in full on 80% or more of them. Declaring it on the homepage and the contact page is correct and passes. [local/nap-consistency](/rules/onpage/nap-consistency) compares the primary phone number and postal address across pages, from `tel:` links and JSON-LD.
 
 {/* glossary:rules:start */}
 
@@ -28,7 +28,7 @@ For a business with premises, this markup is how the site states its own name, a
 |---|---|---|
 | [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business) | LocalBusiness markup with no name, an incomplete PostalAddress, or neither an address nor a service area. squirrel checks all three. | warning |
 | [The whole LocalBusiness block, on every single page](/rules/schema/entity-local-business-per-page) | Declaring the business in full on every page is the default of most page builders, and it is why so many local sites disagree with themselves about their own phone number. | warning |
-| [NAP consistency: same name, address and phone everywhere](/rules/local/nap-consistency) | One phone number or address written several ways across a site. squirrel finds the site norm and lists every page that disagrees with it. | warning |
+| [NAP consistency: same name, address and phone everywhere](/rules/onpage/nap-consistency) | One phone number or address written several ways across a site. squirrel finds the site norm and lists every page that disagrees with it. | warning |
 
 {/* glossary:rules:end */}
 
@@ -52,7 +52,7 @@ Declare the business in full once, on the homepage or the location page:
 }
 ```
 
-A service-area business can use `areaServed` instead of a street address ([the LocalBusiness fix](/rules/schema/local-business#how-to-fix-it)). On every other page, refer to it with `{ "@id": "https://example.com/#business" }` ([the per-page fix](/rules/schema/entity-local-business-per-page#how-to-fix-it)). Render the visible contact block and the markup from one source ([the NAP fix](/rules/local/nap-consistency#how-to-fix-it)).
+A service-area business can use `areaServed` instead of a street address ([the LocalBusiness fix](/rules/schema/local-business#how-to-fix-it)). On every other page, refer to it with `{ "@id": "https://example.com/#business" }` ([the per-page fix](/rules/schema/entity-local-business-per-page#how-to-fix-it)). Render the visible contact block and the markup from one source ([the NAP fix](/rules/onpage/nap-consistency#how-to-fix-it)).
 
 ## Run the check
 

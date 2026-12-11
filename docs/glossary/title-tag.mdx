@@ -20,7 +20,7 @@ The title is the first thing a searcher reads about a page, and often the only t
 
 ## How squirrelscan checks it
 
-[core/meta-title](/rules/core/meta-title) fails a page with no title or a blank one, and warns when the visible text is shorter than 30 or longer than 75 characters by default. It measures the title the way a browser shows it, with runs of whitespace collapsed. [core/title-unique](/rules/core/title-unique) and [content/duplicate-title](/rules/content/duplicate-title) report titles shared by more than one page. They differ only in whether runs of whitespace are collapsed before comparing. [content/title-pattern-outlier](/rules/content/title-pattern-outlier) learns the site's own template, such as the brand last after a `|`, once 10 titled pages agree at 70%, and reports pages that break it. The homepage is exempt.
+[core/meta-title](/rules/onpage/meta-title) fails a page with no title or a blank one, and warns when the visible text is shorter than 30 or longer than 75 characters by default. It measures the title the way a browser shows it, with runs of whitespace collapsed. [core/title-unique](/rules/onpage/title-unique) and [content/duplicate-title](/rules/content/duplicate-title) report titles shared by more than one page. They differ only in whether runs of whitespace are collapsed before comparing. [content/title-pattern-outlier](/rules/content/title-pattern-outlier) learns the site's own template, such as the brand last after a `|`, once 10 titled pages agree at 70%, and reports pages that break it. The homepage is exempt.
 
 The rules read the HTML the server sent, so a title set by JavaScript after load is reported as missing unless browser rendering is on. Noindexed pages are skipped on a site that is itself indexed.
 
@@ -28,8 +28,8 @@ The rules read the HTML the server sent, so a title set by JavaScript after load
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Title tag length: the 30 to 75 character range squirrel uses](/rules/core/meta-title) | A page with no title element, or one outside 30 to 75 characters. squirrel measures the title on every crawled page. | error |
-| [Duplicate page titles: the site-wide uniqueness check](/rules/core/title-unique) | Two or more pages sharing a title after case and whitespace are normalised. squirrel groups them and lists every URL. | warning |
+| [Title tag length: the 30 to 75 character range squirrel uses](/rules/onpage/meta-title) | A page with no title element, or one outside 30 to 75 characters. squirrel measures the title on every crawled page. | error |
+| [Duplicate page titles: the site-wide uniqueness check](/rules/onpage/title-unique) | Two or more pages sharing a title after case and whitespace are normalised. squirrel groups them and lists every URL. | warning |
 | [Duplicate title tags: the same title on several pages](/rules/content/duplicate-title) | Two pages with the same title compete with each other in search and look identical in results. squirrel groups every crawled page by its title. | warning |
 | [Inconsistent page titles: pages breaking the template](/rules/content/title-pattern-outlier) | Most sites title pages the same way and then ship a pocket that does not. squirrel infers your template and reports the pages that break it. | warning |
 
@@ -44,7 +44,7 @@ Put the specific part first and the brand last, since the end is what gets cut:
 <title>Guides, page 2 | Acme Docs</title>
 ```
 
-Build the title from the page's own data in the layout, with one separator and one brand position everywhere ([the template fix](/rules/content/title-pattern-outlier#how-to-fix-it)). Add the page number or the distinguishing attribute to listings and variants ([the duplicate title fix](/rules/content/duplicate-title#how-to-fix-it)). When duplicates come from parameter URLs that serve the same content, the fix is a canonical, not a new title ([the unique title fix](/rules/core/title-unique#how-to-fix-it)). Tune the length limits if your brand suffix is long ([the title length fix](/rules/core/meta-title#how-to-fix-it)).
+Build the title from the page's own data in the layout, with one separator and one brand position everywhere ([the template fix](/rules/content/title-pattern-outlier#how-to-fix-it)). Add the page number or the distinguishing attribute to listings and variants ([the duplicate title fix](/rules/content/duplicate-title#how-to-fix-it)). When duplicates come from parameter URLs that serve the same content, the fix is a canonical, not a new title ([the unique title fix](/rules/onpage/title-unique#how-to-fix-it)). Tune the length limits if your brand suffix is long ([the title length fix](/rules/onpage/meta-title#how-to-fix-it)).
 
 ## Run the check
 

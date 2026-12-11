@@ -22,7 +22,7 @@ Above the fold it does harm. The browser has to finish layout before it knows a 
 
 ## How squirrelscan checks it
 
-Four rules cover both directions. [images/offscreen-lazy](/rules/images/offscreen-lazy) treats the first three images as above the fold (the `above_fold_count` option) and warns about later images that are neither `lazy` nor `eager`. [perf/lazy-above-fold](/rules/perf/lazy-above-fold) does the reverse and flags `loading="lazy"` on the first three images that could be visible, skipping hidden images, inactive carousel slides and images in a `<footer>`. [perf/carousel-hidden-eager](/rules/perf/carousel-hidden-eager) finds eager images inside carousel slides hidden with an inline style or attribute. [images/lazy-loading](/rules/images/lazy-loading) is an info-level count of how much of the page defers.
+Four rules cover both directions. [images/offscreen-lazy](/rules/media/offscreen-lazy) treats the first three images as above the fold (the `above_fold_count` option) and warns about later images that are neither `lazy` nor `eager`. [perf/lazy-above-fold](/rules/perf/lazy-above-fold) does the reverse and flags `loading="lazy"` on the first three images that could be visible, skipping hidden images, inactive carousel slides and images in a `<footer>`. [perf/carousel-hidden-eager](/rules/perf/carousel-hidden-eager) finds eager images inside carousel slides hidden with an inline style or attribute. [images/lazy-loading](/rules/media/lazy-loading) is an info-level count of how much of the page defers.
 
 Position comes from document order, not from layout. An image late in the markup that CSS places at the top of the screen is treated as below the fold, and a slide hidden only by a stylesheet class is not seen.
 
@@ -30,8 +30,8 @@ Position comes from document order, not from layout. An image late in the markup
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Lazy loading: how much of the page defers its load](/rules/images/lazy-loading) | A page-wide count of images and iframes using loading=lazy. squirrel reports the mix rather than judging individual images. | info |
-| [loading=lazy: which images need it and which must not](/rules/images/offscreen-lazy) | Images below the fold that load eagerly compete with the ones the visitor can see. squirrel treats the first few images as above the fold. | warning |
+| [Lazy loading: how much of the page defers its load](/rules/media/lazy-loading) | A page-wide count of images and iframes using loading=lazy. squirrel reports the mix rather than judging individual images. | info |
+| [loading=lazy: which images need it and which must not](/rules/media/offscreen-lazy) | Images below the fold that load eagerly compete with the ones the visitor can see. squirrel treats the first few images as above the fold. | warning |
 | [loading=lazy on a hero image: the LCP delay squirrel finds](/rules/perf/lazy-above-fold) | An above-fold image marked loading=lazy, which delays the paint that matters. squirrel checks the first three eligible images. | warning |
 | [Hidden carousel slides still download: eager images inside](/rules/perf/carousel-hidden-eager) | Images in inactive carousel slides loaded eagerly, so the browser fetches them anyway. squirrel walks up eight ancestors to find them. | warning |
 
@@ -47,7 +47,7 @@ Leave the hero alone and lazy-load what the visitor has to scroll to:
 <iframe src="https://www.youtube.com/embed/…" loading="lazy" title="…"></iframe>
 ```
 
-A component that renders a list of images can add the attribute to every item after the first row ([the off-screen fix](/rules/images/offscreen-lazy#how-to-fix-it)). Remove it from anything on the first screen ([the above-the-fold fix](/rules/perf/lazy-above-fold#how-to-fix-it)). Most carousel libraries have an option that lazy-loads every slide except the first ([the carousel fix](/rules/perf/carousel-hidden-eager#how-to-fix-it)). If a page really shows more than three images on its first screen, raise `above_fold_count`.
+A component that renders a list of images can add the attribute to every item after the first row ([the off-screen fix](/rules/media/offscreen-lazy#how-to-fix-it)). Remove it from anything on the first screen ([the above-the-fold fix](/rules/perf/lazy-above-fold#how-to-fix-it)). Most carousel libraries have an option that lazy-loads every slide except the first ([the carousel fix](/rules/perf/carousel-hidden-eager#how-to-fix-it)). If a page really shows more than three images on its first screen, raise `above_fold_count`.
 
 ## Run the check
 

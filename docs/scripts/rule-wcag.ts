@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { wcagTitle } from "../../packages/core-contracts/src/wcag";
+import { ruleDocsPath } from "../../packages/core-contracts/src/rule-categories";
 import { loadAllRules } from "../../packages/rules/src/loader";
 import type { RuleMeta } from "../../packages/rules/src/types";
 
@@ -76,8 +77,7 @@ export function withBlock(text: string, meta: RuleMeta): string {
 }
 
 export function pagePath(ruleId: string): string {
-  const [category, name] = ruleId.split("/");
-  return join(DOCS, "rules", category!, `${name}.mdx`);
+  return join(DOCS, "rules", `${ruleDocsPath(ruleId)}.mdx`);
 }
 
 /** The rules whose page carries the block: every rule, in any category, that declares `wcag` or `wcagNone`. */
@@ -90,7 +90,7 @@ function main(): number {
   const problems: string[] = [];
   for (const meta of rulesWithWcagBlock([...loadAllRules().values()].map((r) => r.meta))) {
     const file = pagePath(meta.id);
-    const rel = `rules/${meta.id}.mdx`;
+    const rel = `rules/${ruleDocsPath(meta.id)}.mdx`;
     let text: string;
     try {
       text = readFileSync(file, "utf8");

@@ -1,0 +1,108 @@
+---
+title: "Service area pages: the location URLs squirrel looks for"
+description: "A local business with no /locations or /service-areas page. squirrel scans the crawled paths and reports which location hubs it found."
+---
+
+## What a service area page is
+
+A service area page is a page about one place a business serves, usually one per city or neighbourhood. Sites that publish them normally put an index at a path such as `/locations` or `/service-areas` and hang the individual pages under it. That index is what this rule looks for.
+
+They apply to a business that travels to customers, such as a plumber, a mover or a clinic with several branches. The same coverage is expressed in markup with `areaServed` on the business node, which squirrel's [schema/local-business](/rules/schema/local-business) rule accepts in place of a street address.
+
+## What squirrel checks
+
+The rule runs once per crawl and emits one check:
+
+- `service-area`: tests the pathname of every crawled URL against five patterns, matched case-insensitively and anchored to the end of the path, with an optional trailing slash: `/location` or `/locations`, `/service-area` or `/service-areas`, `/area-served` or `/areas-served`, `/cities`, and `/neighborhood` or `/neighborhoods`. Any match passes with the message `N location/service area page(s) found` and lists the matching paths as items. No match reports at info status with the message `No dedicated location pages found` and the value `Consider adding for multi-location businesses`. Severity info.
+
+A crawl with no pages emits the same check as skipped, with the message `No pages available for analysis`. The whole rule is skipped, with the reason shown in the report, when the site profile says the site is not a local business.
+
+## How to fix it
+
+```html
+<a href="/locations">Locations</a>
+```
+
+Publish a hub at one of the paths above and link it from the main navigation so the crawl reaches it.
+
+The patterns are anchored to the end of the pathname, so only the hub matches. A site with `/locations/san-francisco` and `/locations/oakland` but no `/locations` index reports `No dedicated location pages found`, because neither child path ends in `locations`. Adding the index page fixes the finding and is worth doing anyway. A hub under a different name, such as `/where-we-work`, is also not matched.
+
+| | |
+|---|---|
+| **Rule ID** | `local/service-area` |
+| **Category** | [On-page SEO](/rules/onpage) |
+| **Scope** | Site-wide |
+| **Severity** | info |
+| **Weight** | 3/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["local/service-area"]
+```
+
+### Disable all Local SEO rules
+
+```toml squirrel.toml
+[rules]
+disable = ["local/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["local/service-area"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `service-area` | Problem |  |
+| `service-area` | Clean | `service-area` |
+| `service-area` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [schema/local-business](/rules/schema/local-business): the LocalBusiness JSON-LD each location page should carry, including `areaServed`.
+- [local/geo-meta](/rules/onpage/geo-meta): the geo meta tags that belong on a location page.
+- [local/nap-consistency](/rules/onpage/nap-consistency): whether those location pages agree on one phone number and address.
+- [content/thin-vs-site-norm](/rules/content/thin-vs-site-norm): pages far shorter than the site's own norm for their page type, which is what templated city pages look like.
+
+Local SEO findings ship in every audit next to the core SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+
+{/* glossary:backlinks:start */}
+
+Glossary: [Doorway page](/glossary#doorway-page).
+
+{/* glossary:backlinks:end */}
+
+## References
+
+- [Local business structured data, Google Search Central](https://developers.google.com/search/docs/appearance/structured-data/local-business)
+- [areaServed, schema.org](https://schema.org/areaServed)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Local SEO section of the report. Every matching location path is listed. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the Local SEO section looks like on a real site.
+  </Card>
+</CardGroup>

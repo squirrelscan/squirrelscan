@@ -7,7 +7,7 @@ description: "A page whose script or stylesheet returns 404 or 500 looks fine to
 
 A page can answer 200 with its title and meta intact while the file that makes it work returns an error. The common cause is a deploy: cached HTML still references hashed bundles such as `/assets/app.3f9a1c.js`, and the new release deleted them. In a browser the page is unstyled or its buttons and menus never start.
 
-This rule reads the status of every script, stylesheet and font the pages reference. Files on the site's host or its subdomains are the ones the audit already fetches for its size and security checks. Files on any other host get one status request each (HEAD first, no body download), capped at 50 per kind (scripts, stylesheets, fonts) per audit. The rule does not render the page, so it runs in every audit, including HTTP-only ones. Images are not covered here: [images/broken-images](/rules/images/broken-images) reports them.
+This rule reads the status of every script, stylesheet and font the pages reference. Files on the site's host or its subdomains are the ones the audit already fetches for its size and security checks. Files on any other host get one status request each (HEAD first, no body download), capped at 50 per kind (scripts, stylesheets, fonts) per audit. The rule does not render the page, so it runs in every audit, including HTTP-only ones. Images are not covered here: [images/broken-images](/rules/media/broken-images) reports them.
 
 ## What squirrel checks
 
@@ -88,7 +88,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 ## Related rules
 
-- [images/broken-images](/rules/images/broken-images): broken image sources, reported in the Images category.
+- [images/broken-images](/rules/media/broken-images): broken image sources, reported in the Images category.
 - [perf/css-file-size](/rules/perf/css-file-size) and [perf/js-file-size](/rules/perf/js-file-size): the same kinds of files, weighed when they do load.
 - [links/broken-links](/rules/links/broken-links): the same idea for anchor targets.
 

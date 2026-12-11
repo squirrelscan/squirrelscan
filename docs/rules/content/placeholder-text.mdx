@@ -21,7 +21,7 @@ The rule runs on every crawled page over the prose in `<body>`, excluding script
 
 Six families are detected, reported under these labels: `lorem ipsum filler`, `theme boilerplate`, `unrendered template syntax`, `stringified object in copy`, `JavaScript value in copy` and `source-comment marker`. The status is fail when lorem ipsum, unrendered template syntax or a stringified object was found, because none of those has an innocent reading, and warn for the other three. Severity for the rule is warning, weight 6. The rule is skipped on soft 404 pages.
 
-This rule is the one that reports a stringified value in the title. [core/meta-title](/rules/core/meta-title) judges whether the title is there and how long it is, not what it says.
+This rule is the one that reports a stringified value in the title. [core/meta-title](/rules/onpage/meta-title) judges whether the title is there and how long it is, not what it says.
 
 ## How to fix it
 

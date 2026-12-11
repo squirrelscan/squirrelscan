@@ -53,7 +53,7 @@ Actionable asks whether an agent can go beyond reading and transact: call an API
 - [API & OAuth Discovery](/rules/ax/api-discovery): `api-catalog`, OpenAPI, OAuth discovery documents
 - [Pay Per Crawl](/rules/ax/pay-per-crawl): HTTP 402 monetized agent access (Cloudflare Pay Per Crawl, x402)
 - [WebMCP](/rules/ax/webmcp): declarative WebMCP tools on forms, with schema validity checks
-- [Commerce Readiness](/rules/ax/commerce-readiness): whether product pages declare the offer fields a shopping agent needs (shops only)
+- [Commerce Readiness](/rules/commerce/commerce-readiness): whether product pages declare the offer fields a shopping agent needs (shops only)
 - [Archive Indexing](/rules/ax/archive-indexing): presence in the Wayback Machine and Common Crawl, the archives AI training corpora are built from (cloud)
 
 <Note>`llms.txt` has no proven SEO value. Google has said it does not use it for search ranking or indexing. Treat it as a convenience for coding agents and docs consumption, not a ranking lever.</Note>
@@ -64,7 +64,7 @@ Actionable asks whether an agent can go beyond reading and transact: call an API
 squirrel audit https://nutshop.squirrelscan.com --rule-include ax
 ```
 
-`ax` also selects the four `ai/` rules, which belong to this category. Three of them are cloud rules that run only when you are signed in, and [AI content detection](/rules/ai/ai-content) is retired and never runs. [Content Without JavaScript](/rules/ax/content-without-js) and [Archive Indexing](/rules/ax/archive-indexing) need a cloud audit too.
+`ax` also selects the four `ai/` rules, which belong to this category. Three of them are cloud rules that run only when you are signed in, and [AI content detection](/rules/ax/ai-content) is retired and never runs. [Content Without JavaScript](/rules/ax/content-without-js) and [Archive Indexing](/rules/ax/archive-indexing) need a cloud audit too.
 
 {/* hub:start-here:start */}
 
@@ -73,7 +73,7 @@ squirrel audit https://nutshop.squirrelscan.com --rule-include ax
 These carry the highest severity and weight in the category.
 
 - [Blocking AI agents at the edge: what robots.txt hides](/rules/ax/agent-blocking): A WAF or bot-management rule serving GPTBot or Claude-User a challenge the browser never sees. squirrel probes the homepage as a browser, GPTBot and Claude-User, and every AI token on request.
-- [Page type mismatch: when schema disagrees with the page](/rules/ai/page-type-match): A page that reads as a listing but declares Product schema. squirrel compares the classified type against the declared JSON-LD.
+- [Page type mismatch: when schema disagrees with the page](/rules/ax/page-type-match): A page that reads as a listing but declares Product schema. squirrel compares the classified type against the declared JSON-LD.
 - [Content-Signal in robots.txt: search, ai-input, ai-train](/rules/ax/content-signals): A Content-Signal line with a typo, or one declaring ai-train=yes while robots.txt blocks the training crawlers. squirrel parses and cross-checks both.
 - [Text to HTML ratio: the token cost of a page for an agent](/rules/ax/token-weight): Visible text under 15% of the HTML, or a page over a 100,000-token budget. squirrel estimates both from the raw response.
 - [AI crawlers in robots.txt: which bots you block, by class](/rules/ax/ai-crawlers): robots.txt blocking Claude-User or PerplexityBot alongside the training bots. squirrel classifies all 24 known AI crawlers and names what each block costs.
@@ -88,7 +88,7 @@ These carry the highest severity and weight in the category.
 |---|---|---|---|
 | [Accept: text/markdown: serving Markdown to AI agents](/rules/ax/markdown-response) | No Markdown representation of a page, through content negotiation, a .md variant, or a link rel=alternate header, and server errors on Accept: text/markdown. squirrel probes all of them. | info | Site-wide |
 | [AGENTS.md: the paths squirrel probes and what counts](/rules/ax/agents-md) | No AGENTS.md at the repository root or any conventional path, or an SPA fallback served in its place. squirrel probes four paths and sniffs the body. | info | Site-wide |
-| [AI content detection: why this rule is retired](/rules/ai/ai-content) | The AI-generated content check no longer runs. squirrel emits a skip on every page and never calls a model. | info | Per-page |
+| [AI content detection: why this rule is retired](/rules/ax/ai-content) | The AI-generated content check no longer runs. squirrel emits a skip on every page and never calls a model. | info | Per-page |
 | [AI crawlers in robots.txt: which bots you block, by class](/rules/ax/ai-crawlers) | robots.txt blocking Claude-User or PerplexityBot alongside the training bots. squirrel classifies all 24 known AI crawlers and names what each block costs. | warning | Site-wide |
 | [Answer blocks: can an answer engine quote this page](/rules/ax/answer-blocks) | Question headings with no short, self-contained answer, and data tables or charts with no source. squirrel flags both on content pages and never lowers the score. | info | Per-page |
 | [api-catalog and OpenAPI: how an agent finds your API](/rules/ax/api-discovery) | No OpenAPI spec at a conventional path, or OAuth metadata with no way for an agent to register a client. squirrel probes both. | info | Site-wide |
@@ -97,13 +97,13 @@ These carry the highest severity and weight in the category.
 | [Content that needs JavaScript: invisible to raw-HTML agents](/rules/ax/content-without-js) | Most of a page's text arriving only after JavaScript runs. squirrel compares the raw HTML against the rendered DOM and reports the gap. | info | Per-page |
 | [Content-Signal in robots.txt: search, ai-input, ai-train](/rules/ax/content-signals) | A Content-Signal line with a typo, or one declaring ai-train=yes while robots.txt blocks the training crawlers. squirrel parses and cross-checks both. | warning | Site-wide |
 | [HTTP 402 for crawlers: pay-per-crawl and x402 detection](/rules/ax/pay-per-crawl) | A payment wall served to AI crawlers, and whether it also charges a live user-action fetch. squirrel probes the homepage as three user-agents. | warning | Site-wide |
-| [LLM parsability score: what it measures and how to raise it](/rules/ai/llm-parsability) | A page a language model reads badly, scored under 70 out of 100. squirrel scores every crawled page and names the ones below the mark. | info | Per-page |
+| [LLM parsability score: what it measures and how to raise it](/rules/ax/llm-parsability) | A page a language model reads badly, scored under 70 out of 100. squirrel scores every crawled page and names the ones below the mark. | info | Per-page |
 | [llms.txt: what the file is and how squirrel validates it](/rules/ax/llms-txt) | No /llms.txt at the root, an SPA fallback served in its place, or a file with no H1 and no links. squirrel checks the file and its format. | info | Site-wide |
 | [MCP and A2A manifests under .well-known: what squirrel finds](/rules/ax/well-known-agent) | No MCP server card, A2A agent card or agent-skills manifest, or a leftover ai-plugin.json from the ChatGPT plugin era. squirrel probes for all four. | info | Site-wide |
 | [noai and nosnippet: the AI opt-out tags squirrel reports](/rules/ax/noai-signals) | Which pages declare noai, noimageai, nosnippet or max-snippet:0, and where the directive came from. squirrel reports, and never penalises. | info | Per-page |
-| [Page type mismatch: when schema disagrees with the page](/rules/ai/page-type-match) | A page that reads as a listing but declares Product schema. squirrel compares the classified type against the declared JSON-LD. | warning | Per-page |
+| [Page type mismatch: when schema disagrees with the page](/rules/ax/page-type-match) | A page that reads as a listing but declares Product schema. squirrel compares the classified type against the declared JSON-LD. | warning | Per-page |
 | [robots.txt License: directive and RSL document validation](/rules/ax/rsl-license) | A License: reference in robots.txt pointing at a document that does not resolve as valid RSL. squirrel fetches it and checks. | warning | Site-wide |
-| [Site profile: the per-domain classification rules read](/rules/ai/site-metadata) | The resolved site type, business category, country and audience for a domain. squirrel reports it, and other rules use it to decide what applies. | info | Site-wide |
+| [Site profile: the per-domain classification rules read](/rules/ax/site-metadata) | The resolved site type, business category, country and audience for a domain. squirrel reports it, and other rules use it to decide what applies. | info | Site-wide |
 | [Text to HTML ratio: the token cost of a page for an agent](/rules/ax/token-weight) | Visible text under 15% of the HTML, or a page over a 100,000-token budget. squirrel estimates both from the raw response. | warning | Per-page |
 | [WebMCP declarations: tools a browsing agent can call](/rules/ax/webmcp) | Which forms declare WebMCP tools with toolname and tooldescription, and which declarations are invalid. squirrel reports, and never penalises. | info | Per-page |
 

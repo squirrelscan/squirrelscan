@@ -22,19 +22,19 @@ For search, very little. Google says it ignores locational meta tags such as `ge
 
 ## How squirrelscan checks it
 
-[local/geo-meta](/rules/local/geo-meta) looks for the four tag names on each page. One or more passes, and none is reported at info level, which does not need fixing on pages that are not about a place. The rule matches names, not values, so a stale city or wrong coordinates still pass, and it only counts `ICBM` in that exact uppercase spelling. It is skipped when the site profile says the site is not a local business.
+[local/geo-meta](/rules/onpage/geo-meta) looks for the four tag names on each page. One or more passes, and none is reported at info level, which does not need fixing on pages that are not about a place. The rule matches names, not values, so a stale city or wrong coordinates still pass, and it only counts `ICBM` in that exact uppercase spelling. It is skipped when the site profile says the site is not a local business.
 
 {/* glossary:rules:start */}
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [geo.placename: what geo meta tags do and who reads them](/rules/local/geo-meta) | Location pages carrying no geo.region, geo.placename, geo.position or ICBM tag. squirrel reports which of the four are present, page by page. | info |
+| [geo.placename: what geo meta tags do and who reads them](/rules/onpage/geo-meta) | Location pages carrying no geo.region, geo.placename, geo.position or ICBM tag. squirrel reports which of the four are present, page by page. | info |
 
 {/* glossary:rules:end */}
 
 ## How to fix it
 
-Put the tags in the `<head>` of location and service-area pages, not site-wide, with values that match the address in your `LocalBusiness` JSON-LD (see [the geo meta fix](/rules/local/geo-meta#how-to-fix-it)):
+Put the tags in the `<head>` of location and service-area pages, not site-wide, with values that match the address in your `LocalBusiness` JSON-LD (see [the geo meta fix](/rules/onpage/geo-meta#how-to-fix-it)):
 
 ```html
 <meta name="geo.region" content="US-CA" />

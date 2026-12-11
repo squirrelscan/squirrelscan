@@ -20,7 +20,7 @@ Search engines build rich results, such as review stars, product prices and even
 
 ## How squirrelscan checks it
 
-[schema/json-ld-valid](/rules/schema/json-ld-valid) parses every JSON-LD block on a page and validates it against the properties each type needs. The type rules, such as [schema/article](/rules/schema/article), [schema/product](/rules/schema/product) and [schema/organization](/rules/schema/organization), check the required and recommended properties for their type. [schema/coverage-outlier](/rules/schema/coverage-outlier) groups pages by type and reports the ones missing markup that their same-type siblings carry, which usually points at one template. [crawl/schema-noindex-conflict](/rules/crawl/schema-noindex-conflict) flags pages with rich-result types that are blocked from indexing.
+[schema/json-ld-valid](/rules/schema/json-ld-valid) parses every JSON-LD block on a page and validates it against the properties each type needs. The type rules, such as [schema/article](/rules/schema/article), [schema/product](/rules/commerce/product) and [schema/organization](/rules/schema/organization), check the required and recommended properties for their type. [schema/coverage-outlier](/rules/schema/coverage-outlier) groups pages by type and reports the ones missing markup that their same-type siblings carry, which usually points at one template. [crawl/schema-noindex-conflict](/rules/crawl/schema-noindex-conflict) flags pages with rich-result types that are blocked from indexing.
 
 {/* glossary:rules:start */}
 
@@ -30,7 +30,7 @@ Search engines build rich results, such as review stars, product prices and even
 | [Structured data coverage: pages that break your own norm](/rules/schema/coverage-outlier) | Forty of forty-five product pages carry Product markup and five do not. squirrel finds the gap against the site's own pattern, not a generic rule. | warning |
 | [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict) | Structured data on a page search engines cannot index will never produce a rich result. squirrel finds pages carrying both. | error |
 | [Article schema: headline, author and datePublished checks](/rules/schema/article) | Article JSON-LD missing headline, author or datePublished, or carrying a date that is not ISO 8601. squirrel checks both on every page. | warning |
-| [Product schema: name, image, offers and review checks](/rules/schema/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning |
+| [Product schema: name, image, offers and review checks](/rules/commerce/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning |
 | [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization) | Organization JSON-LD missing name or url, with no logo, or a sameAs list that omits a social profile the site clearly runs. squirrel finds all three. | info |
 
 {/* glossary:rules:end */}

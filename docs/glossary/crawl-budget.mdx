@@ -22,7 +22,7 @@ On a large site, wasted fetches add up. Every hop in a redirect chain is a reque
 
 ## How squirrelscan checks it
 
-squirrelscan cannot see a search engine's crawl budget. Its rules flag the patterns that waste one. [crawl/redirect-chain](/rules/crawl/redirect-chain) counts the hops on every crawled URL and warns past two by default. [links/redirect-chains](/rules/links/redirect-chains) finds internal links that point at redirecting URLs. [crawl/soft-404](/rules/crawl/soft-404) detects error pages served with 200 and re-fetches them at the end of the crawl to confirm. [crawl/sitemap-4xx](/rules/crawl/sitemap-4xx) lists sitemap entries that answer 4xx, keeping rate-limited ones apart. [url/parameters](/rules/url/parameters) counts query parameters per URL, warns above three and names tracking parameters such as `utm_source` and `gclid`.
+squirrelscan cannot see a search engine's crawl budget. Its rules flag the patterns that waste one. [crawl/redirect-chain](/rules/crawl/redirect-chain) counts the hops on every crawled URL and warns past two by default. [links/redirect-chains](/rules/links/redirect-chains) finds internal links that point at redirecting URLs. [crawl/soft-404](/rules/crawl/soft-404) detects error pages served with 200 and re-fetches them at the end of the crawl to confirm. [crawl/sitemap-4xx](/rules/crawl/sitemap-4xx) lists sitemap entries that answer 4xx, keeping rate-limited ones apart. [url/parameters](/rules/onpage/parameters) counts query parameters per URL, warns above three and names tracking parameters such as `utm_source` and `gclid`.
 
 {/* glossary:rules:start */}
 
@@ -31,7 +31,7 @@ squirrelscan cannot see a search engine's crawl budget. Its rules flag the patte
 | [Redirect chains: when one hop turns into three](/rules/crawl/redirect-chain) | Each redirect hop costs latency and crawl budget, and search engines stop following after a few. squirrel counts the hops on every crawled URL. | warning |
 | [4XX pages in sitemap: dead URLs you are still submitting](/rules/crawl/sitemap-4xx) | A sitemap entry that returns 404 wastes a crawl and teaches search engines to trust the file less. squirrel reports the status of every checked entry. | warning |
 | [Soft 404: error content served with an HTTP 200 status](/rules/crawl/soft-404) | A not-found page that answers 200 gets crawled and can be indexed as thin content. squirrel detects the error shell and re-checks it before reporting. | warning |
-| [URL parameters: how many is too many, and what to do](/rules/url/parameters) | Every parameter combination is a separate URL to a crawler. squirrel counts the query parameters on each page and names the tracking ones. | info |
+| [URL parameters: how many is too many, and what to do](/rules/onpage/parameters) | Every parameter combination is a separate URL to a crawler. squirrel counts the query parameters on each page and names the tracking ones. | info |
 | [Links pointing at redirecting URLs: the hop on every click](/rules/links/redirect-chains) | An internal link to a URL that redirects costs a round trip every time anyone follows it. squirrel finds redirecting pages and who links to them. | warning |
 
 {/* glossary:rules:end */}
@@ -48,7 +48,7 @@ server {
 }
 ```
 
-Then update internal links to the final URLs ([the redirect chain fix](/rules/crawl/redirect-chain#how-to-fix-it), [the internal link fix](/rules/links/redirect-chains#how-to-fix-it)). Return a real 404 for missing content ([the soft 404 fix](/rules/crawl/soft-404#how-to-fix-it)), remove dead entries from the sitemap ([the sitemap 4xx fix](/rules/crawl/sitemap-4xx#how-to-fix-it)), and point parameter variants at the clean URL with a canonical ([the parameters fix](/rules/url/parameters#how-to-fix-it)).
+Then update internal links to the final URLs ([the redirect chain fix](/rules/crawl/redirect-chain#how-to-fix-it), [the internal link fix](/rules/links/redirect-chains#how-to-fix-it)). Return a real 404 for missing content ([the soft 404 fix](/rules/crawl/soft-404#how-to-fix-it)), remove dead entries from the sitemap ([the sitemap 4xx fix](/rules/crawl/sitemap-4xx#how-to-fix-it)), and point parameter variants at the clean URL with a canonical ([the parameters fix](/rules/onpage/parameters#how-to-fix-it)).
 
 ## Run the check
 

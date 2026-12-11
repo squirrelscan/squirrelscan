@@ -1,5 +1,6 @@
 // Rule interface definitions for SquirrelScan linter-style architecture
 
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import type {
   BusinessCategory,
   CheckItem,
@@ -49,7 +50,6 @@ import type {
 import type { AuthorInfo, SchemaCollection } from "@squirrelscan/parser";
 import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
 import type { Document } from "linkedom";
-
 import { z } from "zod";
 
 import type { RuleCategory } from "./categories";
@@ -406,7 +406,7 @@ export function mayFanOutAcrossTemplate(meta: RuleMeta): boolean {
 
 // Generate docs URL for a rule
 export function getDocsUrl(ruleId: string): string {
-  return `https://docs.squirrelscan.com/rules/${ruleId}`;
+  return `https://docs.squirrelscan.com/rules/${ruleDocsPath(ruleId)}`;
 }
 
 // Page data provided to rules

@@ -6,9 +6,8 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { AuditReport } from "../src/types";
-
 import { renderHtml, spriteSymbol } from "../src/output/html";
+import type { AuditReport } from "../src/types";
 
 function report(overrides: Partial<AuditReport> = {}): AuditReport {
   return {
@@ -149,7 +148,7 @@ describe("offline (default)", () => {
     expect(html).toMatch(/<script\b[^>]*>[^<]*navigator\.clipboard/i);
     expect(html).toContain('href="https://example.com/a"');
     expect(html).toContain(
-      'href="https://docs.squirrelscan.com/rules/core/meta-title"'
+      'href="https://docs.squirrelscan.com/rules/onpage/meta-title"'
     );
   });
 

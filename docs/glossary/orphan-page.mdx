@@ -20,7 +20,7 @@ A sitemap entry makes a URL discoverable, but internal links are what place a pa
 
 ## How squirrelscan checks it
 
-The answer depends on what the crawl reached, so all three rules are site-wide. [links/orphan-pages](/rules/links/orphan-pages) counts the followed, resolvable internal links pointing at every crawled page and reports pages with fewer than 2, a configurable threshold. A page the crawl reached only from the sitemap shows up here. [links/no-contextual-inbound](/rules/links/no-contextual-inbound) catches the near-orphans: pages whose only inbound links sit in navigation, header, footer or aside landmarks. [integrity/orphan-page](/rules/integrity/orphan-page) looks for hidden pages: no inbound internal links and, when the site has a sitemap, absent from it. A hidden page that also carries a page-level compromise signal fails as likely injected, and the rest are listed for review at info level.
+The answer depends on what the crawl reached, so all three rules are site-wide. [links/orphan-pages](/rules/links/orphan-pages) counts the followed, resolvable internal links pointing at every crawled page and reports pages with fewer than 2, a configurable threshold. A page the crawl reached only from the sitemap shows up here. [links/no-contextual-inbound](/rules/links/no-contextual-inbound) catches the near-orphans: pages whose only inbound links sit in navigation, header, footer or aside landmarks. [integrity/orphan-page](/rules/reliability/orphan-page) looks for hidden pages: no inbound internal links and, when the site has a sitemap, absent from it. A hidden page that also carries a page-level compromise signal fails as likely injected, and the rest are listed for review at info level.
 
 The homepage and the page the audit started from are never reported. The inbound-link rules skip when the crawl stops at its page cap. A crawl that stops early for another reason, such as a time limit or interruption, or starts from a sitemap it cannot reach can still produce orphans that only exist in the crawl, so check coverage before acting on a long list.
 
@@ -30,7 +30,7 @@ The homepage and the page the audit started from are never reported. The inbound
 |---|---|---|
 | [Orphan pages: pages with too few inbound internal links](/rules/links/orphan-pages) | A page nothing links to is hard to discover and reads as unimportant. squirrel counts dofollow inbound internal links for every crawled page. | warning |
 | [Linked only from the nav and footer: no editorial links](/rules/links/no-contextual-inbound) | A footer link on every page looks like hundreds of inbound links and carries none of the signal. squirrel counts only links outside sitewide chrome. | warning |
-| [Hidden orphan page: reachable but linked from nowhere](/rules/integrity/orphan-page) | An injected page hides by being in no sitemap and linked from no page. squirrel finds crawled pages with zero inbound links and no sitemap entry. | warning |
+| [Hidden orphan page: reachable but linked from nowhere](/rules/reliability/orphan-page) | An injected page hides by being in no sitemap and linked from no page. squirrel finds crawled pages with zero inbound links and no sitemap entry. | warning |
 
 {/* glossary:rules:end */}
 
@@ -42,7 +42,7 @@ Link the page from where it belongs, with text that names it:
 <a href="/guides/build-cache">Configuring the build cache</a>
 ```
 
-Use a hub or category page, the body of a related article, or the navigation ([the orphan fix](/rules/links/orphan-pages#how-to-fix-it)). A link from body copy beats another footer entry ([the contextual link fix](/rules/links/no-contextual-inbound#how-to-fix-it)). For a hidden page you did not create, treat the site as compromised: remove the page, review recently modified files and read the access logs ([the hidden page fix](/rules/integrity/orphan-page#how-to-fix-it)).
+Use a hub or category page, the body of a related article, or the navigation ([the orphan fix](/rules/links/orphan-pages#how-to-fix-it)). A link from body copy beats another footer entry ([the contextual link fix](/rules/links/no-contextual-inbound#how-to-fix-it)). For a hidden page you did not create, treat the site as compromised: remove the page, review recently modified files and read the access logs ([the hidden page fix](/rules/reliability/orphan-page#how-to-fix-it)).
 
 ## Run the check
 

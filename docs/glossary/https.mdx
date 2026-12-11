@@ -20,7 +20,7 @@ An HTTP page can be read and changed by anyone on the network path, from a café
 
 ## How squirrelscan checks it
 
-[security/https](/rules/security/https) fails each crawled page whose URL is not `https:`. [security/http-to-https](/rules/security/http-to-https) rewrites a sample of the site's URLs to `http://` and follows the redirects, then lists those that land on HTTPS. Read that warning as an inventory of HTTP URLs that still answer, not as a defect. [security/form-https](/rules/security/form-https) fails an HTTPS page with a form `action`, or a submit button's `formaction`, that resolves to `http:`. [links/https-downgrade](/rules/links/https-downgrade) warns about `<a href>` values on an HTTPS page that start with `http://`. It reads the attribute text, so relative and protocol-relative links are not flagged.
+[security/https](/rules/security/https) fails each crawled page whose URL is not `https:`. [security/http-to-https](/rules/security/http-to-https) rewrites a sample of the site's URLs to `http://` and follows the redirects, then lists those that land on HTTPS. Read that warning as an inventory of HTTP URLs that still answer, not as a defect. [security/form-https](/rules/reliability/form-https) fails an HTTPS page with a form `action`, or a submit button's `formaction`, that resolves to `http:`. [links/https-downgrade](/rules/links/https-downgrade) warns about `<a href>` values on an HTTPS page that start with `http://`. It reads the attribute text, so relative and protocol-relative links are not flagged.
 
 The HTTPS and redirect rules are skipped on `localhost` and private-network hosts, where a dev server is not the production edge.
 
@@ -30,7 +30,7 @@ The HTTPS and redirect rules are skipped on `localhost` and private-network host
 |---|---|---|
 | [HTTPS: what it means when a page is not served over HTTPS](/rules/security/https) | A page delivered over plain HTTP can be read and rewritten in transit. squirrel flags every crawled URL whose protocol is not https. | error |
 | [HTTP to HTTPS redirect: how squirrel probes for it](/rules/security/http-to-https) | squirrel requests the http:// version of a sample of your URLs and reports the ones that answer over plain HTTP without redirecting to HTTPS. | warning |
-| [Form action over HTTP: the insecure form submission warning](/rules/security/form-https) | A form on an HTTPS page that posts to http:// sends the data in the clear and browsers interstitial it. squirrel checks action and formaction. | error |
+| [Form action over HTTP: the insecure form submission warning](/rules/reliability/form-https) | A form on an HTTPS page that posts to http:// sends the data in the clear and browsers interstitial it. squirrel checks action and formaction. | error |
 | [Links from an HTTPS page to an http:// destination](/rules/links/https-downgrade) | A link that drops the visitor to plain HTTP hands their next request to the network. squirrel flags every explicit http:// link on an HTTPS page. | warning |
 
 {/* glossary:rules:end */}
@@ -47,7 +47,7 @@ server {
 }
 ```
 
-Keep the path and query string, and use a 301 so the HTTPS URL becomes the canonical one ([the redirect fix](/rules/security/http-to-https#how-to-fix-it), [the page fix](/rules/security/https#how-to-fix-it)). Change form actions to `https://` or to a relative path ([the form fix](/rules/security/form-https#how-to-fix-it)). Update internal links, canonical tags and the sitemap to `https://` ([the downgrade fix](/rules/links/https-downgrade#how-to-fix-it)), then add [HSTS](/glossary/hsts).
+Keep the path and query string, and use a 301 so the HTTPS URL becomes the canonical one ([the redirect fix](/rules/security/http-to-https#how-to-fix-it), [the page fix](/rules/security/https#how-to-fix-it)). Change form actions to `https://` or to a relative path ([the form fix](/rules/reliability/form-https#how-to-fix-it)). Update internal links, canonical tags and the sitemap to `https://` ([the downgrade fix](/rules/links/https-downgrade#how-to-fix-it)), then add [HSTS](/glossary/hsts).
 
 ## Run the check
 

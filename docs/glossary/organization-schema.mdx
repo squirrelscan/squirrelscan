@@ -20,7 +20,7 @@ The organization is the publisher of every article and the owner of the site, so
 
 ## How squirrelscan checks it
 
-[schema/organization](/rules/schema/organization) reads each page's `Organization` or `Corporation` node and warns when `name` or `url` is missing. It notes a missing `logo` and an empty `sameAs` at info level. When the audit knows the site's official social accounts, it warns about any that `sameAs` leaves out. Two rules read the site-wide [entity](/glossary/entity) map. [schema/entity-organization-missing](/rules/schema/entity-organization-missing) notes a site whose markup presents it as a business, through `AboutPage`, `ContactPage`, `Product` or `Offer` entities, but declares no organization. [schema/entity-sameas-missing](/rules/schema/entity-sameas-missing) notes a primary organization with no `sameAs`. [social/social-profiles](/rules/social/social-profiles) looks for links to seven social platforms in each page's markup, and checks known official accounts against them.
+[schema/organization](/rules/schema/organization) reads each page's `Organization` or `Corporation` node and warns when `name` or `url` is missing. It notes a missing `logo` and an empty `sameAs` at info level. When the audit knows the site's official social accounts, it warns about any that `sameAs` leaves out. Two rules read the site-wide [entity](/glossary/entity) map. [schema/entity-organization-missing](/rules/schema/entity-organization-missing) notes a site whose markup presents it as a business, through `AboutPage`, `ContactPage`, `Product` or `Offer` entities, but declares no organization. [schema/entity-sameas-missing](/rules/schema/entity-sameas-missing) notes a primary organization with no `sameAs`. [social/social-profiles](/rules/onpage/social-profiles) looks for links to seven social platforms in each page's markup, and checks known official accounts against them.
 
 {/* glossary:rules:start */}
 
@@ -29,7 +29,7 @@ The organization is the publisher of every article and the owner of the site, so
 | [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization) | Organization JSON-LD missing name or url, with no logo, or a sameAs list that omits a social profile the site clearly runs. squirrel finds all three. | info |
 | [A business with nothing to attach its reputation to](/rules/schema/entity-organization-missing) | This site has the pages a business has and no Organization entity for a search engine to hang any of it on. | info |
 | [Your organization is not connected to anything that corroborates it](/rules/schema/entity-sameas-missing) | sameAs is how a search engine learns the company on your site is the company on LinkedIn and Wikidata. Without it the entity stands alone. | info |
-| [Social profile links: which platforms a page links to](/rules/social/social-profiles) | Linking your official accounts confirms which ones are yours. squirrel detects profile links and cross-checks the accounts the audit knows about. | info |
+| [Social profile links: which platforms a page links to](/rules/onpage/social-profiles) | Linking your official accounts confirms which ones are yours. squirrel detects profile links and cross-checks the accounts the audit knows about. | info |
 
 {/* glossary:rules:end */}
 
@@ -52,7 +52,7 @@ Declare it once, with an absolute `@id`, and reference it elsewhere:
 }
 ```
 
-Put the full block on the homepage ([the organization fix](/rules/schema/organization#how-to-fix-it)). On other pages, refer to it as `{ "@id": "https://example.com/#organization" }`, for example as an article's `publisher` ([the missing organization fix](/rules/schema/entity-organization-missing#how-to-fix-it)). List every profile that is genuinely about this organization in `sameAs` ([the sameAs fix](/rules/schema/entity-sameas-missing#how-to-fix-it)), and link the same accounts from the footer ([the social profiles fix](/rules/social/social-profiles#how-to-fix-it)).
+Put the full block on the homepage ([the organization fix](/rules/schema/organization#how-to-fix-it)). On other pages, refer to it as `{ "@id": "https://example.com/#organization" }`, for example as an article's `publisher` ([the missing organization fix](/rules/schema/entity-organization-missing#how-to-fix-it)). List every profile that is genuinely about this organization in `sameAs` ([the sameAs fix](/rules/schema/entity-sameas-missing#how-to-fix-it)), and link the same accounts from the footer ([the social profiles fix](/rules/onpage/social-profiles#how-to-fix-it)).
 
 ## Run the check
 

@@ -20,7 +20,7 @@ Inconsistency creeps in quietly. The header has an old phone number, the footer 
 
 ## How squirrelscan checks it
 
-[local/nap-consistency](/rules/local/nap-consistency) runs across the crawl. It takes each page's primary phone number, from its first `tel:` link and then the `telephone` of its JSON-LD, and its postal address from JSON-LD `address`, and compares them across pages. A different number on some pages fails, and the same number written in several formats warns. It treats two numbers as the same when their last seven digits match. Phone and address are judged separately, each needing 10 pages that declare it and 70% agreement, so a multi-location site whose pages each show their own branch is not judged. It also notes whether any page has `LocalBusiness` or `Organization` markup, and whether the contact page carries a `tel:` or `mailto:` link. [schema/local-business](/rules/schema/local-business) checks the address parts in the markup. [eeat/physical-address](/rules/eeat/physical-address) looks for address markup and runs on sites the audit classifies as local businesses. It reads structured data only, so an address printed in the footer as plain text is not detected.
+[local/nap-consistency](/rules/onpage/nap-consistency) runs across the crawl. It takes each page's primary phone number, from its first `tel:` link and then the `telephone` of its JSON-LD, and its postal address from JSON-LD `address`, and compares them across pages. A different number on some pages fails, and the same number written in several formats warns. It treats two numbers as the same when their last seven digits match. Phone and address are judged separately, each needing 10 pages that declare it and 70% agreement, so a multi-location site whose pages each show their own branch is not judged. It also notes whether any page has `LocalBusiness` or `Organization` markup, and whether the contact page carries a `tel:` or `mailto:` link. [schema/local-business](/rules/schema/local-business) checks the address parts in the markup. [eeat/physical-address](/rules/trust/physical-address) looks for address markup and runs on sites the audit classifies as local businesses. It reads structured data only, so an address printed in the footer as plain text is not detected.
 
 squirrelscan only sees the site. It does not check business listings or directories.
 
@@ -28,9 +28,9 @@ squirrelscan only sees the site. It does not check business listings or director
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [NAP consistency: same name, address and phone everywhere](/rules/local/nap-consistency) | One phone number or address written several ways across a site. squirrel finds the site norm and lists every page that disagrees with it. | warning |
+| [NAP consistency: same name, address and phone everywhere](/rules/onpage/nap-consistency) | One phone number or address written several ways across a site. squirrel finds the site norm and lists every page that disagrees with it. | warning |
 | [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business) | LocalBusiness markup with no name, an incomplete PostalAddress, or neither an address nor a service area. squirrel checks all three. | warning |
-| [Physical address: PostalAddress and LocalBusiness schema](/rules/eeat/physical-address) | A real address is a trust signal a visitor can verify. squirrel looks for address structured data across the crawl. | info |
+| [Physical address: PostalAddress and LocalBusiness schema](/rules/trust/physical-address) | A real address is a trust signal a visitor can verify. squirrel looks for address structured data across the crawl. | info |
 
 {/* glossary:rules:end */}
 
@@ -47,7 +47,7 @@ Render the contact block from one source and include it in the layout:
 </address>
 ```
 
-Use the same written forms in the header, footer, contact page and `LocalBusiness` JSON-LD, and keep the `tel:` href in E.164 form ([the NAP fix](/rules/local/nap-consistency#how-to-fix-it)). Mark the address up as a `PostalAddress` on the node that owns it ([the address fix](/rules/eeat/physical-address#how-to-fix-it), [the LocalBusiness fix](/rules/schema/local-business#how-to-fix-it)). Then make your listings elsewhere match the site.
+Use the same written forms in the header, footer, contact page and `LocalBusiness` JSON-LD, and keep the `tel:` href in E.164 form ([the NAP fix](/rules/onpage/nap-consistency#how-to-fix-it)). Mark the address up as a `PostalAddress` on the node that owns it ([the address fix](/rules/trust/physical-address#how-to-fix-it), [the LocalBusiness fix](/rules/schema/local-business#how-to-fix-it)). Then make your listings elsewhere match the site.
 
 ## Run the check
 

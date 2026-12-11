@@ -27,7 +27,7 @@ Elements inside `<noscript>` are skipped: a browser with scripting enabled reads
 <img src="/hero.jpg" width="1200" height="630" fetchpriority="high" alt="" />
 ```
 
-Leave the hero with no `loading` attribute and add `fetchpriority="high"`. Keep `loading="lazy"` for everything below the fold, which is what [images/offscreen-lazy](/rules/images/offscreen-lazy) checks.
+Leave the hero with no `loading` attribute and add `fetchpriority="high"`. Keep `loading="lazy"` for everything below the fold, which is what [images/offscreen-lazy](/rules/media/offscreen-lazy) checks.
 
 The common false positive is a page whose first three images are all genuinely below the fold, for example under a full-height banner that is a CSS background. DOM order is the only fold signal a static read has, so those images are judged as if they were visible.
 
@@ -68,7 +68,7 @@ enable = ["perf/lazy-above-fold"]
 
 - [perf/lcp-fetchpriority](/rules/perf/lcp-fetchpriority): the attribute the hero should carry instead.
 - [perf/lcp-hints](/rules/perf/lcp-hints): whether that image is preloaded.
-- [images/offscreen-lazy](/rules/images/offscreen-lazy): below-fold images that should be lazy and are not.
+- [images/offscreen-lazy](/rules/media/offscreen-lazy): below-fold images that should be lazy and are not.
 - [perf/carousel-hidden-eager](/rules/perf/carousel-hidden-eager): the opposite error inside a carousel.
 
 Performance findings ship in every audit next to the SEO, security and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.

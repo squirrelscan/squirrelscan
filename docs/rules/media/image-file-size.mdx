@@ -1,0 +1,114 @@
+---
+title: "Oversized image files: the 200KB and 1MB thresholds"
+description: "One unoptimised photo can outweigh every other asset on the page. squirrel measures the images the crawl fetched and reports the heavy ones."
+---
+
+## What an oversized image is
+
+Images are usually the largest thing a page downloads. A camera JPEG straight out of a phone is several megabytes; the same picture, resized to the width it is displayed at and encoded as WebP, is often under 100 KB with no visible difference.
+
+Weight shows up directly in Largest Contentful Paint, because the LCP element is an image on most content pages, and it costs the visitor real bandwidth. squirrel's default thresholds are 200 KB for a warning and 1 MB for a failure.
+
+## What squirrel checks
+
+The rule is site-wide and reads the image sizes the crawl fetched. It emits up to two checks:
+
+- Pass when the crawl recorded no image resources at all. Message: `No image files detected`. A recorded resource whose size could not be read falls through to the pass below instead.
+- `image-file-size` fails for files above `error_bytes`, 1 MB by default. Message: `2 image(s) exceed 1.0 MB`, each listed with its URL, size, status and content type, and the pages that embed it. The pages are in the item's `sourcePages`, in its `meta` (`pages`, capped at 10 with `pageCount` and `pagesNotListed` giving the rest) and in its label, `<url> (1.1 MB, embedded on 2 pages)`, so a format that prints only the label still says where the file is. When no crawled page is recorded as embedding the file, the label says `no crawled page recorded as embedding it` and no page is named. Severity error, weight 7.
+- `image-file-size-warn` warns for files above `warn_bytes` and at or below the error threshold. Message: `9 image(s) exceed 200.0 KB`.
+- `image-file-size` passes when neither fired. Message: `All image files are within size limits`.
+
+Only images the crawl actually fetched are measured, so an image loaded by script after render does not appear. A page is recorded as embedding a file through its `<img>` elements (`src`, or the `srcset` candidate described below). A file reached only through a `<picture>` `<source>`, a preload or a CSS background is not attributed to the page and, unless an `<img>` also names it, is not measured.
+
+The rule measures the file a browser downloads, not every file the markup names. For an `<img>` with `srcset` the file is the candidate a browser would select at a reference 1280 px viewport and 2x pixel density: with width descriptors the smallest candidate that covers the `sizes` width at 2x (100vw when there is no `sizes`), or the largest candidate when none does; with density descriptors the smallest at 2x or above, else the largest. The `src` behind such a `srcset` is a fallback modern browsers do not download, so it is not reported unless another image selects it. An `<img>` without `srcset` is measured by its `src`. The `sizes` width is read from `px`, `vw`, `em` and `rem` lengths and simple `calc()` expressions (`+`, `-`, `*`, `/`), with `min-width` and `max-width` media conditions evaluated at the reference viewport. An entry whose condition or value cannot be read (`min()`, `max()`, `clamp()`, other media features) is skipped and the next entry is tried; when no entry gives a width the largest candidate is used. An `<img>` inside a `<picture>` keeps its `src`, because a `<source>` may choose the file, and an `<img>` whose selected candidate is on another origin keeps its own-host `src`, because only the site's own files are measured.
+
+## How to fix it
+
+```bash
+cwebp -q 80 photo.jpg -o photo.webp
+```
+
+Resize to the largest dimension the image is displayed at, then encode as WebP or AVIF at a quality around 75 to 85. An image CDN does both on request, which is usually less work than a build step.
+
+Serving several sizes with `srcset` is what stops a phone downloading the desktop file. Compression alone does not fix that.
+
+| | |
+|---|---|
+| **Rule ID** | `images/image-file-size` |
+| **Category** | [Images and media](/rules/media) |
+| **Scope** | Site-wide |
+| **Severity** | error |
+| **Weight** | 7/10 |
+
+## Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `warn_bytes` | number | `204800` | Byte size to trigger warning |
+| `error_bytes` | number | `1048576` | Byte size to trigger error |
+
+### Configuration example
+
+```toml squirrel.toml
+[rule_options."images/image-file-size"]
+warn_bytes = 102400
+error_bytes = 512000
+```
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["images/image-file-size"]
+```
+
+### Disable all Images rules
+
+```toml squirrel.toml
+[rules]
+disable = ["images/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["images/image-file-size"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Related rules
+
+- [images/modern-format](/rules/media/modern-format): the format change that usually fixes the size.
+- [images/srcset](/rules/media/srcset): serving a smaller file to smaller screens.
+- [images/responsive-size](/rules/media/responsive-size): thumbnail-sized images whose files are heavier than their displayed size needs.
+- [perf/total-byte-weight](/rules/perf/total-byte-weight): how much of the page total these images are.
+
+Images findings ship in every audit next to the SEO, performance and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.
+
+{/* glossary:backlinks:start */}
+
+Glossary: [Modern image formats](/glossary#modern-image-formats), [Page weight](/glossary#page-weight).
+
+{/* glossary:backlinks:end */}
+
+## References
+
+- [Use WebP images, web.dev](https://web.dev/articles/serve-images-webp)
+- [Optimize Largest Contentful Paint, web.dev](https://web.dev/articles/optimize-lcp)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Images section of the report. Every oversized image is listed with its size and the pages it appears on. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the Images section looks like on a real site.
+  </Card>
+</CardGroup>

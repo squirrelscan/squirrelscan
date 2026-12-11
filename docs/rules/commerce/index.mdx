@@ -22,8 +22,8 @@ squirrel audit https://nutshop.squirrelscan.com --rule-include commerce
 
 These carry the highest severity and weight in the category.
 
-- [Product schema: name, image, offers and review checks](/rules/schema/product): Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page.
-- [Commerce readiness: can a shopping agent buy from this shop](/rules/ax/commerce-readiness): Checks that product pages declare the offer fields a shopping agent needs: price, currency, availability, shipping, returns and an identifier. Runs only on detected shops.
+- [Product schema: name, image, offers and review checks](/rules/commerce/product): Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page.
+- [Commerce readiness: can a shopping agent buy from this shop](/rules/commerce/commerce-readiness): Checks that product pages declare the offer fields a shopping agent needs: price, currency, availability, shipping, returns and an identifier. Runs only on detected shops.
 
 {/* hub:start-here:end */}
 
@@ -33,8 +33,8 @@ These carry the highest severity and weight in the category.
 
 | Rule | What it flags | Severity | Scope |
 |---|---|---|---|
-| [Commerce readiness: can a shopping agent buy from this shop](/rules/ax/commerce-readiness) | Checks that product pages declare the offer fields a shopping agent needs: price, currency, availability, shipping, returns and an identifier. Runs only on detected shops. | warning | Per-page |
-| [Product schema: name, image, offers and review checks](/rules/schema/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning | Per-page |
+| [Commerce readiness: can a shopping agent buy from this shop](/rules/commerce/commerce-readiness) | Checks that product pages declare the offer fields a shopping agent needs: price, currency, availability, shipping, returns and an identifier. Runs only on detected shops. | warning | Per-page |
+| [Product schema: name, image, offers and review checks](/rules/commerce/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning | Per-page |
 
 {/* hub:rules:end */}
 

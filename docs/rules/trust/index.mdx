@@ -19,7 +19,7 @@ Legal Compliance rules check for the pages and mechanisms that privacy law and c
 squirrel audit https://nutshop.squirrelscan.com --rule-include trust
 ```
 
-[Authority signals](/rules/eeat/authority-signals) is a cloud rule and runs only when you are signed in.
+[Authority signals](/rules/trust/authority-signals) is a cloud rule and runs only when you are signed in.
 
 {/* hub:start-here:start */}
 
@@ -27,11 +27,11 @@ squirrel audit https://nutshop.squirrelscan.com --rule-include trust
 
 These carry the highest severity and weight in the category.
 
-- [About page: what it establishes and how squirrel finds it](/rules/eeat/about-page): An About page is where a reader decides whether you are a real organisation. squirrel finds it by URL or schema and checks it has content.
-- [Author bylines on content pages: what share carry one](/rules/eeat/author-byline): Content published by nobody in particular is harder to trust. squirrel measures what share of your content pages attribute an author.
-- [Contact page: finding it and counting the contact methods](/rules/eeat/contact-page): A site with no reachable human is a site a reader has no reason to trust. squirrel finds the contact page and counts its email and phone links.
-- [Privacy policy link: finding one anywhere on the site](/rules/legal/privacy-policy): A missing privacy policy is a legal exposure where the GDPR or CCPA applies. squirrel accepts a policy page or a link to one from any crawled page.
-- [Privacy policy: the page and how widely it is linked](/rules/eeat/privacy-policy): A privacy policy nobody can find does not do its job. squirrel finds the page and measures what share of your pages link to it.
+- [About page: what it establishes and how squirrel finds it](/rules/trust/about-page): An About page is where a reader decides whether you are a real organisation. squirrel finds it by URL or schema and checks it has content.
+- [Author bylines on content pages: what share carry one](/rules/trust/author-byline): Content published by nobody in particular is harder to trust. squirrel measures what share of your content pages attribute an author.
+- [Contact page: finding it and counting the contact methods](/rules/trust/contact-page): A site with no reachable human is a site a reader has no reason to trust. squirrel finds the contact page and counts its email and phone links.
+- [Privacy policy link: finding one anywhere on the site](/rules/trust/legal-privacy-policy): A missing privacy policy is a legal exposure where the GDPR or CCPA applies. squirrel accepts a policy page or a link to one from any crawled page.
+- [Privacy policy: the page and how widely it is linked](/rules/trust/privacy-policy): A privacy policy nobody can find does not do its job. squirrel finds the page and measures what share of your pages link to it.
 
 {/* hub:start-here:end */}
 
@@ -41,26 +41,26 @@ These carry the highest severity and weight in the category.
 
 | Rule | What it flags | Severity | Scope |
 |---|---|---|---|
-| [About page: what it establishes and how squirrel finds it](/rules/eeat/about-page) | An About page is where a reader decides whether you are a real organisation. squirrel finds it by URL or schema and checks it has content. | warning | Site-wide |
-| [Affiliate disclosure: detecting affiliate links without one](/rules/eeat/affiliate-disclosure) | Undisclosed affiliate links are a regulatory problem and a trust problem. squirrel detects affiliate link patterns and looks for a disclosure page. | info | Site-wide |
-| [Author bylines on content pages: what share carry one](/rules/eeat/author-byline) | Content published by nobody in particular is harder to trust. squirrel measures what share of your content pages attribute an author. | warning | Site-wide |
-| [Author expertise: bio pages and Person schema](/rules/eeat/author-expertise) | A name is attribution; a bio is expertise. squirrel looks for author pages and Person structured data across the crawl. | info | Site-wide |
-| [Authoritative citations: sources a reader can check](/rules/eeat/citations) | A factual claim with a source a reader can follow is stronger than one without. squirrel counts outbound links to a list of authoritative domains. | info | Site-wide |
-| [Authority signals: an AI read of authorship and citations](/rules/eeat/authority-signals) | Pattern matching sees markup; this rule reads the page. The cloud service reports whether it is attributed and what its claims rest on. | warning | Per-page |
-| [Byline consistency: pages that break your own byline habit](/rules/eeat/byline-consistency) | A site that bylines its articles and skips a few looks careless. squirrel finds the pages missing the author or date their page type carries. | warning | Site-wide |
-| [Contact page: finding it and counting the contact methods](/rules/eeat/contact-page) | A site with no reachable human is a site a reader has no reason to trust. squirrel finds the contact page and counts its email and phone links. | warning | Site-wide |
-| [Cookie consent banner: detecting a consent mechanism](/rules/legal/cookie-consent) | Setting non-essential cookies without consent is unlawful for an EU audience. squirrel looks for a consent platform or a consent-keyed banner. | info | Per-page |
-| [datePublished and dateModified across content pages](/rules/eeat/content-dates) | Undated content leaves a reader guessing whether it is current. squirrel measures how much of your content carries each date. | warning | Site-wide |
-| [Disclaimers on YMYL content: what to say and where](/rules/eeat/disclaimers) | Health, finance and legal content needs to say what it is not. squirrel looks for a dedicated disclaimer page by its URL. | info | Site-wide |
-| [Editorial policy: publishing how the content gets made](/rules/eeat/editorial-policy) | A stated editorial process is a claim a reader can hold you to. squirrel looks for policy pages by their multilingual URL patterns. | info | Site-wide |
-| [Physical address: PostalAddress and LocalBusiness schema](/rules/eeat/physical-address) | A real address is a trust signal a visitor can verify. squirrel looks for address structured data across the crawl. | info | Site-wide |
-| [Privacy policy link: finding one anywhere on the site](/rules/legal/privacy-policy) | A missing privacy policy is a legal exposure where the GDPR or CCPA applies. squirrel accepts a policy page or a link to one from any crawled page. | warning | Site-wide |
-| [Privacy policy: the page and how widely it is linked](/rules/eeat/privacy-policy) | A privacy policy nobody can find does not do its job. squirrel finds the page and measures what share of your pages link to it. | warning | Site-wide |
-| [Sub-processor disclosure: what a security review asks](/rules/legal/subprocessor-disclosure) | A processor has to name the sub-processors it engages. squirrel looks for a subprocessors page or a DPA link anywhere on the site. | info | Site-wide |
-| [Terms of service link: finding it in the page's links](/rules/legal/terms-of-service) | Terms of service belong in the footer of every page. squirrel checks each page's links by both href and anchor text, in five languages. | info | Per-page |
-| [Terms of service page: when a site needs one](/rules/eeat/terms-of-service) | Terms of service set the rules for using a site or a service. squirrel looks for the page by its multilingual URL patterns. | info | Site-wide |
-| [Trust signals: reviews, testimonials and social proof](/rules/eeat/trust-signals) | Reviews and testimonials are what a hesitant visitor looks for. squirrel checks for review schema and testimonial pages across the crawl. | info | Site-wide |
-| [YMYL content: what it is and how squirrel detects it](/rules/eeat/ymyl-detection) | Health, finance and legal content is held to a higher standard. squirrel classifies the crawl by keyword and reports which categories it found. | info | Site-wide |
+| [About page: what it establishes and how squirrel finds it](/rules/trust/about-page) | An About page is where a reader decides whether you are a real organisation. squirrel finds it by URL or schema and checks it has content. | warning | Site-wide |
+| [Affiliate disclosure: detecting affiliate links without one](/rules/trust/affiliate-disclosure) | Undisclosed affiliate links are a regulatory problem and a trust problem. squirrel detects affiliate link patterns and looks for a disclosure page. | info | Site-wide |
+| [Author bylines on content pages: what share carry one](/rules/trust/author-byline) | Content published by nobody in particular is harder to trust. squirrel measures what share of your content pages attribute an author. | warning | Site-wide |
+| [Author expertise: bio pages and Person schema](/rules/trust/author-expertise) | A name is attribution; a bio is expertise. squirrel looks for author pages and Person structured data across the crawl. | info | Site-wide |
+| [Authoritative citations: sources a reader can check](/rules/trust/citations) | A factual claim with a source a reader can follow is stronger than one without. squirrel counts outbound links to a list of authoritative domains. | info | Site-wide |
+| [Authority signals: an AI read of authorship and citations](/rules/trust/authority-signals) | Pattern matching sees markup; this rule reads the page. The cloud service reports whether it is attributed and what its claims rest on. | warning | Per-page |
+| [Byline consistency: pages that break your own byline habit](/rules/trust/byline-consistency) | A site that bylines its articles and skips a few looks careless. squirrel finds the pages missing the author or date their page type carries. | warning | Site-wide |
+| [Contact page: finding it and counting the contact methods](/rules/trust/contact-page) | A site with no reachable human is a site a reader has no reason to trust. squirrel finds the contact page and counts its email and phone links. | warning | Site-wide |
+| [Cookie consent banner: detecting a consent mechanism](/rules/trust/cookie-consent) | Setting non-essential cookies without consent is unlawful for an EU audience. squirrel looks for a consent platform or a consent-keyed banner. | info | Per-page |
+| [datePublished and dateModified across content pages](/rules/trust/content-dates) | Undated content leaves a reader guessing whether it is current. squirrel measures how much of your content carries each date. | warning | Site-wide |
+| [Disclaimers on YMYL content: what to say and where](/rules/trust/disclaimers) | Health, finance and legal content needs to say what it is not. squirrel looks for a dedicated disclaimer page by its URL. | info | Site-wide |
+| [Editorial policy: publishing how the content gets made](/rules/trust/editorial-policy) | A stated editorial process is a claim a reader can hold you to. squirrel looks for policy pages by their multilingual URL patterns. | info | Site-wide |
+| [Physical address: PostalAddress and LocalBusiness schema](/rules/trust/physical-address) | A real address is a trust signal a visitor can verify. squirrel looks for address structured data across the crawl. | info | Site-wide |
+| [Privacy policy link: finding one anywhere on the site](/rules/trust/legal-privacy-policy) | A missing privacy policy is a legal exposure where the GDPR or CCPA applies. squirrel accepts a policy page or a link to one from any crawled page. | warning | Site-wide |
+| [Privacy policy: the page and how widely it is linked](/rules/trust/privacy-policy) | A privacy policy nobody can find does not do its job. squirrel finds the page and measures what share of your pages link to it. | warning | Site-wide |
+| [Sub-processor disclosure: what a security review asks](/rules/trust/subprocessor-disclosure) | A processor has to name the sub-processors it engages. squirrel looks for a subprocessors page or a DPA link anywhere on the site. | info | Site-wide |
+| [Terms of service link: finding it in the page's links](/rules/trust/legal-terms-of-service) | Terms of service belong in the footer of every page. squirrel checks each page's links by both href and anchor text, in five languages. | info | Per-page |
+| [Terms of service page: when a site needs one](/rules/trust/terms-of-service) | Terms of service set the rules for using a site or a service. squirrel looks for the page by its multilingual URL patterns. | info | Site-wide |
+| [Trust signals: reviews, testimonials and social proof](/rules/trust/trust-signals) | Reviews and testimonials are what a hesitant visitor looks for. squirrel checks for review schema and testimonial pages across the crawl. | info | Site-wide |
+| [YMYL content: what it is and how squirrel detects it](/rules/trust/ymyl-detection) | Health, finance and legal content is held to a higher standard. squirrel classifies the crawl by keyword and reports which categories it found. | info | Site-wide |
 
 {/* hub:rules:end */}
 

@@ -22,7 +22,7 @@ The other failure is a `noindex` nobody meant to ship. A staging setting left in
 
 ## How squirrelscan checks it
 
-[core/robots-meta](/rules/core/robots-meta) reads the robots meta tag and the `X-Robots-Tag` header on every page and names the directive and where it was set, including a header scoped to one crawler such as `googlebot`. [crawl/indexability](/rules/crawl/indexability) reports each non-indexable page at info level with its source. [crawl/all-noindex-pages](/rules/crawl/all-noindex-pages) lists every blocked page across the site, and fails for URL patterns you nominate as ones that must stay indexable.
+[core/robots-meta](/rules/onpage/robots-meta) reads the robots meta tag and the `X-Robots-Tag` header on every page and names the directive and where it was set, including a header scoped to one crawler such as `googlebot`. [crawl/indexability](/rules/crawl/indexability) reports each non-indexable page at info level with its source. [crawl/all-noindex-pages](/rules/crawl/all-noindex-pages) lists every blocked page across the site, and fails for URL patterns you nominate as ones that must stay indexable.
 
 Three rules catch contradictions. [crawl/robots-meta-conflict](/rules/crawl/robots-meta-conflict) lists pages that robots.txt blocks and that also carry `noindex`, so the rule is never read. [crawl/noindex-in-sitemap](/rules/crawl/noindex-in-sitemap) lists noindexed pages that a sitemap still submits; it reads the meta tag only. [crawl/schema-noindex-conflict](/rules/crawl/schema-noindex-conflict) flags rich result structured data on a page that cannot be indexed.
 
@@ -30,7 +30,7 @@ Three rules catch contradictions. [crawl/robots-meta-conflict](/rules/crawl/robo
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/core/robots-meta) | A page declaring noindex or nofollow in its robots meta tag or X-Robots-Tag header. squirrel reads both on every crawled page and names the directive and where it was set. | warning |
+| [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/onpage/robots-meta) | A page declaring noindex or nofollow in its robots meta tag or X-Robots-Tag header. squirrel reads both on every crawled page and names the directive and where it was set. | warning |
 | [Page is blocked from indexing: finding the directive](/rules/crawl/indexability) | A page can be excluded from search by a robots meta tag or an X-Robots-Tag header. squirrel reports which one, per page. | info |
 | [All non-indexed pages: the full blocked list for review](/rules/crawl/all-noindex-pages) | One list of every page a search engine will not index, with the reason. squirrel can raise severity for URL patterns that must never be blocked. | info |
 | [Noindexed page in sitemap: why it is a contradiction](/rules/crawl/noindex-in-sitemap) | A sitemap says crawl this, noindex says do not index it. squirrel cross-references every crawled page's robots meta against your sitemap URLs. | warning |
@@ -47,7 +47,7 @@ To keep a page out of search, let it be crawled and say `noindex`:
 <meta name="robots" content="noindex" />
 ```
 
-For a PDF or another file, send `X-Robots-Tag: noindex` from the server. Remove any `Disallow` that covers the same path ([the conflict fix](/rules/crawl/robots-meta-conflict#how-to-fix-it)), and drop the URL from the sitemap ([the sitemap fix](/rules/crawl/noindex-in-sitemap#how-to-fix-it)). When a page should be indexed and the report names the header, the directive is in your server or CDN configuration, so check it with `curl -I` ([the robots meta fix](/rules/core/robots-meta#how-to-fix-it)). Use `errorOnPatterns` to make sections that must stay indexable fail loudly ([the list fix](/rules/crawl/all-noindex-pages#how-to-fix-it)).
+For a PDF or another file, send `X-Robots-Tag: noindex` from the server. Remove any `Disallow` that covers the same path ([the conflict fix](/rules/crawl/robots-meta-conflict#how-to-fix-it)), and drop the URL from the sitemap ([the sitemap fix](/rules/crawl/noindex-in-sitemap#how-to-fix-it)). When a page should be indexed and the report names the header, the directive is in your server or CDN configuration, so check it with `curl -I` ([the robots meta fix](/rules/onpage/robots-meta#how-to-fix-it)). Use `errorOnPatterns` to make sections that must stay indexable fail loudly ([the list fix](/rules/crawl/all-noindex-pages#how-to-fix-it)).
 
 ## Run the check
 

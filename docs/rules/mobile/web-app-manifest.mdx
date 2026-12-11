@@ -33,8 +33,8 @@ Only manifests and icons on the same site (its host and subdomains) are fetched.
 
 What the rule does not report:
 
-- A missing `apple-touch-icon` or favicon. [core/favicon](/rules/core/favicon) covers those.
-- Pages whose `theme-color` differs from each other rather than from the manifest. [social/asset-divergence](/rules/social/asset-divergence) covers that.
+- A missing `apple-touch-icon` or favicon. [core/favicon](/rules/onpage/favicon) covers those.
+- Pages whose `theme-color` differs from each other rather than from the manifest. [social/asset-divergence](/rules/onpage/asset-divergence) covers that.
 - Whether the site can be installed in full. That needs a browser and a service worker, which squirrel does not run.
 
 Severity error, weight 3. A result with only warnings is reported as a warning.
@@ -110,8 +110,8 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 ## Related rules
 
-- [core/favicon](/rules/core/favicon): the favicon and Apple touch icon, which the manifest does not replace.
-- [social/asset-divergence](/rules/social/asset-divergence): the theme-color that differs from page to page.
+- [core/favicon](/rules/onpage/favicon): the favicon and Apple touch icon, which the manifest does not replace.
+- [social/asset-divergence](/rules/onpage/asset-divergence): the theme-color that differs from page to page.
 - [mobile/viewport](/rules/mobile/viewport): the viewport tag that controls layout on a phone.
 
 {/* glossary:backlinks:start */}

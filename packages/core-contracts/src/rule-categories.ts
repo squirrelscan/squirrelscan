@@ -688,6 +688,26 @@ export function displayCategoryOf(
   return knownDisplayCategoryOf(ruleId, legacyCategory) ?? "content";
 }
 
+/**
+ * Docs page slugs that differ from the rule's name: two rules share a name across old categories
+ * (`eeat/privacy-policy` and `legal/privacy-policy` are both Trust), so the second one is prefixed.
+ */
+const DOC_SLUG_OVERRIDES: ReadonlyMap<string, string> = new Map([
+  ["legal/privacy-policy", "legal-privacy-policy"],
+  ["legal/terms-of-service", "legal-terms-of-service"],
+]);
+
+/**
+ * A rule's docs page, under `https://docs.squirrelscan.com/rules/`: `<display category>/<slug>`. The
+ * rule id never changes; the page lives in its category. Cloud third-party rules keep their own path.
+ * The old `<id>` path redirects here (docs/scripts/redirects.ts).
+ */
+export function ruleDocsPath(ruleId: string): string {
+  if (ruleId.startsWith("third-party/")) return ruleId;
+  const name = ruleId.slice(ruleId.indexOf("/") + 1);
+  return `${displayCategoryOf(ruleId)}/${DOC_SLUG_OVERRIDES.get(ruleId) ?? name}`;
+}
+
 export function isDisplayCategory(code: string): code is DisplayCategory {
   return Object.hasOwn(DISPLAY_CATEGORIES, code);
 }

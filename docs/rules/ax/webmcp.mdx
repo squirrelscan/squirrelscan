@@ -42,7 +42,7 @@ Parameters are the named `input`, `select` and `textarea` controls inside the fo
 
 ## CAPTCHA on a tool form
 
-[security/form-captcha](/rules/security/form-captcha) recommends a CAPTCHA on public forms, and that advice stands: keep the abuse protection. The catch is that a visible challenge on a form an agent is meant to use blocks the agent that is acting for a person. So squirrel notes a visible widget inside a tool form and suggests an invisible or agent-tolerant check there instead, such as a risk score, a rate limit, or a challenge that only appears when something looks wrong.
+[security/form-captcha](/rules/reliability/form-captcha) recommends a CAPTCHA on public forms, and that advice stands: keep the abuse protection. The catch is that a visible challenge on a form an agent is meant to use blocks the agent that is acting for a person. So squirrel notes a visible widget inside a tool form and suggests an invisible or agent-tolerant check there instead, such as a risk score, a rate limit, or a challenge that only appears when something looks wrong.
 
 A widget counts as visible when it is a `g-recaptcha`, `h-captcha`, `frc-captcha` or `cf-turnstile` element. It does not count when it has `data-size="invisible"`, when a Turnstile widget has `data-appearance="interaction-only"`, or when the class sits on the submit `<button>` or `<input>`, which is how invisible reCAPTCHA binds. A challenge that a script adds later is not seen in raw HTML.
 
@@ -123,7 +123,7 @@ An agent that drives a page reads its accessibility tree, so these rules cover w
 - [a11y/aria-roles](/rules/a11y/aria-roles): valid role values.
 - [a11y/form-labels](/rules/a11y/form-labels): a label on every form control.
 - [perf/cls-hints](/rules/perf/cls-hints): layout shift that moves a control as an agent clicks it.
-- [security/form-captcha](/rules/security/form-captcha): the abuse protection on public forms.
+- [security/form-captcha](/rules/reliability/form-captcha): the abuse protection on public forms.
 
 ## References
 

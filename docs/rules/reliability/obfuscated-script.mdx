@@ -1,0 +1,114 @@
+---
+title: "Obfuscated inline script: spotting an injected payload"
+description: "A large inline script with high entropy and eval or anti-tamper markers is rarely something a site ships on purpose. squirrel measures all three."
+---
+
+## What an obfuscated inline script is
+
+An obfuscated script is JavaScript deliberately rewritten so a reader cannot follow it: identifiers replaced with hex names such as `_0x4a2b`, strings encoded and rebuilt with `String.fromCharCode` or `atob`, and the whole body wrapped in an `eval` or a packer. Injected payloads use it to hide what they do from anyone who views source.
+
+Minification is a different goal. It shortens code without hiding intent, and a minified bundle is usually readable again once it is formatted. Minifiers do not forbid `eval` or runtime string rebuilding, so those markers are a signal rather than proof. What is worth looking at is the combination: a large, high-entropy blob shipped inline rather than as an external, source-mapped bundle.
+
+## What squirrel checks
+
+The rule runs on every crawled page over every inline `<script>`. An inline script here means one whose `src` attribute is absent or empty. A script is a hit only when all three conditions hold: its text is at least 4096 characters long, counted as UTF-16 code units rather than encoded bytes; its lowercased body contains at least one packer marker; and its Shannon entropy is at least 4.5 bits per character. When several scripts qualify, the longest is reported.
+
+The packer markers are `eval(`, `function("return this")`, `function('return this')`, `atob(`, `unescape(`, `fromcharcode`, `the code has been tampered` and `_0x`.
+
+It emits at most one check named `obfuscated-script`:
+
+- Info when this is the only integrity signal on the page. Message: `Suspicious 152.4KB obfuscated inline script (single signal — review)`. When the page's sign-in controls were cut by the scan work limits (`details.controlsUnread`, `details.templatesUnread`, `details.hiddenCssTruncated`), the message names what was left unread and `details.scanTruncated` is true, because a corroborating signal may have been missed, as in `integrity/brand-impersonation`.
+- Fail when at least two distinct integrity signals fire on the page. Message: `Likely injected payload: 152.4KB obfuscated inline script (3 corroborating integrity signals)`.
+
+The size in the message is that character count divided by 1024, so it tracks the text length rather than the transferred bytes. The reported value carries that size, the entropy rounded to two decimals, and the list of markers that matched. Scripts with a real `src` are out of scope for this signal.
+
+## How to fix it
+
+```html
+<!-- serve heavy JavaScript as an external, readable bundle -->
+<script src="/assets/app.4f2c1a.js" defer></script>
+```
+
+If you did not add the inline blob, find the file or plugin that emits it, remove it, then look for dropped files and a loader that re-injects it. Rotate credentials and read the access logs.
+
+A tag manager or consent platform that ships a large inline loader using `atob` can match. Confirm the vendor and the exact bytes before treating it as an injection, and disable the rule for that page if it is expected.
+
+| | |
+|---|---|
+| **Rule ID** | `integrity/obfuscated-script` |
+| **Category** | [Reliability](/rules/reliability) |
+| **Scope** | Page |
+| **Severity** | warning |
+| **Weight** | 8/10 |
+
+## Enable / disable
+
+### Disable this rule
+
+```toml squirrel.toml
+[rules]
+disable = ["integrity/obfuscated-script"]
+```
+
+### Disable all Site Integrity rules
+
+```toml squirrel.toml
+[rules]
+disable = ["integrity/*"]
+```
+
+### Enable only this rule
+
+```toml squirrel.toml
+[rules]
+enable = ["integrity/obfuscated-script"]
+```
+
+`enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `obfuscated-script` | Problem |  |
+| `obfuscated-script` | Clean | `obfuscated-script` |
+| `obfuscated-script` | Not checked |  |
+
+{/* rule-checks:end */}
+
+## Related rules
+
+- [integrity/fake-auth-overlay](/rules/reliability/fake-auth-overlay): what an injected script usually builds.
+- [integrity/brand-impersonation](/rules/reliability/brand-impersonation): the second signal that turns this into a failure.
+- [security/leaked-secrets](/rules/security/leaked-secrets): credentials the same script would find in the page.
+- [security/csp](/rules/security/csp): the policy that stops an injected inline script from running.
+
+Site Integrity findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+
+{/* glossary:backlinks:start */}
+
+Glossary: [Hacked site signals](/glossary/hacked-site).
+
+{/* glossary:backlinks:end */}
+
+## References
+
+- [eval(), MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval)
+- [Malware and unwanted software, Google Search Central](https://developers.google.com/search/docs/monitor-debug/security/malware)
+
+## Check your site
+
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Site Integrity section of the report. Each script is listed by page with its size, entropy and matched markers. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+
+<CardGroup cols={2}>
+  <Card title="Install squirrel" icon="terminal" href="/quickstart">
+    One command to install, one to run your first audit.
+  </Card>
+  <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
+    What the Site Integrity section looks like on a real site.
+  </Card>
+</CardGroup>

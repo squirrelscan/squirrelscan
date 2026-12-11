@@ -20,7 +20,7 @@ A banner is the easy part. The part that matters is the gating: non-essential co
 
 ## How squirrelscan checks it
 
-[legal/cookie-consent](/rules/legal/cookie-consent) looks for a consent mechanism on each page, skipping soft 404s and sites classified as personal sites or portfolios: a script from one of about twenty consent platforms, such as Cookiebot, OneTrust or Usercentrics, a known banner container, or a cookie dialog with an accept or reject control. It warns when none is found on a site whose audience the audit places under the GDPR, and reports at info level otherwise. [analytics/consent-mode](/rules/analytics/consent-mode) runs on pages with Google tags. It passes when the HTML carries consent mode with the v2 signals, notes consent mode without them, and notes when there is none. Consent mode configured only inside a tag manager container is not visible in the HTML.
+[legal/cookie-consent](/rules/trust/cookie-consent) looks for a consent mechanism on each page, skipping soft 404s and sites classified as personal sites or portfolios: a script from one of about twenty consent platforms, such as Cookiebot, OneTrust or Usercentrics, a known banner container, or a cookie dialog with an accept or reject control. It warns when none is found on a site whose audience the audit places under the GDPR, and reports at info level otherwise. [analytics/consent-mode](/rules/reliability/consent-mode) runs on pages with Google tags. It passes when the HTML carries consent mode with the v2 signals, notes consent mode without them, and notes when there is none. Consent mode configured only inside a tag manager container is not visible in the HTML.
 
 Neither rule can tell whether tags actually wait for consent. That needs a browser and a person clicking the banner.
 
@@ -28,8 +28,8 @@ Neither rule can tell whether tags actually wait for consent. That needs a brows
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Cookie consent banner: detecting a consent mechanism](/rules/legal/cookie-consent) | Setting non-essential cookies without consent is unlawful for an EU audience. squirrel looks for a consent platform or a consent-keyed banner. | info |
-| [Google Consent Mode v2: the four consent parameters](/rules/analytics/consent-mode) | Google Ads in the EEA requires Consent Mode v2. squirrel checks for the consent call and for the two parameters v2 added. | info |
+| [Cookie consent banner: detecting a consent mechanism](/rules/trust/cookie-consent) | Setting non-essential cookies without consent is unlawful for an EU audience. squirrel looks for a consent platform or a consent-keyed banner. | info |
+| [Google Consent Mode v2: the four consent parameters](/rules/reliability/consent-mode) | Google Ads in the EEA requires Consent Mode v2. squirrel checks for the consent call and for the two parameters v2 added. | info |
 
 {/* glossary:rules:end */}
 
@@ -48,7 +48,7 @@ Install a consent platform, or build one that holds every non-essential tag unti
 </script>
 ```
 
-Then call `gtag('consent', 'update', …)` with the visitor's answer ([the consent mode fix](/rules/analytics/consent-mode#how-to-fix-it)). Do not pre-tick optional categories, make rejecting as easy as accepting, and store the answer ([the consent fix](/rules/legal/cookie-consent#how-to-fix-it)).
+Then call `gtag('consent', 'update', …)` with the visitor's answer ([the consent mode fix](/rules/reliability/consent-mode#how-to-fix-it)). Do not pre-tick optional categories, make rejecting as easy as accepting, and store the answer ([the consent fix](/rules/trust/cookie-consent#how-to-fix-it)).
 
 ## Run the check
 

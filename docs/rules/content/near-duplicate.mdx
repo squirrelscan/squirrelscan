@@ -52,7 +52,7 @@ The threshold is tight on purpose, so only small edits are caught: a name, a dat
 
 ### Not the same question as the doorway rule
 
-[integrity/seo-doorway](/rules/integrity/seo-doorway) is a per-page rule that looks for injected, off-topic, keyword-stuffed affiliate posts, a sign the site was compromised. It does not look at clusters, and it does not fire on a set of templated location pages you published yourself. This rule answers the other question: which of your pages say the same thing. Run both and they report different problems.
+[integrity/seo-doorway](/rules/reliability/seo-doorway) is a per-page rule that looks for injected, off-topic, keyword-stuffed affiliate posts, a sign the site was compromised. It does not look at clusters, and it does not fire on a set of templated location pages you published yourself. This rule answers the other question: which of your pages say the same thing. Run both and they report different problems.
 
 ## How to fix it
 
@@ -112,8 +112,8 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 ## Related rules
 
 - [content/duplicate-content](/rules/content/duplicate-content): pages whose body text is identical.
-- [integrity/seo-doorway](/rules/integrity/seo-doorway): injected off-topic affiliate posts on a compromised site.
-- [core/canonical](/rules/core/canonical): the canonical tag that resolves a cluster.
+- [integrity/seo-doorway](/rules/reliability/seo-doorway): injected off-topic affiliate posts on a compromised site.
+- [core/canonical](/rules/onpage/canonical): the canonical tag that resolves a cluster.
 
 Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 

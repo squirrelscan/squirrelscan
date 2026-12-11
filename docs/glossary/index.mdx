@@ -28,13 +28,13 @@ Community-maintained rule lists (EasyList, EasyPrivacy) that ad and tracker bloc
 
 Also called: EasyList.
 
-Checked by [Adblock cosmetic filters: classes that get hidden](/rules/adblock/element-hiding), [Requests ad blockers stop: links and resources on EasyList](/rules/adblock/blocked-links), [EasyPrivacy matches: analytics that silently does not run](/rules/adblock/privacy-blocked).
+Checked by [Adblock cosmetic filters: classes that get hidden](/rules/reliability/element-hiding), [Requests ad blockers stop: links and resources on EasyList](/rules/reliability/blocked-links), [EasyPrivacy matches: analytics that silently does not run](/rules/reliability/privacy-blocked).
 
 ### Affiliate disclosure \{#affiliate-disclosure\}
 
 A clear statement that a page earns commission from links, required by the FTC in the US and similar rules elsewhere.
 
-Checked by [Affiliate disclosure: detecting affiliate links without one](/rules/eeat/affiliate-disclosure).
+Checked by [Affiliate disclosure: detecting affiliate links without one](/rules/trust/affiliate-disclosure).
 
 ### Agent experience (AX) \{#agent-experience\}
 
@@ -66,13 +66,13 @@ Checked by [AI crawlers in robots.txt: which bots you block, by class](/rules/ax
 
 Text written by a language model; Google's position is that how content is made matters less than whether it is helpful. The related rule is retired and does not run.
 
-Checked by [AI content detection: why this rule is retired](/rules/ai/ai-content).
+Checked by [AI content detection: why this rule is retired](/rules/ax/ai-content).
 
 ### Alt text \{#alt-text\}
 
 The alt attribute that gives an image a text alternative for screen readers, failed loads and search engines.
 
-Checked by [Missing alt attribute: what an empty alt means](/rules/images/alt-text), [Redundant alt text: image of, filenames and captions](/rules/a11y/image-redundant-alt), [input type=image without alt: an unnamed submit button](/rules/a11y/input-image-alt), [object elements with no alternative content](/rules/a11y/object-alt).
+Checked by [Missing alt attribute: what an empty alt means](/rules/media/alt-text), [Redundant alt text: image of, filenames and captions](/rules/a11y/image-redundant-alt), [input type=image without alt: an unnamed submit button](/rules/a11y/input-image-alt), [object elements with no alternative content](/rules/a11y/object-alt).
 
 [Read the full definition](/glossary/alt-text).
 
@@ -104,7 +104,7 @@ Checked by [Article schema: headline, author and datePublished checks](/rules/sc
 
 The visible author name on an article, ideally linked to an author page and matched by an author entity in structured data.
 
-Checked by [Author bylines on content pages: what share carry one](/rules/eeat/author-byline), [Byline consistency: pages that break your own byline habit](/rules/eeat/byline-consistency), [Author expertise: bio pages and Person schema](/rules/eeat/author-expertise), [Author attribution: schema, rel=author and visible bylines](/rules/content/author-info), [An author who is only a name string is not an entity](/rules/schema/entity-authors).
+Checked by [Author bylines on content pages: what share carry one](/rules/trust/author-byline), [Byline consistency: pages that break your own byline habit](/rules/trust/byline-consistency), [Author expertise: bio pages and Person schema](/rules/trust/author-expertise), [Author attribution: schema, rel=author and visible bylines](/rules/content/author-info), [An author who is only a name string is not an entity](/rules/schema/entity-authors).
 
 ## B
 
@@ -114,7 +114,7 @@ A link whose target answers with an error, does not resolve, or is malformed.
 
 Also called: dead link.
 
-Checked by [Broken internal links: 404s inside your own site](/rules/links/broken-links), [Broken external links: link rot on pages you cannot fix](/rules/links/broken-external-links), [Cloud dead-link checking: the shared external link cache](/rules/links/dead-links), [Invalid links: hrefs that do not parse as a URL](/rules/links/invalid-links), [Broken anchor links: #fragments that point at nothing](/rules/links/broken-anchors), [Broken images: empty and placeholder src attributes](/rules/images/broken-images).
+Checked by [Broken internal links: 404s inside your own site](/rules/links/broken-links), [Broken external links: link rot on pages you cannot fix](/rules/links/broken-external-links), [Cloud dead-link checking: the shared external link cache](/rules/links/dead-links), [Invalid links: hrefs that do not parse as a URL](/rules/links/invalid-links), [Broken anchor links: #fragments that point at nothing](/rules/links/broken-anchors), [Broken images: empty and placeholder src attributes](/rules/media/broken-images).
 
 [Read the full definition](/glossary/broken-link).
 
@@ -126,7 +126,7 @@ The URL a page declares, with `<link rel="canonical">` or a Link header, as the 
 
 Also called: rel=canonical.
 
-Checked by [rel=canonical: presence, absolute form and self-reference](/rules/core/canonical), [Link rel=canonical header vs the HTML tag: the mismatch](/rules/core/canonical-header), [Canonicals in two forms: www, scheme and trailing slash](/rules/core/canonical-form-drift), [Canonical URL resolves through a redirect: how to spot it](/rules/crawl/canonical-chain), [Pagination canonicals: why page 2 is not page 1](/rules/crawl/pagination), [og:url versus canonical: why they should be the same URL](/rules/social/og-url-match).
+Checked by [rel=canonical: presence, absolute form and self-reference](/rules/onpage/canonical), [Link rel=canonical header vs the HTML tag: the mismatch](/rules/onpage/canonical-header), [Canonicals in two forms: www, scheme and trailing slash](/rules/onpage/canonical-form-drift), [Canonical URL resolves through a redirect: how to spot it](/rules/crawl/canonical-chain), [Pagination canonicals: why page 2 is not page 1](/rules/crawl/pagination), [og:url versus canonical: why they should be the same URL](/rules/onpage/og-url-match).
 
 [Read the full definition](/glossary/canonical-url).
 
@@ -134,7 +134,7 @@ Checked by [rel=canonical: presence, absolute form and self-reference](/rules/co
 
 Synchronised text of a video's dialogue and sounds, supplied as a `<track kind="captions">` file.
 
-Checked by [Video captions: track elements and embedded players](/rules/a11y/video-captions), [Video captions: the track element and why it is required](/rules/video/video-accessible).
+Checked by [Video captions: track elements and embedded players](/rules/a11y/video-captions), [Video captions: the track element and why it is required](/rules/media/video-accessible).
 
 ### Character encoding \{#character-encoding\}
 
@@ -142,7 +142,7 @@ The mapping from bytes to characters (normally UTF-8) declared in the Content-Ty
 
 Also called: charset, mojibake.
 
-Checked by [meta charset UTF-8: where it goes and what squirrel checks](/rules/core/charset), [Mojibake: â€™ and other encoding corruption in page text](/rules/content/mojibake).
+Checked by [meta charset UTF-8: where it goes and what squirrel checks](/rules/onpage/charset), [Mojibake: â€™ and other encoding corruption in page text](/rules/content/mojibake).
 
 [Read the full definition](/glossary/character-encoding).
 
@@ -170,7 +170,7 @@ Serving search engines or particular user agents different content from what vis
 
 Also called: hidden text and links.
 
-Checked by [Cloaking: showing Googlebot a different page](/rules/integrity/cloaking), [Hidden text and links: what Google's spam policy covers](/rules/content/hidden-text).
+Checked by [Cloaking: showing Googlebot a different page](/rules/reliability/cloaking), [Hidden text and links: what Google's spam policy covers](/rules/content/hidden-text).
 
 ### Color contrast ratio \{#color-contrast\}
 
@@ -184,7 +184,7 @@ Checked by [Color contrast: the 4.5:1 rule and how to check it](/rules/a11y/colo
 
 How current a page is and how consistently it says so: visible dates, dateModified, sitemap lastmod and copyright year.
 
-Checked by [Freshness signals: the dates a page publishes about itself](/rules/content/freshness), [datePublished and dateModified across content pages](/rules/eeat/content-dates), [Visible date disagrees with schema: which date is wrong](/rules/content/date-agreement), [Footer copyright year behind the current year](/rules/content/stale-copyright), [Sitemap lastmod disagrees with the page's dateModified](/rules/crawl/sitemap-lastmod-drift).
+Checked by [Freshness signals: the dates a page publishes about itself](/rules/content/freshness), [datePublished and dateModified across content pages](/rules/trust/content-dates), [Visible date disagrees with schema: which date is wrong](/rules/content/date-agreement), [Footer copyright year behind the current year](/rules/content/stale-copyright), [Sitemap lastmod disagrees with the page's dateModified](/rules/crawl/sitemap-lastmod-drift).
 
 [Read the full definition](/glossary/content-freshness).
 
@@ -194,7 +194,7 @@ Finding the topics and queries a site's audience searches for that the site does
 
 Also called: keyword gap.
 
-Checked by [Content gaps: topic clusters your site does not cover](/rules/gaps/content), [Keyword gaps: terms competitors rank for and you do not](/rules/gaps/keywords).
+Checked by [Content gaps: topic clusters your site does not cover](/rules/content/content), [Keyword gaps: terms competitors rank for and you do not](/rules/content/keywords).
 
 ### Content Security Policy (CSP) \{#content-security-policy\}
 
@@ -226,7 +226,7 @@ The banner and mechanism that asks visitors before setting non-essential cookies
 
 Also called: Google Consent Mode.
 
-Checked by [Cookie consent banner: detecting a consent mechanism](/rules/legal/cookie-consent), [Google Consent Mode v2: the four consent parameters](/rules/analytics/consent-mode).
+Checked by [Cookie consent banner: detecting a consent mechanism](/rules/trust/cookie-consent), [Google Consent Mode v2: the four consent parameters](/rules/reliability/consent-mode).
 
 [Read the full definition](/glossary/cookie-consent).
 
@@ -242,7 +242,7 @@ Checked by [LCP image not preloaded: what squirrel counts as a hero](/rules/perf
 
 The number of URLs a search engine is willing and able to crawl on a site in a given time, set by crawl capacity and crawl demand.
 
-Checked by [Redirect chains: when one hop turns into three](/rules/crawl/redirect-chain), [4XX pages in sitemap: dead URLs you are still submitting](/rules/crawl/sitemap-4xx), [Soft 404: error content served with an HTTP 200 status](/rules/crawl/soft-404), [URL parameters: how many is too many, and what to do](/rules/url/parameters), [Links pointing at redirecting URLs: the hop on every click](/rules/links/redirect-chains).
+Checked by [Redirect chains: when one hop turns into three](/rules/crawl/redirect-chain), [4XX pages in sitemap: dead URLs you are still submitting](/rules/crawl/sitemap-4xx), [Soft 404: error content served with an HTTP 200 status](/rules/crawl/soft-404), [URL parameters: how many is too many, and what to do](/rules/onpage/parameters), [Links pointing at redirecting URLs: the hop on every click](/rules/links/redirect-chains).
 
 [Read the full definition](/glossary/crawl-budget).
 
@@ -250,7 +250,7 @@ Checked by [Redirect chains: when one hop turns into three](/rules/crawl/redirec
 
 A score for how much visible content moves unexpectedly while the page is in use; good is 0.1 or less.
 
-Checked by [Images without width and height: the CLS risk squirrel finds](/rules/perf/cls-hints), [Image width and height attributes: preventing layout shift](/rules/images/dimensions), [font-display swap: the @font-face rule squirrel looks for](/rules/perf/font-loading).
+Checked by [Images without width and height: the CLS risk squirrel finds](/rules/perf/cls-hints), [Image width and height attributes: preventing layout shift](/rules/media/dimensions), [font-display swap: the @font-face rule squirrel looks for](/rules/perf/font-loading).
 
 [Read the full definition](/glossary/cls).
 
@@ -266,13 +266,13 @@ Checked by [Large DOM: node count, depth and children per element](/rules/perf/d
 
 A page made to rank for a query and funnel visitors elsewhere, often many near-identical pages per keyword or city.
 
-Checked by [Doorway page: injected affiliate spam on a legitimate site](/rules/integrity/seo-doorway), [Service area pages: the location URLs squirrel looks for](/rules/local/service-area).
+Checked by [Doorway page: injected affiliate spam on a legitimate site](/rules/reliability/seo-doorway), [Service area pages: the location URLs squirrel looks for](/rules/onpage/service-area).
 
 ### Duplicate content \{#duplicate-content\}
 
 The same or near-identical content reachable at more than one URL, or repeated titles and descriptions across pages.
 
-Checked by [Duplicate title tags: the same title on several pages](/rules/content/duplicate-title), [Duplicate meta descriptions across pages](/rules/content/duplicate-description), [Duplicate page titles: the site-wide uniqueness check](/rules/core/title-unique), [rel=canonical: presence, absolute form and self-reference](/rules/core/canonical), [Trailing slash: /page and /page/ are two different URLs](/rules/url/trailing-slash), [Uppercase in a URL: the duplicate content it creates](/rules/url/lowercase), [URL parameters: how many is too many, and what to do](/rules/url/parameters).
+Checked by [Duplicate title tags: the same title on several pages](/rules/content/duplicate-title), [Duplicate meta descriptions across pages](/rules/content/duplicate-description), [Duplicate page titles: the site-wide uniqueness check](/rules/onpage/title-unique), [rel=canonical: presence, absolute form and self-reference](/rules/onpage/canonical), [Trailing slash: /page and /page/ are two different URLs](/rules/onpage/trailing-slash), [Uppercase in a URL: the duplicate content it creates](/rules/onpage/lowercase), [URL parameters: how many is too many, and what to do](/rules/onpage/parameters).
 
 [Read the full definition](/glossary/duplicate-content).
 
@@ -284,7 +284,7 @@ Experience, expertise, authoritativeness and trustworthiness: the qualities Goog
 
 Also called: EEAT.
 
-Checked by [Author bylines on content pages: what share carry one](/rules/eeat/author-byline), [Author expertise: bio pages and Person schema](/rules/eeat/author-expertise), [About page: what it establishes and how squirrel finds it](/rules/eeat/about-page), [Contact page: finding it and counting the contact methods](/rules/eeat/contact-page), [Authoritative citations: sources a reader can check](/rules/eeat/citations), [Trust signals: reviews, testimonials and social proof](/rules/eeat/trust-signals), [Editorial policy: publishing how the content gets made](/rules/eeat/editorial-policy), [Authority signals: an AI read of authorship and citations](/rules/eeat/authority-signals).
+Checked by [Author bylines on content pages: what share carry one](/rules/trust/author-byline), [Author expertise: bio pages and Person schema](/rules/trust/author-expertise), [About page: what it establishes and how squirrel finds it](/rules/trust/about-page), [Contact page: finding it and counting the contact methods](/rules/trust/contact-page), [Authoritative citations: sources a reader can check](/rules/trust/citations), [Trust signals: reviews, testimonials and social proof](/rules/trust/trust-signals), [Editorial policy: publishing how the content gets made](/rules/trust/editorial-policy), [Authority signals: an AI read of authorship and citations](/rules/trust/authority-signals).
 
 [Read the full definition](/glossary/e-e-a-t).
 
@@ -342,7 +342,7 @@ Making content more likely to be retrieved, cited and quoted by AI answer engine
 
 Also called: GEO, AEO.
 
-Checked by [AI crawlers in robots.txt: which bots you block, by class](/rules/ax/ai-crawlers), [Content that needs JavaScript: invisible to raw-HTML agents](/rules/ax/content-without-js), [llms.txt: what the file is and how squirrel validates it](/rules/ax/llms-txt), [LLM parsability score: what it measures and how to raise it](/rules/ai/llm-parsability), [Invalid JSON-LD syntax: what breaks it and how to fix](/rules/schema/json-ld-valid), [Blocking AI agents at the edge: what robots.txt hides](/rules/ax/agent-blocking).
+Checked by [AI crawlers in robots.txt: which bots you block, by class](/rules/ax/ai-crawlers), [Content that needs JavaScript: invisible to raw-HTML agents](/rules/ax/content-without-js), [llms.txt: what the file is and how squirrel validates it](/rules/ax/llms-txt), [LLM parsability score: what it measures and how to raise it](/rules/ax/llm-parsability), [Invalid JSON-LD syntax: what breaks it and how to fix](/rules/schema/json-ld-valid), [Blocking AI agents at the edge: what robots.txt hides](/rules/ax/agent-blocking).
 
 [Read the full definition](/glossary/generative-engine-optimization).
 
@@ -352,7 +352,7 @@ Legacy geo.region, geo.placename and geo.position meta tags that state a page's 
 
 Also called: geo.position, ICBM.
 
-Checked by [geo.placename: what geo meta tags do and who reads them](/rules/local/geo-meta).
+Checked by [geo.placename: what geo meta tags do and who reads them](/rules/onpage/geo-meta).
 
 [Read the full definition](/glossary/geo-meta-tags).
 
@@ -376,7 +376,7 @@ The traces a compromise leaves on a site: injected pages off the theme, phishing
 
 Also called: SEO spam, injected pages.
 
-Checked by [Kit signature: matching a page against known phishing kits](/rules/integrity/kit-signature), [Obfuscated inline script: spotting an injected payload](/rules/integrity/obfuscated-script), [Known malicious URL: checking against threat feeds](/rules/integrity/known-malicious-url), [Template discontinuity: a page that is not on your theme](/rules/integrity/template-discontinuity), [Hidden orphan page: reachable but linked from nowhere](/rules/integrity/orphan-page), [Doorway page: injected affiliate spam on a legitimate site](/rules/integrity/seo-doorway), [Brand impersonation: a sign-in page that is not the brand's](/rules/integrity/brand-impersonation), [Fake authentication overlay: full-screen login iframes](/rules/integrity/fake-auth-overlay).
+Checked by [Kit signature: matching a page against known phishing kits](/rules/reliability/kit-signature), [Obfuscated inline script: spotting an injected payload](/rules/reliability/obfuscated-script), [Known malicious URL: checking against threat feeds](/rules/reliability/known-malicious-url), [Template discontinuity: a page that is not on your theme](/rules/reliability/template-discontinuity), [Hidden orphan page: reachable but linked from nowhere](/rules/reliability/orphan-page), [Doorway page: injected affiliate spam on a legitimate site](/rules/reliability/seo-doorway), [Brand impersonation: a sign-in page that is not the brand's](/rules/reliability/brand-impersonation), [Fake authentication overlay: full-screen login iframes](/rules/reliability/fake-auth-overlay).
 
 [Read the full definition](/glossary/hacked-site).
 
@@ -386,7 +386,7 @@ The nesting of h1 to h6 headings that gives a page its outline for readers, scre
 
 Also called: H1 tag.
 
-Checked by [Skipped heading levels: h1 to h3 and other outline problems](/rules/content/heading-hierarchy), [Heading order: why skipping from h1 to h3 matters](/rules/a11y/heading-order), [Empty headings: what counts as empty and how to check](/rules/a11y/empty-heading), [Missing or multiple H1: what squirrel expects on a page](/rules/core/h1).
+Checked by [Skipped heading levels: h1 to h3 and other outline problems](/rules/content/heading-hierarchy), [Heading order: why skipping from h1 to h3 matters](/rules/a11y/heading-order), [Empty headings: what counts as empty and how to check](/rules/a11y/empty-heading), [Missing or multiple H1: what squirrel expects on a page](/rules/onpage/h1).
 
 [Read the full definition](/glossary/heading-hierarchy).
 
@@ -396,7 +396,7 @@ Link annotations that tell search engines which language or regional versions of
 
 Also called: x-default.
 
-Checked by [hreflang: x-default and the self-referencing tag](/rules/i18n/hreflang).
+Checked by [hreflang: x-default and the self-referencing tag](/rules/crawl/hreflang).
 
 [Read the full definition](/glossary/hreflang).
 
@@ -416,7 +416,7 @@ Whether the markup parses as intended: closed elements, head-only tags in the he
 
 Also called: doctype.
 
-Checked by [Malformed HTML: doctype, nesting and deprecated tags](/rules/content/broken-html), [Meta tags in the body: why they are silently ignored](/rules/content/meta-in-body), [Literal **bold** on the page: markdown that never rendered](/rules/content/unrendered-markup), [Doctype must be declared first: what it means and the fix](/rules/core/doctype).
+Checked by [Malformed HTML: doctype, nesting and deprecated tags](/rules/content/broken-html), [Meta tags in the body: why they are silently ignored](/rules/content/meta-in-body), [Literal **bold** on the page: markdown that never rendered](/rules/content/unrendered-markup), [Doctype must be declared first: what it means and the fix](/rules/onpage/doctype).
 
 ### HTTP caching \{#http-caching\}
 
@@ -442,7 +442,7 @@ The three-digit code a server returns with every response; 2xx success, 3xx redi
 
 Also called: 4xx error, 5xx error.
 
-Checked by [Broken internal links: 404s inside your own site](/rules/links/broken-links), [4XX pages in sitemap: dead URLs you are still submitting](/rules/crawl/sitemap-4xx), [Soft 404: error content served with an HTTP 200 status](/rules/crawl/soft-404), [Broken images: empty and placeholder src attributes](/rules/images/broken-images), [Broken scripts, stylesheets and fonts: files that do not load](/rules/reliability/broken-resources).
+Checked by [Broken internal links: 404s inside your own site](/rules/links/broken-links), [4XX pages in sitemap: dead URLs you are still submitting](/rules/crawl/sitemap-4xx), [Soft 404: error content served with an HTTP 200 status](/rules/crawl/soft-404), [Broken images: empty and placeholder src attributes](/rules/media/broken-images), [Broken scripts, stylesheets and fonts: files that do not load](/rules/reliability/broken-resources).
 
 [Read the full definition](/glossary/http-status-code).
 
@@ -450,7 +450,7 @@ Checked by [Broken internal links: 404s inside your own site](/rules/links/broke
 
 HTTP over TLS, which encrypts traffic and proves the server's identity; every page and form should use it.
 
-Checked by [HTTPS: what it means when a page is not served over HTTPS](/rules/security/https), [HTTP to HTTPS redirect: how squirrel probes for it](/rules/security/http-to-https), [Form action over HTTP: the insecure form submission warning](/rules/security/form-https), [Links from an HTTPS page to an http:// destination](/rules/links/https-downgrade).
+Checked by [HTTPS: what it means when a page is not served over HTTPS](/rules/security/https), [HTTP to HTTPS redirect: how squirrel probes for it](/rules/security/http-to-https), [Form action over HTTP: the insecure form submission warning](/rules/reliability/form-https), [Links from an HTTPS page to an http:// destination](/rules/links/https-downgrade).
 
 [Read the full definition](/glossary/https).
 
@@ -468,7 +468,7 @@ Checked by [One organization, or sixty? Entities declared without an @id](/rules
 
 Declared width and height on `<img>` that let the browser reserve space before the file loads, preventing layout shift.
 
-Checked by [Image width and height attributes: preventing layout shift](/rules/images/dimensions), [Image aspect ratio mismatch: attributes versus the CSS box](/rules/images/aspect-mismatch), [Images without width and height: the CLS risk squirrel finds](/rules/perf/cls-hints).
+Checked by [Image width and height attributes: preventing layout shift](/rules/media/dimensions), [Image aspect ratio mismatch: attributes versus the CSS box](/rules/media/aspect-mismatch), [Images without width and height: the CLS risk squirrel finds](/rules/perf/cls-hints).
 
 ### Indexability \{#indexability\}
 
@@ -532,7 +532,7 @@ Checked by [One main landmark per page, and what happens without](/rules/a11y/la
 
 The lang attribute on `<html>` (and on passages) that declares the language, so screen readers pick the right voice.
 
-Checked by [lang attribute on \<html\>: declaring the page's language](/rules/i18n/lang-attribute), [html lang: valid values and what a missing one breaks](/rules/a11y/html-lang-valid), [lang on elements below html: validating every tag](/rules/a11y/valid-lang), [lang and xml:lang disagreeing on the html element](/rules/a11y/html-xml-lang-mismatch).
+Checked by [lang attribute on \<html\>: declaring the page's language](/rules/crawl/lang-attribute), [html lang: valid values and what a missing one breaks](/rules/a11y/html-lang-valid), [lang on elements below html: validating every tag](/rules/a11y/valid-lang), [lang and xml:lang disagreeing on the html element](/rules/a11y/html-xml-lang-mismatch).
 
 ### Largest Contentful Paint (LCP) \{#lcp\}
 
@@ -546,7 +546,7 @@ Checked by [LCP image not preloaded: what squirrel counts as a hero](/rules/perf
 
 Deferring off-screen images and iframes with loading="lazy" so they load as the visitor scrolls.
 
-Checked by [Lazy loading: how much of the page defers its load](/rules/images/lazy-loading), [loading=lazy: which images need it and which must not](/rules/images/offscreen-lazy), [loading=lazy on a hero image: the LCP delay squirrel finds](/rules/perf/lazy-above-fold), [Hidden carousel slides still download: eager images inside](/rules/perf/carousel-hidden-eager).
+Checked by [Lazy loading: how much of the page defers its load](/rules/media/lazy-loading), [loading=lazy: which images need it and which must not](/rules/media/offscreen-lazy), [loading=lazy on a hero image: the LCP delay squirrel finds](/rules/perf/lazy-above-fold), [Hidden carousel slides still download: eager images inside](/rules/perf/carousel-hidden-eager).
 
 [Read the full definition](/glossary/lazy-loading).
 
@@ -572,7 +572,7 @@ Checked by [llms.txt: what the file is and how squirrel validates it](/rules/ax/
 
 LocalBusiness structured data with address, opening hours and geo coordinates for a physical business.
 
-Checked by [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business), [The whole LocalBusiness block, on every single page](/rules/schema/entity-local-business-per-page), [NAP consistency: same name, address and phone everywhere](/rules/local/nap-consistency).
+Checked by [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business), [The whole LocalBusiness block, on every single page](/rules/schema/entity-local-business-per-page), [NAP consistency: same name, address and phone everywhere](/rules/onpage/nap-consistency).
 
 [Read the full definition](/glossary/local-business-schema).
 
@@ -590,7 +590,7 @@ Checked by [Accept: text/markdown: serving Markdown to AI agents](/rules/ax/mark
 
 A `<meta name="description">` summary of the page that search engines may use as the result snippet.
 
-Checked by [Meta description length: the 120 to 160 character range](/rules/core/meta-description), [Duplicate meta descriptions across pages](/rules/content/duplicate-description).
+Checked by [Meta description length: the 120 to 160 character range](/rules/onpage/meta-description), [Duplicate meta descriptions across pages](/rules/content/duplicate-description).
 
 [Read the full definition](/glossary/meta-description).
 
@@ -622,7 +622,7 @@ WebP and AVIF, which encode the same image in fewer bytes than JPEG or PNG.
 
 Also called: WebP, AVIF.
 
-Checked by [WebP and AVIF: converting from JPEG and PNG](/rules/images/modern-format), [Image optimization signals: CDNs and modern formats](/rules/images/optimized), [Oversized image files: the 200KB and 1MB thresholds](/rules/images/image-file-size), [Animated GIF on a page: convert to video for the bytes](/rules/perf/animated-content).
+Checked by [WebP and AVIF: converting from JPEG and PNG](/rules/media/modern-format), [Image optimization signals: CDNs and modern formats](/rules/media/optimized), [Oversized image files: the 200KB and 1MB thresholds](/rules/media/image-file-size), [Animated GIF on a page: convert to video for the bytes](/rules/perf/animated-content).
 
 ## N
 
@@ -630,7 +630,7 @@ Checked by [WebP and AVIF: converting from JPEG and PNG](/rules/images/modern-fo
 
 Name, address and phone number stated the same way across a site's pages, schema and listings.
 
-Checked by [NAP consistency: same name, address and phone everywhere](/rules/local/nap-consistency), [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business), [Physical address: PostalAddress and LocalBusiness schema](/rules/eeat/physical-address).
+Checked by [NAP consistency: same name, address and phone everywhere](/rules/onpage/nap-consistency), [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business), [Physical address: PostalAddress and LocalBusiness schema](/rules/trust/physical-address).
 
 [Read the full definition](/glossary/nap-consistency).
 
@@ -644,7 +644,7 @@ Checked by [noai and nosnippet: the AI opt-out tags squirrel reports](/rules/ax/
 
 A robots directive, in a meta tag or the X-Robots-Tag header, that asks search engines to keep a page out of their index.
 
-Checked by [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/core/robots-meta), [Page is blocked from indexing: finding the directive](/rules/crawl/indexability), [All non-indexed pages: the full blocked list for review](/rules/crawl/all-noindex-pages), [Noindexed page in sitemap: why it is a contradiction](/rules/crawl/noindex-in-sitemap), [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict), [Redundant noindex: a blocked page nobody reads it on](/rules/crawl/robots-meta-conflict).
+Checked by [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/onpage/robots-meta), [Page is blocked from indexing: finding the directive](/rules/crawl/indexability), [All non-indexed pages: the full blocked list for review](/rules/crawl/all-noindex-pages), [Noindexed page in sitemap: why it is a contradiction](/rules/crawl/noindex-in-sitemap), [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict), [Redundant noindex: a blocked page nobody reads it on](/rules/crawl/robots-meta-conflict).
 
 [Read the full definition](/glossary/noindex).
 
@@ -656,7 +656,7 @@ A set of og: meta properties (title, description, image, url) that controls how 
 
 Also called: og tags, og:image, Twitter card.
 
-Checked by [Missing og:image: the Open Graph tags squirrel checks](/rules/core/og-tags), [og:image size and format: the 1200 by 630 recommendation](/rules/social/og-image-size), [og:url versus canonical: why they should be the same URL](/rules/social/og-url-match), [Favicon and theme-color that differ across the site](/rules/social/asset-divergence), [twitter:card: the card types and the Open Graph fallback](/rules/core/twitter-cards).
+Checked by [Missing og:image: the Open Graph tags squirrel checks](/rules/onpage/og-tags), [og:image size and format: the 1200 by 630 recommendation](/rules/onpage/og-image-size), [og:url versus canonical: why they should be the same URL](/rules/onpage/og-url-match), [Favicon and theme-color that differ across the site](/rules/onpage/asset-divergence), [twitter:card: the card types and the Open Graph fallback](/rules/onpage/twitter-cards).
 
 [Read the full definition](/glossary/open-graph).
 
@@ -666,7 +666,7 @@ Organization structured data naming the business behind a site, its logo, contac
 
 Also called: sameAs.
 
-Checked by [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization), [A business with nothing to attach its reputation to](/rules/schema/entity-organization-missing), [Your organization is not connected to anything that corroborates it](/rules/schema/entity-sameas-missing), [Social profile links: which platforms a page links to](/rules/social/social-profiles).
+Checked by [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization), [A business with nothing to attach its reputation to](/rules/schema/entity-organization-missing), [Your organization is not connected to anything that corroborates it](/rules/schema/entity-sameas-missing), [Social profile links: which platforms a page links to](/rules/onpage/social-profiles).
 
 [Read the full definition](/glossary/organization-schema).
 
@@ -674,7 +674,7 @@ Checked by [Organization schema: name, url, logo and sameAs checks](/rules/schem
 
 A page that no other crawled page links to, so crawlers and readers only reach it through a sitemap or a direct URL.
 
-Checked by [Orphan pages: pages with too few inbound internal links](/rules/links/orphan-pages), [Linked only from the nav and footer: no editorial links](/rules/links/no-contextual-inbound), [Hidden orphan page: reachable but linked from nowhere](/rules/integrity/orphan-page).
+Checked by [Orphan pages: pages with too few inbound internal links](/rules/links/orphan-pages), [Linked only from the nav and footer: no editorial links](/rules/links/no-contextual-inbound), [Hidden orphan page: reachable but linked from nowhere](/rules/reliability/orphan-page).
 
 [Read the full definition](/glossary/orphan-page).
 
@@ -686,7 +686,7 @@ The total bytes a page downloads across HTML, CSS, JavaScript, images and fonts.
 
 Also called: legacy JavaScript, polyfills.
 
-Checked by [Total page weight: the 1600 KB and 5000 KB thresholds](/rules/perf/total-byte-weight), [JavaScript bundle too large: the 250 KB and 1 MB limits](/rules/perf/js-file-size), [CSS file too large: the 150 KB and 500 KB thresholds](/rules/perf/css-file-size), [Oversized image files: the 200KB and 1MB thresholds](/rules/images/image-file-size), [Large inline SVG: when to move it to an external file](/rules/images/svg-inline), [core-js and Babel helpers: legacy JavaScript in a bundle](/rules/perf/legacy-js), [Outdated jQuery and friends: the libraries squirrel detects](/rules/perf/js-libraries).
+Checked by [Total page weight: the 1600 KB and 5000 KB thresholds](/rules/perf/total-byte-weight), [JavaScript bundle too large: the 250 KB and 1 MB limits](/rules/perf/js-file-size), [CSS file too large: the 150 KB and 500 KB thresholds](/rules/perf/css-file-size), [Oversized image files: the 200KB and 1MB thresholds](/rules/media/image-file-size), [Large inline SVG: when to move it to an external file](/rules/media/svg-inline), [core-js and Babel helpers: legacy JavaScript in a bundle](/rules/perf/legacy-js), [Outdated jQuery and friends: the libraries squirrel detects](/rules/security/js-libraries).
 
 ### Pagination \{#pagination\}
 
@@ -714,7 +714,7 @@ Checked by [Lorem ipsum in production: placeholders and leftovers](/rules/conten
 
 The page explaining what personal data a site collects and why; required by law in many places and a trust signal for search.
 
-Checked by [Privacy policy link: finding one anywhere on the site](/rules/legal/privacy-policy), [Privacy policy: the page and how widely it is linked](/rules/eeat/privacy-policy), [Sub-processor disclosure: what a security review asks](/rules/legal/subprocessor-disclosure).
+Checked by [Privacy policy link: finding one anywhere on the site](/rules/trust/legal-privacy-policy), [Privacy policy: the page and how widely it is linked](/rules/trust/privacy-policy), [Sub-processor disclosure: what a security review asks](/rules/trust/subprocessor-disclosure).
 
 ### Product schema \{#product-schema\}
 
@@ -722,7 +722,7 @@ Product structured data with offers, price, availability and reviews, used for p
 
 Also called: review snippet, aggregateRating.
 
-Checked by [Product schema: name, image, offers and review checks](/rules/schema/product), [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review), [AggregateRating on the wrong page: visible and on-topic](/rules/schema/rating-scope).
+Checked by [Product schema: name, image, offers and review checks](/rules/commerce/product), [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review), [AggregateRating on the wrong page: visible and on-topic](/rules/schema/rating-scope).
 
 [Read the full definition](/glossary/product-schema).
 
@@ -772,7 +772,7 @@ Serving differently sized image files with srcset, sizes and `<picture>` so each
 
 Also called: srcset, sizes.
 
-Checked by [srcset: serving the right image size for the screen](/rules/images/srcset), [Thumbnails without srcset: small images serving large files](/rules/images/responsive-size), [\<picture\> without an \<img\>: the fallback that is required](/rules/images/picture-element).
+Checked by [srcset: serving the right image size for the screen](/rules/media/srcset), [Thumbnails without srcset: small images serving large files](/rules/media/responsive-size), [\<picture\> without an \<img\>: the fallback that is required](/rules/media/picture-element).
 
 [Read the full definition](/glossary/responsive-images).
 
@@ -782,7 +782,7 @@ Search result features (stars, breadcrumbs, product prices, video thumbnails) th
 
 Also called: rich snippets, breadcrumb schema.
 
-Checked by [Product schema: name, image, offers and review checks](/rules/schema/product), [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review), [BreadcrumbList schema: positions, names and what breaks](/rules/schema/breadcrumb), [VideoObject schema: required props and duration format](/rules/schema/video), [Article schema: headline, author and datePublished checks](/rules/schema/article), [AggregateRating on the wrong page: visible and on-topic](/rules/schema/rating-scope), [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict).
+Checked by [Product schema: name, image, offers and review checks](/rules/commerce/product), [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review), [BreadcrumbList schema: positions, names and what breaks](/rules/schema/breadcrumb), [VideoObject schema: required props and duration format](/rules/schema/video), [Article schema: headline, author and datePublished checks](/rules/schema/article), [AggregateRating on the wrong page: visible and on-topic](/rules/schema/rating-scope), [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict).
 
 [Read the full definition](/glossary/rich-results).
 
@@ -792,7 +792,7 @@ A `<meta name="robots">` tag carrying page-level directives such as noindex, nof
 
 Also called: nosnippet, max-snippet.
 
-Checked by [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/core/robots-meta), [nosnippet and max-snippet:0: pages with no search snippet](/rules/core/nosnippet), [Redundant noindex: a blocked page nobody reads it on](/rules/crawl/robots-meta-conflict), [robots.txt blocked pages without noindex](/rules/crawl/indexability-conflicts).
+Checked by [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/onpage/robots-meta), [nosnippet and max-snippet:0: pages with no search snippet](/rules/onpage/nosnippet), [Redundant noindex: a blocked page nobody reads it on](/rules/crawl/robots-meta-conflict), [robots.txt blocked pages without noindex](/rules/crawl/indexability-conflicts).
 
 [Read the full definition](/glossary/robots-meta-tag).
 
@@ -848,7 +848,7 @@ Machine-readable statements about a page's content, usually schema.org vocabular
 
 Also called: schema.org.
 
-Checked by [Invalid JSON-LD syntax: what breaks it and how to fix](/rules/schema/json-ld-valid), [Structured data coverage: pages that break your own norm](/rules/schema/coverage-outlier), [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict), [Article schema: headline, author and datePublished checks](/rules/schema/article), [Product schema: name, image, offers and review checks](/rules/schema/product), [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization).
+Checked by [Invalid JSON-LD syntax: what breaks it and how to fix](/rules/schema/json-ld-valid), [Structured data coverage: pages that break your own norm](/rules/schema/coverage-outlier), [Rich result schema on a noindexed page: wasted markup](/rules/crawl/schema-noindex-conflict), [Article schema: headline, author and datePublished checks](/rules/schema/article), [Product schema: name, image, offers and review checks](/rules/commerce/product), [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization).
 
 [Read the full definition](/glossary/structured-data).
 
@@ -878,7 +878,7 @@ Checked by [Time to First Byte: the 600ms and 1000ms thresholds](/rules/perf/ttf
 
 The `<title>` element in the page head; browsers show it in the tab and search engines usually use it as the result headline.
 
-Checked by [Title tag length: the 30 to 75 character range squirrel uses](/rules/core/meta-title), [Duplicate page titles: the site-wide uniqueness check](/rules/core/title-unique), [Duplicate title tags: the same title on several pages](/rules/content/duplicate-title), [Inconsistent page titles: pages breaking the template](/rules/content/title-pattern-outlier).
+Checked by [Title tag length: the 30 to 75 character range squirrel uses](/rules/onpage/meta-title), [Duplicate page titles: the site-wide uniqueness check](/rules/onpage/title-unique), [Duplicate title tags: the same title on several pages](/rules/content/duplicate-title), [Inconsistent page titles: pages breaking the template](/rules/content/title-pattern-outlier).
 
 [Read the full definition](/glossary/title-tag).
 
@@ -898,7 +898,7 @@ Checked by [Touch target size: the 24 and 44 pixel minimums](/rules/a11y/touch-t
 
 Whether URLs end in /; /page and /page/ are different URLs, so a site should pick one and redirect the other.
 
-Checked by [Trailing slash: /page and /page/ are two different URLs](/rules/url/trailing-slash), [Canonicals in two forms: www, scheme and trailing slash](/rules/core/canonical-form-drift).
+Checked by [Trailing slash: /page and /page/ are two different URLs](/rules/onpage/trailing-slash), [Canonicals in two forms: www, scheme and trailing slash](/rules/onpage/canonical-form-drift).
 
 ## U
 
@@ -908,13 +908,13 @@ Key-value pairs after ? in a URL; tracking and sort parameters can multiply URLs
 
 Also called: query strings.
 
-Checked by [URL parameters: how many is too many, and what to do](/rules/url/parameters).
+Checked by [URL parameters: how many is too many, and what to do](/rules/onpage/parameters).
 
 ### URL slug \{#url-slug\}
 
 The readable last part of a URL path; short, lowercase, hyphen-separated words work best.
 
-Checked by [Non-descriptive URL slug: numeric IDs and generic patterns](/rules/url/slug-keywords), [Mixed URL conventions: finding the minority form](/rules/url/slug-convention), [Stop words in a URL slug: when to drop them](/rules/url/stop-words), [Underscores in URLs: why hyphens separate words](/rules/url/hyphens), [Special characters in a URL path: what breaks and why](/rules/url/special-chars), [Uppercase in a URL: the duplicate content it creates](/rules/url/lowercase), [URL length: when a URL is long enough to be a problem](/rules/url/length).
+Checked by [Non-descriptive URL slug: numeric IDs and generic patterns](/rules/onpage/slug-keywords), [Mixed URL conventions: finding the minority form](/rules/onpage/slug-convention), [Stop words in a URL slug: when to drop them](/rules/onpage/stop-words), [Underscores in URLs: why hyphens separate words](/rules/onpage/hyphens), [Special characters in a URL path: what breaks and why](/rules/onpage/special-chars), [Uppercase in a URL: the duplicate content it creates](/rules/onpage/lowercase), [URL length: when a URL is long enough to be a problem](/rules/onpage/length).
 
 [Read the full definition](/glossary/url-slug).
 
@@ -924,7 +924,7 @@ Checked by [Non-descriptive URL slug: numeric IDs and generic patterns](/rules/u
 
 VideoObject structured data with name, thumbnail, upload date and duration so a video can appear in video results.
 
-Checked by [VideoObject schema: required props and duration format](/rules/schema/video), [VideoObject schema: video on a page with no markup for it](/rules/video/video-schema), [Video poster attribute: the frame shown before playback](/rules/video/video-thumbnail).
+Checked by [VideoObject schema: required props and duration format](/rules/schema/video), [VideoObject schema: video on a page with no markup for it](/rules/media/video-schema), [Video poster attribute: the frame shown before playback](/rules/media/video-thumbnail).
 
 ### Viewport meta tag \{#viewport-meta-tag\}
 
@@ -942,7 +942,7 @@ The W3C's Web Content Accessibility Guidelines, organised as testable success cr
 
 Also called: Web Content Accessibility Guidelines.
 
-Checked by [Color contrast: the 4.5:1 rule and how to check it](/rules/a11y/color-contrast), [Form labels: which inputs need one and how to check](/rules/a11y/form-labels), [Link text: why 'click here' fails and what to use](/rules/a11y/link-text), [Heading order: why skipping from h1 to h3 matters](/rules/a11y/heading-order), [html lang: valid values and what a missing one breaks](/rules/a11y/html-lang-valid), [Touch target size: the 24 and 44 pixel minimums](/rules/a11y/touch-targets), [Missing alt attribute: what an empty alt means](/rules/images/alt-text).
+Checked by [Color contrast: the 4.5:1 rule and how to check it](/rules/a11y/color-contrast), [Form labels: which inputs need one and how to check](/rules/a11y/form-labels), [Link text: why 'click here' fails and what to use](/rules/a11y/link-text), [Heading order: why skipping from h1 to h3 matters](/rules/a11y/heading-order), [html lang: valid values and what a missing one breaks](/rules/a11y/html-lang-valid), [Touch target size: the 24 and 44 pixel minimums](/rules/a11y/touch-targets), [Missing alt attribute: what an empty alt means](/rules/media/alt-text).
 
 [Read the full definition](/glossary/wcag).
 
@@ -1002,7 +1002,7 @@ Topics that could significantly affect a person's health, finances, safety or so
 
 Also called: Your Money or Your Life.
 
-Checked by [YMYL content: what it is and how squirrel detects it](/rules/eeat/ymyl-detection), [Disclaimers on YMYL content: what to say and where](/rules/eeat/disclaimers).
+Checked by [YMYL content: what it is and how squirrel detects it](/rules/trust/ymyl-detection), [Disclaimers on YMYL content: what to say and where](/rules/trust/disclaimers).
 
 [Read the full definition](/glossary/ymyl).
 

@@ -72,15 +72,15 @@ The `flags` column comes from the audit's own rule results, so the table and the
 
 | Flag | Set when |
 |------|----------|
-| `title` | [`core/meta-title`](/rules/core/meta-title) warned or failed on the page |
-| `description` | [`core/meta-description`](/rules/core/meta-description) warned or failed |
-| `h1` | [`core/h1`](/rules/core/h1) warned or failed |
-| `title-not-unique` | [`core/title-unique`](/rules/core/title-unique) names the page |
+| `title` | [`core/meta-title`](/rules/onpage/meta-title) warned or failed on the page |
+| `description` | [`core/meta-description`](/rules/onpage/meta-description) warned or failed |
+| `h1` | [`core/h1`](/rules/onpage/h1) warned or failed |
+| `title-not-unique` | [`core/title-unique`](/rules/onpage/title-unique) names the page |
 | `duplicate-title` | [`content/duplicate-title`](/rules/content/duplicate-title) names the page |
 | `duplicate-description` | [`content/duplicate-description`](/rules/content/duplicate-description) names the page |
 | `orphan` | [`links/orphan-pages`](/rules/links/orphan-pages) names the page |
-| `canonical` | [`core/canonical`](/rules/core/canonical) warned or failed |
-| `robots` | [`core/robots-meta`](/rules/core/robots-meta) warned or failed |
+| `canonical` | [`core/canonical`](/rules/onpage/canonical) warned or failed |
+| `robots` | [`core/robots-meta`](/rules/onpage/robots-meta) warned or failed |
 | `thin-content` | [`content/word-count`](/rules/content/word-count) warned or failed |
 | `noindex` | The page asks not to be indexed (a fact from the crawl, not a rule) |
 | `no-schema` | The page answered with a success status and declares no schema.org type (also a fact) |

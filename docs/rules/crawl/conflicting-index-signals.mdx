@@ -18,7 +18,7 @@ The rule is site-wide. It collects every `<loc>` from every discovered sitemap, 
 - A canonical (meta tag or header) that points at a different URL. The comparison ignores the fragment and a trailing slash.
 - A robots.txt `Disallow` that matches the page URL.
 
-These are not counted: a self-canonical, dofollow internal links and hreflang. Nearly every page has the first two, so counting them would turn every single mismatch into a conflict, and hreflang needs data from other pages. A page with only one "do not index" signal is left to [crawl/noindex-in-sitemap](/rules/crawl/noindex-in-sitemap) or [core/canonical](/rules/core/canonical), so one mismatch is never reported twice.
+These are not counted: a self-canonical, dofollow internal links and hreflang. Nearly every page has the first two, so counting them would turn every single mismatch into a conflict, and hreflang needs data from other pages. A page with only one "do not index" signal is left to [crawl/noindex-in-sitemap](/rules/crawl/noindex-in-sitemap) or [core/canonical](/rules/onpage/canonical), so one mismatch is never reported twice.
 
 Results:
 
@@ -100,8 +100,8 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 ## Related rules
 
 - [crawl/noindex-in-sitemap](/rules/crawl/noindex-in-sitemap): the noindex half of the contradiction on its own.
-- [core/canonical](/rules/core/canonical): the canonical half, checked per page.
-- [social/og-url-match](/rules/social/og-url-match): an `og:url` that disagrees with the canonical.
+- [core/canonical](/rules/onpage/canonical): the canonical half, checked per page.
+- [social/og-url-match](/rules/onpage/og-url-match): an `og:url` that disagrees with the canonical.
 - [schema/coverage-outlier](/rules/schema/coverage-outlier): a page that lacks the structured data its siblings carry.
 - [crawl/robots-meta-conflict](/rules/crawl/robots-meta-conflict): noindex on a page robots.txt already blocks, so nobody reads it.
 - [crawl/all-noindex-pages](/rules/crawl/all-noindex-pages): the full list of blocked pages.

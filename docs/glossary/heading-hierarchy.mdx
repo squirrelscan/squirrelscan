@@ -20,7 +20,7 @@ A screen reader user can list a page's headings and jump between them, so the ou
 
 ## How squirrelscan checks it
 
-[a11y/heading-order](/rules/a11y/heading-order) reads every heading in document order and warns when one is more than a level deeper than the one before, listing each skip as `H3 after H1`. The first heading on the page never counts as a skip. [content/heading-hierarchy](/rules/content/heading-hierarchy) also warns on skipped levels and on empty headings, and notes headings over 70 characters and repeated heading text at info level. [a11y/empty-heading](/rules/a11y/empty-heading) warns on a heading with no text, no label and no image alt, skipping headings that are hidden from the accessibility tree. [core/h1](/rules/core/h1) fails a page with no `<h1>` and warns on more than one, or on an empty one.
+[a11y/heading-order](/rules/a11y/heading-order) reads every heading in document order and warns when one is more than a level deeper than the one before, listing each skip as `H3 after H1`. The first heading on the page never counts as a skip. [content/heading-hierarchy](/rules/content/heading-hierarchy) also warns on skipped levels and on empty headings, and notes headings over 70 characters and repeated heading text at info level. [a11y/empty-heading](/rules/a11y/empty-heading) warns on a heading with no text, no label and no image alt, skipping headings that are hidden from the accessibility tree. [core/h1](/rules/onpage/h1) fails a page with no `<h1>` and warns on more than one, or on an empty one.
 
 All four read the HTML the server sent, so headings rendered by JavaScript are only seen when browser rendering is on.
 
@@ -31,7 +31,7 @@ All four read the HTML the server sent, so headings rendered by JavaScript are o
 | [Skipped heading levels: h1 to h3 and other outline problems](/rules/content/heading-hierarchy) | Headings are the page's outline, and a skipped level breaks it for anyone navigating by structure. squirrel checks order, emptiness, length and repeats. | warning |
 | [Heading order: why skipping from h1 to h3 matters](/rules/a11y/heading-order) | Screen reader users navigate by heading level, and a skipped level makes the outline harder to follow. squirrel checks document order on every page. | warning |
 | [Empty headings: what counts as empty and how to check](/rules/a11y/empty-heading) | A heading with no text still shows up in the screen reader outline, as a blank entry. squirrel flags every one on every page. | warning |
-| [Missing or multiple H1: what squirrel expects on a page](/rules/core/h1) | A page with no H1, more than one, or an empty one. squirrel checks the heading on every crawled page. | error |
+| [Missing or multiple H1: what squirrel expects on a page](/rules/onpage/h1) | A page with no H1, more than one, or an empty one. squirrel checks the heading on every crawled page. | error |
 
 {/* glossary:rules:end */}
 
@@ -46,7 +46,7 @@ Choose each level from its place in the outline, and set the size in CSS:
 <h2>Frequently asked questions</h2>
 ```
 
-Two components stacked on one page often skip a level at the seam. Pass the starting level into the component as a prop ([the heading order fix](/rules/a11y/heading-order#how-to-fix-it)). Turn a heading used only for styling into a `<div>` or `<p>` ([the empty heading fix](/rules/a11y/empty-heading#how-to-fix-it)). Give each page one `<h1>` at the top of the main content. A logo in an `<h1>` in the site header belongs to the site, not the page ([the h1 fix](/rules/core/h1#how-to-fix-it)).
+Two components stacked on one page often skip a level at the seam. Pass the starting level into the component as a prop ([the heading order fix](/rules/a11y/heading-order#how-to-fix-it)). Turn a heading used only for styling into a `<div>` or `<p>` ([the empty heading fix](/rules/a11y/empty-heading#how-to-fix-it)). Give each page one `<h1>` at the top of the main content. A logo in an `<h1>` in the site header belongs to the site, not the page ([the h1 fix](/rules/onpage/h1#how-to-fix-it)).
 
 ## Run the check
 

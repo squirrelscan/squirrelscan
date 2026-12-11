@@ -60,7 +60,7 @@ Add JSON-LD that matches what the page is.
 </script>
 ```
 
-- **Product pages**: `Product` with `name`, `image` and `offers`, for product rich results. [schema/product](/rules/schema/product) then checks the details.
+- **Product pages**: `Product` with `name`, `image` and `offers`, for product rich results. [schema/product](/rules/commerce/product) then checks the details.
 - **Articles and blog posts**: `Article` or `BlogPosting` with `headline`, `author` and `datePublished`. [schema/article](/rules/schema/article) checks those.
 - **Listings and collections**: `CollectionPage` or `ItemList`, ideally with a `BreadcrumbList`.
 - **Documentation**: `TechArticle`, `HowTo` or `FAQPage`.
@@ -119,7 +119,7 @@ enable = ["schema/expected-type"]
 ## Related rules
 
 - [schema/coverage-outlier](/rules/schema/coverage-outlier): pages missing markup that the rest of their page type carries. That rule compares a page with its siblings; this one compares it with what its type should declare.
-- [schema/product](/rules/schema/product): the required properties of a `Product` that is declared.
+- [schema/product](/rules/commerce/product): the required properties of a `Product` that is declared.
 - [schema/article](/rules/schema/article): the required properties of an `Article` that is declared.
 - [schema/breadcrumb](/rules/schema/breadcrumb): the trail on a page that has no `BreadcrumbList`, read from the classifier's breadcrumbs section.
 

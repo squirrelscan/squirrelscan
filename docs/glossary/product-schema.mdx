@@ -20,13 +20,13 @@ Product markup is what lets a result show a price, stock status or star rating, 
 
 ## How squirrelscan checks it
 
-[schema/product](/rules/schema/product) finds the page's `Product` node, including one inside an `@graph`, and warns when `name` or `image` is missing. That is squirrelscan's own required set, not Google's. It notes at info level a product with no `offers`, and warns when the first offer lacks a price or availability. Each test is for a truthy value, so a price of `0` reads as missing. [schema/review](/rules/schema/review) checks that an `AggregateRating` has a `ratingValue` and a `ratingCount` or `reviewCount`, and that each `Review` has an author and a rating. [schema/rating-scope](/rules/schema/rating-scope) warns when the rating is not visible on the page. A known review widget such as Trustpilot or Yotpo on the page counts as visible.
+[schema/product](/rules/commerce/product) finds the page's `Product` node, including one inside an `@graph`, and warns when `name` or `image` is missing. That is squirrelscan's own required set, not Google's. It notes at info level a product with no `offers`, and warns when the first offer lacks a price or availability. Each test is for a truthy value, so a price of `0` reads as missing. [schema/review](/rules/schema/review) checks that an `AggregateRating` has a `ratingValue` and a `ratingCount` or `reviewCount`, and that each `Review` has an author and a rating. [schema/rating-scope](/rules/schema/rating-scope) warns when the rating is not visible on the page. A known review widget such as Trustpilot or Yotpo on the page counts as visible.
 
 {/* glossary:rules:start */}
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Product schema: name, image, offers and review checks](/rules/schema/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning |
+| [Product schema: name, image, offers and review checks](/rules/commerce/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning |
 | [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review) | Rating markup missing ratingValue or a review count, and Review nodes with no author or reviewRating. squirrel checks both shapes. | warning |
 | [AggregateRating on the wrong page: visible and on-topic](/rules/schema/rating-scope) | A sitewide star rating stamped on privacy, terms and blog pages, or one no reader can see. squirrel flags both as policy risks. | warning |
 
@@ -53,7 +53,7 @@ Generate the markup from the same data that renders the page:
 </script>
 ```
 
-Keep price and availability in step with what a shopper sees ([the product fix](/rules/schema/product#how-to-fix-it)). Put the rating on the product it rates and print the same numbers on the page ([the review fix](/rules/schema/review#how-to-fix-it), [the rating scope fix](/rules/schema/rating-scope#how-to-fix-it)). Validate the result in Google's Rich Results Test.
+Keep price and availability in step with what a shopper sees ([the product fix](/rules/commerce/product#how-to-fix-it)). Put the rating on the product it rates and print the same numbers on the page ([the review fix](/rules/schema/review#how-to-fix-it), [the rating scope fix](/rules/schema/rating-scope#how-to-fix-it)). Validate the result in Google's Rich Results Test.
 
 ## Run the check
 

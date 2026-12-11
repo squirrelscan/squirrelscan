@@ -38,7 +38,7 @@ Name the subject instead of opening with "It" or "This", and keep the first sent
 
 ## Citability in the Agents section
 
-The signals an answer engine weighs for trust and recency already have their own rules: [eeat/content-dates](/rules/eeat/content-dates), [content/freshness](/rules/content/freshness), [content/date-agreement](/rules/content/date-agreement), [eeat/author-byline](/rules/eeat/author-byline), [eeat/author-expertise](/rules/eeat/author-expertise) and [eeat/citations](/rules/eeat/citations). The Agents section of the console, text, markdown and HTML reports prints one line that links to each of them with its status (`ok`, `issues` with the rule id, or `not checked`). The findings are not repeated there, and the line never touches the score.
+The signals an answer engine weighs for trust and recency already have their own rules: [eeat/content-dates](/rules/trust/content-dates), [content/freshness](/rules/content/freshness), [content/date-agreement](/rules/content/date-agreement), [eeat/author-byline](/rules/trust/author-byline), [eeat/author-expertise](/rules/trust/author-expertise) and [eeat/citations](/rules/trust/citations). The Agents section of the console, text, markdown and HTML reports prints one line that links to each of them with its status (`ok`, `issues` with the rule id, or `not checked`). The findings are not repeated there, and the line never touches the score.
 
 | | |
 |---|---|
@@ -93,7 +93,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 - [ax/token-weight](/rules/ax/token-weight): the token cost of a page for an agent.
 - [ax/content-without-js](/rules/ax/content-without-js): content an agent never receives because it renders client-side.
-- [eeat/citations](/rules/eeat/citations): links from your page to authoritative sources.
+- [eeat/citations](/rules/trust/citations): links from your page to authoritative sources.
 - [content/heading-hierarchy](/rules/content/heading-hierarchy): the heading structure the question headings sit in.
 
 Agent experience findings ship in every audit next to the SEO, performance and security rules. See [Generative engine optimization](https://squirrelscan.com/learn/generative-engine-optimization) for how an agent works through a report.

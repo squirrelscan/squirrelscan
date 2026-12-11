@@ -37,7 +37,7 @@ Severity for the rule is warning, weight 5. The rule is skipped on soft 404 page
 
 ### How it relates to other rules
 
-This rule only reports a placeholder that is on the page. A missing contact page, phone number or address is still reported by [eeat/contact-page](/rules/eeat/contact-page) and [eeat/physical-address](/rules/eeat/physical-address), and this rule never emits an absence finding, so one missing real address is not reported twice.
+This rule only reports a placeholder that is on the page. A missing contact page, phone number or address is still reported by [eeat/contact-page](/rules/trust/contact-page) and [eeat/physical-address](/rules/trust/physical-address), and this rule never emits an absence finding, so one missing real address is not reported twice.
 
 ## How to fix it
 
@@ -82,7 +82,7 @@ enable = ["content/placeholder-contact"]
 
 - [content/placeholder-text](/rules/content/placeholder-text): filler copy and unrendered template syntax, the same unfinished template in the page's prose.
 - [content/placeholder-media](/rules/content/placeholder-media): placeholder images and camera-default alt text.
-- [eeat/contact-page](/rules/eeat/contact-page) and [eeat/physical-address](/rules/eeat/physical-address): contact details that are missing, which this rule never reports.
+- [eeat/contact-page](/rules/trust/contact-page) and [eeat/physical-address](/rules/trust/physical-address): contact details that are missing, which this rule never reports.
 
 {/* glossary:backlinks:start */}
 

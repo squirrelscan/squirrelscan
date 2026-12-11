@@ -23,7 +23,7 @@ The selectors are `img[src]`, `script[src]`, `link[href]`, `iframe[src]`, `video
 
 ### Only elements that fetch a resource count
 
-A `<link>` is reported only when its `rel` makes the browser fetch something: `stylesheet`, `modulepreload`, `preload`, `prefetch`, `manifest` and the icon relations. `<link rel="canonical">`, `rel="alternate"` (hreflang and feed links) and other metadata links are not fetched, so an `http://` URL there is not mixed content. Fix those for other reasons, such as [canonical](/rules/core/canonical) hygiene.
+A `<link>` is reported only when its `rel` makes the browser fetch something: `stylesheet`, `modulepreload`, `preload`, `prefetch`, `manifest` and the icon relations. `<link rel="canonical">`, `rel="alternate"` (hreflang and feed links) and other metadata links are not fetched, so an `http://` URL there is not mixed content. Fix those for other reasons, such as [canonical](/rules/onpage/canonical) hygiene.
 
 ### Potentially blocked or potentially upgraded
 
@@ -103,7 +103,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/https](/rules/security/https): whether the page itself is HTTPS before its subresources matter.
 - [links/https-downgrade](/rules/links/https-downgrade): navigation links, rather than subresources, that point at `http://`.
 - [security/sri](/rules/security/sri): integrity hashes for the cross-origin assets that remain.
-- [images/broken-images](/rules/images/broken-images): images that fail to load, which is how blocked mixed content usually surfaces.
+- [images/broken-images](/rules/media/broken-images): images that fail to load, which is how blocked mixed content usually surfaces.
 
 Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 

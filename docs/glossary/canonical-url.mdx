@@ -20,18 +20,18 @@ When one page is reachable at several URLs, links and other signals split betwee
 
 ## How squirrelscan checks it
 
-[core/canonical](/rules/core/canonical) checks every page for a canonical, requires an absolute URL, and notes at info level when it points somewhere other than the page itself. [core/canonical-header](/rules/core/canonical-header) compares a `Link: rel="canonical"` header with the HTML tag. [core/canonical-form-drift](/rules/core/canonical-form-drift) looks across the site for canonicals that disagree on scheme, `www`, trailing slash or tracking parameters, once at least 10 comparable pages give a norm. [crawl/canonical-chain](/rules/crawl/canonical-chain) flags a canonical that names a URL the crawl saw redirect, or that looks like a redirect URL. [crawl/pagination](/rules/crawl/pagination) warns when page 2 or later canonicalises to an unpaginated URL. [social/og-url-match](/rules/social/og-url-match) checks that `og:url` matches the canonical.
+[core/canonical](/rules/onpage/canonical) checks every page for a canonical, requires an absolute URL, and notes at info level when it points somewhere other than the page itself. [core/canonical-header](/rules/onpage/canonical-header) compares a `Link: rel="canonical"` header with the HTML tag. [core/canonical-form-drift](/rules/onpage/canonical-form-drift) looks across the site for canonicals that disagree on scheme, `www`, trailing slash or tracking parameters, once at least 10 comparable pages give a norm. [crawl/canonical-chain](/rules/crawl/canonical-chain) flags a canonical that names a URL the crawl saw redirect, or that looks like a redirect URL. [crawl/pagination](/rules/crawl/pagination) warns when page 2 or later canonicalises to an unpaginated URL. [social/og-url-match](/rules/onpage/og-url-match) checks that `og:url` matches the canonical.
 
 {/* glossary:rules:start */}
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [rel=canonical: presence, absolute form and self-reference](/rules/core/canonical) | A page with no canonical link, a relative one, or one that points somewhere else. squirrel checks every crawled page. | error |
-| [Link rel=canonical header vs the HTML tag: the mismatch](/rules/core/canonical-header) | A page declaring one canonical in an HTTP header and a different one in the markup. squirrel parses the header and compares. | warning |
-| [Canonicals in two forms: www, scheme and trailing slash](/rules/core/canonical-form-drift) | Half the site canonicalising to www and half to the apex domain. squirrel compares four form axes across the crawl. | warning |
+| [rel=canonical: presence, absolute form and self-reference](/rules/onpage/canonical) | A page with no canonical link, a relative one, or one that points somewhere else. squirrel checks every crawled page. | error |
+| [Link rel=canonical header vs the HTML tag: the mismatch](/rules/onpage/canonical-header) | A page declaring one canonical in an HTTP header and a different one in the markup. squirrel parses the header and compares. | warning |
+| [Canonicals in two forms: www, scheme and trailing slash](/rules/onpage/canonical-form-drift) | Half the site canonicalising to www and half to the apex domain. squirrel compares four form axes across the crawl. | warning |
 | [Canonical URL resolves through a redirect: how to spot it](/rules/crawl/canonical-chain) | A canonical that redirects sends search engines on an extra hop before the real URL. squirrel checks the tag against the page's own redirect chain. | warning |
 | [Pagination canonicals: why page 2 is not page 1](/rules/crawl/pagination) | Canonicalizing every paginated page to page 1 hides the rest of the sequence. squirrel detects paginated URLs and checks where their canonical points. | info |
-| [og:url versus canonical: why they should be the same URL](/rules/social/og-url-match) | When og:url and the canonical disagree, share counts split across two addresses. squirrel normalises both and compares them. | warning |
+| [og:url versus canonical: why they should be the same URL](/rules/onpage/og-url-match) | When og:url and the canonical disagree, share counts split across two addresses. squirrel normalises both and compares them. | warning |
 
 {/* glossary:rules:end */}
 
@@ -44,7 +44,7 @@ Build the canonical from one function, from the route, and render it everywhere 
 <meta property="og:url" content="https://example.com/guides/build-cache" />
 ```
 
-Use the final URL that answers 200 with no redirect ([the canonical fix](/rules/core/canonical#how-to-fix-it), [the chain fix](/rules/crawl/canonical-chain#how-to-fix-it)). Pick one scheme, one host and one slash convention per section ([the drift fix](/rules/core/canonical-form-drift#how-to-fix-it)). Give each paginated page a canonical that points at itself ([the pagination fix](/rules/crawl/pagination#how-to-fix-it)). Stop a CDN from adding a `Link` header that disagrees with the markup ([the header fix](/rules/core/canonical-header#how-to-fix-it)).
+Use the final URL that answers 200 with no redirect ([the canonical fix](/rules/onpage/canonical#how-to-fix-it), [the chain fix](/rules/crawl/canonical-chain#how-to-fix-it)). Pick one scheme, one host and one slash convention per section ([the drift fix](/rules/onpage/canonical-form-drift#how-to-fix-it)). Give each paginated page a canonical that points at itself ([the pagination fix](/rules/crawl/pagination#how-to-fix-it)). Stop a CDN from adding a `Link` header that disagrees with the markup ([the header fix](/rules/onpage/canonical-header#how-to-fix-it)).
 
 ## Run the check
 

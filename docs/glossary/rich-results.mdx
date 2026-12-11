@@ -20,7 +20,7 @@ A rich result carries more information than a plain link. The markup has to be h
 
 ## How squirrelscan checks it
 
-squirrelscan checks the markup against its own required sets, which do not always match Google's. [schema/product](/rules/schema/product) wants `name` and `image` and checks the offer's price and availability. [schema/review](/rules/schema/review) checks that an `AggregateRating` has a value and a count, and that each review has an author and a rating. [schema/breadcrumb](/rules/schema/breadcrumb) checks `BreadcrumbList` items and their numbering, [schema/video](/rules/schema/video) checks `VideoObject` properties and the ISO 8601 duration, and [schema/article](/rules/schema/article) wants `headline`, `author` and a valid `datePublished`. [schema/rating-scope](/rules/schema/rating-scope) warns when a rating is not visible anywhere on the page, or sits on a page such as a privacy policy that cannot be rated. [crawl/schema-noindex-conflict](/rules/crawl/schema-noindex-conflict) fails a page that carries rich-result types but cannot be indexed.
+squirrelscan checks the markup against its own required sets, which do not always match Google's. [schema/product](/rules/commerce/product) wants `name` and `image` and checks the offer's price and availability. [schema/review](/rules/schema/review) checks that an `AggregateRating` has a value and a count, and that each review has an author and a rating. [schema/breadcrumb](/rules/schema/breadcrumb) checks `BreadcrumbList` items and their numbering, [schema/video](/rules/schema/video) checks `VideoObject` properties and the ISO 8601 duration, and [schema/article](/rules/schema/article) wants `headline`, `author` and a valid `datePublished`. [schema/rating-scope](/rules/schema/rating-scope) warns when a rating is not visible anywhere on the page, or sits on a page such as a privacy policy that cannot be rated. [crawl/schema-noindex-conflict](/rules/crawl/schema-noindex-conflict) fails a page that carries rich-result types but cannot be indexed.
 
 None of the rules can tell you whether Google will show a rich result. Google's Rich Results Test checks eligibility for its features, and even a pass is no guarantee.
 
@@ -28,7 +28,7 @@ None of the rules can tell you whether Google will show a rich result. Google's 
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Product schema: name, image, offers and review checks](/rules/schema/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning |
+| [Product schema: name, image, offers and review checks](/rules/commerce/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning |
 | [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review) | Rating markup missing ratingValue or a review count, and Review nodes with no author or reviewRating. squirrel checks both shapes. | warning |
 | [BreadcrumbList schema: positions, names and what breaks](/rules/schema/breadcrumb) | Breadcrumb markup with no itemListElement, items missing position or name, or positions out of order, and a visible trail with no markup at all. squirrel checks every non-homepage URL. | warning |
 | [VideoObject schema: required props and duration format](/rules/schema/video) | A page with an embedded video and no VideoObject markup, or markup missing thumbnailUrl, uploadDate or an ISO 8601 duration. squirrel checks both. | warning |
@@ -46,7 +46,7 @@ Mark up what the page shows, on the page it describes, and print the same number
 <p>Rated 4.7 out of 5 from 218 reviews</p>
 ```
 
-Attach a rating to the product or business it rates, not to the site ([the rating scope fix](/rules/schema/rating-scope#how-to-fix-it), [the review fix](/rules/schema/review#how-to-fix-it)). Keep prices and availability in step with the page ([the product fix](/rules/schema/product#how-to-fix-it)). Number breadcrumb positions from 1 as numbers ([the breadcrumb fix](/rules/schema/breadcrumb#how-to-fix-it)). Emit dates and durations from a formatter ([the article fix](/rules/schema/article#how-to-fix-it), [the video fix](/rules/schema/video#how-to-fix-it)). Decide whether a noindexed page should rank or lose its markup ([the noindex fix](/rules/crawl/schema-noindex-conflict#how-to-fix-it)).
+Attach a rating to the product or business it rates, not to the site ([the rating scope fix](/rules/schema/rating-scope#how-to-fix-it), [the review fix](/rules/schema/review#how-to-fix-it)). Keep prices and availability in step with the page ([the product fix](/rules/commerce/product#how-to-fix-it)). Number breadcrumb positions from 1 as numbers ([the breadcrumb fix](/rules/schema/breadcrumb#how-to-fix-it)). Emit dates and durations from a formatter ([the article fix](/rules/schema/article#how-to-fix-it), [the video fix](/rules/schema/video#how-to-fix-it)). Decide whether a noindexed page should rank or lose its markup ([the noindex fix](/rules/crawl/schema-noindex-conflict#how-to-fix-it)).
 
 ## Run the check
 

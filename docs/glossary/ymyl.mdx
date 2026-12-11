@@ -20,14 +20,14 @@ A wrong answer about a recipe wastes a dinner. A wrong answer about a dosage, a 
 
 ## How squirrelscan checks it
 
-[eeat/ymyl-detection](/rules/eeat/ymyl-detection) scans each page's title, meta description and URL path, not the body, for keywords in three groups: health terms such as `symptoms` and `medication`, finance terms such as `mortgage` and `tax`, and legal terms such as `lawsuit` and `custody`. It reports at info level how many pages match each group. A keyword match is a prompt to look, not a classification: a page that mentions `credit` for an unrelated reason is counted. [eeat/disclaimers](/rules/eeat/disclaimers) looks for a dedicated disclaimer or disclosure page by URL, such as `/medical-disclaimer` or `/affiliate-disclosure`. It runs on sites the audit classifies as YMYL, and an inline disclaimer at the top of an article is not detected.
+[eeat/ymyl-detection](/rules/trust/ymyl-detection) scans each page's title, meta description and URL path, not the body, for keywords in three groups: health terms such as `symptoms` and `medication`, finance terms such as `mortgage` and `tax`, and legal terms such as `lawsuit` and `custody`. It reports at info level how many pages match each group. A keyword match is a prompt to look, not a classification: a page that mentions `credit` for an unrelated reason is counted. [eeat/disclaimers](/rules/trust/disclaimers) looks for a dedicated disclaimer or disclosure page by URL, such as `/medical-disclaimer` or `/affiliate-disclosure`. It runs on sites the audit classifies as YMYL, and an inline disclaimer at the top of an article is not detected.
 
 {/* glossary:rules:start */}
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [YMYL content: what it is and how squirrel detects it](/rules/eeat/ymyl-detection) | Health, finance and legal content is held to a higher standard. squirrel classifies the crawl by keyword and reports which categories it found. | info |
-| [Disclaimers on YMYL content: what to say and where](/rules/eeat/disclaimers) | Health, finance and legal content needs to say what it is not. squirrel looks for a dedicated disclaimer page by its URL. | info |
+| [YMYL content: what it is and how squirrel detects it](/rules/trust/ymyl-detection) | Health, finance and legal content is held to a higher standard. squirrel classifies the crawl by keyword and reports which categories it found. | info |
+| [Disclaimers on YMYL content: what to say and where](/rules/trust/disclaimers) | Health, finance and legal content needs to say what it is not. squirrel looks for a dedicated disclaimer page by its URL. | info |
 
 {/* glossary:rules:end */}
 
@@ -42,7 +42,7 @@ Where the categories are right, apply the stricter standard to those sections. P
 </p>
 ```
 
-Publish a disclaimer page and link it from the footer as well ([the disclaimer fix](/rules/eeat/disclaimers#how-to-fix-it)). Name authors with relevant credentials, cite sources a reader can check, and show a visible review date ([the YMYL fix](/rules/eeat/ymyl-detection#how-to-fix-it)). Where the keyword scan caught an incidental mention, there is nothing to fix.
+Publish a disclaimer page and link it from the footer as well ([the disclaimer fix](/rules/trust/disclaimers#how-to-fix-it)). Name authors with relevant credentials, cite sources a reader can check, and show a visible review date ([the YMYL fix](/rules/trust/ymyl-detection#how-to-fix-it)). Where the keyword scan caught an incidental mention, there is nothing to fix.
 
 ## Run the check
 

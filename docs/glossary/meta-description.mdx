@@ -20,7 +20,7 @@ When Google does use it, the description is the pitch: the text a searcher reads
 
 ## How squirrelscan checks it
 
-[core/meta-description](/rules/core/meta-description) fails a page with no description and warns when it is shorter than 120 or longer than 160 characters, both configurable. It counts characters of the parsed value. [content/duplicate-description](/rules/content/duplicate-description) groups pages by description, trimmed and lowercased, and reports every description shared by more than one page.
+[core/meta-description](/rules/onpage/meta-description) fails a page with no description and warns when it is shorter than 120 or longer than 160 characters, both configurable. It counts characters of the parsed value. [content/duplicate-description](/rules/content/duplicate-description) groups pages by description, trimmed and lowercased, and reports every description shared by more than one page.
 
 Both rules leave out pages marked `noindex` on a site that is itself indexed, because their descriptions never appear in results. On a staging host that is noindex everywhere, every page is checked. The duplicate check also treats reciprocal hreflang alternates in one language as one page when neither canonicalises elsewhere, so `en-gb` and `en-us` versions can share text.
 
@@ -28,7 +28,7 @@ Both rules leave out pages marked `noindex` on a site that is itself indexed, be
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Meta description length: the 120 to 160 character range](/rules/core/meta-description) | A page with no meta description, or one outside 120 to 160 characters. squirrel measures it on every crawled page. | error |
+| [Meta description length: the 120 to 160 character range](/rules/onpage/meta-description) | A page with no meta description, or one outside 120 to 160 characters. squirrel measures it on every crawled page. | error |
 | [Duplicate meta descriptions across pages](/rules/content/duplicate-description) | One description reused across a section describes none of those pages well. squirrel groups every crawled page by its meta description. | warning |
 
 {/* glossary:rules:end */}
@@ -44,7 +44,7 @@ Write one per page, about that page:
 />
 ```
 
-Where a section has too many pages to write by hand, generate the description from each page's own content rather than reusing one string ([the duplicate fix](/rules/content/duplicate-description#how-to-fix-it)). Leaving a page with nothing distinct to say without a description is defensible, since Google then picks text from the page, but the rule still reports it as missing ([the description fix](/rules/core/meta-description#how-to-fix-it)).
+Where a section has too many pages to write by hand, generate the description from each page's own content rather than reusing one string ([the duplicate fix](/rules/content/duplicate-description#how-to-fix-it)). Leaving a page with nothing distinct to say without a description is defensible, since Google then picks text from the page, but the rule still reports it as missing ([the description fix](/rules/onpage/meta-description#how-to-fix-it)).
 
 ## Run the check
 

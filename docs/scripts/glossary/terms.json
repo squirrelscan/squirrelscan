@@ -3247,7 +3247,7 @@
         "https://schema.org/LocalBusiness",
         "https://datatracker.ietf.org/doc/html/draft-daviel-html-geo-tag-07"
       ],
-      "grounding_note": "GSC shows 'geo placename' and 'geo meta tags' queries on /rules/local/geo-meta: this term disambiguates from GEO.",
+      "grounding_note": "GSC shows 'geo placename' and 'geo meta tags' queries on /rules/onpage/geo-meta: this term disambiguates from GEO.",
       "batch": "1-ax-geo"
     },
     {

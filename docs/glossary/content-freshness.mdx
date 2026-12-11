@@ -20,7 +20,7 @@ Fresh is not the same as recent. Google's helpful content guide lists, among the
 
 ## How squirrelscan checks it
 
-[content/freshness](/rules/content/freshness) notes which date signals a page has: a `Last-Modified` header, schema dates, `<time datetime>` elements and Open Graph article dates. It reports at info level when there are none. [eeat/content-dates](/rules/eeat/content-dates) measures the share of content pages with a published date and with a modified date, from schema or visible date markup, and warns when published-date coverage is below 80%. [content/date-agreement](/rules/content/date-agreement) compares the visible date with the schema dates on the node that describes the page, and warns when they disagree beyond a tolerance, or when an article has a schema date but shows the reader none. [content/stale-copyright](/rules/content/stale-copyright) reads the footer only and warns when its copyright year is behind the current one. [crawl/sitemap-lastmod-drift](/rules/crawl/sitemap-lastmod-drift) compares each URL's sitemap `lastmod` with the page's own date.
+[content/freshness](/rules/content/freshness) notes which date signals a page has: a `Last-Modified` header, schema dates, `<time datetime>` elements and Open Graph article dates. It reports at info level when there are none. [eeat/content-dates](/rules/trust/content-dates) measures the share of content pages with a published date and with a modified date, from schema or visible date markup, and warns when published-date coverage is below 80%. [content/date-agreement](/rules/content/date-agreement) compares the visible date with the schema dates on the node that describes the page, and warns when they disagree beyond a tolerance, or when an article has a schema date but shows the reader none. [content/stale-copyright](/rules/content/stale-copyright) reads the footer only and warns when its copyright year is behind the current one. [crawl/sitemap-lastmod-drift](/rules/crawl/sitemap-lastmod-drift) compares each URL's sitemap `lastmod` with the page's own date.
 
 squirrelscan does not judge whether content is out of date. It checks whether the dates are present and agree.
 
@@ -29,7 +29,7 @@ squirrelscan does not judge whether content is out of date. It checks whether th
 | Rule | What it flags | Severity |
 |---|---|---|
 | [Freshness signals: the dates a page publishes about itself](/rules/content/freshness) | squirrel inventories the date signals on a page: the Last-Modified header, schema dates, time elements and Open Graph article dates. | info |
-| [datePublished and dateModified across content pages](/rules/eeat/content-dates) | Undated content leaves a reader guessing whether it is current. squirrel measures how much of your content carries each date. | warning |
+| [datePublished and dateModified across content pages](/rules/trust/content-dates) | Undated content leaves a reader guessing whether it is current. squirrel measures how much of your content carries each date. | warning |
 | [Visible date disagrees with schema: which date is wrong](/rules/content/date-agreement) | A page states its date in several places and presence checks pass as soon as one exists. squirrel compares the byline, the schema and the URL year. | warning |
 | [Footer copyright year behind the current year](/rules/content/stale-copyright) | An old year in the footer is the cheapest signal that a site is abandoned. squirrel reads the footer only, so dated body copy is left alone. | warning |
 | [Sitemap lastmod disagrees with the page's dateModified](/rules/crawl/sitemap-lastmod-drift) | When lastmod and the page's own dateModified disagree, one of them is wrong. squirrel compares them per URL and separates the two directions. | warning |
@@ -44,7 +44,7 @@ Drive every date from one content timestamp, and show it:
 <time datetime="2026-03-12">12 March 2026</time>
 ```
 
-Put the same value in the Article schema, and move `dateModified` only when the content changes substantially ([the freshness fix](/rules/content/freshness#how-to-fix-it), [the dates fix](/rules/eeat/content-dates#how-to-fix-it)). When the byline and the schema disagree, find the field each one renders from ([the agreement fix](/rules/content/date-agreement#how-to-fix-it)). Render the footer year at build time or use a range ([the copyright fix](/rules/content/stale-copyright#how-to-fix-it)), and take sitemap `lastmod` from the same timestamp ([the drift fix](/rules/crawl/sitemap-lastmod-drift#how-to-fix-it)).
+Put the same value in the Article schema, and move `dateModified` only when the content changes substantially ([the freshness fix](/rules/content/freshness#how-to-fix-it), [the dates fix](/rules/trust/content-dates#how-to-fix-it)). When the byline and the schema disagree, find the field each one renders from ([the agreement fix](/rules/content/date-agreement#how-to-fix-it)). Render the footer year at build time or use a range ([the copyright fix](/rules/content/stale-copyright#how-to-fix-it)), and take sitemap `lastmod` from the same timestamp ([the drift fix](/rules/crawl/sitemap-lastmod-drift#how-to-fix-it)).
 
 ## Run the check
 

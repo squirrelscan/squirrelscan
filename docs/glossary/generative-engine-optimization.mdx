@@ -22,7 +22,7 @@ An answer engine quotes what its crawlers could fetch and read. A page they are 
 
 ## How squirrelscan checks it
 
-No squirrelscan rule measures GEO, and no audit can tell you whether an answer engine will cite a page. The rules below check the preconditions: whether AI crawlers and fetchers can reach the page, whether the text is in the raw HTML, whether the site offers a curated entry point, and whether its structured data parses. [LLM parsability](/rules/ai/llm-parsability) is a cloud rule that scores how reliably a language model reads each page; it is not a ranking factor.
+No squirrelscan rule measures GEO, and no audit can tell you whether an answer engine will cite a page. The rules below check the preconditions: whether AI crawlers and fetchers can reach the page, whether the text is in the raw HTML, whether the site offers a curated entry point, and whether its structured data parses. [LLM parsability](/rules/ax/llm-parsability) is a cloud rule that scores how reliably a language model reads each page; it is not a ranking factor.
 
 {/* glossary:rules:start */}
 
@@ -31,7 +31,7 @@ No squirrelscan rule measures GEO, and no audit can tell you whether an answer e
 | [AI crawlers in robots.txt: which bots you block, by class](/rules/ax/ai-crawlers) | robots.txt blocking Claude-User or PerplexityBot alongside the training bots. squirrel classifies all 24 known AI crawlers and names what each block costs. | warning |
 | [Content that needs JavaScript: invisible to raw-HTML agents](/rules/ax/content-without-js) | Most of a page's text arriving only after JavaScript runs. squirrel compares the raw HTML against the rendered DOM and reports the gap. | info |
 | [llms.txt: what the file is and how squirrel validates it](/rules/ax/llms-txt) | No /llms.txt at the root, an SPA fallback served in its place, or a file with no H1 and no links. squirrel checks the file and its format. | info |
-| [LLM parsability score: what it measures and how to raise it](/rules/ai/llm-parsability) | A page a language model reads badly, scored under 70 out of 100. squirrel scores every crawled page and names the ones below the mark. | info |
+| [LLM parsability score: what it measures and how to raise it](/rules/ax/llm-parsability) | A page a language model reads badly, scored under 70 out of 100. squirrel scores every crawled page and names the ones below the mark. | info |
 | [Invalid JSON-LD syntax: what breaks it and how to fix](/rules/schema/json-ld-valid) | A structured data block that will not parse, or parses but omits properties schema.org requires. squirrel names the exact type and property. | warning |
 | [Blocking AI agents at the edge: what robots.txt hides](/rules/ax/agent-blocking) | A WAF or bot-management rule serving GPTBot or Claude-User a challenge the browser never sees. squirrel probes the homepage as a browser, GPTBot and Claude-User, and every AI token on request. | error |
 

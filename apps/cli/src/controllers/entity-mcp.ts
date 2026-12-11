@@ -10,16 +10,17 @@
 // the store the same questions a second way. Two paths to one answer is two
 // places for it to be wrong.
 
-import type {
-  EntityMap,
-  EntityMapNode,
-} from "@squirrelscan/core-contracts/entity-map";
+import { existsSync } from "node:fs";
 
 import {
   diffEntityMaps,
   jsonLdGeneratedIds,
   toJsonLd,
 } from "@squirrelscan/audit-engine/entity-map";
+import type {
+  EntityMap,
+  EntityMapNode,
+} from "@squirrelscan/core-contracts/entity-map";
 import {
   ENTITY_MCP_LIMITS,
   type EntityMcpEdge,
@@ -36,9 +37,8 @@ import {
   renderEntitiesMermaid,
   MERMAID_NODE_CAP,
 } from "@squirrelscan/report/entities-export";
-import { loadAllRules } from "@squirrelscan/rules";
+import { getDocsUrl, loadAllRules } from "@squirrelscan/rules";
 import { Effect } from "effect";
-import { existsSync } from "node:fs";
 
 import {
   listEntityMaps,
@@ -713,7 +713,7 @@ function buildFinding(
     severity: meta.severity,
     message: check.message,
     solution: meta.solution,
-    docsUrl: `https://docs.squirrelscan.com/rules/${ruleId}`,
+    docsUrl: getDocsUrl(ruleId),
     keys: keys.slice(0, ENTITY_MCP_LIMITS.findings),
     pages: pages.slice(0, ENTITY_MCP_LIMITS.entityPages),
     more: Math.max(0, keys.length - ENTITY_MCP_LIMITS.findings),

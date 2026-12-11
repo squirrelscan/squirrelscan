@@ -269,7 +269,7 @@
             "group": "Security",
             "pages": [
               "rules/security/index",
-              "rules/perf/js-libraries",
+              "rules/security/js-libraries",
               "rules/security/https",
               "rules/security/http-to-https",
               "rules/security/hsts",
@@ -358,48 +358,48 @@
               "rules/ax/api-discovery",
               "rules/ax/archive-indexing",
               "rules/ax/pay-per-crawl",
-              "rules/ai/llm-parsability",
-              "rules/ai/page-type-match",
-              "rules/ai/ai-content",
-              "rules/ai/site-metadata"
+              "rules/ax/llm-parsability",
+              "rules/ax/page-type-match",
+              "rules/ax/ai-content",
+              "rules/ax/site-metadata"
             ]
           },
           {
             "group": "On-page SEO",
             "pages": [
               "rules/onpage/index",
-              "rules/core/meta-title",
-              "rules/core/meta-description",
-              "rules/core/canonical",
-              "rules/core/canonical-header",
-              "rules/core/canonical-form-drift",
-              "rules/core/h1",
-              "rules/core/robots-meta",
-              "rules/core/nosnippet",
-              "rules/core/og-tags",
-              "rules/core/twitter-cards",
-              "rules/core/favicon",
-              "rules/core/title-unique",
-              "rules/core/doctype",
-              "rules/core/charset",
-              "rules/social/asset-divergence",
-              "rules/social/og-image-size",
-              "rules/social/og-url-match",
-              "rules/social/social-profiles",
-              "rules/social/share-buttons",
-              "rules/url/length",
-              "rules/url/slug-keywords",
-              "rules/url/hyphens",
-              "rules/url/lowercase",
-              "rules/url/trailing-slash",
-              "rules/url/parameters",
-              "rules/url/session-ids",
-              "rules/url/special-chars",
-              "rules/url/stop-words",
-              "rules/url/slug-convention",
-              "rules/local/nap-consistency",
-              "rules/local/geo-meta",
-              "rules/local/service-area"
+              "rules/onpage/meta-title",
+              "rules/onpage/meta-description",
+              "rules/onpage/canonical",
+              "rules/onpage/canonical-header",
+              "rules/onpage/canonical-form-drift",
+              "rules/onpage/h1",
+              "rules/onpage/robots-meta",
+              "rules/onpage/nosnippet",
+              "rules/onpage/og-tags",
+              "rules/onpage/twitter-cards",
+              "rules/onpage/favicon",
+              "rules/onpage/title-unique",
+              "rules/onpage/doctype",
+              "rules/onpage/charset",
+              "rules/onpage/asset-divergence",
+              "rules/onpage/og-image-size",
+              "rules/onpage/og-url-match",
+              "rules/onpage/social-profiles",
+              "rules/onpage/share-buttons",
+              "rules/onpage/length",
+              "rules/onpage/slug-keywords",
+              "rules/onpage/hyphens",
+              "rules/onpage/lowercase",
+              "rules/onpage/trailing-slash",
+              "rules/onpage/parameters",
+              "rules/onpage/session-ids",
+              "rules/onpage/special-chars",
+              "rules/onpage/stop-words",
+              "rules/onpage/slug-convention",
+              "rules/onpage/nap-consistency",
+              "rules/onpage/geo-meta",
+              "rules/onpage/service-area"
             ]
           },
           {
@@ -433,10 +433,10 @@
               "rules/crawl/single-page-site",
               "rules/crawl/rendered-signal-mismatch",
               "rules/crawl/server-errors",
-              "rules/i18n/lang-attribute",
-              "rules/i18n/hreflang",
-              "rules/i18n/hreflang-targets",
-              "rules/i18n/locale-mixing"
+              "rules/crawl/lang-attribute",
+              "rules/crawl/hreflang",
+              "rules/crawl/hreflang-targets",
+              "rules/crawl/locale-mixing"
             ]
           },
           {
@@ -537,59 +537,59 @@
               "rules/content/date-agreement",
               "rules/content/unrendered-markup",
               "rules/content/dev-leakage",
-              "rules/gaps/keywords",
-              "rules/gaps/content"
+              "rules/content/keywords",
+              "rules/content/content"
             ]
           },
           {
             "group": "Trust",
             "pages": [
               "rules/trust/index",
-              "rules/eeat/author-byline",
-              "rules/eeat/content-dates",
-              "rules/eeat/byline-consistency",
-              "rules/eeat/author-expertise",
-              "rules/eeat/citations",
-              "rules/eeat/authority-signals",
-              "rules/eeat/about-page",
-              "rules/eeat/editorial-policy",
-              "rules/eeat/contact-page",
-              "rules/eeat/physical-address",
-              "rules/eeat/privacy-policy",
-              "rules/eeat/terms-of-service",
-              "rules/eeat/trust-signals",
-              "rules/eeat/ymyl-detection",
-              "rules/eeat/disclaimers",
-              "rules/eeat/affiliate-disclosure",
-              "rules/legal/privacy-policy",
-              "rules/legal/cookie-consent",
-              "rules/legal/terms-of-service",
-              "rules/legal/subprocessor-disclosure"
+              "rules/trust/author-byline",
+              "rules/trust/content-dates",
+              "rules/trust/byline-consistency",
+              "rules/trust/author-expertise",
+              "rules/trust/citations",
+              "rules/trust/authority-signals",
+              "rules/trust/about-page",
+              "rules/trust/editorial-policy",
+              "rules/trust/contact-page",
+              "rules/trust/physical-address",
+              "rules/trust/privacy-policy",
+              "rules/trust/terms-of-service",
+              "rules/trust/trust-signals",
+              "rules/trust/ymyl-detection",
+              "rules/trust/disclaimers",
+              "rules/trust/affiliate-disclosure",
+              "rules/trust/legal-privacy-policy",
+              "rules/trust/cookie-consent",
+              "rules/trust/legal-terms-of-service",
+              "rules/trust/subprocessor-disclosure"
             ]
           },
           {
             "group": "Images and media",
             "pages": [
               "rules/media/index",
-              "rules/images/alt-text",
-              "rules/images/dimensions",
-              "rules/images/aspect-mismatch",
-              "rules/images/modern-format",
-              "rules/images/srcset",
-              "rules/images/lazy-loading",
-              "rules/images/filename-quality",
-              "rules/images/svg-inline",
-              "rules/images/broken-images",
-              "rules/images/figure-figcaption",
-              "rules/images/picture-element",
-              "rules/images/image-file-size",
-              "rules/images/responsive-size",
-              "rules/images/offscreen-lazy",
-              "rules/images/optimized",
-              "rules/images/hotlinked",
-              "rules/video/video-schema",
-              "rules/video/video-thumbnail",
-              "rules/video/video-accessible"
+              "rules/media/alt-text",
+              "rules/media/dimensions",
+              "rules/media/aspect-mismatch",
+              "rules/media/modern-format",
+              "rules/media/srcset",
+              "rules/media/lazy-loading",
+              "rules/media/filename-quality",
+              "rules/media/svg-inline",
+              "rules/media/broken-images",
+              "rules/media/figure-figcaption",
+              "rules/media/picture-element",
+              "rules/media/image-file-size",
+              "rules/media/responsive-size",
+              "rules/media/offscreen-lazy",
+              "rules/media/optimized",
+              "rules/media/hotlinked",
+              "rules/media/video-schema",
+              "rules/media/video-thumbnail",
+              "rules/media/video-accessible"
             ]
           },
           {
@@ -610,43 +610,43 @@
             "group": "Reliability",
             "pages": [
               "rules/reliability/index",
-              "rules/analytics/gtm-present",
-              "rules/analytics/duplicate-tags",
-              "rules/analytics/consent-mode",
+              "rules/reliability/gtm-present",
+              "rules/reliability/duplicate-tags",
+              "rules/reliability/consent-mode",
               "rules/reliability/broken-resources",
               "rules/reliability/broken-forms",
               "rules/reliability/js-errors",
-              "rules/integrity/template-discontinuity",
-              "rules/integrity/orphan-page",
-              "rules/integrity/chrome-outlier",
-              "rules/integrity/brand-impersonation",
-              "rules/integrity/obfuscated-script",
-              "rules/integrity/fake-auth-overlay",
-              "rules/integrity/seo-doorway",
-              "rules/integrity/cloaking",
-              "rules/integrity/kit-signature",
-              "rules/integrity/known-malicious-url",
-              "rules/security/form-https",
-              "rules/security/form-captcha",
-              "rules/security/password-form-get",
-              "rules/adblock/element-hiding",
-              "rules/adblock/blocked-links",
-              "rules/adblock/privacy-blocked"
+              "rules/reliability/template-discontinuity",
+              "rules/reliability/orphan-page",
+              "rules/reliability/chrome-outlier",
+              "rules/reliability/brand-impersonation",
+              "rules/reliability/obfuscated-script",
+              "rules/reliability/fake-auth-overlay",
+              "rules/reliability/seo-doorway",
+              "rules/reliability/cloaking",
+              "rules/reliability/kit-signature",
+              "rules/reliability/known-malicious-url",
+              "rules/reliability/form-https",
+              "rules/reliability/form-captcha",
+              "rules/reliability/password-form-get",
+              "rules/reliability/element-hiding",
+              "rules/reliability/blocked-links",
+              "rules/reliability/privacy-blocked"
             ]
           },
           {
             "group": "Commerce",
             "pages": [
               "rules/commerce/index",
-              "rules/schema/product",
-              "rules/ax/commerce-readiness"
+              "rules/commerce/product",
+              "rules/commerce/commerce-readiness"
             ]
           },
           {
             "group": "Domain and email trust",
             "pages": [
               "rules/domain-trust/index",
-              "rules/security/tls-certificate"
+              "rules/domain-trust/tls-certificate"
             ]
           }
         ]
@@ -924,53 +924,1563 @@
       "permanent": true
     },
     {
-      "source": "/rules/core",
-      "destination": "/rules/onpage",
+      "source": "/rules/adblock/blocked-links",
+      "destination": "/rules/reliability/blocked-links",
       "permanent": true
     },
     {
-      "source": "/rules/url",
-      "destination": "/rules/onpage",
+      "source": "/rules/adblock/blocked-links.md",
+      "destination": "/rules/reliability/blocked-links.md",
       "permanent": true
     },
     {
-      "source": "/rules/social",
-      "destination": "/rules/onpage",
+      "source": "/og/rules/adblock/blocked-links.png",
+      "destination": "/og/rules/reliability/blocked-links.png",
       "permanent": true
     },
     {
-      "source": "/rules/local",
-      "destination": "/rules/onpage",
+      "source": "/rules/adblock/element-hiding",
+      "destination": "/rules/reliability/element-hiding",
       "permanent": true
     },
     {
-      "source": "/rules/i18n",
-      "destination": "/rules/crawl",
+      "source": "/rules/adblock/element-hiding.md",
+      "destination": "/rules/reliability/element-hiding.md",
       "permanent": true
     },
     {
-      "source": "/rules/images",
-      "destination": "/rules/media",
+      "source": "/og/rules/adblock/element-hiding.png",
+      "destination": "/og/rules/reliability/element-hiding.png",
       "permanent": true
     },
     {
-      "source": "/rules/video",
-      "destination": "/rules/media",
+      "source": "/rules/adblock/privacy-blocked",
+      "destination": "/rules/reliability/privacy-blocked",
       "permanent": true
     },
     {
-      "source": "/rules/eeat",
-      "destination": "/rules/trust",
+      "source": "/rules/adblock/privacy-blocked.md",
+      "destination": "/rules/reliability/privacy-blocked.md",
       "permanent": true
     },
     {
-      "source": "/rules/legal",
-      "destination": "/rules/trust",
+      "source": "/og/rules/adblock/privacy-blocked.png",
+      "destination": "/og/rules/reliability/privacy-blocked.png",
       "permanent": true
     },
     {
-      "source": "/rules/integrity",
-      "destination": "/rules/reliability",
+      "source": "/rules/ai/ai-content",
+      "destination": "/rules/ax/ai-content",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/ai-content.md",
+      "destination": "/rules/ax/ai-content.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ai/ai-content.png",
+      "destination": "/og/rules/ax/ai-content.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/llm-parsability",
+      "destination": "/rules/ax/llm-parsability",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/llm-parsability.md",
+      "destination": "/rules/ax/llm-parsability.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ai/llm-parsability.png",
+      "destination": "/og/rules/ax/llm-parsability.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/page-type-match",
+      "destination": "/rules/ax/page-type-match",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/page-type-match.md",
+      "destination": "/rules/ax/page-type-match.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ai/page-type-match.png",
+      "destination": "/og/rules/ax/page-type-match.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/site-metadata",
+      "destination": "/rules/ax/site-metadata",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/site-metadata.md",
+      "destination": "/rules/ax/site-metadata.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ai/site-metadata.png",
+      "destination": "/og/rules/ax/site-metadata.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/consent-mode",
+      "destination": "/rules/reliability/consent-mode",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/consent-mode.md",
+      "destination": "/rules/reliability/consent-mode.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/analytics/consent-mode.png",
+      "destination": "/og/rules/reliability/consent-mode.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/duplicate-tags",
+      "destination": "/rules/reliability/duplicate-tags",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/duplicate-tags.md",
+      "destination": "/rules/reliability/duplicate-tags.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/analytics/duplicate-tags.png",
+      "destination": "/og/rules/reliability/duplicate-tags.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/gtm-present",
+      "destination": "/rules/reliability/gtm-present",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/gtm-present.md",
+      "destination": "/rules/reliability/gtm-present.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/analytics/gtm-present.png",
+      "destination": "/og/rules/reliability/gtm-present.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ax/commerce-readiness",
+      "destination": "/rules/commerce/commerce-readiness",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ax/commerce-readiness.md",
+      "destination": "/rules/commerce/commerce-readiness.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ax/commerce-readiness.png",
+      "destination": "/og/rules/commerce/commerce-readiness.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/canonical",
+      "destination": "/rules/onpage/canonical",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/canonical.md",
+      "destination": "/rules/onpage/canonical.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/canonical.png",
+      "destination": "/og/rules/onpage/canonical.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/canonical-form-drift",
+      "destination": "/rules/onpage/canonical-form-drift",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/canonical-form-drift.md",
+      "destination": "/rules/onpage/canonical-form-drift.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/canonical-form-drift.png",
+      "destination": "/og/rules/onpage/canonical-form-drift.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/canonical-header",
+      "destination": "/rules/onpage/canonical-header",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/canonical-header.md",
+      "destination": "/rules/onpage/canonical-header.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/canonical-header.png",
+      "destination": "/og/rules/onpage/canonical-header.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/charset",
+      "destination": "/rules/onpage/charset",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/charset.md",
+      "destination": "/rules/onpage/charset.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/charset.png",
+      "destination": "/og/rules/onpage/charset.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/doctype",
+      "destination": "/rules/onpage/doctype",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/doctype.md",
+      "destination": "/rules/onpage/doctype.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/doctype.png",
+      "destination": "/og/rules/onpage/doctype.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/favicon",
+      "destination": "/rules/onpage/favicon",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/favicon.md",
+      "destination": "/rules/onpage/favicon.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/favicon.png",
+      "destination": "/og/rules/onpage/favicon.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/h1",
+      "destination": "/rules/onpage/h1",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/h1.md",
+      "destination": "/rules/onpage/h1.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/h1.png",
+      "destination": "/og/rules/onpage/h1.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/meta-description",
+      "destination": "/rules/onpage/meta-description",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/meta-description.md",
+      "destination": "/rules/onpage/meta-description.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/meta-description.png",
+      "destination": "/og/rules/onpage/meta-description.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/meta-title",
+      "destination": "/rules/onpage/meta-title",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/meta-title.md",
+      "destination": "/rules/onpage/meta-title.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/meta-title.png",
+      "destination": "/og/rules/onpage/meta-title.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/nosnippet",
+      "destination": "/rules/onpage/nosnippet",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/nosnippet.md",
+      "destination": "/rules/onpage/nosnippet.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/nosnippet.png",
+      "destination": "/og/rules/onpage/nosnippet.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/og-tags",
+      "destination": "/rules/onpage/og-tags",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/og-tags.md",
+      "destination": "/rules/onpage/og-tags.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/og-tags.png",
+      "destination": "/og/rules/onpage/og-tags.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/robots-meta",
+      "destination": "/rules/onpage/robots-meta",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/robots-meta.md",
+      "destination": "/rules/onpage/robots-meta.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/robots-meta.png",
+      "destination": "/og/rules/onpage/robots-meta.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/title-unique",
+      "destination": "/rules/onpage/title-unique",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/title-unique.md",
+      "destination": "/rules/onpage/title-unique.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/title-unique.png",
+      "destination": "/og/rules/onpage/title-unique.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/twitter-cards",
+      "destination": "/rules/onpage/twitter-cards",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/twitter-cards.md",
+      "destination": "/rules/onpage/twitter-cards.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/twitter-cards.png",
+      "destination": "/og/rules/onpage/twitter-cards.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/about-page",
+      "destination": "/rules/trust/about-page",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/about-page.md",
+      "destination": "/rules/trust/about-page.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/about-page.png",
+      "destination": "/og/rules/trust/about-page.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/affiliate-disclosure",
+      "destination": "/rules/trust/affiliate-disclosure",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/affiliate-disclosure.md",
+      "destination": "/rules/trust/affiliate-disclosure.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/affiliate-disclosure.png",
+      "destination": "/og/rules/trust/affiliate-disclosure.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/author-byline",
+      "destination": "/rules/trust/author-byline",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/author-byline.md",
+      "destination": "/rules/trust/author-byline.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/author-byline.png",
+      "destination": "/og/rules/trust/author-byline.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/author-expertise",
+      "destination": "/rules/trust/author-expertise",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/author-expertise.md",
+      "destination": "/rules/trust/author-expertise.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/author-expertise.png",
+      "destination": "/og/rules/trust/author-expertise.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/authority-signals",
+      "destination": "/rules/trust/authority-signals",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/authority-signals.md",
+      "destination": "/rules/trust/authority-signals.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/authority-signals.png",
+      "destination": "/og/rules/trust/authority-signals.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/byline-consistency",
+      "destination": "/rules/trust/byline-consistency",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/byline-consistency.md",
+      "destination": "/rules/trust/byline-consistency.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/byline-consistency.png",
+      "destination": "/og/rules/trust/byline-consistency.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/citations",
+      "destination": "/rules/trust/citations",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/citations.md",
+      "destination": "/rules/trust/citations.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/citations.png",
+      "destination": "/og/rules/trust/citations.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/contact-page",
+      "destination": "/rules/trust/contact-page",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/contact-page.md",
+      "destination": "/rules/trust/contact-page.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/contact-page.png",
+      "destination": "/og/rules/trust/contact-page.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/content-dates",
+      "destination": "/rules/trust/content-dates",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/content-dates.md",
+      "destination": "/rules/trust/content-dates.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/content-dates.png",
+      "destination": "/og/rules/trust/content-dates.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/disclaimers",
+      "destination": "/rules/trust/disclaimers",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/disclaimers.md",
+      "destination": "/rules/trust/disclaimers.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/disclaimers.png",
+      "destination": "/og/rules/trust/disclaimers.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/editorial-policy",
+      "destination": "/rules/trust/editorial-policy",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/editorial-policy.md",
+      "destination": "/rules/trust/editorial-policy.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/editorial-policy.png",
+      "destination": "/og/rules/trust/editorial-policy.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/physical-address",
+      "destination": "/rules/trust/physical-address",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/physical-address.md",
+      "destination": "/rules/trust/physical-address.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/physical-address.png",
+      "destination": "/og/rules/trust/physical-address.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/privacy-policy",
+      "destination": "/rules/trust/privacy-policy",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/privacy-policy.md",
+      "destination": "/rules/trust/privacy-policy.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/privacy-policy.png",
+      "destination": "/og/rules/trust/privacy-policy.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/terms-of-service",
+      "destination": "/rules/trust/terms-of-service",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/terms-of-service.md",
+      "destination": "/rules/trust/terms-of-service.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/terms-of-service.png",
+      "destination": "/og/rules/trust/terms-of-service.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/trust-signals",
+      "destination": "/rules/trust/trust-signals",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/trust-signals.md",
+      "destination": "/rules/trust/trust-signals.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/trust-signals.png",
+      "destination": "/og/rules/trust/trust-signals.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/ymyl-detection",
+      "destination": "/rules/trust/ymyl-detection",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/ymyl-detection.md",
+      "destination": "/rules/trust/ymyl-detection.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/ymyl-detection.png",
+      "destination": "/og/rules/trust/ymyl-detection.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps/content",
+      "destination": "/rules/content/content",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps/content.md",
+      "destination": "/rules/content/content.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/gaps/content.png",
+      "destination": "/og/rules/content/content.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps/keywords",
+      "destination": "/rules/content/keywords",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps/keywords.md",
+      "destination": "/rules/content/keywords.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/gaps/keywords.png",
+      "destination": "/og/rules/content/keywords.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/hreflang",
+      "destination": "/rules/crawl/hreflang",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/hreflang.md",
+      "destination": "/rules/crawl/hreflang.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/i18n/hreflang.png",
+      "destination": "/og/rules/crawl/hreflang.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/hreflang-targets",
+      "destination": "/rules/crawl/hreflang-targets",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/hreflang-targets.md",
+      "destination": "/rules/crawl/hreflang-targets.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/i18n/hreflang-targets.png",
+      "destination": "/og/rules/crawl/hreflang-targets.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/lang-attribute",
+      "destination": "/rules/crawl/lang-attribute",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/lang-attribute.md",
+      "destination": "/rules/crawl/lang-attribute.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/i18n/lang-attribute.png",
+      "destination": "/og/rules/crawl/lang-attribute.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/locale-mixing",
+      "destination": "/rules/crawl/locale-mixing",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/locale-mixing.md",
+      "destination": "/rules/crawl/locale-mixing.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/i18n/locale-mixing.png",
+      "destination": "/og/rules/crawl/locale-mixing.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/alt-text",
+      "destination": "/rules/media/alt-text",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/alt-text.md",
+      "destination": "/rules/media/alt-text.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/alt-text.png",
+      "destination": "/og/rules/media/alt-text.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/aspect-mismatch",
+      "destination": "/rules/media/aspect-mismatch",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/aspect-mismatch.md",
+      "destination": "/rules/media/aspect-mismatch.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/aspect-mismatch.png",
+      "destination": "/og/rules/media/aspect-mismatch.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/broken-images",
+      "destination": "/rules/media/broken-images",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/broken-images.md",
+      "destination": "/rules/media/broken-images.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/broken-images.png",
+      "destination": "/og/rules/media/broken-images.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/dimensions",
+      "destination": "/rules/media/dimensions",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/dimensions.md",
+      "destination": "/rules/media/dimensions.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/dimensions.png",
+      "destination": "/og/rules/media/dimensions.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/figure-figcaption",
+      "destination": "/rules/media/figure-figcaption",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/figure-figcaption.md",
+      "destination": "/rules/media/figure-figcaption.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/figure-figcaption.png",
+      "destination": "/og/rules/media/figure-figcaption.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/filename-quality",
+      "destination": "/rules/media/filename-quality",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/filename-quality.md",
+      "destination": "/rules/media/filename-quality.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/filename-quality.png",
+      "destination": "/og/rules/media/filename-quality.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/hotlinked",
+      "destination": "/rules/media/hotlinked",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/hotlinked.md",
+      "destination": "/rules/media/hotlinked.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/hotlinked.png",
+      "destination": "/og/rules/media/hotlinked.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/image-file-size",
+      "destination": "/rules/media/image-file-size",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/image-file-size.md",
+      "destination": "/rules/media/image-file-size.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/image-file-size.png",
+      "destination": "/og/rules/media/image-file-size.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/lazy-loading",
+      "destination": "/rules/media/lazy-loading",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/lazy-loading.md",
+      "destination": "/rules/media/lazy-loading.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/lazy-loading.png",
+      "destination": "/og/rules/media/lazy-loading.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/modern-format",
+      "destination": "/rules/media/modern-format",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/modern-format.md",
+      "destination": "/rules/media/modern-format.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/modern-format.png",
+      "destination": "/og/rules/media/modern-format.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/offscreen-lazy",
+      "destination": "/rules/media/offscreen-lazy",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/offscreen-lazy.md",
+      "destination": "/rules/media/offscreen-lazy.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/offscreen-lazy.png",
+      "destination": "/og/rules/media/offscreen-lazy.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/optimized",
+      "destination": "/rules/media/optimized",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/optimized.md",
+      "destination": "/rules/media/optimized.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/optimized.png",
+      "destination": "/og/rules/media/optimized.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/picture-element",
+      "destination": "/rules/media/picture-element",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/picture-element.md",
+      "destination": "/rules/media/picture-element.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/picture-element.png",
+      "destination": "/og/rules/media/picture-element.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/responsive-size",
+      "destination": "/rules/media/responsive-size",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/responsive-size.md",
+      "destination": "/rules/media/responsive-size.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/responsive-size.png",
+      "destination": "/og/rules/media/responsive-size.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/srcset",
+      "destination": "/rules/media/srcset",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/srcset.md",
+      "destination": "/rules/media/srcset.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/srcset.png",
+      "destination": "/og/rules/media/srcset.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/svg-inline",
+      "destination": "/rules/media/svg-inline",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/svg-inline.md",
+      "destination": "/rules/media/svg-inline.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/svg-inline.png",
+      "destination": "/og/rules/media/svg-inline.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/brand-impersonation",
+      "destination": "/rules/reliability/brand-impersonation",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/brand-impersonation.md",
+      "destination": "/rules/reliability/brand-impersonation.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/brand-impersonation.png",
+      "destination": "/og/rules/reliability/brand-impersonation.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/chrome-outlier",
+      "destination": "/rules/reliability/chrome-outlier",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/chrome-outlier.md",
+      "destination": "/rules/reliability/chrome-outlier.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/chrome-outlier.png",
+      "destination": "/og/rules/reliability/chrome-outlier.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/cloaking",
+      "destination": "/rules/reliability/cloaking",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/cloaking.md",
+      "destination": "/rules/reliability/cloaking.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/cloaking.png",
+      "destination": "/og/rules/reliability/cloaking.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/fake-auth-overlay",
+      "destination": "/rules/reliability/fake-auth-overlay",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/fake-auth-overlay.md",
+      "destination": "/rules/reliability/fake-auth-overlay.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/fake-auth-overlay.png",
+      "destination": "/og/rules/reliability/fake-auth-overlay.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/kit-signature",
+      "destination": "/rules/reliability/kit-signature",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/kit-signature.md",
+      "destination": "/rules/reliability/kit-signature.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/kit-signature.png",
+      "destination": "/og/rules/reliability/kit-signature.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/known-malicious-url",
+      "destination": "/rules/reliability/known-malicious-url",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/known-malicious-url.md",
+      "destination": "/rules/reliability/known-malicious-url.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/known-malicious-url.png",
+      "destination": "/og/rules/reliability/known-malicious-url.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/obfuscated-script",
+      "destination": "/rules/reliability/obfuscated-script",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/obfuscated-script.md",
+      "destination": "/rules/reliability/obfuscated-script.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/obfuscated-script.png",
+      "destination": "/og/rules/reliability/obfuscated-script.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/orphan-page",
+      "destination": "/rules/reliability/orphan-page",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/orphan-page.md",
+      "destination": "/rules/reliability/orphan-page.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/orphan-page.png",
+      "destination": "/og/rules/reliability/orphan-page.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/seo-doorway",
+      "destination": "/rules/reliability/seo-doorway",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/seo-doorway.md",
+      "destination": "/rules/reliability/seo-doorway.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/seo-doorway.png",
+      "destination": "/og/rules/reliability/seo-doorway.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/template-discontinuity",
+      "destination": "/rules/reliability/template-discontinuity",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/template-discontinuity.md",
+      "destination": "/rules/reliability/template-discontinuity.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/template-discontinuity.png",
+      "destination": "/og/rules/reliability/template-discontinuity.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/cookie-consent",
+      "destination": "/rules/trust/cookie-consent",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/cookie-consent.md",
+      "destination": "/rules/trust/cookie-consent.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/legal/cookie-consent.png",
+      "destination": "/og/rules/trust/cookie-consent.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/privacy-policy",
+      "destination": "/rules/trust/legal-privacy-policy",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/privacy-policy.md",
+      "destination": "/rules/trust/legal-privacy-policy.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/legal/privacy-policy.png",
+      "destination": "/og/rules/trust/legal-privacy-policy.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/subprocessor-disclosure",
+      "destination": "/rules/trust/subprocessor-disclosure",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/subprocessor-disclosure.md",
+      "destination": "/rules/trust/subprocessor-disclosure.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/legal/subprocessor-disclosure.png",
+      "destination": "/og/rules/trust/subprocessor-disclosure.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/terms-of-service",
+      "destination": "/rules/trust/legal-terms-of-service",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/terms-of-service.md",
+      "destination": "/rules/trust/legal-terms-of-service.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/legal/terms-of-service.png",
+      "destination": "/og/rules/trust/legal-terms-of-service.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/geo-meta",
+      "destination": "/rules/onpage/geo-meta",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/geo-meta.md",
+      "destination": "/rules/onpage/geo-meta.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/local/geo-meta.png",
+      "destination": "/og/rules/onpage/geo-meta.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/nap-consistency",
+      "destination": "/rules/onpage/nap-consistency",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/nap-consistency.md",
+      "destination": "/rules/onpage/nap-consistency.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/local/nap-consistency.png",
+      "destination": "/og/rules/onpage/nap-consistency.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/service-area",
+      "destination": "/rules/onpage/service-area",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/service-area.md",
+      "destination": "/rules/onpage/service-area.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/local/service-area.png",
+      "destination": "/og/rules/onpage/service-area.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/perf/js-libraries",
+      "destination": "/rules/security/js-libraries",
+      "permanent": true
+    },
+    {
+      "source": "/rules/perf/js-libraries.md",
+      "destination": "/rules/security/js-libraries.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/perf/js-libraries.png",
+      "destination": "/og/rules/security/js-libraries.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/schema/product",
+      "destination": "/rules/commerce/product",
+      "permanent": true
+    },
+    {
+      "source": "/rules/schema/product.md",
+      "destination": "/rules/commerce/product.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/schema/product.png",
+      "destination": "/og/rules/commerce/product.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/form-captcha",
+      "destination": "/rules/reliability/form-captcha",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/form-captcha.md",
+      "destination": "/rules/reliability/form-captcha.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/security/form-captcha.png",
+      "destination": "/og/rules/reliability/form-captcha.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/form-https",
+      "destination": "/rules/reliability/form-https",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/form-https.md",
+      "destination": "/rules/reliability/form-https.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/security/form-https.png",
+      "destination": "/og/rules/reliability/form-https.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/password-form-get",
+      "destination": "/rules/reliability/password-form-get",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/password-form-get.md",
+      "destination": "/rules/reliability/password-form-get.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/security/password-form-get.png",
+      "destination": "/og/rules/reliability/password-form-get.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/tls-certificate",
+      "destination": "/rules/domain-trust/tls-certificate",
+      "permanent": true
+    },
+    {
+      "source": "/rules/security/tls-certificate.md",
+      "destination": "/rules/domain-trust/tls-certificate.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/security/tls-certificate.png",
+      "destination": "/og/rules/domain-trust/tls-certificate.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/asset-divergence",
+      "destination": "/rules/onpage/asset-divergence",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/asset-divergence.md",
+      "destination": "/rules/onpage/asset-divergence.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social/asset-divergence.png",
+      "destination": "/og/rules/onpage/asset-divergence.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/og-image-size",
+      "destination": "/rules/onpage/og-image-size",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/og-image-size.md",
+      "destination": "/rules/onpage/og-image-size.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social/og-image-size.png",
+      "destination": "/og/rules/onpage/og-image-size.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/og-url-match",
+      "destination": "/rules/onpage/og-url-match",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/og-url-match.md",
+      "destination": "/rules/onpage/og-url-match.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social/og-url-match.png",
+      "destination": "/og/rules/onpage/og-url-match.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/share-buttons",
+      "destination": "/rules/onpage/share-buttons",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/share-buttons.md",
+      "destination": "/rules/onpage/share-buttons.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social/share-buttons.png",
+      "destination": "/og/rules/onpage/share-buttons.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/social-profiles",
+      "destination": "/rules/onpage/social-profiles",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/social-profiles.md",
+      "destination": "/rules/onpage/social-profiles.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social/social-profiles.png",
+      "destination": "/og/rules/onpage/social-profiles.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/hyphens",
+      "destination": "/rules/onpage/hyphens",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/hyphens.md",
+      "destination": "/rules/onpage/hyphens.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/hyphens.png",
+      "destination": "/og/rules/onpage/hyphens.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/length",
+      "destination": "/rules/onpage/length",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/length.md",
+      "destination": "/rules/onpage/length.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/length.png",
+      "destination": "/og/rules/onpage/length.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/lowercase",
+      "destination": "/rules/onpage/lowercase",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/lowercase.md",
+      "destination": "/rules/onpage/lowercase.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/lowercase.png",
+      "destination": "/og/rules/onpage/lowercase.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/parameters",
+      "destination": "/rules/onpage/parameters",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/parameters.md",
+      "destination": "/rules/onpage/parameters.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/parameters.png",
+      "destination": "/og/rules/onpage/parameters.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/session-ids",
+      "destination": "/rules/onpage/session-ids",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/session-ids.md",
+      "destination": "/rules/onpage/session-ids.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/session-ids.png",
+      "destination": "/og/rules/onpage/session-ids.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/slug-convention",
+      "destination": "/rules/onpage/slug-convention",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/slug-convention.md",
+      "destination": "/rules/onpage/slug-convention.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/slug-convention.png",
+      "destination": "/og/rules/onpage/slug-convention.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/slug-keywords",
+      "destination": "/rules/onpage/slug-keywords",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/slug-keywords.md",
+      "destination": "/rules/onpage/slug-keywords.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/slug-keywords.png",
+      "destination": "/og/rules/onpage/slug-keywords.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/special-chars",
+      "destination": "/rules/onpage/special-chars",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/special-chars.md",
+      "destination": "/rules/onpage/special-chars.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/special-chars.png",
+      "destination": "/og/rules/onpage/special-chars.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/stop-words",
+      "destination": "/rules/onpage/stop-words",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/stop-words.md",
+      "destination": "/rules/onpage/stop-words.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/stop-words.png",
+      "destination": "/og/rules/onpage/stop-words.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/trailing-slash",
+      "destination": "/rules/onpage/trailing-slash",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/trailing-slash.md",
+      "destination": "/rules/onpage/trailing-slash.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/trailing-slash.png",
+      "destination": "/og/rules/onpage/trailing-slash.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/video-accessible",
+      "destination": "/rules/media/video-accessible",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/video-accessible.md",
+      "destination": "/rules/media/video-accessible.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/video/video-accessible.png",
+      "destination": "/og/rules/media/video-accessible.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/video-schema",
+      "destination": "/rules/media/video-schema",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/video-schema.md",
+      "destination": "/rules/media/video-schema.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/video/video-schema.png",
+      "destination": "/og/rules/media/video-schema.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/video-thumbnail",
+      "destination": "/rules/media/video-thumbnail",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/video-thumbnail.md",
+      "destination": "/rules/media/video-thumbnail.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/video/video-thumbnail.png",
+      "destination": "/og/rules/media/video-thumbnail.png",
       "permanent": true
     },
     {
@@ -979,13 +2489,348 @@
       "permanent": true
     },
     {
+      "source": "/rules/adblock.md",
+      "destination": "/rules/reliability.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/adblock.png",
+      "destination": "/og/rules/reliability.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai",
+      "destination": "/rules/ax",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai.md",
+      "destination": "/rules/ax.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ai.png",
+      "destination": "/og/rules/ax.png",
+      "permanent": true
+    },
+    {
       "source": "/rules/analytics",
       "destination": "/rules/reliability",
       "permanent": true
     },
     {
+      "source": "/rules/analytics.md",
+      "destination": "/rules/reliability.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/analytics.png",
+      "destination": "/og/rules/reliability.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core.md",
+      "destination": "/rules/onpage.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core.png",
+      "destination": "/og/rules/onpage.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat",
+      "destination": "/rules/trust",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat.md",
+      "destination": "/rules/trust.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat.png",
+      "destination": "/og/rules/trust.png",
+      "permanent": true
+    },
+    {
       "source": "/rules/gaps",
       "destination": "/rules/content",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps.md",
+      "destination": "/rules/content.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/gaps.png",
+      "destination": "/og/rules/content.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n",
+      "destination": "/rules/crawl",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n.md",
+      "destination": "/rules/crawl.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/i18n.png",
+      "destination": "/og/rules/crawl.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images",
+      "destination": "/rules/media",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images.md",
+      "destination": "/rules/media.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images.png",
+      "destination": "/og/rules/media.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity",
+      "destination": "/rules/reliability",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity.md",
+      "destination": "/rules/reliability.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity.png",
+      "destination": "/og/rules/reliability.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal",
+      "destination": "/rules/trust",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal.md",
+      "destination": "/rules/trust.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/legal.png",
+      "destination": "/og/rules/trust.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local.md",
+      "destination": "/rules/onpage.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/local.png",
+      "destination": "/og/rules/onpage.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social.md",
+      "destination": "/rules/onpage.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social.png",
+      "destination": "/og/rules/onpage.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url.md",
+      "destination": "/rules/onpage.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url.png",
+      "destination": "/og/rules/onpage.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video",
+      "destination": "/rules/media",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video.md",
+      "destination": "/rules/media.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/video.png",
+      "destination": "/og/rules/media.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/adblock/:slug*",
+      "destination": "/rules/reliability/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/adblock/:slug*",
+      "destination": "/og/rules/reliability/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/ai/:slug*",
+      "destination": "/rules/ax/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/ai/:slug*",
+      "destination": "/og/rules/ax/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics/:slug*",
+      "destination": "/rules/reliability/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/analytics/:slug*",
+      "destination": "/og/rules/reliability/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core/:slug*",
+      "destination": "/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/core/:slug*",
+      "destination": "/og/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat/:slug*",
+      "destination": "/rules/trust/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/eeat/:slug*",
+      "destination": "/og/rules/trust/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps/:slug*",
+      "destination": "/rules/content/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/gaps/:slug*",
+      "destination": "/og/rules/content/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n/:slug*",
+      "destination": "/rules/crawl/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/i18n/:slug*",
+      "destination": "/og/rules/crawl/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/:slug*",
+      "destination": "/rules/media/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/:slug*",
+      "destination": "/og/rules/media/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity/:slug*",
+      "destination": "/rules/reliability/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/integrity/:slug*",
+      "destination": "/og/rules/reliability/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal/:slug*",
+      "destination": "/rules/trust/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/legal/:slug*",
+      "destination": "/og/rules/trust/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local/:slug*",
+      "destination": "/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/local/:slug*",
+      "destination": "/og/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social/:slug*",
+      "destination": "/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/social/:slug*",
+      "destination": "/og/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url/:slug*",
+      "destination": "/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/url/:slug*",
+      "destination": "/og/rules/onpage/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video/:slug*",
+      "destination": "/rules/media/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/video/:slug*",
+      "destination": "/og/rules/media/:slug*",
       "permanent": true
     }
   ]

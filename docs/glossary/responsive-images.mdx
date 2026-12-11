@@ -20,7 +20,7 @@ Without `srcset`, every device downloads the same file. A hero sized for a 2560-
 
 ## How squirrelscan checks it
 
-[images/srcset](/rules/images/srcset) counts the images on each page with and without `srcset`, plus `<picture>` elements, and reports the mix at info level. [images/responsive-size](/rules/images/responsive-size) goes further for small images. For each image on the site's domain or its subdomains that is declared at thumbnail size, with no `srcset` and no `<picture>` around it, it reads the first 32 KB of the file to get its real pixel size, then applies Lighthouse's test: the pixels beyond what a 2x screen draws in the declared box are waste, and at least 4 KB of waste is reported. When the header gives no pixel size, a byte budget for the box stands in. [images/picture-element](/rules/images/picture-element) fails a `<picture>` with no `<img>` inside it.
+[images/srcset](/rules/media/srcset) counts the images on each page with and without `srcset`, plus `<picture>` elements, and reports the mix at info level. [images/responsive-size](/rules/media/responsive-size) goes further for small images. For each image on the site's domain or its subdomains that is declared at thumbnail size, with no `srcset` and no `<picture>` around it, it reads the first 32 KB of the file to get its real pixel size, then applies Lighthouse's test: the pixels beyond what a 2x screen draws in the declared box are waste, and at least 4 KB of waste is reported. When the header gives no pixel size, a byte budget for the box stands in. [images/picture-element](/rules/media/picture-element) fails a `<picture>` with no `<img>` inside it.
 
 The declared `width` and `height` attributes stand in for the displayed size. CSS that resizes an image is not read, and images on unrelated hosts are not fetched.
 
@@ -28,9 +28,9 @@ The declared `width` and `height` attributes stand in for the displayed size. CS
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [srcset: serving the right image size for the screen](/rules/images/srcset) | Without srcset every visitor downloads the same file, sized for the largest screen. squirrel counts responsive images against fixed-size ones. | info |
-| [Thumbnails without srcset: small images serving large files](/rules/images/responsive-size) | A 60 by 60 avatar that loads a 2000 pixel photo wastes almost all of it. squirrel reads each image's real pixel size and flags small images that serve far more pixels than they display. | warning |
-| [\<picture\> without an \<img\>: the fallback that is required](/rules/images/picture-element) | A picture element with no img child renders nothing at all. squirrel checks every picture on the page for its required fallback. | error |
+| [srcset: serving the right image size for the screen](/rules/media/srcset) | Without srcset every visitor downloads the same file, sized for the largest screen. squirrel counts responsive images against fixed-size ones. | info |
+| [Thumbnails without srcset: small images serving large files](/rules/media/responsive-size) | A 60 by 60 avatar that loads a 2000 pixel photo wastes almost all of it. squirrel reads each image's real pixel size and flags small images that serve far more pixels than they display. | warning |
+| [\<picture\> without an \<img\>: the fallback that is required](/rules/media/picture-element) | A picture element with no img child renders nothing at all. squirrel checks every picture on the page for its required fallback. | error |
 
 {/* glossary:rules:end */}
 
@@ -47,7 +47,7 @@ Generate a few widths at build time or through an image CDN, and say how wide th
 />
 ```
 
-For a fixed-size image, the density form is shorter: `srcset="/logo.png 1x, /logo@2x.png 2x"` ([the srcset fix](/rules/images/srcset#how-to-fix-it)). A thumbnail needs two candidates, one for standard screens and one for high-density ones ([the thumbnail fix](/rules/images/responsive-size#how-to-fix-it)). Inside `<picture>`, put the `<img>` last, after every `<source>`, and give it the `alt` ([the picture fix](/rules/images/picture-element#how-to-fix-it)).
+For a fixed-size image, the density form is shorter: `srcset="/logo.png 1x, /logo@2x.png 2x"` ([the srcset fix](/rules/media/srcset#how-to-fix-it)). A thumbnail needs two candidates, one for standard screens and one for high-density ones ([the thumbnail fix](/rules/media/responsive-size#how-to-fix-it)). Inside `<picture>`, put the `<img>` last, after every `<source>`, and give it the `alt` ([the picture fix](/rules/media/picture-element#how-to-fix-it)).
 
 ## Run the check
 

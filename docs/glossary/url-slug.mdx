@@ -20,21 +20,21 @@ A slug is part of what a searcher sees in the result and what a person reads in 
 
 ## How squirrelscan checks it
 
-Most URL rules look at one path and report at info or warning level. [url/slug-keywords](/rules/url/slug-keywords) warns when the last segment is a numeric ID, a hash or a generic pattern such as `post-123`, except pagination such as `/page/2`. [url/hyphens](/rules/url/hyphens) warns on underscores in the path, [url/lowercase](/rules/url/lowercase) on uppercase letters, and [url/special-chars](/rules/url/special-chars) on spaces, symbols such as `&` or `#`, non-ASCII characters and double slashes. [url/stop-words](/rules/url/stop-words) notes paths with more than two English stop words, and [url/length](/rules/url/length) notes URLs over 75 characters, warns over 100 and flags more than four path segments. [url/slug-convention](/rules/url/slug-convention) is site-wide. It learns the site's own separator, case and trailing slash, plus date use and depth per page type, and reports the pages that break a convention 70% of comparable pages follow.
+Most URL rules look at one path and report at info or warning level. [url/slug-keywords](/rules/onpage/slug-keywords) warns when the last segment is a numeric ID, a hash or a generic pattern such as `post-123`, except pagination such as `/page/2`. [url/hyphens](/rules/onpage/hyphens) warns on underscores in the path, [url/lowercase](/rules/onpage/lowercase) on uppercase letters, and [url/special-chars](/rules/onpage/special-chars) on spaces, symbols such as `&` or `#`, non-ASCII characters and double slashes. [url/stop-words](/rules/onpage/stop-words) notes paths with more than two English stop words, and [url/length](/rules/onpage/length) notes URLs over 75 characters, warns over 100 and flags more than four path segments. [url/slug-convention](/rules/onpage/slug-convention) is site-wide. It learns the site's own separator, case and trailing slash, plus date use and depth per page type, and reports the pages that break a convention 70% of comparable pages follow.
 
-Only [url/length](/rules/url/length) looks at the query string, as part of the full URL.
+Only [url/length](/rules/onpage/length) looks at the query string, as part of the full URL.
 
 {/* glossary:rules:start */}
 
 | Rule | What it flags | Severity |
 |---|---|---|
-| [Non-descriptive URL slug: numeric IDs and generic patterns](/rules/url/slug-keywords) | A slug like /p/48213 tells a reader and a crawler nothing. squirrel classifies the last path segment and flags the ID-shaped ones. | info |
-| [Mixed URL conventions: finding the minority form](/rules/url/slug-convention) | Half your paths ending in a slash and half not is how canonical bugs start. squirrel computes your site's own norm and reports what deviates. | warning |
-| [Stop words in a URL slug: when to drop them](/rules/url/stop-words) | the, of and for add characters without adding meaning to a slug. squirrel counts them in each path and only reports the pile-ups. | info |
-| [Underscores in URLs: why hyphens separate words](/rules/url/hyphens) | Google reads blue-shoes as two words and blue_shoes as one. squirrel flags every crawled path containing an underscore. | warning |
-| [Special characters in a URL path: what breaks and why](/rules/url/special-chars) | Spaces, percent signs and non-ASCII characters in a path break when copied and pasted. squirrel decodes the path and reports what it finds. | warning |
-| [Uppercase in a URL: the duplicate content it creates](/rules/url/lowercase) | Most servers treat /Page and /page as two URLs serving the same content. squirrel flags every crawled path containing a capital letter. | warning |
-| [URL length: when a URL is long enough to be a problem](/rules/url/length) | Long URLs get truncated in results and shares, and usually signal deep nesting. squirrel measures the full URL and counts path segments. | info |
+| [Non-descriptive URL slug: numeric IDs and generic patterns](/rules/onpage/slug-keywords) | A slug like /p/48213 tells a reader and a crawler nothing. squirrel classifies the last path segment and flags the ID-shaped ones. | info |
+| [Mixed URL conventions: finding the minority form](/rules/onpage/slug-convention) | Half your paths ending in a slash and half not is how canonical bugs start. squirrel computes your site's own norm and reports what deviates. | warning |
+| [Stop words in a URL slug: when to drop them](/rules/onpage/stop-words) | the, of and for add characters without adding meaning to a slug. squirrel counts them in each path and only reports the pile-ups. | info |
+| [Underscores in URLs: why hyphens separate words](/rules/onpage/hyphens) | Google reads blue-shoes as two words and blue_shoes as one. squirrel flags every crawled path containing an underscore. | warning |
+| [Special characters in a URL path: what breaks and why](/rules/onpage/special-chars) | Spaces, percent signs and non-ASCII characters in a path break when copied and pasted. squirrel decodes the path and reports what it finds. | warning |
+| [Uppercase in a URL: the duplicate content it creates](/rules/onpage/lowercase) | Most servers treat /Page and /page as two URLs serving the same content. squirrel flags every crawled path containing a capital letter. | warning |
+| [URL length: when a URL is long enough to be a problem](/rules/onpage/length) | Long URLs get truncated in results and shares, and usually signal deep nesting. squirrel measures the full URL and counts path segments. | info |
 
 {/* glossary:rules:end */}
 
@@ -47,7 +47,7 @@ https://example.com/products/merino-crew-socks
 https://example.com/products/merino-crew-socks-48213
 ```
 
-The second form keeps an ID for routing and still reads correctly ([the slug fix](/rules/url/slug-keywords#how-to-fix-it)). Transliterate to ASCII, lowercase, replace everything else with a hyphen and collapse repeats ([the special character fix](/rules/url/special-chars#how-to-fix-it)). For existing URLs, change the slug at the source and 301-redirect the old path, or leave it until you restructure anyway ([the hyphen fix](/rules/url/hyphens#how-to-fix-it), [the length fix](/rules/url/length#how-to-fix-it)). A site written in a non-Latin script has good reason to keep its characters, and can disable the special character rule.
+The second form keeps an ID for routing and still reads correctly ([the slug fix](/rules/onpage/slug-keywords#how-to-fix-it)). Transliterate to ASCII, lowercase, replace everything else with a hyphen and collapse repeats ([the special character fix](/rules/onpage/special-chars#how-to-fix-it)). For existing URLs, change the slug at the source and 301-redirect the old path, or leave it until you restructure anyway ([the hyphen fix](/rules/onpage/hyphens#how-to-fix-it), [the length fix](/rules/onpage/length#how-to-fix-it)). A site written in a non-Latin script has good reason to keep its characters, and can disable the special character rule.
 
 ## Run the check
 
