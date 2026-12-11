@@ -45,6 +45,8 @@ import {
 } from "../component-presentation";
 import { uncoveredItems } from "../component-presentation";
 import {
+  creditClampOf,
+  creditClampSentence,
   followedStartRedirect,
   publishedReportNote,
   scanScopeErrorPages,
@@ -73,6 +75,7 @@ import { ignoredLine, safeIgnored } from "../ignored";
 import { collectInfoChecks } from "../info-checks";
 import { lockedRuleView, lockedRulesMessage } from "../locked-rules";
 import { notCheckedLine, notCheckedRules } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import {
   privateTargetLine,
   privateTargetSkippedRules,
@@ -96,7 +99,7 @@ import { techOpenTag, techOriginAttr } from "../technologies";
 /** Bounded page sample per fix group in LLM output. */
 const LLM_FIX_GROUP_PAGES = 3;
 import { stripControlChars } from "@squirrelscan/core-contracts/control-chars";
-import { AUDIT_FAILURE_NEXT_STEP_THIRD } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { LLM_REPORT } from "@squirrelscan/core-contracts/limits";
 
 import { refusedFetchLines, reportFailureReasonCode } from "../failure-notice";
@@ -408,7 +411,7 @@ export function renderLlm(
       // `unknown` keeps the pre-#1822 sentence.
       const code = reportFailureReasonCode(report);
       lines.push(
-        `${indent(1)}${escapeXml(AUDIT_FAILURE_NEXT_STEP_THIRD[code])}`
+        `${indent(1)}${escapeXml(auditFailureNextStep(code, "third", report.statusReason))}`
       );
       // squirrelscan/repo#3480: retrying a URL that redirects off-site fails
       // the same way. The destination is the SITE's choice, so it is offered
@@ -567,6 +570,11 @@ export function renderLlm(
     // Present only on a time stop: the crawl budget, not the page limit, ended it.
     const stop = s.stopReason ? ` stop-reason="${s.stopReason}"` : "";
     // In-scope URLs left queued: how much more of the site the crawl knew of.
+    // Only when credits lowered the limit (#2476); a validated enum, so no escaping.
+    const creditClamp = creditClampOf(s);
+    const limitedBy = creditClamp
+      ? ` credit-limited-by="${creditClamp.limitedBy}"`
+      : "";
     const left = scanScopeUnfetched(report);
     const unfetched = left > 0 ? ` unfetched="${left}"` : "";
     // Query-string variants counted with their canonical page (#858).
@@ -583,8 +591,13 @@ export function renderLlm(
       ? ` respect-robots="${robots.respectRobots}" robots-blocked-pages="${robots.robotsBlockedPages}"`
       : "";
     lines.push(
-      `<scan-scope origin="${s.origin}" crawled="${s.pagesCrawled}"${cap}${requested} capped="${s.capped}"${stop}${unfetched}${variants}${robotsAttrs}${scanScopeErrorPages(report) > 0 ? ` error-pages="${scanScopeErrorPages(report)}"` : ""}/>`
+      `<scan-scope origin="${s.origin}" crawled="${s.pagesCrawled}"${cap}${requested}${limitedBy} capped="${s.capped}"${stop}${unfetched}${variants}${robotsAttrs}${scanScopeErrorPages(report) > 0 ? ` error-pages="${scanScopeErrorPages(report)}"` : ""}/>`
     );
+    if (creditClamp) {
+      lines.push(
+        `<credit-clamp limited-by="${creditClamp.limitedBy}">${escapeXml(`${creditClampSentence(creditClamp)}.`)}</credit-clamp>`
+      );
+    }
     const robotsNote = robotsHonouredNote(report);
     if (robotsNote)
       lines.push(`<robots-note>${escapeXml(robotsNote)}</robots-note>`);
@@ -779,7 +792,9 @@ export function renderLlm(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
 
   if (categoryIssues.length > 0) {
@@ -854,7 +869,7 @@ export function renderLlm(
           `${indent(2)}<fix-once scope="site-resource" pages="${group.affectedPageCount}" resources="${group.resourceKeys.length}">${escapeXml(
             siteResourceFixLine(group, LLM_FIX_GROUP_PAGES, (page) =>
               compressUrl(page, baseOrigin)
-            )
+            ) + pageShareSuffix(group.pageShare)
           )}</fix-once>`
         );
       }
@@ -873,7 +888,7 @@ export function renderLlm(
             // serialize exactly as it did before rollups existed.
             rollup.groups.length > 1 ? ` elements="${rollup.elementCount}"` : ""
           }>${escapeXml(
-            `${fixRollupLine(rollup, LLM_FIX_GROUP_PAGES, (page) => compressUrl(page, baseOrigin), false)}${
+            `${fixRollupLine(rollup, LLM_FIX_GROUP_PAGES, (page) => compressUrl(page, baseOrigin), false)}${pageShareSuffix(rollup.pageShare)}${
               // One group is one element; its slot still locates the fix. For a
               // unit spanning several, the block anchor inside the line replaces it.
               rollup.groups.length === 1

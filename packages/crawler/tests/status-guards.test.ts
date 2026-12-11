@@ -155,18 +155,19 @@ describe("a provider's challenge at any status (#1253)", () => {
     });
   });
 
-  test("a 429 with cf-mitigated: challenge is rate limiting, honouring Retry-After (#2457)", async () => {
-    const error = await guard(429, {
-      headers: {
-        "cf-mitigated": "challenge",
-        server: "cloudflare",
-        "retry-after": "30",
-      },
-    });
-    expect(error?.type).toBe("rate_limit");
-    expect(error?.status).toBe(429);
-    expect(error?.retryAfterMs).toBe(30_000);
-    expect(error?.wafBlock).toBeUndefined();
+  test("cf-mitigated: challenge is a challenge at 403 and 429, never a rate limit (#2474)", async () => {
+    for (const status of [403, 429]) {
+      const error = await guard(status, {
+        headers: {
+          "cf-mitigated": "challenge",
+          server: "cloudflare",
+          "retry-after": "30",
+        },
+      });
+      expect(error?.type).toBe("blocked");
+      expect(error?.status).toBe(status);
+      expect(error?.wafBlock).toMatchObject({ providerId: "cloudflare" });
+    }
   });
 
   test("a 403 or 503 with cf-mitigated: challenge is still a refusal (#2457)", async () => {

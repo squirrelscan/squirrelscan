@@ -1,6 +1,7 @@
 ---
-title: "Terminology consistency: one word per concept across the site"
-description: "A site that says Sign in, Log in and Login makes the control hard to match for visitors and agents. squirrel counts the spellings across the site and reports the minority ones against the dominant one."
+title: "Terminology consistency: one word per concept"
+sidebarTitle: "Terminology consistency: one word per concept across the site"
+description: "A site that says Sign in, Log in and Login confuses visitors and agents. squirrel counts the spellings and reports minority ones against the dominant one."
 ---
 
 ## What terminology consistency is
@@ -28,6 +29,8 @@ It emits a single check named `terminology-consistency`:
 - Skipped when no concept has at least 10 uses on 3 pages, or when every concept with enough uses is split with no spelling above 70%.
 - Pass when every concept with enough uses is worded consistently. Message: `4 concept(s) are worded consistently across the site`.
 - Warn when one or two concepts have a minority spelling next to a dominant one. Fail when three or more do.
+
+Pages are compared only with pages of the same language, read from the primary subtag of `<html lang>` (`de-AT` counts as `de`). A site whose English pages say "Email" and whose German pages say "E-mail" has two norms, and neither is reported. Each language has its own floors and verdict, and pages without a usable `lang` vote together. When a site has more than one language, the message and item labels name the language (`in de pages`) and the item id ends with it, such as `email.e_mail.de`.
 
 The dominant spelling needs at least 70% of a concept's uses. Each minority spelling becomes one item, with up to ten pages: `Uses "Log in" where the site mostly says "Sign in" (82% of 140 uses)`.
 
@@ -77,6 +80,20 @@ enable = ["content/terminology-consistency"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `terminology-consistency` | Problem |  |
+| `terminology-consistency` | Clean | `terminology-consistency` |
+| `terminology-consistency` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

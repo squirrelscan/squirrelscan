@@ -104,7 +104,11 @@ import type {
   WellKnownProbe,
 } from "./storage";
 import type { UndecodableFetch } from "./storage";
-import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
+import type {
+  SeedTwinFallback,
+  WafBlockedSummary,
+  WafSuspectSummary,
+} from "./waf-block";
 
 import { SKIP_REASON_CLASSES } from "./rule-outcome";
 
@@ -622,6 +626,11 @@ export interface RuleMetaLite {
   scope: RuleScope;
   severity: RuleSeverity;
   weight: number;
+  /**
+   * Whether a finding is about one page or something shared across pages (repo#1885). Absent on
+   * reports that predate it, and on rules that do not declare it: an absent value collapses like "resource" (grouping.ts), so only an explicit "page" is guarded.
+   */
+  findingScope?: "page" | "resource";
 }
 
 export interface ReportRuleResult {
@@ -1077,6 +1086,8 @@ export interface AuditReport {
    * evaluation and never scored. Absent when no page was blocked.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Absent otherwise. */
+  seedTwin?: SeedTwinFallback;
   /**
    * Pages that look like a provider's refusal but carry none of its block markers
    * (#1258). They were audited like any other page, so the findings on them may
@@ -1642,6 +1653,19 @@ export interface ScanScopeTargeted {
   unaudited: TargetedRunUnaudited[];
 }
 
+/**
+ * Why a cloud audit's page limit was lowered because credits could not cover every requested page (#2476).
+ * Set by the cloud from the run's recorded clamp; local audits never set it, and its absence is the normal case.
+ */
+export interface ScanScopeCreditClamp {
+  /** The page cap before the credit clamp. */
+  requestedMaxPages: number;
+  /** The page cap the run used. */
+  effectiveMaxPages: number;
+  /** What bound it: the account's credit `balance`, or the website's per-audit credit `cap`. */
+  limitedBy: "balance" | "cap";
+}
+
 /** Where an audit executed + how much of the site it crawled (#1180). */
 export interface ScanScope {
   /** "cli" = local machine, "ci" = CI runner, "cloud" = squirrelscan cloud container. */
@@ -1657,6 +1681,8 @@ export interface ScanScope {
    * would have to know.
    */
   requestedMaxPages?: number;
+  /** The credit clamp behind `requestedMaxPages`, when credits were the cause (#2476). Cloud only. */
+  creditClamp?: ScanScopeCreditClamp;
   /** Pages freshly crawled this run (the report.pages basis, before publish drops pages[]). */
   pagesCrawled: number;
   /**

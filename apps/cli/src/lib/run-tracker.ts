@@ -20,6 +20,7 @@ import type { UpgradeOffer } from "@squirrelscan/cloud-client";
 import { isApiKey } from "@squirrelscan/core-contracts/api-keys";
 
 import { cliApi } from "@/lib/api-client";
+import { readCreditClamp, type CreditClamp } from "@/lib/credit-clamp";
 import { resolveCredential } from "@/self/credentials";
 import { logger } from "@/utils/logger";
 import { parseUserUrl } from "@/utils/url";
@@ -88,6 +89,8 @@ export interface RegisteredRun {
    * rather than trusting that the field it sent was honoured.
    */
   ephemeral?: boolean;
+  /** The credit clamp the cloud recorded for this run (#2476); absent when none. */
+  creditClamp?: CreditClamp;
 }
 
 export interface RegisterRunInput {
@@ -196,7 +199,11 @@ export function runPath(
 }
 
 /** What `POST /register` answers with — ids plus the pricing-v10 extras. */
-type RegisterResponseBody = Partial<Omit<RegisteredRun, "websiteId">> & {
+type RegisterResponseBody = Partial<
+  Omit<RegisteredRun, "websiteId" | "creditClamp">
+> & {
+  /** Untrusted until `readCreditClamp` validates it (#2476). */
+  creditClamp?: unknown;
   websiteId?: string | null;
   balance?: { total?: number } | null;
   /**
@@ -508,6 +515,9 @@ export async function registerRun(
       typeof data.balance?.total === "number" ? data.balance.total : null,
     websiteSkippedReason,
     ...(ephemeral ? { ephemeral: true } : {}),
+    ...(readCreditClamp(data.creditClamp)
+      ? { creditClamp: readCreditClamp(data.creditClamp) }
+      : {}),
   };
 }
 

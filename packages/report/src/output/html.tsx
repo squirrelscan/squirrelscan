@@ -77,6 +77,9 @@ import {
   seedRedirectLine,
   startRedirectLine,
   clampedPageLimit,
+  creditClampLineAfter,
+  creditClampOf,
+  creditClampSentence,
 } from "../coverage";
 import { getDocsUrl } from "../docs";
 import { allPositionBands, domainStatRows } from "../domain-stats";
@@ -121,6 +124,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
@@ -507,6 +511,7 @@ function CoverageNotice({
   gap,
   carried,
   clamped,
+  creditClamp,
   noticeKey,
 }: {
   gap: CoverageGap;
@@ -514,6 +519,8 @@ function CoverageNotice({
   carried: boolean;
   /** The page limit was reduced below the one requested (#1909). */
   clamped: { requested: number; effective: number } | null;
+  /** A credit clamp (#2476) names its cause instead of the generic clamp sentence. */
+  creditClamp: ReturnType<typeof creditClampOf>;
   noticeKey: string;
 }) {
   const more = gap.moreKnown;
@@ -535,7 +542,9 @@ function CoverageNotice({
         <PiWarning className="mt-0.5 size-4 shrink-0 text-primary" />
         <p className="min-w-0 flex-1">
           {`This report may not cover the whole site${known}. `}
-          {clamped ? (
+          {creditClamp ? (
+            `${creditClampSentence(creditClamp)}. `
+          ) : clamped ? (
             `This run was limited to ${clamped.effective.toLocaleString("en-US")} of the ${clamped.requested.toLocaleString("en-US")} pages requested, so raising the limit alone will not extend it. `
           ) : (
             <>
@@ -964,11 +973,12 @@ function PageLinks({
  * label at all) renders the sentence untouched.
  */
 function FixSentence({ unit }: { unit: ReturnType<typeof fixUnits>[number] }) {
-  const sentence = fixRollupLine(
-    unit,
-    REPORT_SOURCE_PAGES_PREVIEW,
-    (page) => getPathname(page) || "/"
-  );
+  const sentence =
+    fixRollupLine(
+      unit,
+      REPORT_SOURCE_PAGES_PREVIEW,
+      (page) => getPathname(page) || "/"
+    ) + pageShareSuffix(unit.pageShare);
   const label = describeRoot(unit);
   const at = label ? sentence.indexOf(label) : -1;
   if (!label || at < 0) return <>{sentence}</>;
@@ -1069,7 +1079,7 @@ export function SiteResourceFixCards({
                 group,
                 REPORT_SOURCE_PAGES_PREVIEW,
                 (page) => getPathname(page) || "/"
-              )}
+              ) + pageShareSuffix(group.pageShare)}
             </p>
           </div>
           <PageLinks
@@ -2100,7 +2110,12 @@ function ReportPage({
   const agentLines = agentSignalLines(report);
   const failedRun = isAuditFailed(report.status);
   const issues = flattenIssuesBySeverity(
-    groupIssuesByCategory(report.ruleResults, report.checkTallies)
+    groupIssuesByCategory(
+      report.ruleResults,
+      report.checkTallies,
+      undefined,
+      report.totalPages
+    )
   );
   const es = editorSummaryView(report.editorSummary, report);
   const priorities = es?.priorities ?? [];
@@ -2144,7 +2159,7 @@ function ReportPage({
     stack: [...new Set(techName.values())],
     issues: new Map(issues.map((i) => [i.id, i])),
     gap,
-    canRerun: !clamped,
+    canRerun: !clamped && !creditClampOf(report.scanScope),
   };
   const strategic = strategicIssues(report);
   const top = failedRun ? [] : mergeIssues(priorities, strategic);
@@ -2155,7 +2170,8 @@ function ReportPage({
     reportFailureReasonCode(report),
     report.status === "blocked"
       ? (safeWafBlocked(report)?.seed ?? undefined)
-      : undefined
+      : undefined,
+    report.statusReason
   );
   const issueGroups = new Set(issues.map((i) => i.group));
   const signedIn = report.cloudPlan === "free" || report.cloudPlan === "paid";
@@ -2210,6 +2226,7 @@ function ReportPage({
     ...ignoredEntryNotes,
     blockedNote,
     hint,
+    gap ? null : creditClampLineAfter(report, hint),
   ].filter((t): t is string => !!t);
   const reportKey = coverageNoticeKey(report, reportId);
   const byReach = (a: FlatIssue, b: FlatIssue) =>
@@ -2452,6 +2469,7 @@ function ReportPage({
               gap={gap}
               carried={carriedRest}
               clamped={clamped}
+              creditClamp={creditClampOf(report.scanScope)}
               noticeKey={reportKey}
             />
           )}

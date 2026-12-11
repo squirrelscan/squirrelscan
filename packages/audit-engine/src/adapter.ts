@@ -66,6 +66,7 @@ import {
 import {
   applySiteFindingBudget,
   buildCollectedPageSignal,
+  buildSitePageView,
   createSiteFindingBudget,
   createRunner,
   isRuleEnabled,
@@ -965,22 +966,18 @@ export function fetchAssetsFromOccurrences(
 
     const maxResources = overrides?.resourceCheckMaxItems;
 
-    // #1252: cloud passes resourceCheckBudgetMs → a shared tarpit-aware budget
-    // bounds CSS + images + scripts + PDFs + sitemap fetches together. Once the
-    // budget is spent or a host escalates its latency (activera.com.au), the
-    // REMAINING fetches skip fast instead of re-hitting a tarpit for minutes.
-    // Unset (the CLI) → undefined → fetch as today. One budget for both
-    // fetchers so a slow origin is detected across resource types, not
-    // per-category.
+    // #1252: one shared tarpit-aware budget covers CSS + images + scripts +
+    // PDFs + sitemap fetches, so a host that escalates its latency
+    // (activera.com.au) has its REMAINING fetches skipped fast instead of
+    // being re-hit for minutes. #2340: it is always built, so a plain CLI
+    // audit is protected too; `resourceCheckBudgetMs` (cloud, or the CLI's
+    // --max-duration) only adds the wall-clock bound on top.
     const budgetMs = overrides?.resourceCheckBudgetMs;
-    const fetchBudget: FetchBudget | undefined =
-      budgetMs && budgetMs > 0
-        ? createFetchBudget({
-            totalBudgetMs: budgetMs,
-            tarpitLatencyMs: CLOUD_RESOURCE_CHECK.tarpitLatencyMs,
-            tarpitStrikes: CLOUD_RESOURCE_CHECK.tarpitStrikes,
-          })
-        : undefined;
+    const fetchBudget: FetchBudget = createFetchBudget({
+      ...(budgetMs && budgetMs > 0 ? { totalBudgetMs: budgetMs } : {}),
+      tarpitLatencyMs: CLOUD_RESOURCE_CHECK.tarpitLatencyMs,
+      tarpitStrikes: CLOUD_RESOURCE_CHECK.tarpitStrikes,
+    });
 
     // repo#2764: the site's own assets may not reach a link-local or cloud
     // metadata address. An open redirect on the site
@@ -4345,7 +4342,8 @@ export function runStreamingRules(
       // makes every older entry a miss, so each site's first audit after the upgrade runs fresh once.
       // v6: colorUsage joined the record (content/color-sprawl, repo#1377), same reason.
       // v5: fontUsage joined the record (content/font-consistency, repo#1376), same reason. v4: contentFingerprint joined the record too (content/duplicate-content, #1690), same reason.
-      id: "site-dom-signals-v6",
+      // v7: nextData joined the record (security/next-data-exposure, #2324), same reason.
+      id: "site-dom-signals-v7",
       collect(page, parsed, shared) {
         const signal = detachFromPage(
           // `shared.fingerprint` is the one the loop already built for
@@ -4438,6 +4436,9 @@ export function runStreamingRules(
           .filter((p) => !p.redirectSource)
           .map((p) => p.url),
         pageScanBatchSize: batchSize,
+        // The scalars the sitemap, hreflang and E-E-A-T site rules read (#2309), from the
+        // same pages `site.pages` holds, so the rules see one universe on both paths.
+        pageViews: () => parsedPages.map(buildSitePageView),
         // Only a run with links/anchor-mismatch or links/anchor-target-conflict enabled pays for
         // the anchor graph (#110, #1372).
         anchorGraph: [

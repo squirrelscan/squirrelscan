@@ -17,7 +17,10 @@ import type {
   WafBlockedSummary,
   WafSuspectSummary,
 } from "@squirrelscan/core-contracts";
-import type { ReportHost } from "@squirrelscan/core-contracts";
+import type {
+  ReportHost,
+  ScanScopeCreditClamp,
+} from "@squirrelscan/core-contracts";
 import type { ResolvedAuditSettings } from "@squirrelscan/core-contracts/audit-levels";
 import type {
   ComponentShape,
@@ -45,6 +48,7 @@ import {
 
 import type { ComponentFixGroup } from "../component-fix-groups";
 import type { GroupedCheck } from "../grouping";
+import type { UnitPageShare } from "../page-share";
 import type {
   AuditReport,
   AuditStatus,
@@ -310,6 +314,8 @@ interface SlimJsonReport {
      * site produce identical reports.
      */
     requestedMaxPages?: number;
+    /** Why credits lowered the limit (#2476): requested and effective pages, and `balance` or `cap`. Absent otherwise. */
+    creditClamp?: ScanScopeCreditClamp;
     /**
      * `"time"` when the crawl time budget ended a cloud crawl early, `"credits"` when the credit budget did. Absent on a
      * run that finished or hit the page cap.
@@ -512,6 +518,8 @@ interface SlimJsonReport {
       variantCount: number;
       groupIds: string[];
       affectedPageCount: number;
+      /** Share of the crawl the unit covers (schema 1.32, repo#1885); absent without a crawl size. */
+      pageShare?: UnitPageShare;
       elementCount: number;
       attribution: string;
       defectKind: string;
@@ -746,7 +754,9 @@ function buildSlimReport(
   const siteWide = siteWideContext(report);
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
   const passedRules = reportPassedRules(report, includePassed);
   const es = editorSummaryView(report.editorSummary, report);
@@ -812,6 +822,9 @@ function buildSlimReport(
         : {}),
       ...(report.scanScope?.requestedMaxPages !== undefined
         ? { requestedMaxPages: report.scanScope.requestedMaxPages }
+        : {}),
+      ...(report.scanScope?.creditClamp !== undefined
+        ? { creditClamp: report.scanScope.creditClamp }
         : {}),
       ...(report.scanScope?.stopReason !== undefined
         ? { stopReason: report.scanScope.stopReason }
@@ -1036,6 +1049,7 @@ function buildSlimReport(
                   REPORT_PAGES_HARD_CAP
                 ),
                 affectedPageCount: group.affectedPageCount,
+                ...(group.pageShare ? { pageShare: group.pageShare } : {}),
                 rendered: isRenderableSiteResourceGroup(group),
               })),
             }
@@ -1053,6 +1067,7 @@ function buildSlimReport(
                 variantCount: rollup.variantCount,
                 groupIds: rollup.groupIds,
                 affectedPageCount: rollup.affectedPageCount,
+                ...(rollup.pageShare ? { pageShare: rollup.pageShare } : {}),
                 elementCount: rollup.elementCount,
                 attribution: rollup.representative.attribution,
                 defectKind: rollup.representative.defect.kind,

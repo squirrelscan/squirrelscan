@@ -1,0 +1,1 @@
+- Documented that `links/anchor-mismatch` still warns on a loanword spelling variant such as the Danish "klubben" against "Brand Club", and covered a trailing-count anchor against a German compound title with a regression test (#2454).
