@@ -39,7 +39,11 @@ import {
 } from "../shared/conventional-link-labels";
 import { frontDoorTest } from "../shared/front-door";
 import { isGenericInPageLanguage } from "../shared/generic-link-phrases";
-import { AnchorGraphBuilder, meaningfulTokens } from "./anchor-mismatch";
+import {
+  AnchorGraphBuilder,
+  hasForeignScript,
+  meaningfulTokens,
+} from "./anchor-mismatch";
 
 const CHECK_NAME = "anchor-target-conflict";
 
@@ -152,6 +156,30 @@ function clipPath(url: string): string {
   return path === "" ? url : path;
 }
 
+// Japanese, Chinese and Thai are written without spaces between words, so `meaningfulTokens`
+// yields no words for them and every variant of one label looked unrelated (#2481). Their words
+// come from the ICU word segmenter instead. A one-character or hiragana-only word is a particle or
+// an inflection ("の", "ため"), not a topic, so it never relates two anchors. The locale is pinned:
+// "und" or no locale falls back to the runtime default, which would let the verdict vary by machine.
+const WORD_SEGMENTER = new Intl.Segmenter("en", { granularity: "word" });
+const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
+
+function relatednessWords(text: string): string[] {
+  const words = meaningfulTokens(text);
+  if (!hasForeignScript(text)) return words;
+  const folded = text.normalize("NFKC").toLowerCase();
+  for (const { segment, isWordLike } of WORD_SEGMENTER.segment(folded)) {
+    if (
+      isWordLike &&
+      segment.length >= 2 &&
+      hasForeignScript(segment) &&
+      !HIRAGANA_ONLY.test(segment)
+    )
+      words.push(segment);
+  }
+  return words;
+}
+
 /** Group texts that share a word; returns the clusters as lists of anchor keys. */
 function clusterByWord(
   texts: readonly { key: string; text: string }[]
@@ -164,7 +192,7 @@ function clusterByWord(
   };
   const byWord = new Map<string, string>();
   for (const { key, text } of texts) {
-    for (const word of meaningfulTokens(text)) {
+    for (const word of relatednessWords(text)) {
       const seen = byWord.get(word);
       if (seen === undefined) byWord.set(word, key);
       else parent.set(find(key), find(seen));

@@ -159,6 +159,51 @@ describe("links/anchor-target-conflict: URL with divergent anchors", () => {
   });
 });
 
+describe("links/anchor-target-conflict: scripts written without spaces (#2481)", () => {
+  const variants = (texts: readonly string[]): PageSpec[] =>
+    site(12, (i) => [body("/ja-jp/guide", texts[i % 4]!)], ["/ja-jp/guide"]);
+
+  test("Japanese variants of one label are one variant", async () => {
+    const c = await check(
+      variants([
+        "初心者向けガイド",
+        "初心者向けランニングガイド",
+        "初心者のためのランニングガイド",
+        "初心者のためのランニング",
+      ])
+    );
+    expect(c.status).toBe("pass");
+  });
+
+  test("Chinese variants of one label are one variant", async () => {
+    const c = await check(
+      variants(["新手指南", "跑步新手指南", "新手跑步指南", "跑步入门指南"])
+    );
+    expect(c.status).toBe("pass");
+  });
+
+  test("unrelated Japanese anchors are still reported", async () => {
+    const c = await check(
+      variants(["返品方法", "配送日数", "支払手順", "保証期間"])
+    );
+    expect(c.status).toBe("warn");
+    expect(c.items![0]!.label).toContain("4 unrelated anchor texts");
+  });
+
+  test("a shared particle does not make Japanese anchors related", async () => {
+    const c = await check(
+      variants([
+        "返品のための手順",
+        "配送のための日数",
+        "支払のための方法",
+        "保証のための期間",
+      ])
+    );
+    expect(c.status).toBe("warn");
+    expect(c.items![0]!.label).toContain("4 unrelated anchor texts");
+  });
+});
+
 describe("links/anchor-target-conflict: no false positives", () => {
   test("generic anchors pointing everywhere never produce a finding", async () => {
     const c = await check(
