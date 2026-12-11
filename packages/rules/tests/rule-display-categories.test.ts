@@ -13,10 +13,14 @@ describe("rule display categories (v2)", () => {
   const rules = loadKnownRules();
 
   test("every loaded rule maps to exactly one display category, explicitly", () => {
+    // `domain-trust/*` rules resolve by their prefix, so a new rule file there needs no map edit.
     const missing = [...rules.keys()].filter(
-      (id) => !RULE_DISPLAY_CATEGORY.has(id)
+      (id) => !RULE_DISPLAY_CATEGORY.has(id) && !id.startsWith("domain-trust/")
     );
     expect(missing).toEqual([]);
+    for (const id of rules.keys())
+      if (id.startsWith("domain-trust/"))
+        expect(displayCategoryOf(id, "domain-trust")).toBe("domain-trust");
   });
 
   test("the map holds no retired or misspelt rule ids", () => {

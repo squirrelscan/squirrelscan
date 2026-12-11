@@ -211,6 +211,13 @@ export const CATEGORIES = {
     priority: 72,
     group: "performance",
   },
+  "domain-trust": {
+    code: "domain-trust",
+    name: "Domain and email trust",
+    description: "TLS certificate, DNS records for mail and the domain",
+    priority: 89,
+    group: "security",
+  },
   other: {
     code: "other",
     name: "Other",
@@ -250,8 +257,7 @@ const DISPLAY_ONLY_CATEGORY_CODES = [
 ] as const;
 
 export const RULE_CATEGORY_VALUES: readonly string[] = [
-  ...CATEGORY_CODES,
-  ...DISPLAY_ONLY_CATEGORY_CODES,
+  ...new Set<string>([...CATEGORY_CODES, ...DISPLAY_ONLY_CATEGORY_CODES]),
 ];
 
 /**

@@ -645,6 +645,7 @@ const LEGACY_TO_DISPLAY: ReadonlyMap<string, DisplayCategory> = new Map([
   ["blocking", "reliability"],
   ["adblock", "reliability"],
   ["analytics", "reliability"],
+  ["domain-trust", "domain-trust"],
 ]);
 
 /** Display category codes added by v2 (no legacy meaning). */

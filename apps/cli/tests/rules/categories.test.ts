@@ -127,7 +127,7 @@ describe("getCategoryName", () => {
       blocking: "Blocking",
       gaps: "Keyword & Content Gaps",
       reliability: "Reliability",
-      other: "Other",
+      "domain-trust": "Domain and email trust",      other: "Other",
     };
 
     for (const [code, name] of Object.entries(expectedNames)) {

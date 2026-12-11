@@ -697,6 +697,7 @@ export type RuleCategory =
   | "blocking"
   | "gaps"
   | "reliability"
+  | "domain-trust"
   | "other";
 
 /**

@@ -112,6 +112,7 @@ export * as local from "./local";
 export * as video from "./video";
 export * as analytics from "./analytics";
 export * as eeat from "./eeat";
+export * as domainTrust from "./domain-trust";
 
 // Rule modules for iteration
 export const RULE_MODULES = [
@@ -132,5 +133,6 @@ export const RULE_MODULES = [
   "video",
   "analytics",
   "eeat",
+  "domain-trust",
 ] as const;
 export * from "./template-signature-reads";
