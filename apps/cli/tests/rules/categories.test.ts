@@ -16,8 +16,8 @@ import {
 } from "../../src/rules/categories";
 
 describe("CATEGORIES", () => {
-  test("contains all 24 categories", () => {
-    expect(Object.keys(CATEGORIES).length).toBe(24);
+  test("contains all 25 categories", () => {
+    expect(Object.keys(CATEGORIES).length).toBe(25);
   });
 
   test("each category has code, name, description, and priority", () => {
@@ -71,7 +71,7 @@ describe("CATEGORIES", () => {
 describe("CATEGORY_CODES", () => {
   test("is an array of all category codes", () => {
     expect(Array.isArray(CATEGORY_CODES)).toBe(true);
-    expect(CATEGORY_CODES.length).toBe(24);
+    expect(CATEGORY_CODES.length).toBe(25);
   });
 
   test("matches CATEGORIES keys", () => {
@@ -271,7 +271,7 @@ describe("getCategoryPriority", () => {
 describe("getCategoriesSortedByPriority", () => {
   test("returns all categories", () => {
     const sorted = getCategoriesSortedByPriority();
-    expect(sorted.length).toBe(24);
+    expect(sorted.length).toBe(25);
   });
 
   test("returns categories in descending priority order", () => {
