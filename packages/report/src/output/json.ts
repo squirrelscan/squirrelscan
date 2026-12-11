@@ -45,18 +45,7 @@ import {
   lowestWcagLevel,
 } from "@squirrelscan/core-contracts/wcag";
 
-import type { ComponentFixGroup } from "../component-fix-groups";
-import type { GroupedCheck } from "../grouping";
 import type { UnitPageShare } from "../page-share";
-import type {
-  AuditReport,
-  AuditStatus,
-  CheckItem,
-  CheckResult,
-  ComponentOccurrence,
-  EntityMap,
-  ReportStructure,
-} from "../types";
 
 import { affectedPages } from "../affected-pages";
 import { getGroupName } from "../categories";
