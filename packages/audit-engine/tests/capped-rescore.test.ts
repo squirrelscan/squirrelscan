@@ -9,6 +9,8 @@
 // scores, issue counts and coverage. The merge decisions on a capped body are
 // the ones the #1185 resolution signal already makes for clipped pages.
 
+import { describe, expect, test } from "bun:test";
+
 import type {
   CheckResult,
   FindingState,
@@ -17,7 +19,6 @@ import type {
   ResolutionSignal,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
-
 import {
   resolutionUrlHash,
   SCAN_TRUNCATED_SKIP_REASON,
@@ -34,7 +35,6 @@ import {
   RULE_ID_ROBOTS_TXT,
   RULE_ID_SITEMAP_EXISTS,
 } from "@squirrelscan/utils/constants";
-import { describe, expect, test } from "bun:test";
 
 import {
   aggregateUntouchedCarried,
@@ -1281,7 +1281,7 @@ describe("a capped report published chunked scores as published in one POST (rep
       );
       expect(chunked.coverage).toEqual(single.coverage);
       // Rules that evaluated no page score nothing, so their categories stay out.
-      expect(categoriesOf(chunked)).not.toContain("video");
+      expect(categoriesOf(chunked)).not.toContain("media");
       expect(categoriesOf(chunked)).not.toContain("local");
     }
   });
@@ -1332,7 +1332,7 @@ describe("a capped report published chunked scores as published in one POST (rep
       { tallies: false }
     );
     expect(control.reportTotals).toBeUndefined();
-    expect(categoriesOf(control)).toContain("video");
+    expect(categoriesOf(control)).toContain("media");
     expect(rescored(control).healthScore.overall).toBeGreaterThan(
       rescored(single).healthScore.overall!
     );

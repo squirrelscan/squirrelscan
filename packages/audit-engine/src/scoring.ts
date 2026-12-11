@@ -15,11 +15,7 @@ import type {
   SiteMetadata,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
-// `/types` not the barrel: the barrel makes a type-only import pull every rule
-// module's types, surfacing their linkedom DOM-typing quirks under a consumer's
-// tsconfig (e.g. the API Worker). types.ts is the leaf type module. (#195)
-import type { RuleRunResult } from "@squirrelscan/rules/types";
-
+import { displayCategoryApplies } from "@squirrelscan/core-contracts";
 import { unpackComponentOccurrences } from "@squirrelscan/core-contracts/component-evidence";
 import {
   auditFailureDetail,
@@ -41,6 +37,7 @@ import {
 // the API Worker bundle. categories.ts is leaf-clean. (#195)
 import {
   DISPLAY_CATEGORIES,
+  DISPLAY_CATEGORY_IDS,
   type DisplayCategory,
   displayCategoryOf,
   getCategoryGroup,
@@ -48,7 +45,10 @@ import {
   groupOverrideOf,
   GROUP_CODES,
 } from "@squirrelscan/rules/categories";
-import { displayCategoryApplies } from "@squirrelscan/core-contracts";
+// `/types` not the barrel: the barrel makes a type-only import pull every rule
+// module's types, surfacing their linkedom DOM-typing quirks under a consumer's
+// tsconfig (e.g. the API Worker). types.ts is the leaf type module. (#195)
+import type { RuleRunResult } from "@squirrelscan/rules/types";
 import {
   SCORING_CURVE_EXPONENT,
   SCORE_SCALE,
@@ -1212,9 +1212,10 @@ function assembleHealthScore(
       catEarnedWeight += rule.earnedWeight;
       addTally(catTally, rule.tally);
     }
-    if (catTotalWeight === 0) continue; // no applicable rules in this category
-
     const verdict = displayCategoryApplies(category, siteMetadata);
+    // A category with no weight is skipped, unless it does not apply to this site: that one is still
+    // listed as Not applicable (below), whatever its rules did.
+    if (catTotalWeight === 0 && verdict.applies) continue;
     if (!verdict.applies) {
       notApplicable.push({
         category,
@@ -1265,6 +1266,24 @@ function assembleHealthScore(
       addTally(agg.tally, rule.tally);
       groupAgg.set(rule.group, agg);
     }
+  }
+
+  // A gated category none of whose rules produced a scored check (Commerce's rules all skipped on a
+  // blog) is Not applicable too, so the report says so instead of silently omitting the category.
+  for (const code of DISPLAY_CATEGORY_IDS) {
+    if (!DISPLAY_CATEGORIES[code].appliesWhen) continue;
+    if (notApplicable.some((n) => n.category === code)) continue;
+    const verdict = displayCategoryApplies(code, siteMetadata);
+    if (verdict.applies) continue;
+    notApplicable.push({
+      category: code,
+      name: DISPLAY_CATEGORIES[code].name,
+      reason: verdict.reason,
+      passed: 0,
+      warnings: 0,
+      failed: 0,
+      total: 0,
+    });
   }
 
   // Emit groups in canonical display order (GROUP_CODES), skipping groups with no applicable rules.
@@ -1501,8 +1520,7 @@ export function rescoreStoredHealthScore(report: {
   const { healthScore, ruleResults, checkTallies, siteMetadata } = report;
   if (healthScore.taxonomy === 2 || healthScore.overall === null)
     return healthScore;
-  if (!ruleResults || Object.keys(ruleResults).length === 0)
-    return healthScore;
+  if (!ruleResults || Object.keys(ruleResults).length === 0) return healthScore;
 
   const penaltyResults = new Map<string, RuleRunResult>();
   for (const id of [RULE_ID_ROBOTS_TXT, RULE_ID_SITEMAP_EXISTS]) {
@@ -1529,7 +1547,11 @@ export function rescoreStoredHealthScore(report: {
       }
       tallies.set(ruleId, { meta, tally });
     }
-    return calculateHealthScoreFromTallies(tallies, penaltyResults, siteMetadata);
+    return calculateHealthScoreFromTallies(
+      tallies,
+      penaltyResults,
+      siteMetadata
+    );
   }
 
   return calculateHealthScore({
