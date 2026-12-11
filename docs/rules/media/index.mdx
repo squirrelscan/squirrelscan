@@ -1,18 +1,23 @@
 ---
-title: "Image audit rules: alt text, formats and lazy loading"
-sidebarTitle: "Images"
-description: "Audit rules for images: alt text, file size, WebP and AVIF, srcset, lazy loading, and the width and height attributes that prevent layout shift."
+title: "Image and video audit rules: alt text, formats, markup"
+sidebarTitle: "Images and media"
+description: "Audit rules for images and video: alt text, dimensions, modern formats, lazy loading, video markup, thumbnails and captions."
 ---
 
 Images rules cover the two things images most often break: page weight and layout. Weight is file size, format and whether the right size is served to the right screen; layout is the width and height attributes that reserve space before an image arrives. The category also carries the markup checks (alt attributes, picture fallbacks and figure captions) that decide whether an image means anything to a reader who cannot see it.
 
+## Video
+
+Video rules cover the three things a video needs beyond the file itself: structured data so a search engine knows what it is, captions so it is usable without sound, and a poster frame so the box is not blank while it buffers. The caption and poster checks read HTML video elements only, so a page whose video is an embedded iframe reports that it has none.
+
+
 ## Run only these rules
 
 ```bash
-squirrel audit https://nutshop.squirrelscan.com --rule-include images
+squirrel audit https://nutshop.squirrelscan.com --rule-include media
 ```
 
-A few image checks live in [Performance](/rules/perf) instead: a lazy-loaded hero image, the hero's fetch priority and preload, and eager images in hidden carousel slides. Run both with `--rule-include images,perf`.
+A few image checks live in [Performance](/rules/perf) instead: a lazy-loaded hero image, the hero's fetch priority and preload, and eager images in hidden carousel slides. Run both with `--rule-include media,perf`.
 
 {/* hub:start-here:start */}
 
@@ -49,6 +54,9 @@ These carry the highest severity and weight in the category.
 | [Oversized image files: the 200KB and 1MB thresholds](/rules/images/image-file-size) | One unoptimised photo can outweigh every other asset on the page. squirrel measures the images the crawl fetched and reports the heavy ones. | error | Site-wide |
 | [srcset: serving the right image size for the screen](/rules/images/srcset) | Without srcset every visitor downloads the same file, sized for the largest screen. squirrel counts responsive images against fixed-size ones. | info | Per-page |
 | [Thumbnails without srcset: small images serving large files](/rules/images/responsive-size) | A 60 by 60 avatar that loads a 2000 pixel photo wastes almost all of it. squirrel reads each image's real pixel size and flags small images that serve far more pixels than they display. | warning | Per-page |
+| [Video captions: the track element and why it is required](/rules/video/video-accessible) | A video with no captions excludes anyone who cannot hear it. squirrel checks every HTML video element for a caption or subtitle track. | warning | Per-page |
+| [Video poster attribute: the frame shown before playback](/rules/video/video-thumbnail) | A video with no poster renders as a blank box until it buffers. squirrel checks every HTML video element for the poster attribute. | info | Per-page |
+| [VideoObject schema: video on a page with no markup for it](/rules/video/video-schema) | Without VideoObject markup a search engine cannot tell there is a video on the page. squirrel detects video elements and embeds, then checks the schema. | warning | Per-page |
 | [WebP and AVIF: converting from JPEG and PNG](/rules/images/modern-format) | WebP and AVIF encode the same picture in far fewer bytes than JPEG or PNG. squirrel counts modern and legacy formats per page. | info | Per-page |
 
 {/* hub:rules:end */}
@@ -59,6 +67,7 @@ These carry the highest severity and weight in the category.
 
 - [Alt text](/glossary/alt-text): The alt attribute that gives an image a text alternative for screen readers, failed loads and search engines.
 - [Broken link](/glossary/broken-link): A link whose target answers with an error, does not resolve, or is malformed.
+- [Captions](/glossary#captions): Synchronised text of a video's dialogue and sounds, supplied as a `<track kind="captions">` file.
 - [Cumulative Layout Shift (CLS)](/glossary/cls): A score for how much visible content moves unexpectedly while the page is in use; good is 0.1 or less.
 - [HTTP status code](/glossary/http-status-code): The three-digit code a server returns with every response; 2xx success, 3xx redirect, 4xx client error, 5xx server error.
 - [Image width and height attributes](/glossary#image-dimensions): Declared width and height on `<img>` that let the browser reserve space before the file loads, preventing layout shift.
@@ -66,6 +75,7 @@ These carry the highest severity and weight in the category.
 - [Modern image formats](/glossary#modern-image-formats): WebP and AVIF, which encode the same image in fewer bytes than JPEG or PNG.
 - [Page weight](/glossary#page-weight): The total bytes a page downloads across HTML, CSS, JavaScript, images and fonts.
 - [Responsive images](/glossary/responsive-images): Serving differently sized image files with srcset, sizes and `<picture>` so each device downloads one that fits.
+- [VideoObject schema](/glossary#video-schema): VideoObject structured data with name, thumbnail, upload date and duration so a video can appear in video results.
 - [WCAG](/glossary/wcag): The W3C's Web Content Accessibility Guidelines, organised as testable success criteria at levels A, AA and AAA; 2.2 is current.
 
 {/* hub:terms:end */}
@@ -80,9 +90,9 @@ These carry the highest severity and weight in the category.
 - [Core Web Vitals checker](https://squirrelscan.com/tools/core-web-vitals-checker)
 - [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Images section on a real site
 
-## Disable all Images rules
+## Disable all Images and media rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["images/*"]
+disable = ["media/*"]
 ```

@@ -1,6 +1,6 @@
 ---
 title: "Structured data audit rules: JSON-LD and schema.org"
-sidebarTitle: "Structured Data"
+sidebarTitle: "Structured data"
 description: "Audit rules for structured data: JSON-LD syntax, required schema.org properties for each type, and entity identity across the whole site."
 ---
 
@@ -24,7 +24,7 @@ These carry the highest severity and weight in the category.
 - [Two plugins, two @ids, one organization split in half](/rules/schema/entity-split-identity): Yoast declares your organization under one @id and WordLift under another. A search engine reads two companies, and neither gets the full picture.
 - [A publisher that points at nothing](/rules/schema/entity-dangling): A reference to an @id that nothing in the crawl declares. squirrel checks against the whole site, so a publisher the homepage declares still resolves.
 - [LocalBusiness schema: required name, address or areaServed](/rules/schema/local-business): LocalBusiness markup with no name, an incomplete PostalAddress, or neither an address nor a service area. squirrel checks all three.
-- [Product schema: name, image, offers and review checks](/rules/schema/product): Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page.
+- [AggregateRating: ratingValue, ratingCount and review checks](/rules/schema/review): Rating markup missing ratingValue or a review count, and Review nodes with no author or reviewRating. squirrel checks both shapes.
 
 {/* hub:start-here:end */}
 
@@ -51,7 +51,6 @@ These carry the highest severity and weight in the category.
 | [Nothing says these pages are one site](/rules/schema/entity-website-missing) | A WebSite entity is what carries your site name in search results and what every page should point back to with isPartOf. | info | Site-wide |
 | [One organization, or sixty? Entities declared without an @id](/rules/schema/entity-identity) | Your site declares the same organization on every page with nothing to say they are one thing. A search engine reading 60 pages sees 60 organizations. | error | Site-wide |
 | [Organization schema: name, url, logo and sameAs checks](/rules/schema/organization) | Organization JSON-LD missing name or url, with no logo, or a sameAs list that omits a social profile the site clearly runs. squirrel finds all three. | info | Per-page |
-| [Product schema: name, image, offers and review checks](/rules/schema/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning | Per-page |
 | [Structured data coverage: pages that break your own norm](/rules/schema/coverage-outlier) | Forty of forty-five product pages carry Product markup and five do not. squirrel finds the gap against the site's own pattern, not a generic rule. | warning | Site-wide |
 | [The same entity, two different logos](/rules/schema/entity-conflicts) | One organization declared on forty pages with two logos, two phone numbers or two names. A search engine picks one, and which one is not yours to choose. | warning | Site-wide |
 | [The whole LocalBusiness block, on every single page](/rules/schema/entity-local-business-per-page) | Declaring the business in full on every page is the default of most page builders, and it is why so many local sites disagree with themselves about their own phone number. | warning | Site-wide |
@@ -87,7 +86,7 @@ These carry the highest severity and weight in the category.
 
 ## Related categories
 
-[Crawlability](/rules/crawl) flags rich result markup on a page that is noindexed. [E-E-A-T](/rules/eeat) looks for author and address markup among its trust signals, and [Local SEO](/rules/local) checks that the phone number and address agree across pages.
+[Crawlability](/rules/crawl) flags rich result markup on a page that is noindexed. [E-E-A-T](/rules/trust) looks for author and address markup among its trust signals, and [Local SEO](/rules/onpage) checks that the phone number and address agree across pages.
 
 ## Learn more
 

@@ -6,6 +6,24 @@ description: "Audit rules for page text: thin and duplicate content, stale dates
 
 Content rules read the words a visitor actually sees. Some of them catch pipeline failures that reach the reader as text: mojibake, literal markdown, lorem ipsum, a development URL, a visible undefined. Others measure the writing itself, its length, its readability and its keyword density. A third group compares pages against each other, finding duplicate titles, thin outliers and titles that break the site's own template.
 
+## Gap analysis
+
+<Note>**Cloud rules, opt-in** - these rules require login (`squirrel auth login`), cost **25 credits each per audit**, and are **disabled by default** so a routine audit never spends them by surprise. See [Cloud rules](/cloud/rules).</Note>
+
+Gap analysis compares your site against live search demand data: what people search for, what competitors rank for, and which of those topics your site doesn't cover. Both rules read a result the cloud service produced before the rules ran, report at info severity with a weight of 1, and flag anything above 500 monthly searches as high volume. They are research output rather than defects, which is why they barely move a score.
+
+### Options
+
+Both rules accept the same options:
+
+```toml squirrel.toml
+[rule_options."gaps/keywords"]
+country = "US"                       # ISO country for search data
+language = "en"                      # language code for search data
+competitors = ["competitor.com"]     # up to 5 competitor domains
+```
+
+
 ## Run only these rules
 
 ```bash
@@ -37,6 +55,7 @@ These carry the highest severity and weight in the category.
 | [Article link density: how many links an article needs](/rules/content/article-links) | An article that cites nothing and links nowhere is a dead end. squirrel scales the minimum with the article's length. | warning | Per-page |
 | [Author attribution: schema, rel=author and visible bylines](/rules/content/author-info) | Who wrote a page is part of how a reader decides whether to trust it. squirrel inventories the author markup a page carries. | info | Per-page |
 | [Color sprawl: near-duplicate colors and palette outliers](/rules/content/color-sprawl) | Fifty grays, a dozen of them indistinguishable, means the palette drifted. squirrel clusters the colors in your inline styles by perceptual distance and reports near-duplicates and one-page outliers. | warning | Site-wide |
+| [Content gaps: topic clusters your site does not cover](/rules/gaps/content) | A content gap is a cluster of related searches next to what you already rank for. squirrel groups the demand and reports the uncovered clusters. | info | Site-wide |
 | [Duplicate content: pages that share identical body text](/rules/content/duplicate-content) | Two indexable pages with the same body text split ranking between them. squirrel groups crawled pages by a hash of their body text and reports each group that does not resolve to one canonical. | warning | Site-wide |
 | [Duplicate meta descriptions across pages](/rules/content/duplicate-description) | One description reused across a section describes none of those pages well. squirrel groups every crawled page by its meta description. | warning | Site-wide |
 | [Duplicate title tags: the same title on several pages](/rules/content/duplicate-title) | Two pages with the same title compete with each other in search and look identical in results. squirrel groups every crawled page by its title. | warning | Site-wide |
@@ -48,6 +67,7 @@ These carry the highest severity and weight in the category.
 | [H1 and title that share no word: two topics for one page](/rules/content/h1-title-alignment) | A page whose title and H1 share no meaningful word sends two different signals about its subject. squirrel compares the content words of both. | info | Per-page |
 | [Hidden text and links: what Google's spam policy covers](/rules/content/hidden-text) | Text a crawler reads and a visitor cannot see is a spam policy violation. squirrel finds it while exempting screen-reader and collapsed-UI patterns. | warning | Per-page |
 | [Inconsistent page titles: pages breaking the template](/rules/content/title-pattern-outlier) | Most sites title pages the same way and then ship a pocket that does not. squirrel infers your template and reports the pages that break it. | warning | Site-wide |
+| [Keyword gaps: terms competitors rank for and you do not](/rules/gaps/keywords) | A keyword gap is demand your competitors capture and you do not. squirrel compares your ranking footprint against theirs using live search data. | info | Site-wide |
 | [Keyword stuffing: measuring density around your CTAs](/rules/content/keyword-stuffing) | Repeating a term unnaturally is a spam policy violation. squirrel measures density while discounting repeated call-to-action labels. | warning | Per-page |
 | [Literal **bold** on the page: markdown that never rendered](/rules/content/unrendered-markup) | Visible asterisks, bracket links or escaped tags mean a value printed as text instead of markup. squirrel reads the prose and names the mistake. | warning | Per-page |
 | [LLM content quality score: what it measures](/rules/content/quality) | A language-model read of the page copy, scored 0 to 100 with written feedback. Retired in this release: it never runs. | info | Per-page |
@@ -81,6 +101,7 @@ These carry the highest severity and weight in the category.
 - [Character encoding](/glossary/character-encoding): The mapping from bytes to characters (normally UTF-8) declared in the Content-Type header or a meta charset tag; a mismatch produces mojibake.
 - [Cloaking](/glossary#cloaking): Serving search engines or particular user agents different content from what visitors see, a Google spam policy violation.
 - [Content freshness](/glossary/content-freshness): How current a page is and how consistently it says so: visible dates, dateModified, sitemap lastmod and copyright year.
+- [Content gap analysis](/glossary#content-gap): Finding the topics and queries a site's audience searches for that the site does not yet cover. The related rules are opt-in and run only when selected explicitly.
 - [Duplicate content](/glossary/duplicate-content): The same or near-identical content reachable at more than one URL, or repeated titles and descriptions across pages.
 - [Heading hierarchy](/glossary/heading-hierarchy): The nesting of h1 to h6 headings that gives a page its outline for readers, screen readers and parsers.
 - [HTML validity](/glossary#html-validation): Whether the markup parses as intended: closed elements, head-only tags in the head, and no raw markup printed as text.
@@ -97,7 +118,7 @@ These carry the highest severity and weight in the category.
 
 ## Related categories
 
-[Core SEO](/rules/core) checks each page's own title, description and H1. [E-E-A-T](/rules/eeat) looks for authors, dates and the pages that back up what the text claims, and [Security](/rules/security) looks for secrets that reached the browser.
+[Core SEO](/rules/onpage) checks each page's own title, description and H1. [E-E-A-T](/rules/trust) looks for authors, dates and the pages that back up what the text claims, and [Security](/rules/security) looks for secrets that reached the browser.
 
 ## Learn more
 

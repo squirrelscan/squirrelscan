@@ -52,6 +52,7 @@ import {
 import { retiredAuditReason } from "@/reports/retired";
 import {
   CATEGORIES,
+  type RuleCategory,
   isValidCategory,
   normalizeCategoryCode,
 } from "@/rules/categories";

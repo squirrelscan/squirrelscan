@@ -77,13 +77,13 @@ The most visible case is a local or private-network host such as `localhost` or 
 
 ### Group scores
 
-Every category rolls up into one of four top-level groups, and each group gets its own 0-100 score. These are the four scores shown on reports and in the dashboard alongside the overall health score:
+Underneath the 15 categories, every rule counts toward one of four top-level groups, and each group gets its own 0-100 score. These are the four scores shown on reports and in the dashboard alongside the overall health score:
 
 | Group | What it covers |
 |-------|----------------|
-| **SEO** | Crawlability, core SEO, content, links, structured data, images, social, accessibility, mobile, URLs, internationalization, E-E-A-T, local, video, analytics |
-| **Performance** | Page speed and loading performance, and reliability: broken links, scripts, stylesheets, fonts and forms |
-| **Security** | HTTPS and headers, site integrity, legal compliance, blocked content |
+| **SEO** | Crawling and indexing, on-page SEO, content, links, structured data, images and media, trust, accessibility, mobile, commerce |
+| **Performance** | Page speed and loading performance, and the resource and script failures in Reliability |
+| **Security** | HTTPS and headers, third-party scripts, domain and email trust, plus the compromise signals and form rules that sit in Reliability |
 | **Agents** | Agent experience: how ready the site is for AI agents to read, discover, and operate on it. The Agents score covers the scored agent experience rules; it does not include `llms.txt`, Markdown response or `AGENTS.md`, which are shown separately as site-level signals and never move the score. |
 
 Group scores use the same weighted formula and scoring curve as the health score. The crawlability penalties apply only to the overall health score.
@@ -355,8 +355,8 @@ squirrel report -f json -o report.json
     ],
     "categories": [
       {
-        "category": "core",
-        "name": "Core SEO",
+        "category": "onpage",
+        "name": "On-page SEO",
         "score": 100,
         "passed": 45,
         "warnings": 0,
@@ -464,7 +464,7 @@ Overall: **87/100** (B)
 
 | Category | Score | Passed | Warnings | Errors |
 |----------|-------|--------|----------|--------|
-| Core SEO | 100% | 45 | 0 | 0 |
+| On-page SEO | 100% | 45 | 0 | 0 |
 | Links | 85% | 23 | 5 | 3 |
 | Images | 72% | 15 | 8 | 6 |
 
@@ -526,7 +526,7 @@ squirrel report -f llm | claude "analyze this audit and prioritize fixes"
 <site url="https://example.com" crawled="42" date="2025-01-18T10:30:00Z"/>
 <score overall="87" grade="B">
  <group name="SEO" score="91" scope="group" errors="2" warnings="5"/>
- <cat name="Core SEO" score="100" scope="category"/>
+ <cat name="On-page SEO" score="100" scope="category"/>
  <cat name="Links" score="85" scope="category"/>
  <cat name="Images" score="72" scope="category"/>
 </score>
@@ -621,7 +621,7 @@ squirrel report -f xml -o report.xml
     <page-type name="product" discovered="36" audited="1"/>
   </site>
   <health-score overall="87" grade="B">
-    <category name="Core SEO" score="100"/>
+    <category name="On-page SEO" score="100"/>
   </health-score>
   <summary passed="180" warnings="6" failed="2"/>
   <issues>
@@ -693,32 +693,27 @@ squirrel report --category core
 
 Filter by multiple categories:
 ```bash
-squirrel report --category core,links,images
+squirrel report --category onpage,links,media
 ```
 
 **Available categories:**
-- `core` - Core SEO elements (title, meta, canonical)
-- `content` - Content quality (word count, headings, duplicates)
-- `links` - Link analysis (internal, external, redirects, anchor text)
-- `images` - Image optimization (alt text, formats, dimensions)
-- `schema` - Structured data (JSON-LD validation)
-- `security` - Security headers (HTTPS, CSP, HSTS)
-- `a11y` - Accessibility (ARIA, contrast, focus)
-- `i18n` - Internationalization (lang, hreflang)
-- `perf` - Performance (LCP, CLS, lazy loading)
-- `reliability` - Reliability (broken internal, external and anchor links, scripts, stylesheets and fonts that fail to load, broken forms)
-- `social` - Social media (Open Graph, Twitter Cards)
-- `crawl` - Crawlability (robots, sitemaps, indexability)
-- `url` - URL structure (length, keywords, parameters)
-- `mobile` - Mobile optimization (viewport, tap targets)
-- `legal` - Legal compliance (privacy, cookies, terms)
-- `local` - Local SEO (NAP, geo tags)
-- `video` - Video optimization (schema, thumbnails)
-- `analytics` - Analytics tracking (GTM, consent)
-- `eeat` - E-E-A-T signals (author, expertise, trust)
-- `blocking` - Ad-blocker & privacy-filter impact (`adblock` still accepted)
+- `a11y` - Accessibility
+- `security` - Security: HTTPS, headers, third-party scripts and trackers, outdated software
+- `perf` - Performance
+- `ax` - Agent experience (AX)
+- `onpage` - On-page SEO: titles, meta, canonicals, URLs, social tags, local SEO
+- `crawl` - Crawling and indexing: robots, sitemaps, indexability, hreflang
+- `schema` - Structured data
+- `links` - Links
+- `content` - Content
+- `trust` - Trust: authors, policies, disclosures
+- `media` - Images and media
+- `mobile` - Mobile
+- `reliability` - Reliability: failed resources, broken forms, compromise signals, content blocked by filters
+- `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
+- `domain-trust` - Domain and email trust: TLS certificate, DNS records
 
-A report keeps the categories its rules had when it was stored. The broken-link rules (`links/broken-links`, `links/broken-external-links`, `links/broken-anchors`) moved from `links` to `reliability`, so `--category links` still finds them in a report stored before the move, and `--category reliability` finds them in newer ones.
+The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ### Combined filters
 

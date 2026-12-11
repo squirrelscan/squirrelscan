@@ -103,7 +103,8 @@
               "guides/spam-policy-coverage",
               "guides/badges",
               "guides/browser-rendering",
-              "guides/rate-limited-hosts", "guides/shopify-and-storyblok",
+              "guides/rate-limited-hosts",
+              "guides/shopify-and-storyblok",
               "guides/web-bot-auth",
               "guides/firewall-and-bot-protection"
             ]
@@ -189,373 +190,120 @@
           {
             "group": "Rules reference",
             "pages": [
-              "rules/index"
+              "rules/index",
+              "rules/seo/index",
+              "rules/performance/index",
+              "rules/agents/index"
             ]
           },
           {
-            "group": "SEO",
-            "icon": "search",
-            "expanded": true,
+            "group": "Accessibility",
             "pages": [
-              "rules/seo/index",
-              {
-                "group": "Crawlability",
-                "pages": [
-                  "rules/crawl/index",
-                  "rules/crawl/robots-txt",
-                  "rules/crawl/sitemap-exists",
-                  "rules/crawl/sitemap-valid",
-                  "rules/crawl/robots-meta-conflict",
-                  "rules/crawl/noindex-in-sitemap",
-                  "rules/crawl/conflicting-index-signals",
-                  "rules/crawl/canonical-chain",
-                  "rules/crawl/pagination",
-                  "rules/crawl/redirect-chain",
-                  "rules/crawl/all-noindex-pages",
-                  "rules/crawl/indexability",
-                  "rules/crawl/indexability-conflicts",
-                  "rules/crawl/schema-noindex-conflict",
-                  "rules/crawl/indexable-search-results",
-                  "rules/crawl/home-page-unreachable",
-                  "rules/crawl/sitemap-4xx",
-                  "rules/crawl/sitemap-coverage",
-                  "rules/crawl/sitemap-domain",
-                  "rules/crawl/sitemap-lastmod-churn",
-                  "rules/crawl/sitemap-lastmod-drift",
-                  "rules/crawl/html-size",
-                  "rules/crawl/pdf-size",
-                  "rules/crawl/soft-404",
-                  "rules/crawl/custom-404",
-                  "rules/crawl/single-page-site",
-                  "rules/crawl/rendered-signal-mismatch",
-                  "rules/crawl/server-errors"
-                ]
-              },
-              {
-                "group": "Core SEO",
-                "pages": [
-                  "rules/core/index",
-                  "rules/core/meta-title",
-                  "rules/core/meta-description",
-                  "rules/core/canonical",
-                  "rules/core/canonical-header",
-                  "rules/core/canonical-form-drift",
-                  "rules/core/h1",
-                  "rules/core/robots-meta",
-                  "rules/core/nosnippet",
-                  "rules/core/og-tags",
-                  "rules/core/twitter-cards",
-                  "rules/core/favicon",
-                  "rules/core/title-unique",
-                  "rules/core/doctype",
-                  "rules/core/charset"
-                ]
-              },
-              {
-                "group": "Links",
-                "pages": [
-                  "rules/links/index",
-                  "rules/links/internal-links",
-                  "rules/links/external-links",
-                  "rules/links/invalid-links",
-                  "rules/links/dead-links",
-                  "rules/links/redirect-chains",
-                  "rules/links/nofollow-internal",
-                  "rules/links/orphan-pages",
-                  "rules/links/weak-internal-links",
-                  "rules/links/click-depth",
-                  "rules/links/no-contextual-inbound",
-                  "rules/links/dead-end-pages",
-                  "rules/links/anchor-text",
-                  "rules/links/anchor-mismatch",
-                  "rules/links/anchor-target-conflict",
-                  "rules/links/generic-anchor-density",
-                  "rules/links/https-downgrade",
-                  "rules/links/nav-set-divergence",
-                  "rules/links/tel-mailto"
-                ]
-              },
-              {
-                "group": "Content",
-                "pages": [
-                  "rules/content/index",
-                  "rules/content/h1-title-alignment",
-                  "rules/content/heading-hierarchy",
-                  "rules/content/hidden-text",
-                  "rules/content/word-count",
-                  "rules/content/duplicate-title",
-                  "rules/content/duplicate-content",
-                  "rules/content/near-duplicate",
-                  "rules/content/duplicate-description",
-                  "rules/content/keyword-stuffing",
-                  "rules/content/broken-html",
-                  "rules/content/reading-level",
-                  "rules/content/freshness",
-                  "rules/content/author-info",
-                  "rules/content/meta-in-body",
-                  "rules/content/mime-type",
-                  "rules/content/placeholder-contact",
-                  "rules/content/conversion-path",
-                  "rules/content/placeholder-text",
-                  "rules/content/placeholder-media",
-                  "rules/content/common-misspellings",
-                  "rules/content/article-links",
-                  "rules/content/quality",
-                  "rules/content/stale-copyright",
-                  "rules/content/stale-dated-copy",
-                  "rules/content/terminology-consistency",
-                  "rules/content/mojibake",
-                  "rules/content/thin-vs-site-norm",
-                  "rules/content/voice-consistency",
-                  "rules/content/font-consistency",
-                  "rules/content/color-sprawl",
-                  "rules/content/typography",
-                  "rules/content/title-pattern-outlier",
-                  "rules/content/truncation-artifacts",
-                  "rules/content/date-agreement",
-                  "rules/content/unrendered-markup",
-                  "rules/content/dev-leakage"
-                ]
-              },
-              {
-                "group": "Structured Data",
-                "pages": [
-                  "rules/schema/index",
-                  "rules/schema/json-ld-valid",
-                  "rules/schema/article",
-                  "rules/schema/product",
-                  "rules/schema/local-business",
-                  "rules/schema/faq",
-                  "rules/schema/breadcrumb",
-                  "rules/schema/website-search",
-                  "rules/schema/organization",
-                  "rules/schema/video",
-                  "rules/schema/review",
-                  "rules/schema/rating-scope",
-                  "rules/schema/coverage-outlier",
-                  "rules/schema/expected-type",
-                  "rules/schema/entity-identity",
-                  "rules/schema/entity-split-identity",
-                  "rules/schema/entity-dangling",
-                  "rules/schema/entity-conflicts",
-                  "rules/schema/entity-id-format",
-                  "rules/schema/entity-type-drift",
-                  "rules/schema/entity-authors",
-                  "rules/schema/entity-publisher-mismatch",
-                  "rules/schema/entity-local-business-per-page",
-                  "rules/schema/entity-website-missing",
-                  "rules/schema/entity-organization-missing",
-                  "rules/schema/entity-sameas-missing",
-                  "rules/schema/entity-orphan"
-                ]
-              },
-              {
-                "group": "Images",
-                "pages": [
-                  "rules/images/index",
-                  "rules/images/alt-text",
-                  "rules/images/dimensions",
-                  "rules/images/aspect-mismatch",
-                  "rules/images/modern-format",
-                  "rules/images/srcset",
-                  "rules/images/lazy-loading",
-                  "rules/images/filename-quality",
-                  "rules/images/svg-inline",
-                  "rules/images/broken-images",
-                  "rules/images/figure-figcaption",
-                  "rules/images/picture-element",
-                  "rules/images/image-file-size",
-                  "rules/images/responsive-size",
-                  "rules/images/offscreen-lazy",
-                  "rules/images/optimized",
-                  "rules/images/hotlinked"
-                ]
-              },
-              {
-                "group": "Social Media",
-                "pages": [
-                  "rules/social/index",
-                  "rules/social/asset-divergence",
-                  "rules/social/og-image-size",
-                  "rules/social/og-url-match",
-                  "rules/social/social-profiles",
-                  "rules/social/share-buttons"
-                ]
-              },
-              {
-                "group": "Accessibility",
-                "pages": [
-                  "rules/a11y/index",
-                  "rules/a11y/skip-link",
-                  "rules/a11y/aria-labels",
-                  "rules/a11y/form-labels",
-                  "rules/a11y/color-contrast",
-                  "rules/a11y/focus-visible",
-                  "rules/a11y/reduced-motion",
-                  "rules/a11y/touch-targets",
-                  "rules/a11y/landmark-regions",
-                  "rules/a11y/heading-order",
-                  "rules/a11y/link-text",
-                  "rules/a11y/table-headers",
-                  "rules/a11y/video-captions",
-                  "rules/a11y/zoom-disabled",
-                  "rules/a11y/paste-inputs",
-                  "rules/a11y/aria-valid-attr",
-                  "rules/a11y/aria-valid-attr-value",
-                  "rules/a11y/aria-roles",
-                  "rules/a11y/aria-required-attr",
-                  "rules/a11y/aria-required-parent",
-                  "rules/a11y/aria-required-children",
-                  "rules/a11y/aria-allowed-attr",
-                  "rules/a11y/aria-hidden-body",
-                  "rules/a11y/aria-hidden-focus",
-                  "rules/a11y/aria-command-name",
-                  "rules/a11y/aria-dialog-name",
-                  "rules/a11y/aria-input-field-name",
-                  "rules/a11y/aria-meter-name",
-                  "rules/a11y/aria-progressbar-name",
-                  "rules/a11y/aria-toggle-field-name",
-                  "rules/a11y/aria-tooltip-name",
-                  "rules/a11y/aria-text",
-                  "rules/a11y/aria-treeitem-name",
-                  "rules/a11y/button-name",
-                  "rules/a11y/input-image-alt",
-                  "rules/a11y/select-name",
-                  "rules/a11y/svg-img-alt",
-                  "rules/a11y/frame-title",
-                  "rules/a11y/object-alt",
-                  "rules/a11y/definition-list",
-                  "rules/a11y/dlitem",
-                  "rules/a11y/list-structure",
-                  "rules/a11y/listitem",
-                  "rules/a11y/tabindex",
-                  "rules/a11y/td-headers-attr",
-                  "rules/a11y/th-has-data-cells",
-                  "rules/a11y/duplicate-id-active",
-                  "rules/a11y/duplicate-id-aria",
-                  "rules/a11y/accesskeys",
-                  "rules/a11y/empty-heading",
-                  "rules/a11y/html-lang-valid",
-                  "rules/a11y/valid-lang",
-                  "rules/a11y/meta-refresh",
-                  "rules/a11y/link-in-text-block",
-                  "rules/a11y/form-field-multiple-labels",
-                  "rules/a11y/autocomplete-tokens",
-                  "rules/a11y/input-types",
-                  "rules/a11y/landmark-one-main",
-                  "rules/a11y/html-xml-lang-mismatch",
-                  "rules/a11y/aria-deprecated-role",
-                  "rules/a11y/image-redundant-alt",
-                  "rules/a11y/identical-links-same-purpose",
-                  "rules/a11y/table-duplicate-name",
-                  "rules/a11y/label-content-name-mismatch"
-                ]
-              },
-              {
-                "group": "Mobile",
-                "pages": [
-                  "rules/mobile/index",
-                  "rules/mobile/viewport",
-                  "rules/mobile/viewport-zoom",
-                  "rules/mobile/tap-targets",
-                  "rules/mobile/font-size",
-                  "rules/mobile/input-zoom",
-                  "rules/mobile/horizontal-scroll",
-                  "rules/mobile/interstitials",
-                  "rules/mobile/web-app-manifest"
-                ]
-              },
-              {
-                "group": "URL Structure",
-                "pages": [
-                  "rules/url/index",
-                  "rules/url/length",
-                  "rules/url/slug-keywords",
-                  "rules/url/hyphens",
-                  "rules/url/lowercase",
-                  "rules/url/trailing-slash",
-                  "rules/url/parameters",
-                  "rules/url/session-ids",
-                  "rules/url/special-chars",
-                  "rules/url/stop-words",
-                  "rules/url/slug-convention"
-                ]
-              },
-              {
-                "group": "Internationalization",
-                "pages": [
-                  "rules/i18n/index",
-                  "rules/i18n/lang-attribute",
-                  "rules/i18n/hreflang",
-                  "rules/i18n/hreflang-targets",
-                  "rules/i18n/locale-mixing"
-                ]
-              },
-              {
-                "group": "E-E-A-T",
-                "pages": [
-                  "rules/eeat/index",
-                  "rules/eeat/author-byline",
-                  "rules/eeat/content-dates",
-                  "rules/eeat/byline-consistency",
-                  "rules/eeat/author-expertise",
-                  "rules/eeat/citations",
-                  "rules/eeat/authority-signals",
-                  "rules/eeat/about-page",
-                  "rules/eeat/editorial-policy",
-                  "rules/eeat/contact-page",
-                  "rules/eeat/physical-address",
-                  "rules/eeat/privacy-policy",
-                  "rules/eeat/terms-of-service",
-                  "rules/eeat/trust-signals",
-                  "rules/eeat/ymyl-detection",
-                  "rules/eeat/disclaimers",
-                  "rules/eeat/affiliate-disclosure"
-                ]
-              },
-              {
-                "group": "Local SEO",
-                "pages": [
-                  "rules/local/index",
-                  "rules/local/nap-consistency",
-                  "rules/local/geo-meta",
-                  "rules/local/service-area"
-                ]
-              },
-              {
-                "group": "Video",
-                "pages": [
-                  "rules/video/index",
-                  "rules/video/video-schema",
-                  "rules/video/video-thumbnail",
-                  "rules/video/video-accessible"
-                ]
-              },
-              {
-                "group": "Analytics",
-                "pages": [
-                  "rules/analytics/index",
-                  "rules/analytics/gtm-present",
-                  "rules/analytics/duplicate-tags",
-                  "rules/analytics/consent-mode"
-                ]
-              },
-              {
-                "group": "Gap Analysis",
-                "pages": [
-                  "rules/gaps/index",
-                  "rules/gaps/keywords",
-                  "rules/gaps/content"
-                ]
-              }
+              "rules/a11y/index",
+              "rules/a11y/skip-link",
+              "rules/a11y/aria-labels",
+              "rules/a11y/form-labels",
+              "rules/a11y/color-contrast",
+              "rules/a11y/focus-visible",
+              "rules/a11y/reduced-motion",
+              "rules/a11y/touch-targets",
+              "rules/a11y/landmark-regions",
+              "rules/a11y/heading-order",
+              "rules/a11y/link-text",
+              "rules/a11y/table-headers",
+              "rules/a11y/video-captions",
+              "rules/a11y/zoom-disabled",
+              "rules/a11y/paste-inputs",
+              "rules/a11y/aria-valid-attr",
+              "rules/a11y/aria-valid-attr-value",
+              "rules/a11y/aria-roles",
+              "rules/a11y/aria-required-attr",
+              "rules/a11y/aria-required-parent",
+              "rules/a11y/aria-required-children",
+              "rules/a11y/aria-allowed-attr",
+              "rules/a11y/aria-hidden-body",
+              "rules/a11y/aria-hidden-focus",
+              "rules/a11y/aria-command-name",
+              "rules/a11y/aria-dialog-name",
+              "rules/a11y/aria-input-field-name",
+              "rules/a11y/aria-meter-name",
+              "rules/a11y/aria-progressbar-name",
+              "rules/a11y/aria-toggle-field-name",
+              "rules/a11y/aria-tooltip-name",
+              "rules/a11y/aria-text",
+              "rules/a11y/aria-treeitem-name",
+              "rules/a11y/button-name",
+              "rules/a11y/input-image-alt",
+              "rules/a11y/select-name",
+              "rules/a11y/svg-img-alt",
+              "rules/a11y/frame-title",
+              "rules/a11y/object-alt",
+              "rules/a11y/definition-list",
+              "rules/a11y/dlitem",
+              "rules/a11y/list-structure",
+              "rules/a11y/listitem",
+              "rules/a11y/tabindex",
+              "rules/a11y/td-headers-attr",
+              "rules/a11y/th-has-data-cells",
+              "rules/a11y/duplicate-id-active",
+              "rules/a11y/duplicate-id-aria",
+              "rules/a11y/accesskeys",
+              "rules/a11y/empty-heading",
+              "rules/a11y/html-lang-valid",
+              "rules/a11y/valid-lang",
+              "rules/a11y/meta-refresh",
+              "rules/a11y/link-in-text-block",
+              "rules/a11y/form-field-multiple-labels",
+              "rules/a11y/autocomplete-tokens",
+              "rules/a11y/input-types",
+              "rules/a11y/landmark-one-main",
+              "rules/a11y/html-xml-lang-mismatch",
+              "rules/a11y/aria-deprecated-role",
+              "rules/a11y/image-redundant-alt",
+              "rules/a11y/identical-links-same-purpose",
+              "rules/a11y/table-duplicate-name",
+              "rules/a11y/label-content-name-mismatch"
+            ]
+          },
+          {
+            "group": "Security",
+            "pages": [
+              "rules/security/index",
+              "rules/perf/js-libraries",
+              "rules/security/https",
+              "rules/security/http-to-https",
+              "rules/security/hsts",
+              "rules/security/csp",
+              "rules/security/csp-blocks-own-resources",
+              "rules/security/csp-violations",
+              "rules/security/x-frame-options",
+              "rules/security/x-content-type",
+              "rules/security/referrer-policy",
+              "rules/security/permissions-policy",
+              "rules/security/mixed-content",
+              "rules/security/new-tab",
+              "rules/security/leaked-secrets",
+              "rules/security/token-storage",
+              "rules/security/graphql-introspection",
+              "rules/security/json-sensitive-fields",
+              "rules/security/graphql-get-mutations",
+              "rules/security/unauthenticated-api",
+              "rules/security/exposed-files",
+              "rules/security/auth-endpoint-disclosure",
+              "rules/security/open-redirect",
+              "rules/security/client-side-authz",
+              "rules/security/exposed-actuator",
+              "rules/security/supabase-rls",
+              "rules/security/third-party-cookies",
+              "rules/security/sri",
+              "rules/security/cookie-flags",
+              "rules/security/security-txt",
+              "rules/security/version-disclosure"
             ]
           },
           {
             "group": "Performance",
-            "icon": "gauge",
-            "expanded": true,
             "pages": [
-              "rules/performance/index",
               "rules/perf/index",
               "rules/perf/lcp-hints",
               "rules/perf/lcp-fetchpriority",
@@ -574,7 +322,6 @@
               "rules/perf/content-in-js-bundle",
               "rules/perf/ttfb",
               "rules/perf/js-redirects",
-              "rules/perf/js-libraries",
               "rules/perf/source-maps",
               "rules/perf/unminified-css",
               "rules/perf/unminified-js",
@@ -588,108 +335,12 @@
               "rules/perf/legacy-js",
               "rules/perf/duplicate-js",
               "rules/perf/critical-request-chains",
-              "rules/perf/browser-required",
-              {
-                "group": "Reliability",
-                "pages": [
-                  "rules/reliability/index",
-                  "rules/reliability/broken-resources",
-                  "rules/reliability/broken-forms",
-                  "rules/reliability/js-errors",
-                  "rules/links/broken-links",
-                  "rules/links/broken-external-links",
-                  "rules/links/broken-anchors"
-                ]
-              }
+              "rules/perf/browser-required"
             ]
           },
           {
-            "group": "Security",
-            "icon": "shield-check",
-            "expanded": true,
+            "group": "Agent experience (AX)",
             "pages": [
-              {
-                "group": "Site Integrity",
-                "pages": [
-                  "rules/integrity/index",
-                  "rules/integrity/template-discontinuity",
-                  "rules/integrity/orphan-page",
-                  "rules/integrity/chrome-outlier",
-                  "rules/integrity/brand-impersonation",
-                  "rules/integrity/obfuscated-script",
-                  "rules/integrity/fake-auth-overlay",
-                  "rules/integrity/seo-doorway",
-                  "rules/integrity/cloaking",
-                  "rules/integrity/kit-signature",
-                  "rules/integrity/known-malicious-url"
-                ]
-              },
-              {
-                "group": "Security",
-                "pages": [
-                  "rules/security/index",
-                  "rules/security/https",
-                  "rules/security/http-to-https",
-                  "rules/security/hsts",
-                  "rules/security/tls-certificate",
-                  "rules/security/csp",
-                  "rules/security/csp-blocks-own-resources",
-                  "rules/security/csp-violations",
-                  "rules/security/x-frame-options",
-                  "rules/security/x-content-type",
-                  "rules/security/referrer-policy",
-                  "rules/security/permissions-policy",
-                  "rules/security/mixed-content",
-                  "rules/security/form-https",
-                  "rules/security/form-captcha",
-                  "rules/security/new-tab",
-                  "rules/security/password-form-get",
-                  "rules/security/leaked-secrets",
-                  "rules/security/token-storage",
-                  "rules/security/graphql-introspection",
-                  "rules/security/json-sensitive-fields",
-                  "rules/security/graphql-get-mutations",
-                  "rules/security/unauthenticated-api",
-                  "rules/security/exposed-files",
-                  "rules/security/auth-endpoint-disclosure",
-                  "rules/security/open-redirect",
-                  "rules/security/client-side-authz",
-                  "rules/security/exposed-actuator",
-                  "rules/security/supabase-rls",
-                  "rules/security/third-party-cookies",
-                  "rules/security/sri",
-                  "rules/security/cookie-flags",
-                  "rules/security/security-txt",
-                  "rules/security/version-disclosure"
-                ]
-              },
-              {
-                "group": "Legal Compliance",
-                "pages": [
-                  "rules/legal/index",
-                  "rules/legal/privacy-policy",
-                  "rules/legal/cookie-consent",
-                  "rules/legal/terms-of-service",
-                  "rules/legal/subprocessor-disclosure"
-                ]
-              },
-              {
-                "group": "Blocking",
-                "pages": [
-                  "rules/adblock/index",
-                  "rules/adblock/element-hiding",
-                  "rules/adblock/blocked-links",
-                  "rules/adblock/privacy-blocked"
-                ]
-              }
-            ]
-          },
-          {
-            "group": "Agents",
-            "icon": "bot",
-            "expanded": true,
-            "pages": [
-              "rules/agents/index",
               "rules/ax/index",
               "rules/ax/content-without-js",
               "rules/ax/token-weight",
@@ -707,11 +358,295 @@
               "rules/ax/api-discovery",
               "rules/ax/archive-indexing",
               "rules/ax/pay-per-crawl",
-              "rules/ax/commerce-readiness",
               "rules/ai/llm-parsability",
               "rules/ai/page-type-match",
               "rules/ai/ai-content",
               "rules/ai/site-metadata"
+            ]
+          },
+          {
+            "group": "On-page SEO",
+            "pages": [
+              "rules/onpage/index",
+              "rules/core/meta-title",
+              "rules/core/meta-description",
+              "rules/core/canonical",
+              "rules/core/canonical-header",
+              "rules/core/canonical-form-drift",
+              "rules/core/h1",
+              "rules/core/robots-meta",
+              "rules/core/nosnippet",
+              "rules/core/og-tags",
+              "rules/core/twitter-cards",
+              "rules/core/favicon",
+              "rules/core/title-unique",
+              "rules/core/doctype",
+              "rules/core/charset",
+              "rules/social/asset-divergence",
+              "rules/social/og-image-size",
+              "rules/social/og-url-match",
+              "rules/social/social-profiles",
+              "rules/social/share-buttons",
+              "rules/url/length",
+              "rules/url/slug-keywords",
+              "rules/url/hyphens",
+              "rules/url/lowercase",
+              "rules/url/trailing-slash",
+              "rules/url/parameters",
+              "rules/url/session-ids",
+              "rules/url/special-chars",
+              "rules/url/stop-words",
+              "rules/url/slug-convention",
+              "rules/local/nap-consistency",
+              "rules/local/geo-meta",
+              "rules/local/service-area"
+            ]
+          },
+          {
+            "group": "Crawling and indexing",
+            "pages": [
+              "rules/crawl/index",
+              "rules/crawl/robots-txt",
+              "rules/crawl/sitemap-exists",
+              "rules/crawl/sitemap-valid",
+              "rules/crawl/robots-meta-conflict",
+              "rules/crawl/noindex-in-sitemap",
+              "rules/crawl/conflicting-index-signals",
+              "rules/crawl/canonical-chain",
+              "rules/crawl/pagination",
+              "rules/crawl/redirect-chain",
+              "rules/crawl/all-noindex-pages",
+              "rules/crawl/indexability",
+              "rules/crawl/indexability-conflicts",
+              "rules/crawl/schema-noindex-conflict",
+              "rules/crawl/indexable-search-results",
+              "rules/crawl/home-page-unreachable",
+              "rules/crawl/sitemap-4xx",
+              "rules/crawl/sitemap-coverage",
+              "rules/crawl/sitemap-domain",
+              "rules/crawl/sitemap-lastmod-churn",
+              "rules/crawl/sitemap-lastmod-drift",
+              "rules/crawl/html-size",
+              "rules/crawl/pdf-size",
+              "rules/crawl/soft-404",
+              "rules/crawl/custom-404",
+              "rules/crawl/single-page-site",
+              "rules/crawl/rendered-signal-mismatch",
+              "rules/crawl/server-errors",
+              "rules/i18n/lang-attribute",
+              "rules/i18n/hreflang",
+              "rules/i18n/hreflang-targets",
+              "rules/i18n/locale-mixing"
+            ]
+          },
+          {
+            "group": "Structured data",
+            "pages": [
+              "rules/schema/index",
+              "rules/schema/json-ld-valid",
+              "rules/schema/article",
+              "rules/schema/local-business",
+              "rules/schema/faq",
+              "rules/schema/breadcrumb",
+              "rules/schema/website-search",
+              "rules/schema/organization",
+              "rules/schema/video",
+              "rules/schema/review",
+              "rules/schema/rating-scope",
+              "rules/schema/coverage-outlier",
+              "rules/schema/expected-type",
+              "rules/schema/entity-identity",
+              "rules/schema/entity-split-identity",
+              "rules/schema/entity-dangling",
+              "rules/schema/entity-conflicts",
+              "rules/schema/entity-id-format",
+              "rules/schema/entity-type-drift",
+              "rules/schema/entity-authors",
+              "rules/schema/entity-publisher-mismatch",
+              "rules/schema/entity-local-business-per-page",
+              "rules/schema/entity-website-missing",
+              "rules/schema/entity-organization-missing",
+              "rules/schema/entity-sameas-missing",
+              "rules/schema/entity-orphan"
+            ]
+          },
+          {
+            "group": "Links",
+            "pages": [
+              "rules/links/index",
+              "rules/links/internal-links",
+              "rules/links/external-links",
+              "rules/links/invalid-links",
+              "rules/links/dead-links",
+              "rules/links/redirect-chains",
+              "rules/links/nofollow-internal",
+              "rules/links/orphan-pages",
+              "rules/links/weak-internal-links",
+              "rules/links/click-depth",
+              "rules/links/no-contextual-inbound",
+              "rules/links/dead-end-pages",
+              "rules/links/anchor-text",
+              "rules/links/anchor-mismatch",
+              "rules/links/anchor-target-conflict",
+              "rules/links/generic-anchor-density",
+              "rules/links/https-downgrade",
+              "rules/links/nav-set-divergence",
+              "rules/links/tel-mailto",
+              "rules/links/broken-links",
+              "rules/links/broken-external-links",
+              "rules/links/broken-anchors"
+            ]
+          },
+          {
+            "group": "Content",
+            "pages": [
+              "rules/content/index",
+              "rules/content/h1-title-alignment",
+              "rules/content/heading-hierarchy",
+              "rules/content/hidden-text",
+              "rules/content/word-count",
+              "rules/content/duplicate-title",
+              "rules/content/duplicate-content",
+              "rules/content/near-duplicate",
+              "rules/content/duplicate-description",
+              "rules/content/keyword-stuffing",
+              "rules/content/broken-html",
+              "rules/content/reading-level",
+              "rules/content/freshness",
+              "rules/content/author-info",
+              "rules/content/meta-in-body",
+              "rules/content/mime-type",
+              "rules/content/placeholder-contact",
+              "rules/content/conversion-path",
+              "rules/content/placeholder-text",
+              "rules/content/placeholder-media",
+              "rules/content/common-misspellings",
+              "rules/content/article-links",
+              "rules/content/quality",
+              "rules/content/stale-copyright",
+              "rules/content/stale-dated-copy",
+              "rules/content/terminology-consistency",
+              "rules/content/mojibake",
+              "rules/content/thin-vs-site-norm",
+              "rules/content/voice-consistency",
+              "rules/content/font-consistency",
+              "rules/content/color-sprawl",
+              "rules/content/typography",
+              "rules/content/title-pattern-outlier",
+              "rules/content/truncation-artifacts",
+              "rules/content/date-agreement",
+              "rules/content/unrendered-markup",
+              "rules/content/dev-leakage",
+              "rules/gaps/keywords",
+              "rules/gaps/content"
+            ]
+          },
+          {
+            "group": "Trust",
+            "pages": [
+              "rules/trust/index",
+              "rules/eeat/author-byline",
+              "rules/eeat/content-dates",
+              "rules/eeat/byline-consistency",
+              "rules/eeat/author-expertise",
+              "rules/eeat/citations",
+              "rules/eeat/authority-signals",
+              "rules/eeat/about-page",
+              "rules/eeat/editorial-policy",
+              "rules/eeat/contact-page",
+              "rules/eeat/physical-address",
+              "rules/eeat/privacy-policy",
+              "rules/eeat/terms-of-service",
+              "rules/eeat/trust-signals",
+              "rules/eeat/ymyl-detection",
+              "rules/eeat/disclaimers",
+              "rules/eeat/affiliate-disclosure",
+              "rules/legal/privacy-policy",
+              "rules/legal/cookie-consent",
+              "rules/legal/terms-of-service",
+              "rules/legal/subprocessor-disclosure"
+            ]
+          },
+          {
+            "group": "Images and media",
+            "pages": [
+              "rules/media/index",
+              "rules/images/alt-text",
+              "rules/images/dimensions",
+              "rules/images/aspect-mismatch",
+              "rules/images/modern-format",
+              "rules/images/srcset",
+              "rules/images/lazy-loading",
+              "rules/images/filename-quality",
+              "rules/images/svg-inline",
+              "rules/images/broken-images",
+              "rules/images/figure-figcaption",
+              "rules/images/picture-element",
+              "rules/images/image-file-size",
+              "rules/images/responsive-size",
+              "rules/images/offscreen-lazy",
+              "rules/images/optimized",
+              "rules/images/hotlinked",
+              "rules/video/video-schema",
+              "rules/video/video-thumbnail",
+              "rules/video/video-accessible"
+            ]
+          },
+          {
+            "group": "Mobile",
+            "pages": [
+              "rules/mobile/index",
+              "rules/mobile/viewport",
+              "rules/mobile/viewport-zoom",
+              "rules/mobile/tap-targets",
+              "rules/mobile/font-size",
+              "rules/mobile/input-zoom",
+              "rules/mobile/horizontal-scroll",
+              "rules/mobile/interstitials",
+              "rules/mobile/web-app-manifest"
+            ]
+          },
+          {
+            "group": "Reliability",
+            "pages": [
+              "rules/reliability/index",
+              "rules/analytics/gtm-present",
+              "rules/analytics/duplicate-tags",
+              "rules/analytics/consent-mode",
+              "rules/reliability/broken-resources",
+              "rules/reliability/broken-forms",
+              "rules/reliability/js-errors",
+              "rules/integrity/template-discontinuity",
+              "rules/integrity/orphan-page",
+              "rules/integrity/chrome-outlier",
+              "rules/integrity/brand-impersonation",
+              "rules/integrity/obfuscated-script",
+              "rules/integrity/fake-auth-overlay",
+              "rules/integrity/seo-doorway",
+              "rules/integrity/cloaking",
+              "rules/integrity/kit-signature",
+              "rules/integrity/known-malicious-url",
+              "rules/security/form-https",
+              "rules/security/form-captcha",
+              "rules/security/password-form-get",
+              "rules/adblock/element-hiding",
+              "rules/adblock/blocked-links",
+              "rules/adblock/privacy-blocked"
+            ]
+          },
+          {
+            "group": "Commerce",
+            "pages": [
+              "rules/commerce/index",
+              "rules/schema/product",
+              "rules/ax/commerce-readiness"
+            ]
+          },
+          {
+            "group": "Domain and email trust",
+            "pages": [
+              "rules/domain-trust/index",
+              "rules/security/tls-certificate"
             ]
           }
         ]
@@ -738,6 +673,7 @@
               "glossary/character-encoding",
               "glossary/color-contrast",
               "glossary/content-freshness",
+              "glossary/cookie-consent",
               "glossary/crawl-budget",
               "glossary/duplicate-content",
               "glossary/e-e-a-t",
@@ -781,6 +717,7 @@
             "pages": [
               "glossary/core-web-vitals",
               "glossary/cls",
+              "glossary/hacked-site",
               "glossary/http-caching",
               "glossary/inp",
               "glossary/lcp",
@@ -792,8 +729,6 @@
             "pages": [
               "glossary/content-security-policy",
               "glossary/cookie-attributes",
-              "glossary/cookie-consent",
-              "glossary/hacked-site",
               "glossary/hsts",
               "glossary/https",
               "glossary/leaked-secrets",
@@ -986,6 +921,71 @@
     {
       "source": "/entity-map/:slug*",
       "destination": "/guides/entity-map/:slug*",
+      "permanent": true
+    },
+    {
+      "source": "/rules/core",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/url",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/social",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/local",
+      "destination": "/rules/onpage",
+      "permanent": true
+    },
+    {
+      "source": "/rules/i18n",
+      "destination": "/rules/crawl",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images",
+      "destination": "/rules/media",
+      "permanent": true
+    },
+    {
+      "source": "/rules/video",
+      "destination": "/rules/media",
+      "permanent": true
+    },
+    {
+      "source": "/rules/eeat",
+      "destination": "/rules/trust",
+      "permanent": true
+    },
+    {
+      "source": "/rules/legal",
+      "destination": "/rules/trust",
+      "permanent": true
+    },
+    {
+      "source": "/rules/integrity",
+      "destination": "/rules/reliability",
+      "permanent": true
+    },
+    {
+      "source": "/rules/adblock",
+      "destination": "/rules/reliability",
+      "permanent": true
+    },
+    {
+      "source": "/rules/analytics",
+      "destination": "/rules/reliability",
+      "permanent": true
+    },
+    {
+      "source": "/rules/gaps",
+      "destination": "/rules/content",
       "permanent": true
     }
   ]

@@ -116,38 +116,31 @@ time_budget_ms = 3000
 
 ## Rule categories
 
-squirrelscan runs **350+ rules** across **22 categories**. Each category's page lists its rules and what each one checks; the [rules reference](/rules) has the per-category counts.
+squirrelscan runs **350+ rules** across **15 categories**. Each category's page lists its rules and what each one checks; the [rules reference](/rules) has the per-category counts.
 
-| Category | Pattern | What it covers |
-|----------|---------|----------------|
-| [Crawlability](/rules/crawl) | `crawl/*` | Robots.txt, sitemaps, and crawl directives |
-| [Core SEO](/rules/core) | `core/*` | Essential meta tags and page structure for search engines |
-| [Security](/rules/security) | `security/*` | Transport security, headers, cookies, forms and leaked secrets |
-| [Site Integrity](/rules/integrity) | `integrity/*` | Signs of compromise: injected pages, phishing kits, malware, SEO spam |
-| [Links](/rules/links) | `links/*` | Internal and external link health and structure |
-| [Content](/rules/content) | `content/*` | Text quality, readability, and content structure |
-| [Structured Data](/rules/schema) | `schema/*` | Structured data and rich snippet eligibility |
-| [Images](/rules/images) | `images/*` | Image optimization and accessibility |
+| Category | Patterns | What it covers |
+|----------|----------|----------------|
+| [Accessibility](/rules/a11y) | `a11y/*` | WCAG: accessible names, ARIA, forms, structure, tables, language and zoom |
+| [Security](/rules/security) | `security/*`, `third-party/*` | HTTPS, headers, cookies, exposed files, leaked secrets, third-party scripts and trackers, outdated software |
 | [Performance](/rules/perf) | `perf/*` | Page speed and loading performance |
-| [Reliability](/rules/reliability) | `reliability/*` | Runtime errors, broken resources, failed requests, broken links and broken anchors (those three rules keep their `links/` ids, so `links/*` selects them) |
-| [Social Media](/rules/social) | `social/*` | Open Graph and social sharing metadata |
-| [Accessibility](/rules/a11y) | `a11y/*` | Accessible names, ARIA, forms, structure, tables, language and zoom |
+| [Agent experience (AX)](/rules/ax) | `ax/*`, `ai/*` | How ready a site is for AI agents to read, discover, and operate on it |
+| [On-page SEO](/rules/onpage) | `onpage/*`, `core/*`, `url/*`, `social/*`, `local/*` | Titles, meta tags, canonicals, URL shape, social tags and local SEO |
+| [Crawling and indexing](/rules/crawl) | `crawl/*`, `i18n/*` | Robots, sitemaps, indexability, redirects, language and region targeting |
+| [Structured data](/rules/schema) | `schema/*` | JSON-LD validity, entities and rich-result eligibility |
+| [Links](/rules/links) | `links/*` | Internal and external link health and structure |
+| [Content](/rules/content) | `content/*`, `gaps/*` | Text quality, readability and content structure |
+| [Trust](/rules/trust) | `trust/*`, `eeat/*`, `legal/*` | Authorship, about and contact pages, policies and disclosures |
+| [Images and media](/rules/media) | `media/*`, `images/*`, `video/*` | Image optimization, alt text and video markup |
 | [Mobile](/rules/mobile) | `mobile/*` | Mobile-friendliness and responsive design |
-| [URL Structure](/rules/url) | `url/*` | URL structure, length, and formatting |
-| [Internationalization](/rules/i18n) | `i18n/*` | Language declarations and multi-region support |
-| [E-E-A-T](/rules/eeat) | `eeat/*` | Experience, expertise, authority, trust signals |
-| [Legal Compliance](/rules/legal) | `legal/*` | Privacy policy and legal compliance signals |
-| [Local SEO](/rules/local) | `local/*` | Local business schema and NAP consistency |
-| [Video](/rules/video) | `video/*` | Video content markup and accessibility |
-| [Analytics](/rules/analytics) | `analytics/*` | Tracking and measurement implementation |
-| [Agent Experience](/rules/ax) | `ax/*` | How ready a site is for AI agents to read, discover, and operate on it |
-| [Blocking](/rules/adblock) | `blocking/*` | Content, links, and trackers that ad blockers and privacy filters block |
+| [Reliability](/rules/reliability) | `reliability/*`, `integrity/*`, `analytics/*`, `adblock/*` | Does it work: failed resources, broken forms, compromise signals, content blocked by filters, analytics tags |
+| [Commerce](/rules/commerce) | `commerce/*` | Product data and commerce readiness, scored on ecommerce and marketplace sites only |
+| [Domain and email trust](/rules/domain-trust) | `domain-trust/*` | TLS certificate health, and DNS records for mail and the domain |
 
-Use the pattern in `enable` or `disable` to switch a whole category on or off. Two categories also answer to an older code: `ai/*` matches the Agent Experience rules (some of their ids still start with `ai/`), and `adblock/*` matches the Blocking rules. A pattern with either code matches the whole category.
+A pattern with a rule id prefix (`core/*`, `eeat/*`, `security/*`) selects the rules whose id starts with that prefix, as it always has, so configs written before the 15 categories keep working. The five category names that no rule id starts with (`onpage`, `trust`, `media`, `commerce`, `domain-trust`) select by category instead, wherever each rule's id is filed: `trust/*` matches `eeat/about-page` and `legal/privacy-policy`. A few rules sit in a category that differs from their id prefix: the three `links/broken-*` rules are in Links, `security/form-https`, `security/form-captcha` and `security/password-form-get` are in Reliability, and `security/tls-certificate` is in Domain and email trust. The older codes `ai/*` and `adblock/*` still match the Agent experience and Reliability rules they always did.
 
 Most Agent Experience rules run on your machine on every audit, with no API key. Five read results from squirrelscan's cloud (`ai/site-metadata`, `ai/page-type-match`, `ai/llm-parsability`, `ax/archive-indexing` and `ax/content-without-js`), so they need a signed-in audit whose [level](/guides/audit-levels) includes those cloud checks, and are skipped otherwise. `ax/content-without-js` also needs the plain crawl HTML of the page to compare with its cloud render, so it is skipped on pages the crawl itself rendered.
 
-Keyword and content gap analysis (`gaps/*`) is an opt-in cloud add-on, not one of the 22: see [Keyword and content gaps](/rules/gaps).
+Keyword and content gap analysis (`gaps/*`) is an opt-in cloud add-on, counted in Content only once enabled: see [Keyword and content gaps](/rules/content).
 
 ---
 

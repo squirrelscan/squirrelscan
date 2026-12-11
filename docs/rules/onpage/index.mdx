@@ -1,0 +1,128 @@
+---
+title: "On-page SEO audit rules: titles, URLs and social tags"
+sidebarTitle: "On-page SEO"
+description: "Audit rules for what every page declares about itself: title, description, canonical, H1, URL shape, social tags and local business signals."
+---
+
+Core SEO rules cover the declarations every page makes about itself: the title and description a search result is built from, the canonical URL that consolidates duplicates, the doctype and charset the browser needs before it parses anything, the H1, the favicon, and the robots directives that decide whether the page appears at all. Most run per page; two compare titles and canonical form across the whole crawl.
+
+## URL structure
+
+URL Structure rules read the address of each crawled page: its case, its word separators, its length and depth, its query parameters and its trailing slash. Most of them are conventions rather than defects, so their severities are low and their findings are worth applying to new URLs rather than retrofitting to old ones. The exception is `url/slug-convention`, which measures the site against its own dominant form and reports the minority, because mixed conventions are how duplicate-content and canonical bugs start.
+
+
+## Social tags
+
+Social Media rules read the tags that decide what a shared link looks like: the Open Graph image and its declared size, the canonical identity in og:url, and the profile links that say which accounts are yours. One of them works across the corpus instead, finding pages whose favicon, theme-color or fallback share image says they are running an older template.
+
+
+## Local SEO
+
+Local SEO rules cover the signals a business with a physical location or a service area publishes: LocalBusiness schema, one consistent phone number and postal address across the site, location pages and geo meta tags. Every rule in this category is skipped, with the reason shown in the report, when the site profile says the site is not a local business, so a global product site is never marked down for them.
+
+<Note>Geo meta tags are not GEO. [Geo meta tags](/glossary#geo-meta-tags) such as `geo.placename` and `geo.position` name the place a page is about, and Google says it ignores them ([local/geo-meta](/rules/local/geo-meta) has the details). [GEO, generative engine optimization](/glossary#generative-engine-optimization), is about being retrieved and cited by AI answer engines. squirrelscan does not measure GEO; the rules that bear on it, such as AI crawler access and llms.txt, are in [Agent experience](/rules/ax).</Note>
+
+
+## Run only these rules
+
+```bash
+squirrel audit https://nutshop.squirrelscan.com --rule-include onpage
+```
+
+{/* hub:start-here:start */}
+
+## Where to start
+
+These carry the highest severity and weight in the category.
+
+- [Title tag length: the 30 to 75 character range squirrel uses](/rules/core/meta-title): A page with no title element, or one outside 30 to 75 characters. squirrel measures the title on every crawled page.
+- [Meta description length: the 120 to 160 character range](/rules/core/meta-description): A page with no meta description, or one outside 120 to 160 characters. squirrel measures it on every crawled page.
+- [Missing or multiple H1: what squirrel expects on a page](/rules/core/h1): A page with no H1, more than one, or an empty one. squirrel checks the heading on every crawled page.
+- [rel=canonical: presence, absolute form and self-reference](/rules/core/canonical): A page with no canonical link, a relative one, or one that points somewhere else. squirrel checks every crawled page.
+- [Link rel=canonical header vs the HTML tag: the mismatch](/rules/core/canonical-header): A page declaring one canonical in an HTTP header and a different one in the markup. squirrel parses the header and compares.
+
+{/* hub:start-here:end */}
+
+{/* hub:rules:start */}
+
+## Rules
+
+| Rule | What it flags | Severity | Scope |
+|---|---|---|---|
+| [Canonicals in two forms: www, scheme and trailing slash](/rules/core/canonical-form-drift) | Half the site canonicalising to www and half to the apex domain. squirrel compares four form axes across the crawl. | warning | Site-wide |
+| [Doctype must be declared first: what it means and the fix](/rules/core/doctype) | A page with no doctype, an old one, or a doctype that is not the first thing in the document. squirrel reads the raw response. | warning | Per-page |
+| [Duplicate page titles: the site-wide uniqueness check](/rules/core/title-unique) | Two or more pages sharing a title after case and whitespace are normalised. squirrel groups them and lists every URL. | warning | Site-wide |
+| [Favicon and theme-color that differ across the site](/rules/social/asset-divergence) | Site chrome comes from one layout, so a page carrying a different favicon is running a different template. squirrel finds the minority. | warning | Site-wide |
+| [geo.placename: what geo meta tags do and who reads them](/rules/local/geo-meta) | Location pages carrying no geo.region, geo.placename, geo.position or ICBM tag. squirrel reports which of the four are present, page by page. | info | Per-page |
+| [Link rel=canonical header vs the HTML tag: the mismatch](/rules/core/canonical-header) | A page declaring one canonical in an HTTP header and a different one in the markup. squirrel parses the header and compares. | warning | Per-page |
+| [meta charset UTF-8: where it goes and what squirrel checks](/rules/core/charset) | A page with no charset declaration, one that is not UTF-8, a header that disagrees with the page, or a meta charset past the first 1024 bytes. squirrel checks all three sources. | warning | Per-page |
+| [Meta description length: the 120 to 160 character range](/rules/core/meta-description) | A page with no meta description, or one outside 120 to 160 characters. squirrel measures it on every crawled page. | error | Per-page |
+| [Missing og:image: the Open Graph tags squirrel checks](/rules/core/og-tags) | A page missing og:title, og:description or og:image, so shares render without a preview. squirrel checks four tags per page. | warning | Per-page |
+| [Missing or multiple H1: what squirrel expects on a page](/rules/core/h1) | A page with no H1, more than one, or an empty one. squirrel checks the heading on every crawled page. | error | Per-page |
+| [Mixed URL conventions: finding the minority form](/rules/url/slug-convention) | Half your paths ending in a slash and half not is how canonical bugs start. squirrel computes your site's own norm and reports what deviates. | warning | Site-wide |
+| [NAP consistency: same name, address and phone everywhere](/rules/local/nap-consistency) | One phone number or address written several ways across a site. squirrel finds the site norm and lists every page that disagrees with it. | warning | Site-wide |
+| [No favicon found: the link rel icon tags squirrel looks for](/rules/core/favicon) | A page with no icon link at all, or only one format. squirrel reads the rel and the file extension on every link. | warning | Per-page |
+| [noindex in a robots meta tag or X-Robots-Tag header: what squirrel reports per page](/rules/core/robots-meta) | A page declaring noindex or nofollow in its robots meta tag or X-Robots-Tag header. squirrel reads both on every crawled page and names the directive and where it was set. | warning | Per-page |
+| [Non-descriptive URL slug: numeric IDs and generic patterns](/rules/url/slug-keywords) | A slug like /p/48213 tells a reader and a crawler nothing. squirrel classifies the last path segment and flags the ID-shaped ones. | info | Per-page |
+| [nosnippet and max-snippet:0: pages with no search snippet](/rules/core/nosnippet) | A robots directive that stops search engines showing any description under the result. squirrel reads the robots meta on every page. | warning | Per-page |
+| [og:image size and format: the 1200 by 630 recommendation](/rules/social/og-image-size) | A share image with unsupported format or undersized dimensions can render as a broken or low-quality preview card. | warning | Per-page |
+| [og:url versus canonical: why they should be the same URL](/rules/social/og-url-match) | When og:url and the canonical disagree, share counts split across two addresses. squirrel normalises both and compares them. | warning | Per-page |
+| [rel=canonical: presence, absolute form and self-reference](/rules/core/canonical) | A page with no canonical link, a relative one, or one that points somewhere else. squirrel checks every crawled page. | error | Per-page |
+| [Service area pages: the location URLs squirrel looks for](/rules/local/service-area) | A local business with no /locations or /service-areas page. squirrel scans the crawled paths and reports which location hubs it found. | info | Site-wide |
+| [Session IDs in URLs: duplicate pages and shareable sessions](/rules/url/session-ids) | A session ID in the URL gives every visit its own address for the same page. squirrel finds PHPSESSID, jsessionid, sid and friends in the page URL and in internal links. | warning | Per-page |
+| [Social profile links: which platforms a page links to](/rules/social/social-profiles) | Linking your official accounts confirms which ones are yours. squirrel detects profile links and cross-checks the accounts the audit knows about. | info | Per-page |
+| [Social share buttons: detecting them on content pages](/rules/social/share-buttons) | Share buttons make it one click instead of three to pass a page on. squirrel looks for share markup, share libraries and platform share URLs. | info | Per-page |
+| [Special characters in a URL path: what breaks and why](/rules/url/special-chars) | Spaces, percent signs and non-ASCII characters in a path break when copied and pasted. squirrel decodes the path and reports what it finds. | warning | Per-page |
+| [Stop words in a URL slug: when to drop them](/rules/url/stop-words) | the, of and for add characters without adding meaning to a slug. squirrel counts them in each path and only reports the pile-ups. | info | Per-page |
+| [Title tag length: the 30 to 75 character range squirrel uses](/rules/core/meta-title) | A page with no title element, or one outside 30 to 75 characters. squirrel measures the title on every crawled page. | error | Per-page |
+| [Trailing slash: /page and /page/ are two different URLs](/rules/url/trailing-slash) | A file URL with a trailing slash is a mistake; a directory URL either has one or does not, consistently. squirrel reports the state of each path. | info | Per-page |
+| [twitter:card: the card types and the Open Graph fallback](/rules/core/twitter-cards) | A page with no twitter:card, an unrecognised type, or a large-image card with no image. squirrel checks the type and the fallback. | info | Per-page |
+| [Underscores in URLs: why hyphens separate words](/rules/url/hyphens) | Google reads blue-shoes as two words and blue_shoes as one. squirrel flags every crawled path containing an underscore. | warning | Per-page |
+| [Uppercase in a URL: the duplicate content it creates](/rules/url/lowercase) | Most servers treat /Page and /page as two URLs serving the same content. squirrel flags every crawled path containing a capital letter. | warning | Per-page |
+| [URL length: when a URL is long enough to be a problem](/rules/url/length) | Long URLs get truncated in results and shares, and usually signal deep nesting. squirrel measures the full URL and counts path segments. | info | Per-page |
+| [URL parameters: how many is too many, and what to do](/rules/url/parameters) | Every parameter combination is a separate URL to a crawler. squirrel counts the query parameters on each page and names the tracking ones. | info | Per-page |
+
+{/* hub:rules:end */}
+
+{/* hub:terms:start */}
+
+## Key terms
+
+- [Canonical URL](/glossary/canonical-url): The URL a page declares, with `<link rel="canonical">` or a Link header, as the preferred address for its content.
+- [Character encoding](/glossary/character-encoding): The mapping from bytes to characters (normally UTF-8) declared in the Content-Type header or a meta charset tag; a mismatch produces mojibake.
+- [Crawl budget](/glossary/crawl-budget): The number of URLs a search engine is willing and able to crawl on a site in a given time, set by crawl capacity and crawl demand.
+- [Doorway page](/glossary#doorway-page): A page made to rank for a query and funnel visitors elsewhere, often many near-identical pages per keyword or city.
+- [Duplicate content](/glossary/duplicate-content): The same or near-identical content reachable at more than one URL, or repeated titles and descriptions across pages.
+- [Geo meta tags](/glossary/geo-meta-tags): Legacy geo.region, geo.placename and geo.position meta tags that state a page's location; not to be confused with GEO, generative engine optimization.
+- [Heading hierarchy](/glossary/heading-hierarchy): The nesting of h1 to h6 headings that gives a page its outline for readers, screen readers and parsers.
+- [HTML validity](/glossary#html-validation): Whether the markup parses as intended: closed elements, head-only tags in the head, and no raw markup printed as text.
+- [LocalBusiness schema](/glossary/local-business-schema): LocalBusiness structured data with address, opening hours and geo coordinates for a physical business.
+- [Meta description](/glossary/meta-description): A `<meta name="description">` summary of the page that search engines may use as the result snippet.
+- [NAP consistency](/glossary/nap-consistency): Name, address and phone number stated the same way across a site's pages, schema and listings.
+- [noindex](/glossary/noindex): A robots directive, in a meta tag or the X-Robots-Tag header, that asks search engines to keep a page out of their index.
+- [Open Graph](/glossary/open-graph): A set of og: meta properties (title, description, image, url) that controls how a link previews when it is shared.
+- [Organization schema](/glossary/organization-schema): Organization structured data naming the business behind a site, its logo, contact points and sameAs profiles.
+- [Robots meta tag](/glossary/robots-meta-tag): A `<meta name="robots">` tag carrying page-level directives such as noindex, nofollow, nosnippet and max-snippet.
+- [Title tag](/glossary/title-tag): The `<title>` element in the page head; browsers show it in the tab and search engines usually use it as the result headline.
+- [Trailing slash](/glossary#trailing-slash): Whether URLs end in /; /page and /page/ are different URLs, so a site should pick one and redirect the other.
+- [URL parameters](/glossary#url-parameters): Key-value pairs after ? in a URL; tracking and sort parameters can multiply URLs for the same content.
+- [URL slug](/glossary/url-slug): The readable last part of a URL path; short, lowercase, hyphen-separated words work best.
+
+{/* hub:terms:end */}
+
+## Related categories
+
+[Content](/rules/content) checks titles and descriptions repeated across pages, and the text of each page. [Crawlability](/rules/crawl) follows the canonical and the robots directives through sitemaps and redirects. [Social Media](/rules/onpage) checks the og:image size and whether og:url agrees with the canonical.
+
+## Learn more
+
+- [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai), the coding agent workflow for working through a report
+- [Website audit tool](https://squirrelscan.com/tools/website-audit)
+- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Core SEO section on a real site
+
+## Disable the whole category
+
+```toml squirrel.toml
+[rules]
+disable = ["onpage/*"]
+```

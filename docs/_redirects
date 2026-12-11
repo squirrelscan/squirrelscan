@@ -8,3 +8,16 @@
 /rules/content/article-toc /rules/content 301
 /rules/third-party /cloud/third-party 301
 /rules/third-party/* /cloud/third-party/:splat 301
+/rules/core /rules/onpage 301
+/rules/url /rules/onpage 301
+/rules/social /rules/onpage 301
+/rules/local /rules/onpage 301
+/rules/i18n /rules/crawl 301
+/rules/images /rules/media 301
+/rules/video /rules/media 301
+/rules/eeat /rules/trust 301
+/rules/legal /rules/trust 301
+/rules/integrity /rules/reliability 301
+/rules/adblock /rules/reliability 301
+/rules/analytics /rules/reliability 301
+/rules/gaps /rules/content 301

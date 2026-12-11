@@ -1,4 +1,4 @@
-import { normalizeCategoryCode } from "@squirrelscan/core-contracts";
+import { displayCategoryOf } from "@squirrelscan/core-contracts";
 import {
   PUBLIC_CATEGORY_COUNT,
   PUBLIC_RULE_COUNT_FLOOR,
@@ -27,14 +27,13 @@ const FIX =
 const read = (file: string): string =>
   readFileSync(join(REPO_ROOT, file), "utf8");
 
-const rules = [...loadAllRules().values()];
+const rules = [...loadAllRules()];
 const liveTotal = rules.length;
+// By DISPLAY category (rule categories v2), resolved by rule id.
 const liveByCategory = new Map<string, number>();
-for (const rule of rules) {
-  liveByCategory.set(
-    rule.meta.category,
-    (liveByCategory.get(rule.meta.category) ?? 0) + 1
-  );
+for (const [id, rule] of rules) {
+  const code = displayCategoryOf(id, rule.meta.category);
+  liveByCategory.set(code, (liveByCategory.get(code) ?? 0) + 1);
 }
 const liveCategories = liveByCategory.size;
 
@@ -167,7 +166,7 @@ describe("docs category cards match the registry (repo#2139)", () => {
   const DOCS_ONLY = new Set(["gaps"]);
   const CARD_RE =
     /<Card\b[^>]*\bhref="\/rules\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/Card>/g;
-  const COUNT_RE = /\((\d+)\s+rules\b/;
+  const COUNT_RE = /\((\d+)\s+rules?\b/;
 
   const pages = [
     `${DIR}/index.mdx`,
@@ -196,7 +195,7 @@ describe("docs category cards match the registry (repo#2139)", () => {
   test("every live category has a card on the rules index", () => {
     const index = pages.find((p) => p.file === `${DIR}/index.mdx`);
     const documented = new Set(
-      index?.cards.map((c) => normalizeCategoryCode(c.slug))
+      index?.cards.map((c) => c.slug)
     );
     const owed = [...liveByCategory.keys()]
       .filter((c) => !documented.has(c))
@@ -207,7 +206,7 @@ describe("docs category cards match the registry (repo#2139)", () => {
   for (const { file, cards } of pages) {
     for (const { slug, count } of cards) {
       test(`${file}: /rules/${slug} card count matches the registry`, () => {
-        const code = normalizeCategoryCode(slug);
+        const code = slug;
         if (count === undefined) {
           throw new Error(
             `/rules/${slug} card in ${file} has no "(N rules)" count: card format changed; update this test.`

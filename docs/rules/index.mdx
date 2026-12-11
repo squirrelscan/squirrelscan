@@ -1,112 +1,67 @@
 ---
 title: "Rules reference"
-description: "All 350+ audit rules organized by score group and category"
+description: "All 350+ audit rules organized by category"
 ---
 
-squirrelscan includes **350+ rules** across **22 categories**, plus opt-in cloud gap analysis. Every category rolls up into one of four score groups: **SEO**, **Performance**, **Security**, and **Agents**. These are the four scores you see on reports and in the dashboard, alongside the overall health score.
+squirrelscan includes **350+ rules** across **15 categories**, plus opt-in cloud gap analysis. Reports, the CLI and the dashboard group results by these categories. The four score groups (**SEO**, **Performance**, **Security** and **Agents**) stay in the data, the API and the LLM report as a coarser roll-up, next to the overall health score. A category that does not apply to a site, such as Commerce on a blog, is shown as Not applicable, has no score and does not count toward the overall score. Old category names such as `core`, `eeat` and `legal` still work in flags and config.
 
 Most rules run locally and need no login. A handful of [cloud rules](/cloud/rules) use AI analysis, full filter lists, or live search data - they require login and are skipped when you're not logged in. Cloud rules carry a notice banner on their doc pages.
 
-## SEO
-
-Search visibility: crawling, indexing, content, markup, and accessibility.
-[SEO group overview →](/rules/seo)
+## Categories
 
 <CardGroup cols={2}>
-  <Card title="Crawlability" icon="folder" href="/rules/crawl">
-    Robots.txt, sitemaps, and crawl directives (27 rules)
-  </Card>
-  <Card title="Core SEO" icon="folder" href="/rules/core">
-    Essential meta tags and page structure for search engines (14 rules)
-  </Card>
-  <Card title="Links" icon="folder" href="/rules/links">
-    Internal and external link health and structure (18 rules)
-  </Card>
-  <Card title="Content" icon="folder" href="/rules/content">
-    Text quality, readability, and content structure (35 rules)
-  </Card>
-  <Card title="Structured Data" icon="folder" href="/rules/schema">
-    Structured data and rich snippet eligibility (26 rules)
-  </Card>
-  <Card title="Images" icon="folder" href="/rules/images">
-    Image optimization and accessibility (16 rules)
-  </Card>
-  <Card title="Social Media" icon="folder" href="/rules/social">
-    Open Graph and social sharing metadata (5 rules)
-  </Card>
   <Card title="Accessibility" icon="folder" href="/rules/a11y">
-    Accessibility for users with disabilities (63 rules)
-  </Card>
-  <Card title="Mobile" icon="folder" href="/rules/mobile">
-    Mobile-friendliness and responsive design (8 rules)
-  </Card>
-  <Card title="URL Structure" icon="folder" href="/rules/url">
-    URL structure, length, and formatting (10 rules)
-  </Card>
-  <Card title="Internationalization" icon="folder" href="/rules/i18n">
-    Language declarations and multi-region support (4 rules)
-  </Card>
-  <Card title="E-E-A-T" icon="folder" href="/rules/eeat">
-    Experience, expertise, authority, trust signals (16 rules)
-  </Card>
-  <Card title="Local SEO" icon="folder" href="/rules/local">
-    Local business schema and NAP consistency (3 rules)
-  </Card>
-  <Card title="Video" icon="folder" href="/rules/video">
-    Video content markup and accessibility (3 rules)
-  </Card>
-  <Card title="Analytics" icon="folder" href="/rules/analytics">
-    Tracking and measurement implementation (3 rules)
-  </Card>
-  <Card title="Gap Analysis" icon="folder" href="/rules/gaps">
-    Keyword and content gaps backed by live search data (2 rules, opt-in)
-  </Card>
-</CardGroup>
-
-## Performance
-
-Page speed and loading behavior.
-[Performance group overview →](/rules/performance)
-
-<CardGroup cols={2}>
-  <Card title="Performance" icon="folder" href="/rules/perf">
-    Page speed and loading performance (32 rules)
-  </Card>
-  <Card title="Reliability" icon="folder" href="/rules/reliability">
-    Runtime errors, broken resources, broken links and failed requests (6 rules)
-  </Card>
-</CardGroup>
-
-## Security
-
-Transport security, compromise signals, compliance, and blocked content.
-
-<CardGroup cols={2}>
-  <Card title="Site Integrity" icon="folder" href="/rules/integrity">
-    Signs of compromise: injected pages, phishing kits, malware, SEO spam (10 rules)
+    WCAG: ARIA, form labels, contrast, headings, landmarks, focus, captions (63 rules)
   </Card>
   <Card title="Security" icon="folder" href="/rules/security">
-    HTTPS, headers, and safe link practices (33 rules)
+    HTTPS, headers, exposed files, leaked secrets, third-party scripts and trackers, outdated software (30 rules)
   </Card>
-  <Card title="Legal Compliance" icon="folder" href="/rules/legal">
-    Privacy policy and legal compliance signals (4 rules)
+  <Card title="Performance" icon="folder" href="/rules/perf">
+    Page speed, Core Web Vitals hints, payload size, caching (31 rules)
   </Card>
-  <Card title="Blocking" icon="folder" href="/rules/adblock">
-    Content, links, and trackers blocked by ad blockers and privacy filters (3 rules)
+  <Card title="Agent experience (AX)" icon="folder" href="/rules/ax">
+    How ready a site is for AI agents to read, discover and operate on it (19 rules)
+  </Card>
+  <Card title="On-page SEO" icon="folder" href="/rules/onpage">
+    Titles, meta tags, canonicals, URLs, social tags and local SEO (32 rules)
+  </Card>
+  <Card title="Crawling and indexing" icon="folder" href="/rules/crawl">
+    Robots, sitemaps, indexability, redirects, language and region targeting (31 rules)
+  </Card>
+  <Card title="Structured data" icon="folder" href="/rules/schema">
+    JSON-LD validity, entities and rich-result eligibility (25 rules)
+  </Card>
+  <Card title="Links" icon="folder" href="/rules/links">
+    Internal and external link health, anchors, depth and orphans (21 rules)
+  </Card>
+  <Card title="Content" icon="folder" href="/rules/content">
+    Text quality, structure, freshness, duplication and placeholder leakage (35 rules)
+  </Card>
+  <Card title="Trust" icon="folder" href="/rules/trust">
+    Authorship, about and contact pages, policies and disclosures (20 rules)
+  </Card>
+  <Card title="Images and media" icon="folder" href="/rules/media">
+    Image optimization, alt text and video markup (19 rules)
+  </Card>
+  <Card title="Mobile" icon="folder" href="/rules/mobile">
+    Viewport, tap targets, input zoom and interstitials (8 rules)
+  </Card>
+  <Card title="Reliability" icon="folder" href="/rules/reliability">
+    Failed resources and scripts, broken forms, compromise signals, content blocked by filters (22 rules)
+  </Card>
+  <Card title="Commerce" icon="folder" href="/rules/commerce">
+    Product data, offers and commerce readiness (ecommerce and marketplace sites only) (2 rules)
+  </Card>
+  <Card title="Domain and email trust" icon="folder" href="/rules/domain-trust">
+    TLS certificate health today; SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload to come (1 rule)
   </Card>
 </CardGroup>
 
 Cloud audits also run ten [third-party rules](/cloud/third-party), a Security sub-category that is not in the local rule counts above.
 
-## Agents
+## Score groups
 
-Agent Experience (AX): whether AI agents can read, reach, discover, and act on your site: a first-class score alongside SEO, Performance, and Security, not an afterthought. Covers five pillars: readable (no-JS content, token weight, Markdown), reachable (crawler access, behavioral blocking), discoverable (llms.txt, AGENTS.md, agent manifests), declared (Content-Signal, noai, RSL licensing), and actionable (API/OAuth discovery, pay-per-crawl).
-
-<CardGroup cols={2}>
-  <Card title="Agent Experience" icon="folder" href="/rules/ax">
-    Agent experience across five pillars: readable, reachable, discoverable, declared, actionable (20 rules)
-  </Card>
-</CardGroup>
+Each category belongs to one of four score groups. See [SEO](/rules/seo), [Performance](/rules/performance), [Security](/rules/security) and [Agents](/rules/agents) for what each group covers.
 
 ## Content inside noscript
 
@@ -175,7 +130,7 @@ Each skipped page gets one skipped check, such as `Skipped: Word Count is not ju
 
 **Which labels count.** Only a model label at or above 0.9, the same bar as [schema/expected-type](/rules/schema/expected-type), and only when the page's main content bears it out, because the model reads a page's path and heading as much as its text. The main content is the `<main>` landmark, else the body, without the header, navigation, footer and aside: a footer that links "Privacy Policy | Terms | Cookies" or carries a `mailto:` link proves nothing. A `legal` page needs policy vocabulary: at least three distinct whole-word phrases such as "privacy policy", "personal data", "governing law", "you agree" or "last updated", or their German, French, Spanish, Italian, Portuguese and Dutch equivalents. A `contact` page needs a way to reach the organisation in that content: a `tel:` or `mailto:` link, an email address or a phone number (nine to fifteen digits with a separator pattern or brackets, or eight after a `+`; an IP address or a list of years is not one), or a message box; a newsletter field or a site search does not count. A support page with a contact form is a contact surface and is skipped. A page with no text, such as a client-rendered shell at `/privacy`, is never skipped: it is judged like any other thin page. So a marketing page at `/solutions/legal` or `/contact` keeps its finding. A label from the rules fallback is read from the page's own structured data, so it never relaxes a verdict, and neither does a model label below 0.9 or a page the classifier did not run on (`--no-classifier`, or an audit from before the classifier). Those pages are judged as before. A page reused from the crawl cache keeps no label from a different classifier: when the model, the classifier's rules or the `--no-classifier` setting differ from the run that first read the page, the page is fetched and read again, so a label is never older than the classifier running. A skipped page also resolves a finding an earlier audit reported on it, the way a noindex page does.
 
-**Left as they are, with the reason.** [core/h1](/rules/core/h1) (a page without an H1 is a finding whatever its type), [content/reading-level](/rules/content/reading-level) (it judges the text for the reader, and a legal page is hard to read for its readers too), and the [E-E-A-T](/rules/eeat) rules (they are site-wide questions, such as whether any page has an author, not a per-page length floor).
+**Left as they are, with the reason.** [core/h1](/rules/core/h1) (a page without an H1 is a finding whatever its type), [content/reading-level](/rules/content/reading-level) (it judges the text for the reader, and a legal page is hard to read for its readers too), and the [E-E-A-T](/rules/trust) rules (they are site-wide questions, such as whether any page has an author, not a per-page length floor).
 
 ## Rule time budget
 

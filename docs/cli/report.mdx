@@ -372,26 +372,23 @@ Opens in browser with interactive filtering and sorting.
 
 Filter reports by these categories:
 
-- `core` - Core SEO elements
-- `content` - Content quality
-- `links` - Link analysis
-- `images` - Image optimization
-- `schema` - Structured data
-- `security` - Security headers
 - `a11y` - Accessibility
-- `i18n` - Internationalization
+- `security` - Security: HTTPS, headers, third-party scripts and trackers, outdated software
 - `perf` - Performance
-- `reliability` - Reliability (broken links, resources and forms)
-- `social` - Social media
-- `crawl` - Crawlability
-- `url` - URL structure
-- `mobile` - Mobile optimization
-- `legal` - Legal compliance
-- `local` - Local SEO
-- `video` - Video optimization
-- `analytics` - Analytics
-- `eeat` - E-E-A-T signals
-- `blocking` - Ad-blocker & privacy-filter impact (`adblock` still accepted)
+- `ax` - Agent experience (AX)
+- `onpage` - On-page SEO: titles, meta, canonicals, URLs, social tags, local SEO
+- `crawl` - Crawling and indexing: robots, sitemaps, indexability, hreflang
+- `schema` - Structured data
+- `links` - Links
+- `content` - Content
+- `trust` - Trust: authors, policies, disclosures
+- `media` - Images and media
+- `mobile` - Mobile
+- `reliability` - Reliability: failed resources, broken forms, compromise signals, content blocked by filters
+- `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
+- `domain-trust` - Domain and email trust: TLS certificate, DNS records
+
+The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ## Retired audits
 

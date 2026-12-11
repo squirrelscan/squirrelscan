@@ -1,10 +1,15 @@
 ---
-title: "Crawlability audit rules: robots.txt, sitemaps, indexing"
-sidebarTitle: "Crawlability"
-description: "Audit rules for crawling and indexing: robots.txt, XML sitemaps, noindex, canonical and redirect chains, soft 404s and pagination."
+title: "Crawling and indexing rules: robots, sitemaps, hreflang"
+sidebarTitle: "Crawling and indexing"
+description: "Audit rules for whether crawlers can reach and index your pages: robots.txt, sitemaps, redirects, indexability, and language and region targeting."
 ---
 
 Crawlability rules cover the layer before ranking: whether a search engine can reach a page, is permitted to index it, and is being told the truth about it. They read robots.txt, every discovered sitemap, the robots directives in each page's head and headers, and the redirect chains the crawl recorded. Most findings here are configuration mismatches rather than content problems, which makes them cheap to fix and easy to ship by accident.
+
+## Language and region targeting
+
+Internationalization rules cover two declarations. The `lang` attribute on the `html` element says what language this page is in, which a screen reader uses to pick a voice. The hreflang tags say which other language or region versions exist, which is what stops them competing with each other in search. Both are cheap to get right and quietly wrong on a lot of sites.
+
 
 ## Run only these rules
 
@@ -39,9 +44,13 @@ These carry the highest severity and weight in the category.
 | [Cross-domain sitemap URL: why search engines ignore it](/rules/crawl/sitemap-domain) | A sitemap can only vouch for URLs on its own host. squirrel compares every sitemap entry's hostname against your base URL. | error | Site-wide |
 | [Custom 404 page: status, branding, navigation and noindex](/rules/crawl/custom-404) | A missing URL should answer 404 with a branded page that leads back into the site. On an active run squirrel requests one URL that cannot exist and checks the status and the page. | warning | Site-wide |
 | [Home page fails to load: DNS, TLS, connection, timeout and 5xx](/rules/crawl/home-page-unreachable) | When the URL you audit does not load at all, squirrel reports it as a finding with the cause instead of only failing the run. | error | Site-wide |
+| [hreflang targets: redirects, errors, noindex and missing return links](/rules/i18n/hreflang-targets) | An hreflang link is ignored when its target redirects, errors, is noindex, canonicalises elsewhere or does not link back. squirrel checks each target the crawl fetched. | warning | Site-wide |
+| [hreflang: x-default and the self-referencing tag](/rules/i18n/hreflang) | hreflang tells search engines which language version to show. squirrel checks for x-default and a self-reference on any page that has them. | info | Per-page |
 | [HTML document size: when a page is too big to crawl fully](/rules/crawl/html-size) | A very large HTML document risks being read only in part. squirrel measures the response body and warns at 1MB, failing at 2MB by default. | error | Per-page |
 | [Indexable internal search results: thin pages and a spam route](/rules/crawl/indexable-search-results) | Internal search result pages are thin, endless in number and open to anyone who links to a query. squirrel finds the ones search engines can index. | warning | Site-wide |
 | [Indexable pages missing from the sitemap: measuring the gap](/rules/crawl/sitemap-coverage) | A page you want indexed that is in no sitemap depends entirely on link discovery. squirrel diffs the crawl against the sitemap in both directions. | warning | Site-wide |
+| [lang attribute on \<html\>: declaring the page's language](/rules/i18n/lang-attribute) | Without a lang attribute a screen reader guesses which voice to use and may read the page in the wrong language. squirrel checks it and its format. | warning | Per-page |
+| [Locale mixing: spellings, dates and currency that contradict each other](/rules/i18n/locale-mixing) | A page that writes color and colour, 25/03/2026 and 03/25/2026, or a bare $ beside CAD amounts cannot be read reliably. squirrel flags the mix on pages that declare English. | warning | Per-page |
 | [No XML sitemap found: where squirrel looks and what to add](/rules/crawl/sitemap-exists) | Without a sitemap, discovery depends entirely on internal links. squirrel checks the common locations and robots.txt, and counts the URLs it found. | error | Site-wide |
 | [Noindexed page in sitemap: why it is a contradiction](/rules/crawl/noindex-in-sitemap) | A sitemap says crawl this, noindex says do not index it. squirrel cross-references every crawled page's robots meta against your sitemap URLs. | warning | Site-wide |
 | [Page is blocked from indexing: finding the directive](/rules/crawl/indexability) | A page can be excluded from search by a robots meta tag or an X-Robots-Tag header. squirrel reports which one, per page. | info | Per-page |
@@ -71,8 +80,10 @@ These carry the highest severity and weight in the category.
 - [Content freshness](/glossary/content-freshness): How current a page is and how consistently it says so: visible dates, dateModified, sitemap lastmod and copyright year.
 - [Crawl budget](/glossary/crawl-budget): The number of URLs a search engine is willing and able to crawl on a site in a given time, set by crawl capacity and crawl demand.
 - [Googlebot file size limit](/glossary#googlebot-file-size-limit): The byte limit after which Googlebot stops reading a fetched HTML file or PDF; content past it is not indexed.
+- [hreflang](/glossary/hreflang): Link annotations that tell search engines which language or regional versions of a page exist, with x-default as the fallback.
 - [HTTP status code](/glossary/http-status-code): The three-digit code a server returns with every response; 2xx success, 3xx redirect, 4xx client error, 5xx server error.
 - [Indexability](/glossary/indexability): Whether a crawled URL is eligible to be indexed: reachable, a 200 response, not noindexed, not blocked and not canonicalised elsewhere.
+- [lang attribute](/glossary#lang-attribute): The lang attribute on `<html>` (and on passages) that declares the language, so screen readers pick the right voice.
 - [noindex](/glossary/noindex): A robots directive, in a meta tag or the X-Robots-Tag header, that asks search engines to keep a page out of their index.
 - [Pagination](/glossary#pagination): Splitting a long list across numbered URLs; each page should be crawlable and canonicalise to itself.
 - [Redirect chain](/glossary/redirect-chain): A sequence of two or more redirects between the requested URL and the final response.
@@ -89,7 +100,7 @@ These carry the highest severity and weight in the category.
 
 ## Related categories
 
-[Core SEO](/rules/core) covers the canonical tag and the robots meta tag on each page. [Links](/rules/links) checks the internal links that crawlers follow, and [Agent experience](/rules/ax) checks what AI crawlers may fetch under your robots.txt.
+[Core SEO](/rules/onpage) covers the canonical tag and the robots meta tag on each page. [Links](/rules/links) checks the internal links that crawlers follow, and [Agent experience](/rules/ax) checks what AI crawlers may fetch under your robots.txt.
 
 ## Learn more
 
@@ -98,7 +109,7 @@ These carry the highest severity and weight in the category.
 - [robots.txt generator](https://squirrelscan.com/tools/robots-txt-generator)
 - [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Crawlability section on a real site
 
-## Disable all Crawlability rules
+## Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]

@@ -553,7 +553,7 @@ export type OrgLogoContentType = (typeof ORG_LOGO_CONTENT_TYPES)[number];
 // constant, or any copy, disagrees. #1019 #986 #981
 // Currently 359 enabled rules.
 export const PUBLIC_RULE_COUNT_FLOOR = 350;
-export const PUBLIC_CATEGORY_COUNT = 22;
+export const PUBLIC_CATEGORY_COUNT = 15;
 
 // Hosted MCP (#113). These appear in the well-known manifests, the /add/<agent>
 // install redirects, and every /for/<tool> setup snippet — a stale copy in a

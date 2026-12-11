@@ -1,23 +1,17 @@
 ---
-title: "Security audit rules: HTTPS, headers and leaked secrets"
+title: "Security audit rules: HTTPS, headers and trackers"
 sidebarTitle: "Security"
-description: "Security audit rules: HTTPS, security headers, cookie flags, forms and leaked secrets, with links to the other categories in the Security score group."
+description: "Audit rules for transport security, response headers, cookies, exposed files, leaked secrets, third-party scripts and outdated software."
 icon: "shield-check"
 ---
 
-Security is one of the four score groups on every report. This page covers transport and header hardening: HTTPS, response headers, cookie flags, form submission and secrets that reached the browser. Signs of compromise, legal compliance signals and content blocked by privacy filters are scored in the same group but documented in the categories below.
+Security is one of the four score groups on every report. This page covers transport and header hardening: HTTPS, response headers, cookie flags, secrets that reached the browser, the third-party scripts and trackers a page loads, and outdated software. Domain and email trust is its own category, listed below. Signs of compromise and broken forms are in [Reliability](/rules/reliability), but they still count toward the Security score group.
 
 ## Categories
 
 <CardGroup cols={2}>
-  <Card title="Site Integrity" icon="folder" href="/rules/integrity">
-    Signs of compromise: injected pages, phishing kits, malware, SEO spam (10 rules)
-  </Card>
-  <Card title="Legal Compliance" icon="folder" href="/rules/legal">
-    Privacy policy and legal compliance signals (4 rules)
-  </Card>
-  <Card title="Blocking" icon="folder" href="/rules/adblock">
-    Content, links, and trackers blocked by ad blockers and privacy filters (3 rules)
+  <Card title="Domain and email trust" icon="folder" href="/rules/domain-trust">
+    TLS certificate health today; SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload to come (1 rule)
   </Card>
 </CardGroup>
 
@@ -25,7 +19,7 @@ Cloud audits also run the [third-party rules](/cloud/third-party): who else load
 
 ## Security rules
 
-HTTPS, headers, and safe link practices (33 rules).
+HTTPS, headers, third-party scripts and outdated software (30 rules).
 
 ## Run only these rules
 
@@ -64,7 +58,6 @@ These carry the highest severity and weight in the category.
 | [CSP violations: what the browser blocked while the page rendered](/rules/security/csp-violations) | A Content-Security-Policy that blocks a widget or an analytics endpoint leaves the page answering 200. On a rendered crawl, squirrel reports each load the browser refused, by host and directive. | error | Per-page |
 | [Exposed .git, .env and backup files: how to find them before a scanner does](/rules/security/exposed-files) | A readable /.git/HEAD, /.env or database dump hands out source code and secrets. On an aggressive run squirrel requests a short, fixed list of these paths and confirms each hit by its content. | error | Site-wide |
 | [Exposed Spring Boot Actuator: env, heapdump and other open endpoints](/rules/security/exposed-actuator) | An open /actuator/env or /actuator/heapdump hands anyone your secrets. squirrel sends read-only GET requests to the actuator paths and flags the ones that answer. | error | Site-wide |
-| [Form action over HTTP: the insecure form submission warning](/rules/security/form-https) | A form on an HTTPS page that posts to http:// sends the data in the clear and browsers interstitial it. squirrel checks action and formaction. | error | Per-page |
 | [GraphQL introspection in production: what an open schema exposes](/rules/security/graphql-introspection) | Open introspection hands anyone a map of every type in your API. squirrel sends one read-only introspection query per endpoint and counts the types it gets back. | warning | Site-wide |
 | [GraphQL mutations over GET: why they open the door to CSRF](/rules/security/graphql-get-mutations) | A server that runs a mutation sent as a GET lets any site fire it with your visitors' cookies. squirrel sends a no-op mutation that cannot write and checks the answer. | error | Site-wide |
 | [HSTS: what Strict-Transport-Security needs to be valid](/rules/security/hsts) | A missing or short Strict-Transport-Security header leaves the first request downgradeable. squirrel reads the header and checks max-age. | warning | Site-wide |
@@ -73,9 +66,8 @@ These carry the highest severity and weight in the category.
 | [Leaked API key in client-side code: how to find one](/rules/security/leaked-secrets) | An API key shipped in HTML or a bundle can be read by anyone who views source. squirrel scans every page and script against more than 90 key patterns. | error | Site-wide |
 | [Mixed content: HTTP resources on an HTTPS page](/rules/security/mixed-content) | An HTTPS page that loads a script or stylesheet over HTTP is not secure and browsers block it. squirrel lists every HTTP resource per page. | error | Per-page |
 | [Open redirects: when a redirect parameter sends visitors anywhere](/rules/security/open-redirect) | A next, url or returnTo parameter that redirects to any host it is given lends your domain to phishing links. squirrel sends an off-site value that cannot resolve and reads the Location header without following it. | warning | Site-wide |
-| [Password form submitted by GET: the password in the URL warning](/rules/security/password-form-get) | A form with a password field and method=get, or no method, puts the password in the URL. squirrel checks method and formmethod on every password form. | error | Per-page |
+| [Outdated jQuery and friends: the libraries squirrel detects](/rules/perf/js-libraries) | Twenty-two known JavaScript libraries detected by URL, bundled code or markup, with a version check against known CVEs. | warning | Per-page |
 | [Permissions-Policy: what the header does and how to set it](/rules/security/permissions-policy) | Without a Permissions-Policy, embedded frames inherit access to camera, microphone and geolocation. squirrel reads the header once per site. | info | Site-wide |
-| [Public forms without CAPTCHA: what counts as public](/rules/security/form-captcha) | A contact or newsletter form with no bot protection collects spam within days. squirrel classifies forms and flags the unprotected public ones. | warning | Per-page |
 | [Referrer-Policy: which value to send and what leaks](/rules/security/referrer-policy) | unsafe-url sends the full URL, query string included, to every site you link to. squirrel reads the header and flags the leaky values. | info | Site-wide |
 | [rel=noopener: external target=_blank links and tabnabbing](/rules/security/new-tab) | An external link with target=_blank and an explicit rel=opener gives the opened page a handle on yours. squirrel lists every one, per page. | warning | Per-page |
 | [security.txt: how to publish a vulnerability disclosure contact](/rules/security/security-txt) | Without a security.txt a researcher who finds a bug has no published route to report it. squirrel checks /.well-known/security.txt against RFC 9116 and flags catch-all HTML pages. | warning | Site-wide |
@@ -83,7 +75,6 @@ These carry the highest severity and weight in the category.
 | [Subresource Integrity: which scripts need an integrity hash](/rules/security/sri) | Cross-origin scripts and stylesheets with no integrity hash can be swapped by a compromised CDN. squirrel lists every one, page by page. | warning | Per-page |
 | [Supabase Row Level Security off: tables the anon key can read](/rules/security/supabase-rls) | A Supabase table without Row Level Security answers anyone who holds the public anon key. squirrel counts the rows each table your code queries shows that key, with a HEAD request that reads no data. | error | Site-wide |
 | [Third-party cookies: which external domains a page loads](/rules/security/third-party-cookies) | Trackers and 1x1 pixels set cookies from domains you do not control. squirrel inventories the third-party scripts, iframes and pixels per page. | info | Per-page |
-| [TLS certificate: expiry, hostname, chain and key checks](/rules/security/tls-certificate) | A certificate that expires, does not cover the hostname, or is missing its intermediate breaks the page for some visitors. squirrel reads the certificate once per host and names each problem. | error | Per-site |
 | [Unauthenticated API endpoints: when your API hands out data with no login](/rules/security/unauthenticated-api) | An API route that answers an anonymous request with user records has no server-side authorization. squirrel sends one GET with no cookies or token and grades what comes back by its field names. | error | Site-wide |
 | [Version-revealing headers: why Server and X-Powered-By should not name a version](/rules/security/version-disclosure) | A Server or X-Powered-By header with a version number tells a scanner which known vulnerabilities to try. squirrel reads five headers and flags each version it finds. | warning | Site-wide |
 | [X-Content-Type-Options: nosniff and why it matters](/rules/security/x-content-type) | Without nosniff a browser may execute an uploaded file as script because the bytes look like one. squirrel reads the header once per site. | info | Site-wide |
@@ -102,6 +93,7 @@ These carry the highest severity and weight in the category.
 - [HTTPS](/glossary/https): HTTP over TLS, which encrypts traffic and proves the server's identity; every page and form should use it.
 - [Leaked secrets](/glossary/leaked-secrets): Credentials or private keys shipped to the browser in HTML, scripts or source maps.
 - [Mixed content](/glossary#mixed-content): An HTTPS page loading scripts, styles, images or media over plain HTTP.
+- [Page weight](/glossary#page-weight): The total bytes a page downloads across HTML, CSS, JavaScript, images and fonts.
 - [rel=noopener](/glossary#noopener): A link attribute that stops a page opened with `target=_blank` from controlling the page that opened it (tabnabbing).
 - [Security headers](/glossary/security-headers): HTTP response headers (CSP, HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy) that tell browsers to restrict risky behaviour.
 - [security.txt](/glossary#security-txt): A file at /.well-known/security.txt (RFC 9116) that tells researchers how to report a vulnerability.

@@ -1,10 +1,37 @@
 ---
-title: "Reliability audit rules: broken scripts, fonts and forms"
+title: "Reliability audit rules: forms, scripts and compromise"
 sidebarTitle: "Reliability"
-description: "Audit rules for what fails to load: scripts, stylesheets and fonts that return errors, broken links, and forms whose fields or actions lose submissions."
+description: "Audit rules for whether a site works: failed scripts and resources, broken forms, signs of compromise, content blocked by filters, and measurement tags."
 ---
 
 Reliability rules check that what a page asks the browser to load actually loads, that a form's submission reaches a handler, and that the links on a page lead somewhere. They read the scripts, stylesheets and fonts the crawl already fetched, so a bundle that returns 404 after a deploy shows up even when the HTML that references it is a 200. The category sits in the Performance score group, since a page whose main script never loads is slow to become usable, and the rules need no browser render.
+
+## Signs of compromise
+
+Site Integrity rules answer a question audit tools usually skip: is this site hacked? A compromised page is an anomaly by construction, off-theme, hidden from your own navigation, impersonating a brand, or carrying an obfuscated payload. squirrelscan already has every page's DOM, scripts, links and sitemap from the crawl, so most of these rules look for those patterns without any extra request. Two read the results of an opt-in step that does send requests, and both are off by default: [Cloaking](/rules/integrity/cloaking) re-fetches a capped set of suspicious paths as Googlebot, and [Known malicious URL](/rules/integrity/known-malicious-url) checks your URLs and outbound links against threat feeds.
+
+### Correlation gating (low false positives)
+
+A single suspicious signal is rarely proof of compromise: a big inline script, one off-theme page, or a brand mention can all be innocent. So high-severity integrity findings require **at least two corroborating signals** on the same page (for example brand-impersonation **and** an obfuscated script). A lone signal is reported as **info** for review, not flagged as a failure. This is what keeps a legitimate "we integrate with Calendly" page from ever tripping the brand-impersonation rule.
+
+These rules run **locally**, no login required.
+
+
+## Content blocked by filters
+
+<Note>**Cloud rules** - requires login (`squirrel auth login`). All three rules share a single blocklist check per audit, **included in the audit base charge**, matched server-side against the full EasyList and EasyPrivacy filter lists. Skipped when not logged in. See [Cloud rules](/cloud/rules).</Note>
+
+The **Blocking** category covers content, links, and trackers that ad blockers and privacy filters would block. It reports in its own report section with two sub-groups - **Ad blocking** and **Privacy blocking** - and every check is a **warning** (it's signal worth knowing, not a hard failure). Enabled by default for logged-in users.
+
+<Note>Rule IDs and config filters keep the `adblock/` prefix (e.g. `adblock/*`) - only the report category was renamed to Blocking.</Note>
+
+The three rules answer one question from three angles: what does a visitor running a blocker not get? A resource on an EasyList domain is never requested, a tracker on EasyPrivacy is blocked in several browsers by default, and an element whose class matches a cosmetic filter is hidden whatever is in it. All three share a single blocklist check per audit. In the report, [blocked requests](/rules/adblock/blocked-links) and [cosmetic filters](/rules/adblock/element-hiding) sit under **Ad blocking**, and [EasyPrivacy matches](/rules/adblock/privacy-blocked) under **Privacy blocking**.
+
+
+## Analytics tags
+
+Analytics rules read what a page loads for measurement and whether it respects consent. One inventories the platforms present, from tag managers to privacy-focused alternatives. One flags a tag installed twice on a page. The last checks for Google Consent Mode v2, which Google requires for advertising traffic from the EEA. The platform inventory is informational: what you measure with is your decision, and this category reports it rather than judging it. A tag installed twice is a warning, because it makes every number wrong.
+
 
 ## Run only these rules
 
@@ -12,7 +39,7 @@ Reliability rules check that what a page asks the browser to load actually loads
 squirrel audit https://nutshop.squirrelscan.com --rule-include reliability
 ```
 
-Reliability and [Performance](/rules/perf) make up the Performance score group. Run both with `--rule-include perf,reliability`.
+Reliability and [Performance](/rules/perf) make up the Performance score group. Run both with `--rule-include reliability,reliability`.
 
 {/* hub:start-here:start */}
 
@@ -20,11 +47,11 @@ Reliability and [Performance](/rules/perf) make up the Performance score group. 
 
 These carry the highest severity and weight in the category.
 
-- [Broken internal links: 404s inside your own site](/rules/links/broken-links): An internal link to a page that returns 404 or 500 is a dead end you control. squirrel cross-references every internal link against the crawl.
+- [Kit signature: matching a page against known phishing kits](/rules/integrity/kit-signature): A phishing kit reuses the same markup and strings on every site it lands on. squirrel matches each page against bundled kit signatures.
+- [Known malicious URL: checking against threat feeds](/rules/integrity/known-malicious-url): A page can be listed by Safe Browsing before you notice anything wrong. squirrel checks your URLs and outbound links against reputation feeds.
+- [Password form submitted by GET: the password in the URL warning](/rules/security/password-form-get): A form with a password field and method=get, or no method, puts the password in the URL. squirrel checks method and formmethod on every password form.
 - [Broken scripts, stylesheets and fonts: files that do not load](/rules/reliability/broken-resources): A page whose script or stylesheet returns 404 or 500 looks fine to a crawler but renders unstyled or never runs its interactive parts. squirrel checks every script, stylesheet and font the crawl fetched.
-- [Forms that lose submissions: unnamed fields and dead actions](/rules/reliability/broken-forms): A form can look perfect and still drop every submission. squirrel checks that each field has a name the browser sends, and that each form action answers.
-- [JavaScript errors and failed requests: what breaks after load](/rules/reliability/js-errors): A page can answer 200 with clean HTML and still throw an uncaught exception, fail to hydrate or leave a section empty after an API call answers 500. squirrel reads the errors the cloud render recorded and groups them across the site.
-- [Broken external links: link rot on pages you cannot fix](/rules/links/broken-external-links): External links die without warning when the other site changes. squirrel checks each one and separates dead links from unverifiable ones.
+- [Cloaking: showing Googlebot a different page](/rules/integrity/cloaking): An injected payload can hide from you by branching on user-agent or a query token. squirrel re-fetches suspicious paths and compares the responses.
 
 {/* hub:start-here:end */}
 
@@ -34,12 +61,28 @@ These carry the highest severity and weight in the category.
 
 | Rule | What it flags | Severity | Scope |
 |---|---|---|---|
-| [Broken anchor links: #fragments that point at nothing](/rules/links/broken-anchors) | A link to #pricing whose target id is gone still loads, and the reader lands at the top of the page. squirrel checks every in-page anchor against the element it names. | warning | Site-wide |
-| [Broken external links: link rot on pages you cannot fix](/rules/links/broken-external-links) | External links die without warning when the other site changes. squirrel checks each one and separates dead links from unverifiable ones. | error | Site-wide |
-| [Broken internal links: 404s inside your own site](/rules/links/broken-links) | An internal link to a page that returns 404 or 500 is a dead end you control. squirrel cross-references every internal link against the crawl. | error | Site-wide |
+| [Adblock cosmetic filters: classes that get hidden](/rules/adblock/element-hiding) | A block named .ad-container is hidden for anyone running an ad blocker, whatever is in it. squirrel matches your selectors against EasyList. | warning | Site-wide |
+| [Analytics tracking: which platforms a page loads](/rules/analytics/gtm-present) | squirrel inventories the analytics on each page, from Google Tag Manager and GA4 to Plausible, Matomo, Segment and session-replay tools. | info | Per-page |
+| [Brand impersonation: a sign-in page that is not the brand's](/rules/integrity/brand-impersonation) | A 'Sign in with Google' control pointing at a host that is not Google is a phishing pattern. squirrel checks where credential controls actually go. | warning | Page |
 | [Broken scripts, stylesheets and fonts: files that do not load](/rules/reliability/broken-resources) | A page whose script or stylesheet returns 404 or 500 looks fine to a crawler but renders unstyled or never runs its interactive parts. squirrel checks every script, stylesheet and font the crawl fetched. | error | Site-wide |
+| [Chrome outlier: pages left on an outdated site template](/rules/integrity/chrome-outlier) | A few pages without the navigation, footer and stylesheets of the rest of the site were usually missed in a redesign. squirrel clusters pages by template and flags the stragglers. | warning | Site-wide |
+| [Cloaking: showing Googlebot a different page](/rules/integrity/cloaking) | An injected payload can hide from you by branching on user-agent or a query token. squirrel re-fetches suspicious paths and compares the responses. | error | Site-wide |
+| [Doorway page: injected affiliate spam on a legitimate site](/rules/integrity/seo-doorway) | An off-topic, keyword-stuffed affiliate post is how a compromise monetises your domain's authority. squirrel checks the title, the density and the body. | warning | Page |
+| [Duplicate analytics tags: the same tag installed twice](/rules/analytics/duplicate-tags) | squirrel warns when one page loads the same Google Analytics 4 ID, Tag Manager container or analytics site ID more than once, which counts every visit twice. | warning | Per-page |
+| [EasyPrivacy matches: analytics that silently does not run](/rules/adblock/privacy-blocked) | Privacy filters block trackers by default in several browsers, so your analytics quietly under-counts. squirrel reports which resources they block. | warning | Site-wide |
+| [Fake authentication overlay: full-screen login iframes](/rules/integrity/fake-auth-overlay) | A fixed, full-viewport, high z-index iframe with an auth identifier is a credential-harvesting overlay. squirrel measures the geometry and the intent. | warning | Page |
+| [Form action over HTTP: the insecure form submission warning](/rules/security/form-https) | A form on an HTTPS page that posts to http:// sends the data in the clear and browsers interstitial it. squirrel checks action and formaction. | error | Per-page |
 | [Forms that lose submissions: unnamed fields and dead actions](/rules/reliability/broken-forms) | A form can look perfect and still drop every submission. squirrel checks that each field has a name the browser sends, and that each form action answers. | error | Site-wide |
+| [Google Consent Mode v2: the four consent parameters](/rules/analytics/consent-mode) | Google Ads in the EEA requires Consent Mode v2. squirrel checks for the consent call and for the two parameters v2 added. | info | Per-page |
+| [Hidden orphan page: reachable but linked from nowhere](/rules/integrity/orphan-page) | An injected page hides by being in no sitemap and linked from no page. squirrel finds crawled pages with zero inbound links and no sitemap entry. | warning | Site-wide |
 | [JavaScript errors and failed requests: what breaks after load](/rules/reliability/js-errors) | A page can answer 200 with clean HTML and still throw an uncaught exception, fail to hydrate or leave a section empty after an API call answers 500. squirrel reads the errors the cloud render recorded and groups them across the site. | error | Site-wide |
+| [Kit signature: matching a page against known phishing kits](/rules/integrity/kit-signature) | A phishing kit reuses the same markup and strings on every site it lands on. squirrel matches each page against bundled kit signatures. | error | Page |
+| [Known malicious URL: checking against threat feeds](/rules/integrity/known-malicious-url) | A page can be listed by Safe Browsing before you notice anything wrong. squirrel checks your URLs and outbound links against reputation feeds. | error | Site-wide |
+| [Obfuscated inline script: spotting an injected payload](/rules/integrity/obfuscated-script) | A large inline script with high entropy and eval or anti-tamper markers is rarely something a site ships on purpose. squirrel measures all three. | warning | Page |
+| [Password form submitted by GET: the password in the URL warning](/rules/security/password-form-get) | A form with a password field and method=get, or no method, puts the password in the URL. squirrel checks method and formmethod on every password form. | error | Per-page |
+| [Public forms without CAPTCHA: what counts as public](/rules/security/form-captcha) | A contact or newsletter form with no bot protection collects spam within days. squirrel classifies forms and flags the unprotected public ones. | warning | Per-page |
+| [Requests ad blockers stop: links and resources on EasyList](/rules/adblock/blocked-links) | A resource on an EasyList domain never loads for a visitor running a blocker. squirrel reports each one with what it is. | warning | Site-wide |
+| [Template discontinuity: a page that is not on your theme](/rules/integrity/template-discontinuity) | An injected standalone page loads none of your site's CSS, hosts or chrome. squirrel fingerprints every page and scores it against the site baseline. | warning | Site-wide |
 
 {/* hub:rules:end */}
 
@@ -47,15 +90,20 @@ These carry the highest severity and weight in the category.
 
 ## Key terms
 
-- [Broken link](/glossary/broken-link): A link whose target answers with an error, does not resolve, or is malformed.
-- [Fragment link](/glossary#anchor-link): A link to an id within a page (#section); it is broken when no element on the target page carries that id.
+- [Ad blocker filter lists](/glossary#filter-list): Community-maintained rule lists (EasyList, EasyPrivacy) that ad and tracker blockers use to hide elements and block requests.
+- [Cloaking](/glossary#cloaking): Serving search engines or particular user agents different content from what visitors see, a Google spam policy violation.
+- [Cookie consent](/glossary/cookie-consent): The banner and mechanism that asks visitors before setting non-essential cookies, as GDPR and ePrivacy require in the EU.
+- [Doorway page](/glossary#doorway-page): A page made to rank for a query and funnel visitors elsewhere, often many near-identical pages per keyword or city.
+- [Hacked site signals](/glossary/hacked-site): The traces a compromise leaves on a site: injected pages off the theme, phishing kits, obfuscated scripts and known malicious URLs.
 - [HTTP status code](/glossary/http-status-code): The three-digit code a server returns with every response; 2xx success, 3xx redirect, 4xx client error, 5xx server error.
+- [HTTPS](/glossary/https): HTTP over TLS, which encrypts traffic and proves the server's identity; every page and form should use it.
+- [Orphan page](/glossary/orphan-page): A page that no other crawled page links to, so crawlers and readers only reach it through a sitemap or a direct URL.
 
 {/* hub:terms:end */}
 
 ## Related categories
 
-[Performance](/rules/perf) covers how fast the same resources load. [Images](/rules/images) checks image sources, and [Links](/rules/links) checks link targets that return errors.
+[Performance](/rules/perf) covers how fast the same resources load. [Images](/rules/media) checks image sources, and [Links](/rules/links) checks link targets that return errors.
 
 ## Learn more
 
@@ -69,5 +117,5 @@ The three broken link rules keep their `links/` ids, so their pages live under [
 
 ```toml squirrel.toml
 [rules]
-disable = ["reliability/*", "links/broken-links", "links/broken-external-links", "links/broken-anchors"]
+disable = ["reliability/*"]
 ```

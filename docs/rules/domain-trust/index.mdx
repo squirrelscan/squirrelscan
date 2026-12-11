@@ -1,0 +1,54 @@
+---
+title: "Domain and email trust audit rules: TLS, DNS, SPF, DMARC"
+sidebarTitle: "Domain and email trust"
+description: "Audit rules for the domain itself: TLS certificate health and expiry, plus the DNS records that protect mail and the domain name."
+---
+
+Domain and email trust rules check the parts of a site that live outside its pages: the TLS certificate the domain serves, and the DNS records that decide who may send mail as the domain and who may issue certificates for it. A page can be flawless and still lose mail to spam folders, or go dark when a certificate lapses.
+
+The category starts with the TLS certificate check. Rules for SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload are planned and will appear here as they ship.
+
+## Run only these rules
+
+```bash
+squirrel audit https://nutshop.squirrelscan.com --rule-include domain-trust
+```
+
+{/* hub:start-here:start */}
+
+## Where to start
+
+These carry the highest severity and weight in the category.
+
+- [TLS certificate: expiry, hostname, chain and key checks](/rules/security/tls-certificate): A certificate that expires, does not cover the hostname, or is missing its intermediate breaks the page for some visitors. squirrel reads the certificate once per host and names each problem.
+
+{/* hub:start-here:end */}
+
+{/* hub:rules:start */}
+
+## Rules
+
+| Rule | What it flags | Severity | Scope |
+|---|---|---|---|
+| [TLS certificate: expiry, hostname, chain and key checks](/rules/security/tls-certificate) | A certificate that expires, does not cover the hostname, or is missing its intermediate breaks the page for some visitors. squirrel reads the certificate once per host and names each problem. | error | Per-site |
+
+{/* hub:rules:end */}
+
+{/* hub:terms:start */}
+
+## Key terms
+
+No glossary term covers this category yet.
+
+{/* hub:terms:end */}
+
+## Related categories
+
+[Security](/rules/security) covers the headers and transport settings each page sends, including HSTS. [Trust](/rules/trust) covers the policies and authorship readers look for on the page. [Reliability](/rules/reliability) covers what fails to load or submit.
+
+## Disable all Domain and email trust rules
+
+```toml squirrel.toml
+[rules]
+disable = ["domain-trust/*"]
+```

@@ -1,0 +1,60 @@
+---
+title: "Commerce audit rules: product data and shopping agents"
+sidebarTitle: "Commerce"
+description: "Audit rules for shops: product structured data, offers, and whether a shopping agent can compare and buy from the site."
+---
+
+Commerce rules check what a shop publishes so that a shopper, a search engine and a shopping agent can tell what is for sale, at what price, and whether it can be bought. They read product structured data and the signals an agent needs to compare and buy.
+
+## When Commerce is scored
+
+Commerce is scored only on ecommerce and marketplace sites, as classified by the site profile that cloud audits resolve before the rules run. On any other site the category reads **Not applicable**: it has no score, it does not count toward the overall score, and any findings from its rules are still listed, unscored. A site profile that is missing or low confidence scores every category as usual. Force it either way for a rule with `[rule_options."ax/commerce-readiness"] applies = "on"` or `"off"`.
+
+## Run only these rules
+
+```bash
+squirrel audit https://nutshop.squirrelscan.com --rule-include commerce
+```
+
+{/* hub:start-here:start */}
+
+## Where to start
+
+These carry the highest severity and weight in the category.
+
+- [Product schema: name, image, offers and review checks](/rules/schema/product): Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page.
+- [Commerce readiness: can a shopping agent buy from this shop](/rules/ax/commerce-readiness): Checks that product pages declare the offer fields a shopping agent needs: price, currency, availability, shipping, returns and an identifier. Runs only on detected shops.
+
+{/* hub:start-here:end */}
+
+{/* hub:rules:start */}
+
+## Rules
+
+| Rule | What it flags | Severity | Scope |
+|---|---|---|---|
+| [Commerce readiness: can a shopping agent buy from this shop](/rules/ax/commerce-readiness) | Checks that product pages declare the offer fields a shopping agent needs: price, currency, availability, shipping, returns and an identifier. Runs only on detected shops. | warning | Per-page |
+| [Product schema: name, image, offers and review checks](/rules/schema/product) | Product markup with no name or image, an Offer missing price or availability, and no rating data. squirrel checks each product page. | warning | Per-page |
+
+{/* hub:rules:end */}
+
+{/* hub:terms:start */}
+
+## Key terms
+
+- [Product schema](/glossary/product-schema): Product structured data with offers, price, availability and reviews, used for product rich results and merchant listings.
+- [Rich results](/glossary/rich-results): Search result features (stars, breadcrumbs, product prices, video thumbnails) that Google can show when a page has eligible structured data.
+- [Structured data](/glossary/structured-data): Machine-readable statements about a page's content, usually schema.org vocabulary in JSON-LD, that search engines and agents can parse.
+
+{/* hub:terms:end */}
+
+## Related categories
+
+[Structured data](/rules/schema) holds the reviews, ratings and organization markup that shops share with every other site. [Agent experience (AX)](/rules/ax) covers the wider question of what an agent can read and reach. [On-page SEO](/rules/onpage) covers titles and canonicals on product pages.
+
+## Disable all Commerce rules
+
+```toml squirrel.toml
+[rules]
+disable = ["commerce/*"]
+```
