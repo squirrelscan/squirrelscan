@@ -68,6 +68,13 @@ function serve(opts: { homeLinks?: string } = {}): Fixture {
           return html(
             page("Home", `<p>${words(60)}</p>${opts.homeLinks ?? ""}`)
           );
+        case "/slow":
+          return new Promise<Response>((resolve) =>
+            setTimeout(
+              () => resolve(html(page("Slow", `<p>${words(60)}</p>`))),
+              1500
+            )
+          );
         case "/agentur":
           return html(page("Agentur", `<p>${words(260)}</p>`));
         case "/thin-about":
@@ -133,6 +140,8 @@ async function audit(
     respectRobots?: boolean;
     exclude?: string[];
     perHostDelayMs?: number;
+    maxPages?: number;
+    stopAfterMs?: number;
   },
   options: Record<string, unknown>
 ): Promise<Map<string, CheckResult[]>> {
@@ -140,7 +149,7 @@ async function audit(
   const crawler = await Effect.runPromise(
     createCrawler({
       config: {
-        maxPages: 10,
+        maxPages: crawl.maxPages ?? 10,
         concurrency: 1,
         perHostConcurrency: 1,
         delayMs: 0,
@@ -163,6 +172,11 @@ async function audit(
       } as never,
     })
   );
+  if (crawl.stopAfterMs !== undefined) {
+    setTimeout(() => {
+      void Effect.runPromise(crawler.stop());
+    }, crawl.stopAfterMs);
+  }
   const crawlId = await Effect.runPromise(
     crawler.start(`${fixture.origin}/`, `${fixture.origin}/`)
   );
@@ -219,6 +233,35 @@ for (const engine of ["v1", "v2"] as const) {
       expect(
         fixture.hits.filter((p) => p === "/policies/privacy-policy")
       ).toHaveLength(1);
+    });
+
+    test("a crawl that stops at its page limit still requests the configured page (#2445)", async () => {
+      const fixture = serve({ homeLinks: '<a href="/linked">Linked</a>' });
+      const results = await audit(
+        engine,
+        fixture,
+        { configuredPagePaths: ["/agentur"], maxPages: 1 },
+        { "eeat/about-page": { paths: ["/agentur"] } }
+      );
+      expect(fixture.stored).toHaveLength(1);
+      expect(fixture.hits).toContain("/agentur");
+      const about = first(results, "eeat/about-page");
+      expect(about?.status).toBe("pass");
+      expect(about?.skipReason).toBeUndefined();
+    });
+
+    test("a crawl stopped mid-run reports the unrequested configured page as crawl-stopped (#2445)", async () => {
+      const fixture = serve({ homeLinks: '<a href="/slow">Slow</a>' });
+      const results = await audit(
+        engine,
+        fixture,
+        { configuredPagePaths: ["/agentur"], stopAfterMs: 400 },
+        { "eeat/about-page": { paths: ["/agentur"] } }
+      );
+      const about = first(results, "eeat/about-page");
+      expect(fixture.hits).not.toContain("/agentur");
+      expect(about?.status).toBe("skipped");
+      expect(about?.skipReason).toBe("crawl-stopped");
     });
 
     test("a thin probed about page is info, not missing", async () => {

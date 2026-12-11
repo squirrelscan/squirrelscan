@@ -2832,6 +2832,8 @@ export function createCrawler(
         // so plain mutation between yields is safe; the dispatch lock below
         // makes the read-check-pop sequence atomic across workers.
         let stopRequested = false;
+        // The page limit ends the crawl normally: the post-crawl probes still run (#2445).
+        let pageCapReached = false;
         // URLs dispatched to a worker and not yet finished. Each in-flight
         // URL may produce at most one page, so budget checks reserve
         // `pageCount + inFlight` against maxPages — never overshooting even
@@ -2887,6 +2889,7 @@ export function createCrawler(
                   `${attempted}/${config.maxPages}`
                 );
                 stopRequested = true;
+                pageCapReached = true;
                 return { kind: "done" } as const;
               }
               // Budget not yet reserved by committed pages or in-flight fetches.
@@ -3118,7 +3121,8 @@ export function createCrawler(
         yield* Effect.raceFirst(pool, stopGuard);
 
         // The crawl drained on its own (not stopped): ask for the configured pages it did not reach (#1428).
-        if (isRunning && !stopRequested) yield* probeConfiguredPages(crawlId);
+        if (isRunning && (!stopRequested || pageCapReached))
+          yield* probeConfiguredPages(crawlId);
         else if ((config.configuredPagePaths?.length ?? 0) > 0) {
           logger.debug(
             "configured pages not probed",
@@ -3440,6 +3444,9 @@ export function createCrawler(
       reason: "excluded-by-config" | "crawl-stopped"
     ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
+        // Probes off: no well-known row, or the ax/* check names would change.
+        if (config.discoveryProbes && config.discoveryProbes.length === 0)
+          return;
         const candidates = [
           ...new Set([
             ...(config.configuredPagePaths ?? []),
