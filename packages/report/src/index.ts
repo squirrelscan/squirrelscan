@@ -355,6 +355,8 @@ export {
   type RedirectedOutcomeFormat,
 } from "./start-redirect";
 
+export { deriveWins, type Win } from "./wins";
+
 // Editor's summary helpers (report-only / non-scoring; shared across formats + CLI console)
 export {
   EDITOR_SUMMARY_NOTE,

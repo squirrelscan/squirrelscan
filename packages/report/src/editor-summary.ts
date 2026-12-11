@@ -15,6 +15,7 @@ import type {
   EditorSummaryIssueInput,
   EditorSummaryNotCheckedInput,
   EditorSummaryCategory,
+  EditorSummaryWin,
   EditorSummaryPriority,
   EditorSummaryRequest,
   EditorSummarySiteProfile,
@@ -383,6 +384,7 @@ export function toEditorSummary(res: unknown): EditorSummary | null {
   const categories = toCategoryTexts(
     (r as { categories?: unknown }).categories
   );
+  const wins = toWins((r as { wins?: unknown }).wins);
   return {
     prose: r.prose,
     bigTicket: Array.isArray(r.bigTicket)
@@ -393,6 +395,7 @@ export function toEditorSummary(res: unknown): EditorSummary | null {
     generatedAt: typeof r.generatedAt === "string" ? r.generatedAt : "",
     ...(priorities.length > 0 ? { priorities } : {}),
     ...(categories.length > 0 ? { categories } : {}),
+    ...(wins.length > 0 ? { wins } : {}),
   };
 }
 
@@ -430,6 +433,32 @@ function toCategoryTexts(value: unknown): EditorSummaryCategory[] {
       ruleIds: stringIds(c.ruleIds),
     });
     if (out.length >= 40) break;
+  }
+  return out;
+}
+
+/** The model's top wins from a response or a stored report, or [] when absent. */
+function toWins(value: unknown): EditorSummaryWin[] {
+  if (!Array.isArray(value)) return [];
+  const out: EditorSummaryWin[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const w = item as Partial<Record<keyof EditorSummaryWin, unknown>>;
+    if (typeof w.title !== "string" || w.title.trim() === "") continue;
+    out.push({
+      title: clampItemString(
+        w.title.replace(/\s+/g, " ").trim(),
+        REPORT_LIMITS.maxShortString
+      ),
+      why:
+        typeof w.why === "string"
+          ? clampItemString(
+              w.why.replace(/\s+/g, " ").trim(),
+              REPORT_LIMITS.maxShortString
+            )
+          : "",
+    });
+    if (out.length >= 3) break;
   }
   return out;
 }

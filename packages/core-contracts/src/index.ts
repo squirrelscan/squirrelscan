@@ -1832,6 +1832,16 @@ export interface EditorSummary {
    * renderer writes from its flagged rules. The model never writes scores. Absent on older summaries.
    */
   categories?: EditorSummaryCategory[];
+  /** Up to 3 top wins, worded by the model from the digest (categories scoring 85+, what the site already has). */
+  wins?: EditorSummaryWin[];
+}
+
+/** One top win in the editor's summary. */
+export interface EditorSummaryWin {
+  /** Short: what is going well. */
+  title: string;
+  /** One short sentence: why it matters. */
+  why: string;
 }
 
 /** The fix text for one category in the editor's summary. */

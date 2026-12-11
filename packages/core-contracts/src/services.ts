@@ -5,6 +5,7 @@
 import type {
   DomainStatsMetrics,
   EditorSummaryCategory,
+  EditorSummaryWin,
   EditorSummaryPriority,
   ReportTechnology,
   SoftwareAdvisory,
@@ -490,6 +491,8 @@ export interface EditorSummaryResponse {
   priorities?: EditorSummaryPriority[];
   /** The fix text per scored category (see `EditorSummary.categories`). */
   categories?: EditorSummaryCategory[];
+  /** Top wins (see `EditorSummary.wins`). */
+  wins?: EditorSummaryWin[];
   /** Model id that produced this (e.g. "openai/gpt-6-luna"). */
   model: string;
   /** ISO timestamp the summary was generated. */

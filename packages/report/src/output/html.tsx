@@ -147,6 +147,7 @@ import { count, discoveredPages } from "../top-line";
 import { getPathname } from "../url";
 import { formatBytes, sanitizeUrl } from "../utils";
 import { safeWafBlocked } from "../waf-blocked";
+import { deriveWins } from "../wins";
 import {
   coverageGap,
   fixPlanPrompt,
@@ -426,9 +427,80 @@ function CategoryRows({
   );
 }
 
+/** One line of the top lists: a title (a link when it has somewhere to go) and a short why. */
+interface TopListItem {
+  title: string;
+  why: string;
+  href?: string;
+}
+
+/** "Top issues" and "Top wins", side by side (stacked on a narrow screen): three short items each. */
+function TopLists({
+  issues,
+  wins,
+}: {
+  issues: TopListItem[];
+  wins: TopListItem[];
+}) {
+  if (issues.length === 0 && wins.length === 0) return null;
+  const column = (
+    title: string,
+    items: TopListItem[],
+    kind: "issues" | "wins"
+  ) => (
+    <section
+      className="border border-border bg-card p-4"
+      data-top-list={kind}
+      aria-label={title}
+    >
+      <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-muted-foreground">
+        {title}
+      </h2>
+      <ol className="grid gap-3">
+        {items.map((item, i) => (
+          <li key={i} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2">
+            <span
+              className={`flex size-6 items-center justify-center border text-xs font-bold ${
+                kind === "issues"
+                  ? "border-border bg-muted text-muted-foreground"
+                  : "border-primary/40 bg-primary/10 text-primary"
+              }`}
+              aria-hidden="true"
+            >
+              {kind === "issues" ? i + 1 : "+"}
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold leading-snug">
+                {item.href ? (
+                  <a href={item.href} className="hover:underline">
+                    {item.title}
+                  </a>
+                ) : (
+                  item.title
+                )}
+              </p>
+              {item.why && (
+                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+                  {item.why}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+  return (
+    <div className="mt-6 grid gap-4 md:grid-cols-2" id="top-lists">
+      {issues.length > 0 && column("Top issues", issues, "issues")}
+      {wins.length > 0 && column("Top wins", wins, "wins")}
+    </div>
+  );
+}
+
 /** A sentence that states coverage: the page writes its own coverage line, so the overview leaves these out. */
 const COVERAGE_SENTENCE =
-  /page limit|may not cover|not fetched|did not (?:check|run)|were not checked|not checked|raise the audit level/i;
+  /page limit|may not cover|not fetched|did not (?:check|run)|were not checked|not checked|raise the audit level|audit-levels|docs\.squirrelscan\.com/i;
 
 /** The one-line coverage footnote the page writes itself, once: partial audit, what did not run, how to scan more. */
 function coverageFootnote(args: {
@@ -747,7 +819,7 @@ function TopIssues({
           const gs = groupsOf(t.ruleIds, known);
           const sev = issueSeverity(t, ruleSeverity);
           return (
-            <li key={t.key}>
+            <li key={t.key} id={`issue-${t.key}`}>
               <Panel
                 className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4 border-l-[3px] border-l-[var(--gc)]"
                 style={gcVar(gs[0] ?? "")}
@@ -2289,6 +2361,40 @@ function ReportPage({
   });
   const strategic = strategicIssues(report);
   const top = failedRun ? [] : mergeIssues(priorities, strategic);
+  const sevRank: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+  // Top issues: the editor's first three priorities, each linking to its card; without them (a local report or an
+  // older one) the three highest-impact flagged rules: severity first, then pages affected.
+  const topIssueItems: TopListItem[] =
+    top.length > 0
+      ? top.slice(0, 3).map((t) => ({
+          title: t.title,
+          why: t.why ?? "",
+          href: `#issue-${t.key}`,
+        }))
+      : [...issues]
+          .sort(
+            (a, b) =>
+              sevRank[a.severity] - sevRank[b.severity] ||
+              reach(b, totalPages).count - reach(a, totalPages).count
+          )
+          .slice(0, 3)
+          .map((r) => ({
+            title: r.name,
+            why:
+              r.checks.find((c) => c.status === "fail" || c.status === "warn")
+                ?.message ?? "",
+            href: `#rule-${r.id}`,
+          }));
+  // Top wins: the model's wording when the summary has it, else from the report's own data.
+  const topWinItems: TopListItem[] = (
+    (es?.wins?.length ?? 0) > 0 ? (es?.wins ?? []) : deriveWins(report)
+  ).map((w) => ({ title: w.title, why: w.why }));
+  const bestCategory = [...scored].sort((a, b) => b.score - a.score)[0];
+  const worstCategory = [...scored].sort((a, b) => a.score - b.score)[0];
+  const plainOverview =
+    !es && worstCategory && bestCategory && worstCategory !== bestCategory
+      ? `${worstCategory.name} is the weakest area (${worstCategory.score}) and ${bestCategory.name} the strongest (${bestCategory.score}).`
+      : null;
   const notice = getAuditFailureNotice(
     report.status,
     report.baseUrl,
@@ -2584,37 +2690,34 @@ function ReportPage({
             />
           )}
 
-          {!failedRun && !es && categoryRows.length > 0 && (
-            <section id="scores">
-              <SectionHead title="Scores by category" />
-              <Panel>
-                <CategoryRows rows={categoryRows} rules={linkRules} />
-                {footnote && (
-                  <p
-                    className="mt-3 text-xs text-muted-foreground"
-                    data-summary-footnote
-                  >
-                    {footnote}
-                  </p>
-                )}
-              </Panel>
-            </section>
+          {!failedRun && es?.verdict && (
+            <p className="mt-6 text-lg font-bold leading-snug" data-verdict>
+              {es.verdict}
+            </p>
           )}
 
-          {!failedRun && es && (
-            <section id="summary">
-              <SectionHead title="Summary" />
-              <Panel>
-                {categoryRows.length > 0 ? (
+          {!failedRun && <TopLists issues={topIssueItems} wins={topWinItems} />}
+
+          {!failedRun &&
+            (categoryRows.length > 0 ||
+              overview.length > 0 ||
+              plainOverview) && (
+              <section id="summary">
+                <SectionHead title="Summary" />
+                <Panel>
                   <div className="text-sm leading-relaxed">
-                    {overview.map((p, i) => (
-                      <p key={i} className="mb-3 text-muted-foreground">
-                        {p}
-                      </p>
-                    ))}
-                    <div className="mt-4">
-                      <CategoryRows rows={categoryRows} rules={linkRules} />
-                    </div>
+                    {(es ? overview : plainOverview ? [plainOverview] : []).map(
+                      (p, i) => (
+                        <p key={i} className="mb-3 text-muted-foreground">
+                          {p}
+                        </p>
+                      )
+                    )}
+                    {categoryRows.length > 0 && (
+                      <div className="mt-4">
+                        <CategoryRows rows={categoryRows} rules={linkRules} />
+                      </div>
+                    )}
                     {footnote && (
                       <p
                         className="mt-3 text-xs text-muted-foreground"
@@ -2624,31 +2727,19 @@ function ReportPage({
                       </p>
                     )}
                   </div>
-                ) : (
-                  <div className="grid gap-x-8 gap-y-3 text-sm leading-relaxed text-muted-foreground md:grid-cols-2">
-                    {es.paragraphs.map((p, i) => (
-                      <p key={i}>{p}</p>
-                    ))}
-                  </div>
-                )}
-                {top.length === 0 && es.bigTicket.length > 0 && (
-                  <ul
-                    data-big-ticket
-                    className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground"
-                  >
-                    {es.bigTicket.map((b, i) => (
-                      <li key={i}>{b}</li>
-                    ))}
-                  </ul>
-                )}
-                {es.verdict && (
-                  <p className="mt-4 border-t border-border pt-3 text-sm font-semibold">
-                    {es.verdict}
-                  </p>
-                )}
-              </Panel>
-            </section>
-          )}
+                  {es && top.length === 0 && es.bigTicket.length > 0 && (
+                    <ul
+                      data-big-ticket
+                      className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground"
+                    >
+                      {es.bigTicket.map((b, i) => (
+                        <li key={i}>{b}</li>
+                      ))}
+                    </ul>
+                  )}
+                </Panel>
+              </section>
+            )}
 
           {top.length > 0 ? (
             <TopIssues

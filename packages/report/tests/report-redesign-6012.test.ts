@@ -381,3 +381,92 @@ describe("the summary as rows", () => {
     expect(renderHtml(clean, { preview: true })).toContain("No issues found");
   });
 });
+
+describe("the top of the report: verdict, top issues and wins, summary, category rows", () => {
+  const cats = [
+    {
+      category: "ax",
+      name: "Agent Experience",
+      score: 37,
+      passed: 4,
+      warnings: 6,
+      failed: 0,
+      total: 10,
+    },
+    {
+      category: "security",
+      name: "Security",
+      score: 92,
+      passed: 30,
+      warnings: 2,
+      failed: 0,
+      total: 32,
+    },
+  ];
+  const base = {
+    healthScore: { overall: 60, groups: [], categories: cats } as never,
+    ruleResults: {
+      "security/csp": {
+        meta: {
+          name: "Content Security Policy",
+          category: "security",
+          severity: "warning",
+          weight: 5,
+          description: "d",
+          solution: "s",
+        },
+        checks: [
+          { name: "csp", status: "warn", message: "CSP allows unsafe-inline" },
+        ],
+      },
+      "security/hsts": {
+        meta: {
+          name: "HSTS",
+          category: "security",
+          severity: "error",
+          weight: 5,
+          description: "d",
+          solution: "s",
+        },
+        checks: [{ name: "hsts", status: "pass", message: "ok" }],
+      },
+    } as never,
+  };
+
+  test("with an editor summary: the verdict, then top issues (linked to their cards) and wins, then the summary, rows, issues", () => {
+    const html = renderHtml(
+      report({
+        ...base,
+        editorSummary: {
+          ...SUMMARY,
+          wins: [{ title: "HSTS is on", why: "Browsers use HTTPS only." }],
+        },
+      }),
+      { preview: true }
+    );
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at("data-verdict")).toBeGreaterThan(at("Scanned"));
+    expect(at('data-top-list="issues"')).toBeGreaterThan(at("data-verdict"));
+    expect(at('id="summary"')).toBeGreaterThan(at('data-top-list="wins"'));
+    expect(at("data-category-rows")).toBeGreaterThan(at('id="summary"'));
+    expect(at('id="issues"')).toBeGreaterThan(at("data-category-rows"));
+    expect(html).toContain('href="#issue-p0"');
+    expect(html).toContain('id="issue-p0"');
+    expect(html).toContain("Top issues");
+    expect(html).toContain("Top wins");
+    // The model's wording wins over the derived one.
+    expect(html).toContain("Browsers use HTTPS only.");
+  });
+
+  test("without an editor summary: top issues are the highest-impact flagged rules, wins come from the data, rows are deterministic", () => {
+    const html = renderHtml(report({ ...base, editorSummary: undefined }));
+    expect(html).not.toContain("data-verdict");
+    expect(html).toContain('href="#rule-security/csp"');
+    expect(html).toContain("HSTS is on");
+    expect(html).toContain("Security scores 92");
+    expect(html).toContain("is the weakest area (37)");
+    expect(html).toContain("data-summary-category");
+    // Offline stays offline: nothing remote.
+    expect(html).not.toContain("<img");
+  });
+});
