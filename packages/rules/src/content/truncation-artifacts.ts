@@ -21,6 +21,7 @@ import type { CheckItem } from "@squirrelscan/core-contracts";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
+import { sharedRegex } from "../shared-regex";
 import { noindexSource } from "../shared/noindex";
 import { getRenderedProseText } from "./text-content";
 
@@ -58,7 +59,7 @@ const BODY_LIMITS = new Set([100, 120, 150, 155, 160, 200, 250, 300]);
 const ELLIPSIS_SOURCE = String.raw`\s*(?:\[\s*(?:\.{3}|…)\s*\]|\.{3,}|…)`;
 const TRAILING_ELLIPSIS = new RegExp(`${ELLIPSIS_SOURCE}\\s*$`, "u");
 /** The same spellings, matched at a fixed position (sticky). */
-const ELLIPSIS_AT = new RegExp(ELLIPSIS_SOURCE, "uy");
+const ELLIPSIS_AT = sharedRegex(new RegExp(ELLIPSIS_SOURCE, "uy"));
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /** Words that cannot be the last word of a finished title or sentence. */
