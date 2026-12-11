@@ -1163,7 +1163,7 @@ describe("publish page index", () => {
       const nodes: EntityMapNode[] = [];
       for (let k = 0; k < 40; k += 1) nodes.push(node(`k${k}`, k + 1));
       const m = map(nodes, [], pageCount);
-      m.pages = m.pages.map((page, p) => ({
+      m.pages = m.pages.map((_page, p) => ({
         url: `https://example.com/${"s/".repeat(urlDepth - 1)}${p}`,
         declares: [0, 1, 2, 3, 4, 5]
           .slice(0, keysPerPage)
