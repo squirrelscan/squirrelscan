@@ -15,7 +15,7 @@ export function Metrics({ items }: { items: Metric[] }) {
       {items.map((item, i) => (
         <div
           key={item.label}
-          className={`flex-1 px-3 py-3 text-center ${i > 0 ? "border-l border-border" : ""}`}
+          className={`min-w-0 flex-1 px-1 py-3 text-center sm:px-3 ${i > 0 ? "border-l border-border" : ""}`}
         >
           <div
             className="text-lg font-bold leading-snug"

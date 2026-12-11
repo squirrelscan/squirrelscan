@@ -307,3 +307,18 @@ section {
 .tech-logo>img{width:.875rem;height:.875rem;object-fit:contain;opacity:0}
 .tech-logo[data-loaded]>img{opacity:1}
 .tech-logo[data-loaded]>svg{visibility:hidden}
+
+/* Narrow screens: wide content scrolls inside its own box and never widens the page. */
+#em-root {
+  max-width: 100%;
+  overflow-x: auto;
+}
+main > section,
+main > section > * {
+  min-width: 0;
+}
+.ir table,
+#em-root table,
+.pm-scroll {
+  max-width: 100%;
+}

@@ -850,10 +850,10 @@ function TopIssues({
           return (
             <li key={t.key} id={`issue-${t.key}`}>
               <Panel
-                className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4 border-l-[3px] border-l-[var(--gc)]"
+                className="grid grid-cols-1 gap-3 border-l-[3px] border-l-[var(--gc)] sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-4"
                 style={gcVar(gs[0] ?? "")}
               >
-                <div className="flex flex-col items-start gap-2">
+                <div className="flex flex-row items-center gap-2 sm:flex-col sm:items-start">
                   <span className="flex size-8 items-center justify-center border border-border bg-muted text-sm font-bold text-muted-foreground">
                     {i + 1}
                   </span>
