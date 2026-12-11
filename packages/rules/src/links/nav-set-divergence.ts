@@ -32,6 +32,7 @@ import { normalizeUrl } from "@squirrelscan/utils";
 import { createHash } from "node:crypto";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
 import { localeKey } from "../shared/locale-segment";
 
 /** Crawl-wide page floor: below this there is no site navigation to compare against. */
