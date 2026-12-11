@@ -9,6 +9,7 @@ import { isWcagLevel } from "@squirrelscan/core-contracts/wcag";
 import { affectedPages, itemsNotListed } from "../affected-pages";
 import { getGroupName } from "../categories";
 import {
+  creditClampOf,
   partialAuditLine,
   followedStartRedirect,
   scanScopeErrorPages,
@@ -128,6 +129,11 @@ export function renderXml(
     const stop = s.stopReason
       ? ` stop-reason="${escapeXml(s.stopReason)}"`
       : "";
+    // Only when credits lowered the limit (#2476); a validated enum, so no escaping.
+    const creditClamp = creditClampOf(s);
+    const limitedBy = creditClamp
+      ? ` credit-limited-by="${creditClamp.limitedBy}"`
+      : "";
     const left = scanScopeUnfetched(report);
     const unfetched = left > 0 ? ` unfetched="${left}"` : "";
     const errorAttr =
@@ -135,7 +141,7 @@ export function renderXml(
         ? ` error-pages="${scanScopeErrorPages(report)}"`
         : "";
     lines.push(
-      `${indent(2)}<scan-scope origin="${escapeXml(s.origin)}" crawled="${s.pagesCrawled}"${cap}${requested} capped="${s.capped}"${stop}${unfetched}${errorAttr}/>`
+      `${indent(2)}<scan-scope origin="${escapeXml(s.origin)}" crawled="${s.pagesCrawled}"${cap}${requested}${limitedBy} capped="${s.capped}"${stop}${unfetched}${errorAttr}/>`
     );
     // Pages known against pages audited, per URL-based page type (#1744).
     for (const t of scanScopePageTypes(report)) {
@@ -426,7 +432,9 @@ export function renderXml(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
 
   if (categoryIssues.length > 0) {

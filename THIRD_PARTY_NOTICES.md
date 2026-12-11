@@ -24,7 +24,7 @@ runtime dependency closure of `apps/cli`.
 | `consola@3.4.2` | MIT | [source](https://github.com/unjs/consola) |
 | `content-type@1.0.5` | MIT | [source](https://github.com/jshttp/content-type) |
 | `css-select@7.0.0` | BSD-2-Clause | [source](https://github.com/fb55/css-select) |
-| `css-what@8.0.0` | BSD-2-Clause | [source](https://github.com/fb55/css-what) |
+| `css-what@8.1.0` | BSD-2-Clause | [source](https://github.com/fb55/css-what) |
 | `cssom@0.5.0` | MIT | [source](https://github.com/NV/CSSOM) |
 | `dom-serializer@2.0.0` | MIT | [source](https://github.com/cheeriojs/dom-serializer) |
 | `dom-serializer@3.1.1` | MIT | [source](https://github.com/cheeriojs/dom-serializer) |
@@ -41,8 +41,8 @@ runtime dependency closure of `apps/cli`.
 | `fast-check@3.23.2` | MIT | [source](https://github.com/dubzzz/fast-check) |
 | `fast-deep-equal@3.1.3` | MIT | [source](https://github.com/epoberezkin/fast-deep-equal) |
 | `fast-uri@3.1.8` | BSD-3-Clause | [source](https://github.com/fastify/fast-uri) |
-| `fast-xml-builder@1.3.1` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-builder) |
-| `fast-xml-parser@5.12.0` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-parser) |
+| `fast-xml-builder@1.3.2` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-builder) |
+| `fast-xml-parser@5.12.1` | MIT | [source](https://github.com/NaturalIntelligence/fast-xml-parser) |
 | `gradient-string@3.0.0` | MIT | [source](https://github.com/bokub/gradient-string) |
 | `html-escaper@3.0.3` | MIT | [source](https://github.com/WebReflection/html-escaper) |
 | `htmlparser2@10.1.0` | MIT | [source](https://github.com/fb55/htmlparser2) |
@@ -83,6 +83,7 @@ runtime dependency closure of `apps/cli`.
 | Cloudflare, Amazon CloudFront, Fastly, Google Cloud and Azure Front Door published IP ranges, fetched 2026-11-13 | Provider-published lists | cloudflare.com/ips, ip-ranges.amazonaws.com, api.fastly.com/public-ip-list, gstatic.com/ipranges/cloud.json, Microsoft Service Tags |
 | DB-IP IP to Country Lite, snapshot 2026-11 (source sha256 `e5c8459d638a272ece7f4d7cfa49dce18d91b4f403f6940ba9249bf0db3781fd`) | CC BY 4.0 | [db-ip.com](https://db-ip.com/db/download/ip-to-country-lite) |
 | simple-icons 14.15.0, the SVG paths of technology logos in `packages/report/src/output/page/tech-icons.generated.ts` (`packages/report/scripts/generate-tech-icons.ts`) | CC0 1.0 | [simpleicons.org](https://simpleicons.org) |
+| Technology fingerprint signals (script hosts, markers and library file names) read from the HTTPArchive/wappalyzer snapshot at commit `aff18efaf` and rewritten as patterns in `packages/tech-detect/src/fingerprints/wappalyzer-mit.ts` | MIT | [HTTPArchive/wappalyzer@aff18efaf](https://github.com/HTTPArchive/wappalyzer/tree/aff18efafa0768504118b4a11424555602dcfebe) |
 
 IP Geolocation by [DB-IP](https://db-ip.com). The database is licensed under the Creative Commons
 Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/). It is compiled
@@ -94,6 +95,31 @@ to the CloudFront service, the AzureFrontDoor.Frontend tag and the other lists a
 
 Technology logos in the HTML report are the simple-icons project's SVG paths (CC0 1.0). Brand names and logos
 are trademarks of their owners and appear only to identify the technology a site uses.
+The technology fingerprints in `packages/tech-detect/src/fingerprints/wappalyzer-mit.ts` were ported from the
+Wappalyzer technology data as it stood at commit `aff18efaf` of https://github.com/HTTPArchive/wappalyzer,
+the last revision before that data was relicensed. Each pattern was rewritten; the notice of the MIT license
+that covers that revision follows.
+
+    Copyright 2008 Wappalyzer
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+    OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+    IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+    TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+    SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## License And Notice Texts
 
@@ -128,7 +154,7 @@ Packages: `smol-toml@1.9.0`
 
 ### LICENSE (0e57eeaccc07)
 
-Packages: `css-select@7.0.0`, `css-what@8.0.0`, `domelementtype@2.3.0`, `domelementtype@3.0.0`, `domhandler@5.0.3`, `domhandler@6.0.1`, `domutils@3.2.2`, `domutils@4.0.2`, `entities@4.5.0`, `entities@7.0.1`, `entities@8.0.0`, `nth-check@3.0.1`
+Packages: `css-select@7.0.0`, `css-what@8.1.0`, `domelementtype@2.3.0`, `domelementtype@3.0.0`, `domhandler@5.0.3`, `domhandler@6.0.1`, `domutils@3.2.2`, `domutils@4.0.2`, `entities@4.5.0`, `entities@7.0.1`, `entities@8.0.0`, `nth-check@3.0.1`
 
     Copyright (c) Felix Böhm
     All rights reserved.
@@ -806,7 +832,7 @@ Packages: `consola@3.4.2`
 
 ### LICENSE (5cf3020eeb91)
 
-Packages: `anynum@1.0.1`, `fast-xml-builder@1.3.1`, `is-unsafe@2.0.3`, `xml-naming@0.3.0`
+Packages: `anynum@1.0.1`, `fast-xml-builder@1.3.2`, `is-unsafe@2.0.3`, `xml-naming@0.3.0`
 
     MIT License
 
@@ -1199,7 +1225,7 @@ Packages: `react-dom@19.2.8`, `react@19.2.8`, `scheduler@0.27.0`
 
 ### LICENSE (d354addcc529)
 
-Packages: `fast-xml-parser@5.12.0`
+Packages: `fast-xml-parser@5.12.1`
 
     MIT License
 

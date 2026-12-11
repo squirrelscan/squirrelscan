@@ -567,8 +567,19 @@ export interface ArchiveIndexingRequest {
 
 /** One archive's verdict for the domain. */
 export interface ArchivePresence {
-  /** At least one capture of the domain exists in this archive. */
+  /**
+   * At least one capture of the domain exists in this archive. Always `false`
+   * when `unknown` is true: read `unknown` first, never treat that `false` as
+   * "not indexed".
+   */
   indexed: boolean;
+  /**
+   * The lookup against this archive failed (5xx, timeout), so nothing is known
+   * about the domain. Distinct from `indexed: false`, which means the archive
+   * answered and holds no capture. Optional so payloads that predate it parse
+   * unchanged (absent means the lookup answered).
+   */
+  unknown?: boolean;
   /** ISO timestamp of the most recent capture found (absent when not indexed). */
   latestCapture?: string;
   /** Human id of the index consulted (e.g. Common Crawl "CC-MAIN-2026-26"). */

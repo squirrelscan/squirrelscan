@@ -22,6 +22,8 @@ import type {
   SiteResourceOccurrence,
 } from "@/types";
 
+import { readCreditClamp } from "@/lib/credit-clamp";
+
 // Extended crawl metadata with optional published info
 export interface CrawlMetadataWithPublished extends CrawlMetadata {
   published?: PublishedReportRecord;
@@ -158,6 +160,8 @@ interface SlimJsonReport {
     maxPages?: number;
     /** Requested cap, present only when it was clamped (#1909). */
     requestedMaxPages?: number;
+    /** Why credits lowered the cap (#2476). Untrusted; `readCreditClamp` validates it. */
+    creditClamp?: unknown;
     /** URLs left queued, never fetched; absent when none were. Untrusted. */
     unfetched?: unknown;
     /** Distinct URLs the crawl knew of, by sitemap and links (repo#3079). Untrusted. */
@@ -552,6 +556,9 @@ export function convertSlimReport(report: SlimJsonReport): AuditReport {
             maxPages: report.meta.maxPages,
             ...(report.meta.requestedMaxPages !== undefined
               ? { requestedMaxPages: report.meta.requestedMaxPages }
+              : {}),
+            ...(readCreditClamp(report.meta.creditClamp)
+              ? { creditClamp: readCreditClamp(report.meta.creditClamp) }
               : {}),
             pagesCrawled: crawled,
             capped: crawled >= report.meta.maxPages,

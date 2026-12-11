@@ -14,7 +14,11 @@ import type {
 import type { JavascriptShipped } from "./javascript-shipped";
 import type { RefusedFetch } from "./refused-fetch";
 import type { UnverifiedReason } from "./services";
-import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
+import type {
+  SeedTwinFallback,
+  WafBlockedSummary,
+  WafSuspectSummary,
+} from "./waf-block";
 
 // ============================================
 // SHARED DOMAIN TYPES (used by storage + report)
@@ -301,6 +305,8 @@ export interface CrawlStats {
    * compatibility with older persisted stats blobs.
    */
   wafBlocked?: WafBlockedSummary;
+  /** Set when the crawl was re-seeded from the www/apex twin of a challenged seed host (#2257). */
+  seedTwin?: SeedTwinFallback;
   /**
    * Stored pages that look like a provider's refusal but carry no block marker (#1258).
    * Audited like any page; recorded so the report can warn. Optional for backward
@@ -685,6 +691,13 @@ export interface PageRecord {
 // ============================================
 // FRONTIER RECORDS
 // ============================================
+
+/**
+ * How every frontier `reason` written for a URL the host rate limited begins
+ * (#2419). The crawler marks such a URL `failed` and stores no page, so the
+ * engine finds it by this prefix to treat it as unverified, not missing.
+ */
+export const RATE_LIMITED_FRONTIER_REASON_PREFIX = "Rate limited";
 
 export type FrontierStatus =
   | "pending"
@@ -1345,6 +1358,81 @@ export interface ClickDepthResult {
   truncated: "maxDepth" | "maxNodes" | null;
 }
 
+/** One link of a {@link SitePageView}: the raw href as parsed, its anchor text and whether it is internal. */
+export interface SitePageViewLink {
+  url: string;
+  text: string;
+  isInternal: boolean;
+}
+
+/**
+ * The bounded scalars the sitemap, hreflang and E-E-A-T site rules read from one page
+ * (#2309): everything `site.pages[]` gave them, without the parsed page. Built by
+ * `buildSitePageView` (@squirrelscan/rules) so the streaming engine and the legacy path
+ * derive the same record from the same page.
+ */
+export interface SitePageView {
+  url: string;
+  finalUrl?: string;
+  /** HTTP status of the stored response. */
+  status: number;
+  /** A URL that redirected: kept for the redirect-aware rules, not a page. */
+  redirectSource: boolean;
+  /** The page has a parse (hreflang-targets treats a page without one as not checked). */
+  hasParsed: boolean;
+  /** `documentUrl(page)`: the stored document's URL once an observed redirect is followed. */
+  documentUrl: string;
+  /** `didRedirect(url, finalUrl, redirectChain)`. */
+  redirected: boolean;
+  /** `redirectChain.finalUrl ?? finalUrl`, for the hreflang message. */
+  redirectFinalUrl: string | null;
+  title: string | null;
+  description: string | null;
+  h1: string[];
+  wordCount: number;
+  /** Distinct `parsed.schema.types`. */
+  schemaTypes: string[];
+  /** `schemas.hasType("AboutPage")` (case-insensitive, unlike `schemaTypes`). */
+  aboutSchema: boolean;
+  /** `schemas.hasType("ContactPage")`. */
+  contactSchema: boolean;
+  /** Distinct links by (href, text, internal), in document order. */
+  links: SitePageViewLink[];
+  /** The page has a `mailto:` link. */
+  hasMailto: boolean;
+  /** The page has a `tel:` link. */
+  hasTel: boolean;
+  /** External links to an authoritative domain, duplicates counted (eeat/citations). */
+  authoritativeLinks: number;
+  /** The page is a Product or ProductGroup page (crawl/product-discovery). */
+  productPage: boolean;
+  /** The page links to a cart or checkout path. */
+  cartLink: boolean;
+  /** Some link matches an affiliate network pattern (eeat/affiliate-disclosure). */
+  affiliateLink: boolean;
+  /** `parsed.author !== null`. */
+  hasAuthor: boolean;
+  /** Some flattened JSON-LD node carries an `author`. */
+  schemaAuthor: boolean;
+  schemaDatePublished: boolean;
+  schemaDateModified: boolean;
+  /** `parsed.visibleAuthor`; null when absent (the rules tell "" from absent). */
+  visibleAuthor: string | null;
+  visibleDatePublished: string | null;
+  visibleDateModified: string | null;
+  /** `parsed.pageType`. */
+  pageType: string | null;
+  /** The page's strongest own date (sitemap-lastmod-drift), or null. */
+  pageDate: { value: string; source: "schema" | "meta" | "visible" } | null;
+  /** Where the page's noindex comes from, or null. */
+  noindex: "robots meta tag" | "X-Robots-Tag header" | null;
+  hreflang: {
+    alternates: HreflangAlternate[];
+    noindex: "robots meta tag" | "X-Robots-Tag header" | null;
+    canonical: string | null;
+  };
+}
+
 export interface SiteQuery {
   /** Number of accumulated page rows for the crawl. */
   pageCount(): number;
@@ -1428,6 +1516,12 @@ export interface SiteQuery {
   pagesMatching(
     pred: (row: PageFeatureRow) => boolean
   ): AsyncIterable<PageFeatureRow>;
+  /**
+   * One {@link SitePageView} per page of the audit universe, redirect sources included, in crawl
+   * order (#2309). Optional: an implementation without it omits it, and the sitemap, hreflang and
+   * E-E-A-T rules derive the same views from `site.pages`.
+   */
+  pageViews?(): readonly SitePageView[];
 }
 
 // ============================================
@@ -2020,6 +2114,15 @@ export interface CrawlStorage {
     crawlId: string
   ): Effect.Effect<number, StorageError, never>;
   getFetchingCount(crawlId: string): Effect.Effect<number, StorageError, never>;
+  /**
+   * Frontier URLs that failed because the host rate limited them and have no
+   * stored page (#2419), at most `limit`, oldest first. `status` is the status
+   * named in the reason, 429 when it names none.
+   */
+  getRateLimitedFrontierUrls(
+    crawlId: string,
+    limit: number
+  ): Effect.Effect<Array<{ url: string; status: number }>, StorageError, never>;
   updateFrontierStatus(
     crawlId: string,
     normalizedUrl: string,

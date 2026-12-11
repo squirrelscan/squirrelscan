@@ -27,10 +27,10 @@ Combine your coding agent with a deterministic and extensible audit tool.
 
 - **[Built for coding agents](https://docs.squirrelscan.com/developers/agents)** - Skills for Claude Code, Cursor, Codex and any coding agent run the audit, fix and re-audit loop. Connect over the CLI, the hosted or local MCP server, or the API.
 - **[Enriched fixes for you and your coding agent](https://docs.squirrelscan.com/guides/fix-your-site-with-an-ai-agent)** - Every finding says how to fix it, in LLM-optimized output your agent can apply, and every rule has its own docs page. Signed in, the report adds an editor's summary of what to fix first and the technology stack the site runs on.
-- **[360+ rules, 15 categories](https://docs.squirrelscan.com/rules)** - Audit coverage across SEO, accessibility, performance, security, content and more.
+- **[380+ rules, 15 categories](https://docs.squirrelscan.com/rules)** - Audit coverage across SEO, accessibility, performance, security, content and more.
 - **[Agent experience](https://docs.squirrelscan.com/rules/ax)** - Audit how well AI agents can read, discover and act on your site: llms.txt, AGENTS.md, Markdown responses, and what AI crawlers are served.
 - **[Link checking and monitoring](https://docs.squirrelscan.com/guides/link-checking)** - Perch, the cloud link checker, tells a broken link from a blocked one and confirms a failure before reporting it. On Pro and Team, scheduled audits email you when a link breaks.
-- **[Security and site integrity](https://docs.squirrelscan.com/rules/integrity)** - Detect phishing kits, injected pages, leaked credentials and missing security headers.
+- **[Security and site integrity](https://docs.squirrelscan.com/rules/reliability)** - Detect phishing kits, injected pages, leaked credentials and missing security headers.
 - **[Entity map](https://docs.squirrelscan.com/guides/entity-map)** - Your site's JSON-LD collapsed into one graph: one identity, or a new one on every page.
 - **[Browser rendering in the cloud](https://docs.squirrelscan.com/guides/browser-rendering)** - Signed in, pages are rendered in a real browser in the cloud, so single-page apps and JavaScript-heavy sites are audited as visitors see them, at no extra cost per page.
 - **[Cloud audits](https://docs.squirrelscan.com/guides/cloud-audits)** - AI page analysis, scheduled audits, a per-website issue tracker and shareable reports.
@@ -46,7 +46,7 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 | Category | Rules | What it covers |
 |----------|-------|----------------|
 | Accessibility | 63 | WCAG coverage: ARIA roles and names, form labels and autocomplete tokens, colour contrast, heading order, landmarks, tables and lists, focus visibility, touch targets, captions |
-| Security | 30 | Transport and header hygiene: HTTPS and HSTS, CSP, cookie flags, mixed content, subresource integrity, leaked secrets, tokens in web storage, exposed files, open redirects, third-party cookies, and outdated JavaScript libraries with known vulnerabilities |
+| Security | 46 | Transport and header hygiene: HTTPS and HSTS, CSP, cookie flags, mixed content, subresource integrity, leaked secrets, tokens in web storage, exposed files, open redirects, third-party cookies, and outdated JavaScript libraries with known vulnerabilities |
 | Performance | 31 | Core Web Vitals and delivery: LCP, CLS and INP hints, TTFB, compression, caching, render-blocking resources, DOM size, font delivery, legacy and unminified JS/CSS |
 | Agent experience (AX) | 19 | How ready you are for AI agents to read, discover and act on the site: whether GPTBot and Claude-User get the same content a browser does, AGENTS.md, llms.txt, Markdown responses, content signals, agent manifests |
 | On-page SEO | 32 | The per-page fundamentals: title, meta description, H1, canonical, charset, doctype, robots meta, URL shape and slugs, Open Graph and Twitter cards, social profiles, and local business signals such as NAP consistency |
@@ -61,7 +61,7 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 | Commerce | 2 | Product structured data and shopping-agent readiness. Scored for ecommerce and marketplace sites only; shown as Not applicable on any other site |
 | Domain and email trust | 8 | The domain behind the site: TLS certificate health and expiry, SPF, DMARC, DKIM, MX, CAA, DNSSEC and HSTS preload eligibility |
 
-**Total: 360+ rules across 15 categories**
+**Total: 380+ rules across 15 categories**
 
 Cloud audits also run ten [third-party rules](https://docs.squirrelscan.com/cloud/third-party) (compromised, proxied and unpinned vendor scripts, session replay and tag managers on sign-in and checkout pages, vendor counts). They are cloud-only and are not counted above.
 
@@ -157,6 +157,9 @@ Install the plugin (bundles skills + the MCP server):
 
 ```
 /plugin marketplace add squirrelscan/skills
+```
+
+```
 /plugin install squirrelscan@squirrelscan
 ```
 

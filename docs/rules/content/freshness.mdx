@@ -1,6 +1,6 @@
 ---
 title: "Freshness signals: the dates a page publishes about itself"
-description: "squirrel inventories the date signals on a page: the Last-Modified header, schema dates, time elements and Open Graph article dates."
+description: "The squirrel rule inventories the date signals on a page: the Last-Modified header, schema dates, time elements and Open Graph article dates."
 ---
 
 ## What a freshness signal is
@@ -63,6 +63,22 @@ enable = ["content/freshness"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `freshness` | Problem |  |
+| `http-last-modified` | Clean | `freshness` |
+| `schema-dates` | Clean | `freshness` |
+| `time-elements` | Clean | `freshness` |
+| `og-article-dates` | Clean | `freshness` |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

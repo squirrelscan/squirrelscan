@@ -1,6 +1,6 @@
 ---
-title: "CAA records: which certificate authorities may issue for your domain"
-description: "Without a CAA record any certificate authority may issue a certificate for your domain. squirrel reads CAA at the audited host and the registrable domain and lists the allowed issuers."
+title: "CAA records: who may issue certificates for you"
+description: "Without a CAA record any certificate authority may issue for your domain. squirrel reads CAA at the audited host and domain and lists the allowed issuers."
 ---
 
 ## What CAA does
@@ -84,7 +84,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 ## Related rules
 
-- [security/tls-certificate](/rules/security/tls-certificate): the certificate that CAA constrains the issuer of.
+- [security/tls-certificate](/rules/domain-trust/tls-certificate): the certificate that CAA constrains the issuer of.
 - [domain-trust/dnssec](/rules/domain-trust/dnssec): protects the CAA answer itself from being forged.
 
 Domain and email trust findings ship in every audit next to the SEO, performance, security and agent experience rules.

@@ -2,6 +2,8 @@
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
+import { sitePageViews } from "../shared/site-page-view";
+
 export const physicalAddressRule: Rule = {
   meta: {
     id: "eeat/physical-address",
@@ -14,6 +16,16 @@ export const physicalAddressRule: Rule = {
     findingScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "physical-address", outcome: "problem" },
+      {
+        name: "physical-address",
+        outcome: "clean",
+        clears: ["physical-address"],
+      },
+      { name: "physical-address", outcome: "skipped" },
+    ],
     // A visible physical address is a trust signal for real-world local
     // businesses; an online-only SaaS / blog has no storefront to surface. Gate to
     // local businesses. Offline / no-metadata runs as today.
@@ -22,7 +34,7 @@ export const physicalAddressRule: Rule = {
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -38,11 +50,11 @@ export const physicalAddressRule: Rule = {
     let hasLocalBusinessSchema = false;
 
     for (const page of pages) {
-      if (page.parsed.schema.types.includes("PostalAddress")) {
+      if (page.schemaTypes.includes("PostalAddress")) {
         hasAddressSchema = true;
       }
       if (
-        page.parsed.schema.types.some((t) =>
+        page.schemaTypes.some((t) =>
           ["LocalBusiness", "Organization", "Restaurant", "Store"].includes(t)
         )
       ) {

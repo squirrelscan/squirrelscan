@@ -1,6 +1,6 @@
 ---
 title: "Required ARIA attributes for a role, and what is missing"
-description: "role=checkbox with no aria-checked has a state screen readers cannot read. squirrel checks the roles whose attributes are mandatory."
+description: "A role=checkbox with no aria-checked has a state screen readers cannot read. squirrel checks the roles whose attributes are mandatory."
 ---
 
 ## What a required ARIA attribute is
@@ -86,6 +86,19 @@ The WCAG success criteria this rule's findings map to. These automated checks co
 | 4.1.2 Name, Role, Value | A | WCAG 2.0 |
 
 {/* rule-wcag:end */}
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `aria-required-attr` | Problem |  |
+| `aria-required-attr` | Clean | `aria-required-attr` |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

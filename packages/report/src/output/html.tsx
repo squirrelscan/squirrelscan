@@ -68,6 +68,9 @@ import {
   publishedReportNote,
   ruleCarriedRollupLine,
   clampedPageLimit,
+  creditClampLineAfter,
+  creditClampOf,
+  creditClampSentence,
 } from "../coverage";
 import { getDocsUrl } from "../docs";
 import { allPositionBands, domainStatRows } from "../domain-stats";
@@ -111,6 +114,8 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedRules } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
+import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
   checkScopeLine,
@@ -1117,11 +1122,12 @@ function PageLinks({
  * label at all) renders the sentence untouched.
  */
 function FixSentence({ unit }: { unit: ReturnType<typeof fixUnits>[number] }) {
-  const sentence = fixRollupLine(
-    unit,
-    REPORT_SOURCE_PAGES_PREVIEW,
-    (page) => getPathname(page) || "/"
-  );
+  const sentence =
+    fixRollupLine(
+      unit,
+      REPORT_SOURCE_PAGES_PREVIEW,
+      (page) => getPathname(page) || "/"
+    ) + pageShareSuffix(unit.pageShare);
   const label = describeRoot(unit);
   const at = label ? sentence.indexOf(label) : -1;
   if (!label || at < 0) return <>{sentence}</>;
@@ -1222,7 +1228,7 @@ export function SiteResourceFixCards({
                 group,
                 REPORT_SOURCE_PAGES_PREVIEW,
                 (page) => getPathname(page) || "/"
-              )}
+              ) + pageShareSuffix(group.pageShare)}
             </p>
           </div>
           <PageLinks
@@ -2307,7 +2313,12 @@ function ReportPage({
   const groups = report.healthScore?.groups ?? [];
   const failedRun = isAuditFailed(report.status);
   const issues = flattenIssuesBySeverity(
-    groupIssuesByCategory(report.ruleResults, report.checkTallies)
+    groupIssuesByCategory(
+      report.ruleResults,
+      report.checkTallies,
+      undefined,
+      report.totalPages
+    )
   );
   const es = editorSummaryView(report.editorSummary, report);
   const priorities = es?.priorities ?? [];
@@ -2414,7 +2425,7 @@ function ReportPage({
     stack: [...new Set(techName.values())],
     issues: new Map(issues.map((i) => [i.id, i])),
     gap,
-    canRerun: !clamped,
+    canRerun: !clamped && !creditClampOf(report.scanScope),
   };
   const footnote = coverageFootnote({
     scanned: totalPages,
@@ -2465,7 +2476,8 @@ function ReportPage({
     reportFailureReasonCode(report),
     report.status === "blocked"
       ? (safeWafBlocked(report)?.seed ?? undefined)
-      : undefined
+      : undefined,
+    report.statusReason
   );
   const signedIn = report.cloudPlan === "free" || report.cloudPlan === "paid";
   const locked = branding?.whiteLabel ? null : lockedRulesMessage(report);

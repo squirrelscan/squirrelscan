@@ -6,7 +6,7 @@ Does your tool read `CLAUDE.md` instead of `AGENTS.md`? Create a local `CLAUDE.m
 
 ## What this is
 
-squirrelscan is **the website QA tool for your coding agent**. It audits websites for SEO, performance, security, accessibility and agent experience (AX) issues, and gives your coding agent exact fixes. This repository is the open source (MIT) part: the `squirrel` CLI, the crawler, the audit engine, 360+ audit rules, the report renderers and the docs at [docs.squirrelscan.com](https://docs.squirrelscan.com). The CLI ships as a Bun standalone executable.
+squirrelscan is **the website QA tool for your coding agent**. It audits websites for SEO, performance, security, accessibility and agent experience (AX) issues, and gives your coding agent exact fixes. This repository is the open source (MIT) part: the `squirrel` CLI, the crawler, the audit engine, 380+ audit rules, the report renderers and the docs at [docs.squirrelscan.com](https://docs.squirrelscan.com). The CLI ships as a Bun standalone executable.
 
 Naming: the product is `squirrelscan`, always lowercase, and the binary is `squirrel`. Say "audit rules", not "SEO rules". The term is "agent experience (AX)", never "agent readiness" or "AI readiness".
 
@@ -67,7 +67,7 @@ Set `HOME` on the command line: Bun reads the home directory once at startup, so
 
 ## Checks before you push
 
-CI (`.github/workflows/ci.yml`) runs these on every pull request. Run the ones your change touches, from inside the package:
+CI (`.github/workflows/ci.yml`) runs these once per merge queue batch, not on pull requests: nothing checks your branch for you, so these are your local gates. Run the ones your change touches, from inside the package, and run the tests you changed by explicit path (see [Tests](#tests)):
 
 | Area | Format | Lint | Typecheck |
 |---|---|---|---|
@@ -108,13 +108,14 @@ bun run test:engine                           # the audit-engine golden suite
 
 Conventions and traps:
 
+- **CI runs the affected tests, not all of them.** The merge queue runs `scripts/affected-tests.ts` on the diff: changed tests, tests whose static import graph reaches a changed file, every test of a package for a changed non-code file, and the always-run integration set in `scripts/affected-tests.config.json`. Global inputs (manifests, `bun.lock`, bunfig, tsconfig, preloads, `tests/helpers/`, CI files, `test-suites.ts`, the selector) run everything, and so does any selector error. The nightly workflow runs the full suite. Rule registries (`packages/rules/src/*/index.ts`, the CLI command table) are not followed, so a new check that must hold across every rule belongs in a registry-wide test listed in the integration set. Run `bun run scripts/affected-tests.ts --base origin/main --explain` to see what your diff selects.
 - **Rule tests** build a `RuleContext` from `parsePage(html, url)` and call `rule.run(ctx)`. `packages/rules/tests/empty-heading.test.ts` is a compact example.
 - **Prove a test bites.** Revert the fix, watch the test fail, restore it. A test that passes either way is worse than none.
 - **Fixture hosts** are `example.com` or its subdomains. `localhost`, `.local`, `.internal`, `.test`, `.example`, `.invalid`, `.home`, `.onion`, `.alt` and similar zones are non-public in `packages/utils/src/non-public-host.ts`, so they take different code paths.
 - **Engine tests that should run real rules** pass `rules: { enable: ["*"] }`. The filter (`packages/rules/src/filter.ts`) defaults every rule to off, so `rules: {}` runs nothing and a parity test then compares empty with empty.
 - **CLI tests that drive a command or open a store** call `isolateSquirrelHome("<name>")` at the top level (`apps/cli/tests/helpers/scratch-squirrel-home.ts`). `apps/cli/tests/squirrel-home-guard.test.ts` fails any test file that skips it, so run that guard too when you add one.
 - **`mock.module` is process-wide** and outlives the file. Prefer `spyOn` restored in `afterAll`. If you must mock a module, spread the real one (`{ ...real, fn }`) so files loaded later still link every export. A file that fails only alongside others, or only alone, is usually this.
-- **Bun's per-test timeout is 5 seconds.** A test that times out only under load usually has a fixture doing far more work than the assertion needs. Shrink the fixture rather than raising the timeout.
+- **The per-test timeout is 30 seconds, set in `scripts/test-default-timeout.ts`.** Bun's own default is 5 s and bun 1.4 has no bunfig `timeout` key, so a preload calls `setDefaultTimeout(30_000)`. Bun reads `bunfig.toml` from the working directory only, so the root and every package that runs `bun test` from its own directory (`apps/cli`, `packages/audit-engine`, `crawler`, `fetchers`, `synthetic-site`, `threat-intel`, `tls-probe`) list the preload in their own `bunfig.toml`. A new package with a `test` script needs one too. A test that asserts short timing passes its own tighter timeout to `test()`. A test that is slow only under load still usually has a fixture doing far more work than the assertion needs: shrink it rather than relying on the default.
 - **`golden-baseline.test.ts` is memory heavy.** For the pinned rule counts, run `./packages/audit-engine/tests/streaming-rules-canonical-golden.test.ts` on its own.
 - **linkedom dedupes class tokens**: `class="x x x y"` reads back as `"x y"`. Build long class lists for bound tests from distinct tokens.
 - **Local fixture audits**: signed out, the default `quick` level crawls the seed URL and the sitemap only. Serve a `/sitemap.xml` listing every fixture page, and check the page count before reading results. External link checks skip paths that look like actions (`looksLikeAnAction` in `packages/utils/src/link-actions.ts`), so link fixtures need plain-word paths with no ids.
@@ -134,7 +135,7 @@ Conventions and traps:
    - Add the page to `docs/docs.json` and add a row to `docs/rules/<category>/index.mdx`.
    - Bump the category's "(N rules)" in `docs/rules/index.mdx` and in its score group page (`docs/rules/{seo,performance,security,agents}/index.mdx`).
    - Bump the category's row in the "Rule categories" tables of `README.md` and `docs/index.mdx` as well (the "Rules" count, and the "What it covers" text when the rule adds a new theme). These two are easy to miss.
-   - Rounded totals ("360+", `PUBLIC_RULE_COUNT_FLOOR`) are the live count rounded down to a multiple of 10, and change only when the live count crosses the next one. When it does, bump the constant and every "N+ rules" in the README, `AGENTS.md`, `docs/`, `npm/package.json` and `.claude-plugin/marketplace.json` (`packages/rules/tests/rule-count-docs-2139.test.ts` names any you miss), and tell the private repo, whose website copy states the same floor. Always update the "currently N enabled rules" comment beside the floor in `packages/utils/src/constants.ts`.
+   - Rounded totals ("380+", `PUBLIC_RULE_COUNT_FLOOR`) are the live count rounded down to a multiple of 10, and change only when the live count crosses the next one. When it does, bump the constant and every "N+ rules" in the README, `AGENTS.md`, `docs/`, `npm/package.json` and `.claude-plugin/marketplace.json` (`packages/rules/tests/rule-count-docs-2139.test.ts` names any you miss), and tell the private repo, whose website copy states the same floor. Always update the "currently N enabled rules" comment beside the floor in `packages/utils/src/constants.ts`.
 6. **Move the golden pins.** Run `bun test ./packages/audit-engine/tests/streaming-rules-canonical-golden.test.ts`.
    - The finding messages are pinned too: after a change to a rule's message or fix text, run `UPDATE_GOLDEN=1 bun test packages/audit-engine/tests/golden-finding-messages-229.test.ts` and review the diff of the snapshot.
    - `perRuleTally.length` goes up by one per new rule id.
@@ -233,10 +234,10 @@ Report a suspected vulnerability privately, as [SECURITY.md](SECURITY.md) descri
 - Commit messages follow `type(scope): message`, and the scope is required. Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`. Reference the issue: `fix(rules): skip hidden headings in a11y/empty-heading #123`.
 - Sign off every commit with `git commit -s`. The DCO check compares the `Signed-off-by` line with the commit's author or committer identity exactly. Forgot on a whole branch? Run `git rebase --signoff origin/main`, then `git push --force-with-lease`.
 - No attribution trailers or footers in commits or PR text: no `Co-Authored-By` for a tool, no "Generated with", no session links.
-- A user-visible change adds one file, `changelog.d/<issue>-<short-name>.<section>.md`, where `<section>` is `added`, `changed`, `fixed`, `security` or `docs`. It holds one bullet written for users, ending with the issue reference, `(#123)`. Never edit `CHANGELOG.md`: the release bump PR assembles the files into it, and the CI changelog guard fails any other PR that edits it. `bun run changelog` prints the assembled unreleased section. Contributor-only changes (tests, CI, this file) need none. A branch opened with a `CHANGELOG.md` bullet converts it with the steps in [changelog.d/README.md](changelog.d/README.md).
+- A user-visible change adds one file, `changelog.d/<issue>-<short-name>.<section>.md`, where `<section>` is `added`, `changed`, `fixed`, `security` or `docs`. It holds one bullet written for users, ending with the issue reference, `(#123)`. Never edit `CHANGELOG.md`: the release bump PR assembles the files into it, and the changelog guard in the merge queue fails any other PR that edits it. `bun run changelog` prints the assembled unreleased section. Contributor-only changes (tests, CI, this file) need none. A branch opened with a `CHANGELOG.md` bullet converts it with the steps in [changelog.d/README.md](changelog.d/README.md).
 - The PR description says what changed and why, lists the commands you ran, and ends with one line on follow-ups: `Docs: <pages updated, or none>. Skill: <change needed in squirrelscan/skills, or none>.`
 - Never commit secrets, customer data or hostnames from someone else's audit. Use `example.com`.
-- PRs target `main`, and CI runs only for PRs into `main`: a PR stacked on another branch gets no checks. There is no auto-merge. A maintainer merges, and `main` requires the branch to be up to date first.
+- PRs target `main`. CI does not run on a pull request: you run the local gates, a maintainer reviews, and the merge queue then runs `.github/workflows/ci.yml` on the batch that lands on `main`. A PR stacked on another branch cannot be queued. There is no auto-merge: a maintainer approves and queues the PR. Only the DCO check runs on the PR itself.
 
 ## CI checks that fail for non-obvious reasons
 

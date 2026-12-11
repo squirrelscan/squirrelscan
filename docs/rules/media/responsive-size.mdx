@@ -1,6 +1,6 @@
 ---
 title: "Thumbnails without srcset: small images serving large files"
-description: "A 60 by 60 avatar that loads a 2000 pixel photo wastes almost all of it. squirrel reads each image's real pixel size and flags small images that serve far more pixels than they display."
+description: "A 60 by 60 avatar that loads a 2000 pixel photo wastes almost all of it. squirrel reads each image's real size and flags small ones serving huge files."
 ---
 
 ## What the size mismatch is
@@ -91,6 +91,20 @@ enable = ["images/responsive-size"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `images-possibly-oversized` | Problem |  |
+| `responsive-size` | Clean | `images-possibly-oversized` |
+| `responsive-size` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

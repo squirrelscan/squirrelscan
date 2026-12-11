@@ -20,11 +20,11 @@ squirrel audit https://nutshop.squirrelscan.com --rule-include domain-trust
 
 These carry the highest severity and weight in the category.
 
-- [TLS certificate: expiry, hostname, chain and key checks](/rules/domain-trust/tls-certificate): A certificate that expires, does not cover the hostname, or is missing its intermediate breaks the page for some visitors. squirrel reads the certificate once per host and names each problem.
-- [DMARC record: a policy for mail that fails SPF and DKIM](/rules/domain-trust/dmarc): Without DMARC, receivers have no instruction for spoofed mail from your domain. squirrel reads the _dmarc TXT record and checks its policy, syntax and report address.
-- [SPF record: one valid record that does not allow every sender](/rules/domain-trust/spf): A missing, duplicated or +all SPF record lets anyone send mail as your domain. squirrel reads the TXT record on the registrable domain and counts its DNS lookups.
-- [MX records: mail targets that resolve, or a declared null MX](/rules/domain-trust/mx): An MX target without an address record bounces mail, and a domain that receives none should say so. squirrel resolves each MX target and points to null MX (RFC 7505).
-- [DKIM key: probing the common selectors for a public key](/rules/domain-trust/dkim): DKIM signs outgoing mail with a key published in DNS. squirrel probes ten common selectors; finding none is informational, because selectors cannot be listed.
+- [TLS certificate: expiry, hostname, chain and key checks](/rules/domain-trust/tls-certificate): A certificate that expires, misses the hostname, or lacks its intermediate breaks the page for some visitors. squirrel reads the certificate once per host.
+- [DMARC record: a policy for mail that fails SPF and DKIM](/rules/domain-trust/dmarc): Without DMARC, receivers have no instruction for spoofed mail from your domain. squirrel reads the _dmarc record and checks its policy.
+- [SPF record: one valid record, not open to every sender](/rules/domain-trust/spf): A missing, duplicated or +all SPF record lets anyone send mail as your domain. squirrel reads the TXT record and counts DNS lookups.
+- [MX records: mail targets that resolve, or a declared null MX](/rules/domain-trust/mx): An MX target without an address record bounces mail, and a domain that receives none should say so. squirrel resolves each MX target.
+- [DKIM key: probing the common selectors for a public key](/rules/domain-trust/dkim): DKIM signs outgoing mail with a key published in DNS. squirrel probes ten common selectors; finding none is informational.
 
 {/* hub:start-here:end */}
 
@@ -34,14 +34,14 @@ These carry the highest severity and weight in the category.
 
 | Rule | What it flags | Severity | Scope |
 |---|---|---|---|
-| [CAA records: which certificate authorities may issue for your domain](/rules/domain-trust/caa) | Without a CAA record any certificate authority may issue a certificate for your domain. squirrel reads CAA at the audited host and the registrable domain and lists the allowed issuers. | info | Site-wide |
-| [DKIM key: probing the common selectors for a public key](/rules/domain-trust/dkim) | DKIM signs outgoing mail with a key published in DNS. squirrel probes ten common selectors; finding none is informational, because selectors cannot be listed. | warning | Site-wide |
-| [DMARC record: a policy for mail that fails SPF and DKIM](/rules/domain-trust/dmarc) | Without DMARC, receivers have no instruction for spoofed mail from your domain. squirrel reads the _dmarc TXT record and checks its policy, syntax and report address. | warning | Site-wide |
-| [DNSSEC: whether a validating resolver authenticates your domain](/rules/domain-trust/dnssec) | An unsigned zone lets forged DNS answers pass. squirrel asks Cloudflare's DNS-over-HTTPS resolver for your domain and reads the AD flag; an unreachable resolver is not checked. | info | Site-wide |
-| [HSTS preload: is the header eligible for the browser preload list](/rules/domain-trust/hsts-preload) | The preload list makes browsers use HTTPS for a domain before their first visit. squirrel checks the homepage header for max-age, includeSubDomains and preload, and sends no request. | info | Site-wide |
-| [MX records: mail targets that resolve, or a declared null MX](/rules/domain-trust/mx) | An MX target without an address record bounces mail, and a domain that receives none should say so. squirrel resolves each MX target and points to null MX (RFC 7505). | warning | Site-wide |
-| [SPF record: one valid record that does not allow every sender](/rules/domain-trust/spf) | A missing, duplicated or +all SPF record lets anyone send mail as your domain. squirrel reads the TXT record on the registrable domain and counts its DNS lookups. | warning | Site-wide |
-| [TLS certificate: expiry, hostname, chain and key checks](/rules/domain-trust/tls-certificate) | A certificate that expires, does not cover the hostname, or is missing its intermediate breaks the page for some visitors. squirrel reads the certificate once per host and names each problem. | error | Per-site |
+| [CAA records: who may issue certificates for you](/rules/domain-trust/caa) | Without a CAA record any certificate authority may issue for your domain. squirrel reads CAA at the audited host and domain and lists the allowed issuers. | info | Site-wide |
+| [DKIM key: probing the common selectors for a public key](/rules/domain-trust/dkim) | DKIM signs outgoing mail with a key published in DNS. squirrel probes ten common selectors; finding none is informational. | warning | Site-wide |
+| [DMARC record: a policy for mail that fails SPF and DKIM](/rules/domain-trust/dmarc) | Without DMARC, receivers have no instruction for spoofed mail from your domain. squirrel reads the _dmarc record and checks its policy. | warning | Site-wide |
+| [DNSSEC: does a validating resolver trust your domain](/rules/domain-trust/dnssec) | An unsigned zone lets forged DNS answers pass. squirrel asks Cloudflare DNS-over-HTTPS for your domain and reads the AD flag. | info | Site-wide |
+| [HSTS preload: is the header eligible for the list](/rules/domain-trust/hsts-preload) | The preload list makes browsers use HTTPS before a first visit. squirrel checks the homepage header for max-age, includeSubDomains and preload. | info | Site-wide |
+| [MX records: mail targets that resolve, or a declared null MX](/rules/domain-trust/mx) | An MX target without an address record bounces mail, and a domain that receives none should say so. squirrel resolves each MX target. | warning | Site-wide |
+| [SPF record: one valid record, not open to every sender](/rules/domain-trust/spf) | A missing, duplicated or +all SPF record lets anyone send mail as your domain. squirrel reads the TXT record and counts DNS lookups. | warning | Site-wide |
+| [TLS certificate: expiry, hostname, chain and key checks](/rules/domain-trust/tls-certificate) | A certificate that expires, misses the hostname, or lacks its intermediate breaks the page for some visitors. squirrel reads the certificate once per host. | error | Per-site |
 
 {/* hub:rules:end */}
 

@@ -1,6 +1,6 @@
 ---
 title: "Anchor text that does not match the page it links to"
-description: "A link that says how I work and points at a page about engagements tells a crawler nothing. squirrel compares inbound anchor text with the target's title, H1 and URL."
+description: "A link that says how I work and points at a page about engagements tells a crawler nothing. squirrel compares anchor text with the target's title, H1, URL."
 ---
 
 ## What an anchor mismatch is
@@ -18,6 +18,7 @@ The rule is site-wide and emits a single check named `anchor-mismatch`. It judge
 - Words match when they are equal, or when one is a prefix of the other (three or more shared characters, at most three left over), so `Fridges` matches `/repairs/fridge`. Two-character words are real words and match by equality, so `LG` matches `/brands/lg`.
 - Hyphenated and closed compounds count as the same word. A hyphenated run is also compared as one joined word, on both sides, so `Online-Shop` matches `Onlineshop` and `E-Mail` matches `Email`. Only the whole run is joined: `Online-Shop-Software` is one word `onlineshopsoftware`, not `onlineshop` plus `software`, and a run of more than eight parts gets no joined form at all. The joined form must equal a word of the other side exactly: the prefix tolerance above does not apply to joined forms, so a hyphenated anchor that only shares a short prefix with a target word still warns (`Foo-Bar` does not match `Foobarxyz`). In a hyphenated URL slug the hyphens are separators, so each pair of neighbouring parts is joined too, and `Onlineshop` matches `/online-shop-agentur`.
 - A compound counts when the anchor word is its last part: an anchor word of five or more characters that ends a longer target word, with at least three characters in front of it, matches. `Handschuhe` matches the title `Fahrradhandschuhe`. It runs one way only (a target word inside a longer anchor word is the glued-card case below), and shorter endings such as `care` in `healthcare` do not match. The match is not limited to German: the crawl keeps no page language for this rule, so an English look-alike (`Press` in `Compress images`) also matches. That is a known limitation.
+- A loanword spelling variant is not matched. The Danish anchor `Mere om klubben` ("the club") against the title `Brand Club` shares no stem (`klubben` and `club` differ in spelling), so it warns. That is a known limitation: the rule does not translate or normalise spelling across languages. A trailing count on the anchor (`Handschuhe (6)`) does not affect the compound match.
 - A generic listing label is not judged against a listing page. An anchor made only of listing words (`all`, `alle`, `view`, `more`, `latest`, and nouns such as `articles`, `artikel`, `posts`, `blog`, `news`), with at least one noun, pointing at a listing URL names the listing by context, so the pair is counted in `details.notJudged` instead of warning. A listing URL is one whose last path segment is made only of those words, optionally followed by a page number (`/articles`, `/blog/page/2`, `/blog/2`). A single article under a section (`/blog/how-to-fix-roof`, `/products/blog-widget`), the same label pointing at a page that is not a listing, and an unrelated word on a listing page still warn.
 - Anchor text keeps a space between block-level child nodes, so a card that wraps a heading and a description reads as separate words. Block-level means headings, paragraphs, list items, table cells, buttons, labels and `svg`. Inline elements add no gap: `Re<b>start</b>` is one word. Text inside `script`, `style`, `template` and `noscript` is not anchor text. Boundaries come from the tag name and an inline `style="display:block"` (or `flex`, `grid`, `table`, `list-item`); CSS from a stylesheet or a class cannot be seen at parse time. A link whose text joins adjacent elements with no whitespace and no boundary (a card whose blocks come from a class) is marked as glued, and the words may really be separate. For a glued link, a pair counts as sharing a word when a target word of three or more characters sits inside an anchor word, or when one of the card's own pieces shares a word with the target, which is how two-character brands such as `LG` match. Not every glued card passes: with no shared word the pair still warns. The stored pieces are cut at 200 characters and 16 pieces per link; a link whose pieces were cut has lost evidence, so with no shared word it is counted as not judged.
 - Letters are compared without accents, so `Café` matches `Cafe menu`.
@@ -81,6 +82,20 @@ enable = ["links/anchor-mismatch"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `anchor-mismatch` | Problem |  |
+| `anchor-mismatch` | Clean | `anchor-mismatch` |
+| `anchor-mismatch` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

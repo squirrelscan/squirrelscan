@@ -1,6 +1,6 @@
 ---
 title: "role=text with focusable children: why it breaks"
-description: "role=text flattens a subtree into one announced string, so a link inside it cannot be operated. squirrel reports every case it finds."
+description: "The role=text attribute flattens a subtree into one announced string, so a link inside it cannot be operated. squirrel reports every case it finds."
 ---
 
 ## What role=text is
@@ -70,6 +70,19 @@ enable = ["a11y/aria-text"]
 No WCAG success criterion: It flags focusable elements inside role="text", a role that is not part of WAI-ARIA, so no WCAG success criterion covers it. A run narrowed with `--wcag-level` leaves this rule out.
 
 {/* rule-wcag:end */}
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `aria-text` | Problem |  |
+| `aria-text` | Clean | `aria-text` |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

@@ -1,0 +1,1 @@
+- `i18n/locale-mixing` no longer counts a spelling variant inside a multi-word proper noun, inside quotation marks, or in a sentence that names both variants as spellings (#2482)

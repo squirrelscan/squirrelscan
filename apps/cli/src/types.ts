@@ -217,6 +217,7 @@ import type {
   HealthScore as _HS,
   JavascriptShipped as _JS,
   RefusedFetch,
+  SeedTwinFallback,
   WafBlockedSummary,
   WafSuspectSummary,
   ReportStructure as _RST,
@@ -477,6 +478,8 @@ export interface ReportRuleResult {
     scope: "page" | "site";
     severity: "error" | "warning" | "info";
     weight: number;
+    /** Page-scoped vs shared finding (repo#1885); absent when the rule declares none. */
+    findingScope?: "page" | "resource";
   };
   checks: CheckResult[];
 }
@@ -571,6 +574,8 @@ export interface AuditReport {
    * structurally different, so it has to be declared in both.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Mirrors core-contracts `AuditReport`. */
+  seedTwin?: SeedTwinFallback;
   /** Pages that look like a provider's refusal without its block marker (#1258); audited. Mirrors core-contracts `AuditReport`. */
   wafSuspect?: WafSuspectSummary;
   siteChecks: CheckResult[];
@@ -740,6 +745,8 @@ export interface AuditReport {
     maxPages?: number;
     /** Requested page cap, when it exceeded MAX_PAGES_CAP and was clamped (#1909). */
     requestedMaxPages?: number;
+    /** Credits lowered the page limit (#2476). */
+    creditClamp?: import("@squirrelscan/core-contracts").ScanScopeCreditClamp;
     pagesCrawled: number;
     /** The `render` block the audit wrote, saved so a rebuilt report restores it (repo#3094). */
     render?: import("@squirrelscan/core-contracts").ReportRender;

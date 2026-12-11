@@ -1,7 +1,8 @@
 ---
-title: "How to read your report"
+title: "How to read your squirrelscan report"
+sidebarTitle: "How to read your report"
 icon: "file-search"
-description: "A walk through a squirrelscan report: the health score, group scores, ranked issues, findings, pages, coverage and what was not checked"
+description: "A walk through a squirrelscan report: the health score, group scores, ranked issues, findings, pages, notices and what was not checked"
 ---
 
 A squirrelscan report is one page, read top to bottom. This guide walks through the [live report for squirrelscan.com](https://reports.squirrelscan.com/01M5NJH51Q6FNRAA3QGW8GYWB6), an audit of our own site with 220 pages scanned. A local HTML report and a published one are the same page. See [Reports and scoring](/reports) for the formats and the formula behind the numbers.
@@ -64,7 +65,7 @@ Each entry carries:
 
 ## Findings, Pages, Site and Entities
 
-The sections below Issues are:
+The bar at the top of the report links to the rest of it. The sections below Issues are:
 
 - **Findings:** every rule that flagged something, in three bands. Errors are broken or harmful: fix these first. Recommendations are worth doing but not hurting you today. Warnings are likely to cost you over time. Chips filter the list by group. Each row shows how many pages it affects, or "site-wide", and opens to the rule's description, how to fix it, its checks and a link to the rule docs. A row marked "carried" comes from an earlier audit rather than this one.
 - **Pages:** the same findings by URL, worst page first. It is built in the browser from each rule's listed example pages, so a very widespread rule may not name every page. It needs JavaScript.
@@ -75,9 +76,14 @@ A report made with `--include-passed` adds a Passed section listing the rules th
 
 ## Coverage and not checked
 
-The HTML page keeps to the score, the summary, the issues and the findings, so it carries no notice lines. Coverage and skipped checks are still reported:
+Some notices sit above the group cards. They say what the report does not cover, so a gap never reads as a clean result.
 
-- **Coverage:** the header says how many of the discovered pages were scanned. When the crawl hit its page limit, ran out of time or found more pages than it scanned, the report covers only part of the site. [Audit levels](/guides/audit-levels) explains how `--level full` and `--max-pages` raise the depth.
-- **Not checked:** a check that did not run is listed, with the reason and what to run instead, in the console, text, Markdown, LLM and XML reports and in the JSON report. For example, 912 of 1412 external links were not checked because the audit's limit of 500 was reached; raising `external_links.max_links` checks more of them.
+- **Coverage:** when the crawl hit its page limit, ran out of time or found more pages than it scanned, the report says it may not cover the whole site. It links to [Audit levels](/guides/audit-levels), where `--level full` and `--max-pages` raise the depth.
+- **Credit clamp:** when a cloud audit's page limit was lowered because credits could not cover every requested page, the coverage line names the cause: "This run was limited by the account's credits to N of the M pages requested" or "This run was limited by the website's per-audit credit cap to N of the M pages requested". The CLI summary, the markdown and text reports and the JSON report (`meta.creditClamp`, with `requestedMaxPages`, `effectiveMaxPages` and `limitedBy` set to `balance` or `cap`) say the same. The LLM and XML reports add `credit-limited-by="balance"` or `"cap"` to the `scan-scope` element, and the LLM report adds a `credit-clamp` element with the sentence. A saved report keeps the cause when `squirrel report` loads it again. Audits that ran locally never carry it.
+- **Not checked:** a check that did not run gets a line with the reason and what to run instead. The example says 912 of 1412 external links were not checked because the audit's limit of 500 was reached; raising `external_links.max_links` checks more of them.
 
-Skipped checks are neither passes nor findings, and they do not affect the score. A score is as good as the coverage behind it, so read these notes before you trust a high number.
+Skipped checks are neither passes nor findings, and they do not affect the score. A score is as good as the coverage behind it, so read these notices before you trust a high number.
+
+## Dismissing notices
+
+Each notice has a close button. Dismissing one hides it for that report in that browser. It does not change the audit, and the notice comes back in a new report. Each notice dismisses on its own. Findings and issues cannot be dismissed in the report.

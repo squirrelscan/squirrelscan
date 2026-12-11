@@ -1,7 +1,8 @@
 ---
-title: "Crawler Settings"
+title: "Crawler settings: [crawler] options in squirrel.toml"
+sidebarTitle: "Crawler Settings"
 icon: "waypoints"
-description: "Configure crawl behavior, limits, delays, and URL patterns"
+description: "Configure crawl behavior, limits, delays, and URL patterns with the [crawler] section of squirrel.toml, and its options."
 ---
 
 The `[crawler]` section controls how squirrelscan discovers and fetches pages.
@@ -892,9 +893,10 @@ first colon, so values may contain colons). CLI headers **merge over** the TOML
 `[crawler] headers` map; a flag with the same name wins, whatever the casing of
 either. On a request that carries the custom headers, a custom header replaces
 squirrel's own header of the same name, so `-H "user-agent: ..."` is sent alone,
-never beside squirrel's agent. The requests that send no other custom header, the
-internal link check and the soft-404 confirmation, use that agent too, so the
-crawl and its probes agree. A few requests keep their own agent on purpose: the
+never beside squirrel's agent, even when `user_agent` is also set. The requests
+that send no other custom header, the internal link check, the soft-404
+confirmation and the probe that resolves the start URL's redirects before the
+crawl, use that agent too, so the crawl and its probes agree. A few requests keep their own agent on purpose: the
 reachability check that runs before the crawl, the cloaking probe's browser and
 Googlebot fetches, and the AI agent access probe (which fetches as GPTBot and
 Claude-User). Quoting is preserved verbatim, so
@@ -1039,10 +1041,14 @@ requested: the page is recorded as failed with "Not requested", and an asset as
 refused. Private networks,
 `localhost` and mDNS `.local` names keep working; a `.local` name that answers
 only a scoped link-local IPv6 address cannot be connected to by address and is
-refused. Some rule probes still go out by name without that check: the `HEAD`
-request `security/http-to-https` sends to the site's `http://` address, and the
-GraphQL and Spring Boot Actuator probes an active or aggressive probing
-intensity sends.
+refused. The rule probes `security/http-to-https`,
+`security/graphql-introspection` and `security/graphql-get-mutations` send are
+checked and connected the same way. The other probes an active or aggressive
+probing intensity sends still go out by name without that check: those of
+`crawl/custom-404`, `security/exposed-files`, `security/exposed-actuator`,
+`security/open-redirect`, `security/client-side-authz`,
+`security/unauthenticated-api`, `security/auth-endpoint-disclosure` and
+`security/json-sensitive-fields`.
 
 Two cases send the site's own hostnames by name instead, without that check:
 an HTTP proxy set in the environment (`HTTP_PROXY` or `HTTPS_PROXY`), which

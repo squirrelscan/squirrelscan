@@ -1,6 +1,4 @@
 [
-  "content/near-duplicate",
-  "crawl/custom-404",
   "crawl/single-page-site",
   "domain-trust/caa",
   "domain-trust/dkim",
@@ -8,21 +6,6 @@
   "domain-trust/dnssec",
   "domain-trust/mx",
   "domain-trust/spf",
-  "links/no-contextual-inbound",
-  "links/orphan-pages",
-  "links/weak-internal-links",
-  "perf/content-in-js-bundle",
-  "reliability/broken-forms",
-  "security/auth-endpoint-disclosure",
-  "security/client-side-authz",
-  "security/exposed-actuator",
-  "security/exposed-files",
-  "security/graphql-get-mutations",
-  "security/graphql-introspection",
-  "security/http-to-https",
-  "security/json-sensitive-fields",
-  "security/open-redirect",
-  "security/supabase-rls",
-  "security/tls-certificate",
-  "security/unauthenticated-api"
+  "security/sequential-resource-ids",
+  "security/wordpress-exposure"
 ]

@@ -14,6 +14,11 @@
  * the same file, if a named suite has gone stale, or if ci.yml stops running one
  * of them.
  *
+ * `--run <suite> --affected <base>` runs only the files of the suite that the diff
+ * from <base> affects (scripts/affected-tests.ts, #2447), and exits 0 when none.
+ * Every `--run` step in ci.yml passes it; the nightly full run (nightly-tests.yml)
+ * does not.
+ *
  * Note `bun run test` is apps/cli ONLY — it is not, and must not become, the CI
  * entry point.
  */
@@ -23,6 +28,8 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workflow = join(repoRoot, ".github/workflows/ci.yml");
+// A ci.yml change the run token cannot push waits here until a maintainer moves it.
+const stagedWorkflow = join(repoRoot, ".longshore/staged-workflows/ci.yml");
 
 // Suites that get their own step, so a red step names the package. ci.yml orders
 // the steps cheapest-first; this order only shapes --list and error messages.
@@ -101,20 +108,28 @@ export function suiteNames(): string[] {
  * count as coverage, and the job's own comment block names this script.
  */
 export function suitesRunBy(workflowYaml: string): string[] {
-  const names: string[] = [];
+  return runSteps(workflowYaml).map((step) => step.suite);
+}
+
+function runSteps(workflowYaml: string): { suite: string; affected: boolean }[] {
+  const steps: { suite: string; affected: boolean }[] = [];
   for (const line of workflowYaml.split("\n")) {
     if (/^\s*#/.test(line)) continue;
-    const match = line.match(/test-suites\.ts\s+--run\s+([a-z0-9-]+)/);
-    if (match) names.push(match[1] as string);
+    const match = line.match(/test-suites\.ts\s+--run\s+([a-z0-9-]+)(.*)$/);
+    if (match) steps.push({ suite: match[1] as string, affected: /(?:^|\s)--affected\s+\S/.test(match[2] ?? "") });
   }
-  return names;
+  return steps;
 }
 
 /**
  * Reasons ci.yml and the tree disagree. Empty means the split is sound: every
  * test file runs in exactly one suite, and ci.yml runs each suite exactly once.
  */
-export function checkCoverage(files: string[], workflowYaml: string): string[] {
+export function checkCoverage(
+  files: string[],
+  workflowYaml: string,
+  { requireAffected = true }: { requireAffected?: boolean } = {},
+): string[] {
   const problems: string[] = [];
   const plan = planSuites(files);
 
@@ -159,7 +174,37 @@ export function checkCoverage(files: string[], workflowYaml: string): string[] {
   for (const name of actual) {
     if (!expected.includes(name)) problems.push(`ci.yml runs unknown suite "${name}"`);
   }
+  // A step without --affected runs the whole suite on every merge group, which is
+  // the 30 minute job this selection exists to avoid. The full run is nightly.
+  for (const step of requireAffected ? runSteps(workflowYaml) : []) {
+    if (!step.affected) problems.push(`ci.yml runs suite "${step.suite}" without --affected`);
+  }
   return problems;
+}
+
+async function runBun(filters: string[]): Promise<number> {
+  console.log(`bun test ${filters.length > 8 ? `${filters.slice(0, 8).join(" ")} ... (${filters.length} paths)` : filters.join(" ")}`);
+  const proc = Bun.spawn(["bun", "test", ...filters], {
+    cwd: repoRoot,
+    stdio: ["inherit", "inherit", "inherit"],
+  });
+  // `exited`, not `exitCode`: a signal-killed run (an OOM kill, say) reports
+  // exitCode null but resolves `exited` to 137, so the step still fails.
+  return await proc.exited;
+}
+
+/**
+ * Every problem with the workflow files in play. While a staged ci.yml waits for a
+ * maintainer to move it, it is held to the whole standard and the live one is held
+ * to everything but `--affected`, so the branch stays green until the move.
+ */
+export async function workflowProblems(files: string[]): Promise<string[]> {
+  const staged = Bun.file(stagedWorkflow);
+  if (!(await staged.exists())) return checkCoverage(files, await Bun.file(workflow).text());
+  return [
+    ...checkCoverage(files, await Bun.file(workflow).text(), { requireAffected: false }),
+    ...checkCoverage(files, await staged.text()).map((p) => `staged ci.yml: ${p}`),
+  ];
 }
 
 async function main(): Promise<number> {
@@ -171,7 +216,7 @@ async function main(): Promise<number> {
   }
 
   if (flag === "--check") {
-    const problems = checkCoverage(testFilesIn(trackedFiles()), await Bun.file(workflow).text());
+    const problems = await workflowProblems(testFilesIn(trackedFiles()));
     if (problems.length === 0) {
       console.log(`test suites cover every test file (${suiteNames().join(", ")})`);
       return 0;
@@ -195,18 +240,25 @@ async function main(): Promise<number> {
       console.error(`error: suite "${value}" resolves to no directories`);
       return 1;
     }
-    const filters = suite.roots.map(bunFilter);
-    console.log(`bun test ${filters.join(" ")}`);
-    const proc = Bun.spawn(["bun", "test", ...filters], {
-      cwd: repoRoot,
-      stdio: ["inherit", "inherit", "inherit"],
-    });
-    // `exited`, not `exitCode`: a signal-killed run (an OOM kill, say) reports
-    // exitCode null but resolves `exited` to 137, so the step still fails.
-    return await proc.exited;
+    const affectedAt = process.argv.indexOf("--affected");
+    if (affectedAt < 0) return await runBun(suite.roots.map(bunFilter));
+
+    // Diff-based selection: only this suite's files that the diff affects. Any
+    // error inside the selector already means "everything"; a missing value does
+    // too, so a broken step runs more tests, never fewer.
+    const { decide, jobOfSuite } = await import("./affected-tests.ts");
+    const base = process.argv[affectedAt + 1];
+    const decision = decide({ base: base?.startsWith("--") ? undefined : base });
+    const mine = selectedBy(suite.roots, [...decision.byJob[jobOfSuite(suite.name)].keys()]);
+    console.log(`affected tests (${decision.decision}): ${mine.length} files in suite "${suite.name}"`);
+    for (const file of mine) {
+      console.log(`  ${file}  [${decision.byJob[jobOfSuite(suite.name)].get(file)?.join("; ")}]`);
+    }
+    if (mine.length === 0) return 0;
+    return await runBun(mine.map(bunFilter));
   }
 
-  console.error("usage: bun run scripts/test-suites.ts --list | --check | --run <suite>");
+  console.error("usage: bun run scripts/test-suites.ts --list | --check | --run <suite> [--affected <base>]");
   return 1;
 }
 

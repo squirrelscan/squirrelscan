@@ -1,9 +1,9 @@
 ---
-title: "Rules reference"
-description: "All 360+ audit rules organized by category"
+title: "Rules reference: every squirrelscan audit rule"
+description: "All 380+ audit rules by category: what each one checks, how it scores and how to fix a finding"
 ---
 
-squirrelscan includes **360+ rules** across **15 categories**, plus opt-in cloud gap analysis. Reports, the CLI and the dashboard group results by these categories. The four score groups (**SEO**, **Performance**, **Security** and **Agents**) stay in the data, the API and the LLM report as a coarser roll-up, next to the overall health score. A category that does not apply to a site, such as Commerce on a blog, is shown as Not applicable, has no score and does not count toward the overall score. Old category names such as `core`, `eeat` and `legal` still work in flags and config.
+squirrelscan includes **380+ rules** across **15 categories**, plus opt-in cloud gap analysis. Reports, the CLI and the dashboard group results by these categories. The four score groups (**SEO**, **Performance**, **Security** and **Agents**) stay in the data, the API and the LLM report as a coarser roll-up, next to the overall health score. A category that does not apply to a site, such as Commerce on a blog, is shown as Not applicable, has no score and does not count toward the overall score. Old category names such as `core`, `eeat` and `legal` still work in flags and config.
 
 Most rules run locally and need no login. A handful of [cloud rules](/cloud/rules) use AI analysis, full filter lists, or live search data - they require login and are skipped when you're not logged in. Cloud rules carry a notice banner on their doc pages.
 
@@ -14,7 +14,7 @@ Most rules run locally and need no login. A handful of [cloud rules](/cloud/rule
     WCAG: ARIA, form labels, contrast, headings, landmarks, focus, captions (63 rules)
   </Card>
   <Card title="Security" icon="folder" href="/rules/security">
-    HTTPS, headers, exposed files, leaked secrets, third-party scripts and trackers, outdated software (30 rules)
+    HTTPS, headers, exposed files, leaked secrets, third-party scripts and trackers, outdated software (46 rules)
   </Card>
   <Card title="Performance" icon="folder" href="/rules/perf">
     Page speed, Core Web Vitals hints, payload size, caching (31 rules)
