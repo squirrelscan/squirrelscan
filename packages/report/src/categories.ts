@@ -3,6 +3,7 @@
 import {
   displayCategoriesInOrder,
   knownDisplayCategoryOf,
+  legacyNameToDisplay,
 } from "@squirrelscan/core-contracts";
 
 /**
@@ -313,12 +314,17 @@ export function getSubcategoryPriority(code: string): number {
   return SUBCATEGORIES[code]?.priority ?? 0;
 }
 
+/** A category code that may be an old one (`core`, `eeat`): the display category it now lives in. */
+function displayCodeOf(category: string): string {
+  return CATEGORIES[category] ? category : (legacyNameToDisplay(category) ?? category);
+}
+
 export function getCategoryName(category: string): string {
-  return CATEGORIES[category]?.name ?? CATEGORIES.other.name;
+  return CATEGORIES[displayCodeOf(category)]?.name ?? CATEGORIES.other.name;
 }
 
 export function getCategoryPriority(category: string): number {
-  return CATEGORIES[category]?.priority ?? 0;
+  return CATEGORIES[displayCodeOf(category)]?.priority ?? 0;
 }
 
 export function isValidCategory(code: string): boolean {
