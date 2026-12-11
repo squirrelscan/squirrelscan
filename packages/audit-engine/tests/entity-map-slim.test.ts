@@ -1153,6 +1153,36 @@ describe("publish page index", () => {
     expect(slim.truncated?.pagesTruncated).toBeUndefined();
   });
 
+  test.each([
+    [200, 3, 6],
+    [500, 3, 6],
+    [1_000, 1, 1],
+  ])(
+    "graph and a complete index both fit at %i pages, summarize on (#2433)",
+    (pageCount, keysPerPage, urlDepth) => {
+      const nodes: EntityMapNode[] = [];
+      for (let k = 0; k < 40; k += 1) nodes.push(node(`k${k}`, k + 1));
+      const m = map(nodes, [], pageCount);
+      m.pages = m.pages.map((page, p) => ({
+        url: `https://example.com/${"s/".repeat(urlDepth - 1)}${p}`,
+        declares: [0, 1, 2, 3, 4, 5]
+          .slice(0, keysPerPage)
+          .map((k) => `k${(k + p) % 40}`)
+          .sort(),
+      }));
+      const limits = {
+        ...ENTITY_MAP_PUBLISH_LIMITS,
+        maxBytes: REPORT_CAPS.entityMapMaxBytes,
+      };
+      expect(limits.summarize).toBeDefined();
+      const slim = projectEntityMap(m, limits, "publish");
+      expect(slim.pages).toHaveLength(pageCount);
+      expect(slim.truncated?.pagesTruncated).toBeUndefined();
+      expect(slim.nodes.length).toBeGreaterThan(0);
+      expect(JSON.stringify(slim).length).toBeLessThanOrEqual(131_072);
+    }
+  );
+
   test("drops trailing page records when the urls alone are over budget", () => {
     const slim = slimEntityMapForPublish(indexed(8_000, 1));
     expect(slim.truncated!.pagesTruncated).toBe(true);
