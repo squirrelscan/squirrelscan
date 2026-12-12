@@ -74,6 +74,8 @@ const TABLE: Array<[string, boolean, boolean, boolean]> = [
   ["analyze-offline", false, false, true],
   ["probe-level-too-low", false, false, true],
   ["probe-incomplete", false, false, true],
+  ["excluded-by-config", false, false, true],
+  ["crawl-stopped", false, false, true],
   [IGNORED_SKIP_REASON, false, false, false],
   [PRIVATE_TARGET_SKIP_REASON, false, false, false],
 ];

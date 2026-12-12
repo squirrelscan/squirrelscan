@@ -458,6 +458,19 @@ export const EXTERNAL_LINK_INVALID_SUFFIX_ERROR =
  */
 export const LINK_TARGETS_NOT_FETCHED_SKIP_REASON = "link-targets-not-fetched";
 
+/**
+ * `skipReason` of an E-E-A-T presence rule (`eeat/about-page`, `eeat/privacy-policy`) whose candidate path was
+ * not requested because `[crawler] exclude` (or `include`) refuses it (#2445). The page may exist, so the
+ * rule does not say it is missing.
+ */
+export const EXCLUDED_BY_CONFIG_SKIP_REASON = "excluded-by-config";
+
+/**
+ * `skipReason` of an E-E-A-T presence rule whose configured path was not requested because the crawl was
+ * stopped (a `--max-duration` or a manual stop) before the post-crawl request (#2445).
+ */
+export const CRAWL_STOPPED_SKIP_REASON = "crawl-stopped";
+
 /** `skipReason` of a rule that needs response headers the page record does not carry (repo#4641). */
 export const HEADERS_NOT_RECORDED_SKIP_REASON = "headers-not-recorded";
 

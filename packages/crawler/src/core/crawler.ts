@@ -170,7 +170,7 @@ import {
 } from "../sitemaps";
 import { createTestStorage } from "../storage";
 import { memoizeTlsProbe, withTlsCause } from "../tls-cause";
-import { probeConfiguredPage } from "../well-known";
+import { notRequestedProbe, probeConfiguredPage } from "../well-known";
 import { notApprovedProbe, probeWellKnown } from "../well-known";
 import {
   pageHeadersFromResponse,
@@ -2854,6 +2854,8 @@ export function createCrawler(
         // so plain mutation between yields is safe; the dispatch lock below
         // makes the read-check-pop sequence atomic across workers.
         let stopRequested = false;
+        // The page limit ends the crawl normally: the post-crawl probes still run (#2445).
+        let pageCapReached = false;
         // URLs dispatched to a worker and not yet finished. Each in-flight
         // URL may produce at most one page, so budget checks reserve
         // `pageCount + inFlight` against maxPages — never overshooting even
@@ -2909,6 +2911,7 @@ export function createCrawler(
                   `${attempted}/${config.maxPages}`
                 );
                 stopRequested = true;
+                pageCapReached = true;
                 return { kind: "done" } as const;
               }
               // Budget not yet reserved by committed pages or in-flight fetches.
@@ -3140,13 +3143,16 @@ export function createCrawler(
         yield* Effect.raceFirst(pool, stopGuard);
 
         // The crawl drained on its own (not stopped): ask for the configured pages it did not reach (#1428).
-        if (isRunning && !stopRequested) yield* probeConfiguredPages(crawlId);
+        if (isRunning && (!stopRequested || pageCapReached))
+          yield* probeConfiguredPages(crawlId);
         else if ((config.configuredPagePaths?.length ?? 0) > 0) {
           logger.debug(
             "configured pages not probed",
             "the crawl was stopped (a --max-duration or a manual stop), so the configured pages it did not reach were not requested"
           );
+          yield* recordNotRequested(crawlId, "crawl-stopped");
         }
+        yield* recordNotRequested(crawlId, "excluded-by-config");
 
         // Crawl loop exited. Distinguish a clean drain from a backstop
         // hard-interrupt (#969): stop() clears isRunning before it can win the
@@ -3477,6 +3483,57 @@ export function createCrawler(
      * robots.txt honoured when the crawl honours it, and a path the crawl's own scope refuses is not
      * requested. The answer is a probe record on the well-known row: never a page, so no rule audits it.
      */
+    /**
+     * Records the E-E-A-T candidate paths that were not requested (#2445), so the rules report them as not
+     * checked instead of missing. `excluded-by-config`: configured and built-in candidates the crawl scope
+     * refuses. `crawl-stopped`: configured paths the crawl never reached before it was stopped.
+     */
+    const recordNotRequested = (
+      crawlId: string,
+      reason: "excluded-by-config" | "crawl-stopped"
+    ): Effect.Effect<void, StorageError, never> =>
+      Effect.gen(function* () {
+        // Probes off: no well-known row, or the ax/* check names would change.
+        if (config.discoveryProbes && config.discoveryProbes.length === 0)
+          return;
+        const candidates = [
+          ...new Set([
+            ...(config.configuredPagePaths ?? []),
+            ...(reason === "excluded-by-config"
+              ? (config.eeatCandidatePaths ?? [])
+              : []),
+          ]),
+        ];
+        const paths: string[] = [];
+        for (const path of candidates) {
+          const { normalized, decision } = normalizeAndCheckScope(
+            new URL(path, baseUrl).toString()
+          );
+          // A stopped crawl reports a path its scope refuses as excluded, the more specific reason.
+          if (
+            reason === "excluded-by-config"
+              ? decision.allowed
+              : !decision.allowed
+          )
+            continue;
+          if (!normalized || (yield* storage.hasPage(crawlId, normalized)))
+            continue;
+          paths.push(path);
+        }
+        if (paths.length === 0) return;
+        const existing = yield* storage.getWellKnownProbe(crawlId);
+        const kept = (existing?.probes ?? []).filter(
+          (p) => !(p.configuredPage && paths.includes(p.path))
+        );
+        yield* storage.setWellKnownProbe(crawlId, {
+          probes: [
+            ...kept,
+            ...paths.map((path) => notRequestedProbe(baseUrl, path, reason)),
+          ],
+          fetchedAt: existing?.fetchedAt ?? Date.now(),
+        });
+      });
+
     const probeConfiguredPages = (
       crawlId: string
     ): Effect.Effect<void, StorageError, never> =>

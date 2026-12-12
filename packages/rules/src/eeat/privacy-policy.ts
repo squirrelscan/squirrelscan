@@ -7,6 +7,8 @@ import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 import {
   eeatPathsSchema,
   matchesConfiguredPaths,
+  notRequestedCandidate,
+  notRequestedCheck,
   probedConfiguredPages,
   probedNote,
 } from "../shared/eeat-paths";
@@ -106,6 +108,17 @@ export const privacyPolicyRule: Rule = {
           },
         });
       } else if (!linked) {
+        // #2445: a candidate path the audit never requested (excluded, or past a stopped crawl) may exist.
+        const unrequested = notRequestedCandidate(
+          ctx.site,
+          (url) => matchesConfiguredPaths(url, paths) || isPrivacyPath(url)
+        );
+        if (unrequested) {
+          checks.push(
+            notRequestedCheck("privacy-policy", "Privacy Policy", unrequested)
+          );
+          return { checks };
+        }
         checks.push({
           name: "privacy-policy",
           status: "warn",
