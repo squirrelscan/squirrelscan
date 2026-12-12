@@ -1,6 +1,6 @@
 ---
 title: "The whole LocalBusiness block, on every single page"
-description: "Declaring the business in full on every page is the default of most page builders, and it is why so many local sites disagree with themselves about their own phone number."
+description: "Declaring the business in full on every page is the default of most page builders, and why many local sites disagree about their own phone number."
 ---
 
 ## Why repetition is the problem
@@ -82,6 +82,20 @@ enable = ["schema/entity-local-business-per-page"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `entity-local-business-per-page` | Problem |  |
+| `entity-local-business-per-page` | Clean | `entity-local-business-per-page` |
+| `entity-local-business-per-page` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

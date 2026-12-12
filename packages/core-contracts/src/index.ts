@@ -104,7 +104,11 @@ import type {
   WellKnownProbe,
 } from "./storage";
 import type { UndecodableFetch } from "./storage";
-import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
+import type {
+  SeedTwinFallback,
+  WafBlockedSummary,
+  WafSuspectSummary,
+} from "./waf-block";
 
 import { SKIP_REASON_CLASSES } from "./rule-outcome";
 
@@ -454,6 +458,19 @@ export const EXTERNAL_LINK_INVALID_SUFFIX_ERROR =
  */
 export const LINK_TARGETS_NOT_FETCHED_SKIP_REASON = "link-targets-not-fetched";
 
+/**
+ * `skipReason` of an E-E-A-T presence rule (`eeat/about-page`, `eeat/privacy-policy`) whose candidate path was
+ * not requested because `[crawler] exclude` (or `include`) refuses it (#2445). The page may exist, so the
+ * rule does not say it is missing.
+ */
+export const EXCLUDED_BY_CONFIG_SKIP_REASON = "excluded-by-config";
+
+/**
+ * `skipReason` of an E-E-A-T presence rule whose configured path was not requested because the crawl was
+ * stopped (a `--max-duration` or a manual stop) before the post-crawl request (#2445).
+ */
+export const CRAWL_STOPPED_SKIP_REASON = "crawl-stopped";
+
 /** `skipReason` of a rule that needs response headers the page record does not carry (repo#4641). */
 export const HEADERS_NOT_RECORDED_SKIP_REASON = "headers-not-recorded";
 
@@ -622,6 +639,11 @@ export interface RuleMetaLite {
   scope: RuleScope;
   severity: RuleSeverity;
   weight: number;
+  /**
+   * Whether a finding is about one page or something shared across pages (repo#1885). Absent on
+   * reports that predate it, and on rules that do not declare it: an absent value collapses like "resource" (grouping.ts), so only an explicit "page" is guarded.
+   */
+  findingScope?: "page" | "resource";
 }
 
 export interface ReportRuleResult {
@@ -1077,6 +1099,8 @@ export interface AuditReport {
    * evaluation and never scored. Absent when no page was blocked.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Absent otherwise. */
+  seedTwin?: SeedTwinFallback;
   /**
    * Pages that look like a provider's refusal but carry none of its block markers
    * (#1258). They were audited like any other page, so the findings on them may
@@ -1642,6 +1666,19 @@ export interface ScanScopeTargeted {
   unaudited: TargetedRunUnaudited[];
 }
 
+/**
+ * Why a cloud audit's page limit was lowered because credits could not cover every requested page (#2476).
+ * Set by the cloud from the run's recorded clamp; local audits never set it, and its absence is the normal case.
+ */
+export interface ScanScopeCreditClamp {
+  /** The page cap before the credit clamp. */
+  requestedMaxPages: number;
+  /** The page cap the run used. */
+  effectiveMaxPages: number;
+  /** What bound it: the account's credit `balance`, or the website's per-audit credit `cap`. */
+  limitedBy: "balance" | "cap";
+}
+
 /** Where an audit executed + how much of the site it crawled (#1180). */
 export interface ScanScope {
   /** "cli" = local machine, "ci" = CI runner, "cloud" = squirrelscan cloud container. */
@@ -1657,6 +1694,8 @@ export interface ScanScope {
    * would have to know.
    */
   requestedMaxPages?: number;
+  /** The credit clamp behind `requestedMaxPages`, when credits were the cause (#2476). Cloud only. */
+  creditClamp?: ScanScopeCreditClamp;
   /** Pages freshly crawled this run (the report.pages basis, before publish drops pages[]). */
   pagesCrawled: number;
   /**
@@ -3196,6 +3235,12 @@ export interface ParsedPage {
    * must treat absent as "not extracted", which exempts nothing.
    */
   hreflangAlternates?: HreflangAlternate[];
+  /**
+   * The `lang` attribute of `<html>`, trimmed and clamped. Absent when the page declares none, and
+   * on parsed records stored before the field existed. `schema/entity-conflicts` compares an
+   * entity only between pages of one language (#2460).
+   */
+  htmlLang?: string;
   /**
    * The page classifier's answer for this page: page type and why it degraded, when it ran. Absent
    * when it did not (`--no-classifier`, `classifier.enabled = false`, or a parse stored before it

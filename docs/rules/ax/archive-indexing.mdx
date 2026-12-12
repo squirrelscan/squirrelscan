@@ -23,6 +23,12 @@ The rule runs once per crawl and looks the domain up in both archives. The looku
 - `common-crawl-indexed`: passes with the message `Site is in the Common Crawl index`, adding ` (<source>)` when the record names the crawl it came from. It warns with `Site is in the Common Crawl index but the latest capture is over a year old — recent content is missing from CC-derived AI training data` when the newest capture is more than 365 days before the lookup. With no record it warns with `Site is not in the Common Crawl index — Common Crawl feeds the training corpora of the major AI labs, so the site is invisible to models trained on it`.
 - `wayback-archived`: passes with the message `Site is archived in the Wayback Machine`. It warns with `Site is in the Wayback Machine but the latest snapshot is over a year old` past the same 365-day threshold, and with `Site has no Wayback Machine snapshot — the Internet Archive has never captured it, a strong signal the archive crawlers can't reach or discover it` when there is no snapshot at all.
 
+### When an archive lookup fails
+
+Each archive is looked up independently, and a lookup can fail (a 5xx or a timeout from the archive). A failed lookup is unknown, which is not the same as not indexed, so the rule never reports a missing capture for it. The side that answered is reported as usual, and the side that failed emits a `skipped` check under its own name (`common-crawl-indexed` or `wayback-archived`) with the message `Common Crawl could not be checked` or `The Wayback Machine could not be checked`, and a skip reason that says the lookup failed. A skipped check lists the archive under Not checked and does not clear an earlier finding for it.
+
+When both lookups fail, the rule emits the single `archive-indexing` skipped check, the same result as when the cloud service is unavailable.
+
 The staleness threshold is 365 days, measured from the time the lookup was captured. When that timestamp is missing or unparseable the rule falls back to the current time, and a capture with no date is never called stale.
 
 ## How to fix it
@@ -86,6 +92,8 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 | `wayback-archived` | Problem |  |
 | `common-crawl-indexed` | Clean | `common-crawl-indexed` |
 | `wayback-archived` | Clean | `wayback-archived` |
+| `common-crawl-indexed` | Not checked |  |
+| `wayback-archived` | Not checked |  |
 | `archive-indexing` | Not checked |  |
 
 {/* rule-checks:end */}

@@ -38,6 +38,8 @@ export interface EntityMapPageInput {
   url: string;
   /** Raw `<script type="application/ld+json">` payload (`parsed.schemas.raw`). */
   raw: string | null;
+  /** `<html lang>` of the page, when known (#2460). */
+  htmlLang?: string;
 }
 
 export interface BuildEntityMapOptions {
@@ -336,6 +338,45 @@ interface PageAccumulator {
   entityCount: number;
 }
 
+/** Primary language subtag of an `<html lang>` (`en` in `en-GB`), or null when absent or junk. */
+function primaryLanguage(htmlLang: string | undefined): string | null {
+  const primary = htmlLang?.trim().toLowerCase().split(/[-_]/)[0];
+  return primary && /^[a-z]{2,8}$/.test(primary) ? primary : null;
+}
+
+/**
+ * Properties compared only between pages of one language (#2460): the same word names two
+ * different pages in two languages, and each page's own url, description and language differ by
+ * design.
+ */
+const LANGUAGE_SCOPED_PROPERTIES: ReadonlySet<string> = new Set([
+  "url",
+  "name",
+  "description",
+  "inLanguage",
+]);
+
+/**
+ * Whether `value` disagrees with another value on a page of the same language. A page whose
+ * language is unknown is compared with every language, so a missing `lang` never hides a conflict.
+ */
+function inSameLanguageDisagreement(
+  values: Map<string, Set<string>>,
+  value: string,
+  pageLanguages: ReadonlyMap<string, string>
+): boolean {
+  const languagesOf = (pages: Iterable<string>): Set<string | null> =>
+    new Set([...pages].map((page) => pageLanguages.get(page) ?? null));
+  const mine = languagesOf(values.get(value) ?? []);
+  for (const [other, pages] of values) {
+    if (other === value) continue;
+    const theirs = languagesOf(pages);
+    if (mine.has(null) || theirs.has(null)) return true;
+    for (const language of mine) if (theirs.has(language)) return true;
+  }
+  return false;
+}
+
 // ── Builder ────────────────────────────────────────────────────────
 
 /**
@@ -349,7 +390,7 @@ interface PageAccumulator {
  */
 export interface EntityMapBuilder {
   /** Fold one page in. A repeated URL after the first is ignored. */
-  addPage(url: string, raw: string | null): void;
+  addPage(url: string, raw: string | null, htmlLang?: string): void;
   /** Assemble the document. The builder is not reusable afterwards. */
   finish(siteUrl: string, options?: BuildEntityMapOptions): EntityMap;
 }
@@ -358,9 +399,12 @@ export function createEntityMapBuilder(): EntityMapBuilder {
   const nodes = new Map<string, NodeAccumulator>();
   const pageAccumulators = new Map<string, PageAccumulator>();
   const candidates: EdgeCandidate[] = [];
+  const pageLanguages = new Map<string, string>();
 
   return {
-    addPage(url: string, raw: string | null): void {
+    addPage(url: string, raw: string | null, htmlLang?: string): void {
+      const language = primaryLanguage(htmlLang);
+      if (language && !pageLanguages.has(url)) pageLanguages.set(url, language);
       // A redirect chain can land two crawl records on one final URL. The page
       // is counted once; a repeat is ignored UNLESS the first carried no
       // JSON-LD and this one does, because otherwise the order two records
@@ -391,7 +435,14 @@ export function createEntityMapBuilder(): EntityMapBuilder {
     },
 
     finish(siteUrl: string, options: BuildEntityMapOptions = {}): EntityMap {
-      return assemble(nodes, pageAccumulators, candidates, siteUrl, options);
+      return assemble(
+        nodes,
+        pageAccumulators,
+        candidates,
+        siteUrl,
+        options,
+        pageLanguages
+      );
     },
   };
 }
@@ -410,7 +461,7 @@ export function buildEntityMap(
   options: BuildEntityMapOptions = {}
 ): EntityMap {
   const builder = createEntityMapBuilder();
-  for (const page of pages) builder.addPage(page.url, page.raw);
+  for (const page of pages) builder.addPage(page.url, page.raw, page.htmlLang);
   return builder.finish(siteUrl, options);
 }
 
@@ -901,7 +952,8 @@ function assemble(
   pageAccumulators: Map<string, PageAccumulator>,
   candidates: EdgeCandidate[],
   siteUrl: string,
-  options: BuildEntityMapOptions
+  options: BuildEntityMapOptions,
+  pageLanguages: ReadonlyMap<string, string>
 ): EntityMap {
   // Pass 2: a candidate can only be classified once every declared key is known.
   const edges = new Map<string, EdgeAccumulator>();
@@ -1001,9 +1053,14 @@ function assemble(
     ]) {
       const values = accumulator.values.get(property);
       if (!values || values.size < 2) continue;
-      const entries = [...values.entries()].sort((a, b) =>
-        compareStrings(a[0], b[0])
-      );
+      const entries = [...values.entries()]
+        .filter(
+          ([value]) =>
+            !LANGUAGE_SCOPED_PROPERTIES.has(property) ||
+            inSameLanguageDisagreement(values, value, pageLanguages)
+        )
+        .sort((a, b) => compareStrings(a[0], b[0]));
+      if (entries.length < 2) continue;
       const legal = (
         ENTITY_LEGAL_IDENTIFIER_KEYS as readonly string[]
       ).includes(property);

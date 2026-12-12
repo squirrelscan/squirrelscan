@@ -4,7 +4,9 @@
 import type { Config } from "@squirrelscan/config";
 import type { CheckResult } from "@squirrelscan/core-contracts";
 
+import { EXCLUDED_BY_CONFIG_SKIP_REASON } from "@squirrelscan/core-contracts";
 import { createCrawler, type SQLiteStorage } from "@squirrelscan/crawler";
+import { eeatCandidatePaths } from "@squirrelscan/rules";
 import { afterEach, describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 
@@ -66,6 +68,13 @@ function serve(opts: { homeLinks?: string } = {}): Fixture {
           return html(
             page("Home", `<p>${words(60)}</p>${opts.homeLinks ?? ""}`)
           );
+        case "/slow":
+          return new Promise<Response>((resolve) =>
+            setTimeout(
+              () => resolve(html(page("Slow", `<p>${words(60)}</p>`))),
+              1500
+            )
+          );
         case "/agentur":
           return html(page("Agentur", `<p>${words(260)}</p>`));
         case "/thin-about":
@@ -126,10 +135,13 @@ async function audit(
   fixture: Fixture,
   crawl: {
     configuredPagePaths?: string[];
+    eeatCandidatePaths?: string[];
     discoveryProbes?: string[];
     respectRobots?: boolean;
     exclude?: string[];
     perHostDelayMs?: number;
+    maxPages?: number;
+    stopAfterMs?: number;
   },
   options: Record<string, unknown>
 ): Promise<Map<string, CheckResult[]>> {
@@ -137,7 +149,7 @@ async function audit(
   const crawler = await Effect.runPromise(
     createCrawler({
       config: {
-        maxPages: 10,
+        maxPages: crawl.maxPages ?? 10,
         concurrency: 1,
         perHostConcurrency: 1,
         delayMs: 0,
@@ -151,12 +163,20 @@ async function audit(
         ...(crawl.configuredPagePaths
           ? { configuredPagePaths: crawl.configuredPagePaths }
           : {}),
+        ...(crawl.eeatCandidatePaths
+          ? { eeatCandidatePaths: crawl.eeatCandidatePaths }
+          : {}),
         ...(crawl.discoveryProbes
           ? { discoveryProbes: crawl.discoveryProbes }
           : {}),
       } as never,
     })
   );
+  if (crawl.stopAfterMs !== undefined) {
+    setTimeout(() => {
+      void Effect.runPromise(crawler.stop());
+    }, crawl.stopAfterMs);
+  }
   const crawlId = await Effect.runPromise(
     crawler.start(`${fixture.origin}/`, `${fixture.origin}/`)
   );
@@ -213,6 +233,35 @@ for (const engine of ["v1", "v2"] as const) {
       expect(
         fixture.hits.filter((p) => p === "/policies/privacy-policy")
       ).toHaveLength(1);
+    });
+
+    test("a crawl that stops at its page limit still requests the configured page (#2445)", async () => {
+      const fixture = serve({ homeLinks: '<a href="/linked">Linked</a>' });
+      const results = await audit(
+        engine,
+        fixture,
+        { configuredPagePaths: ["/agentur"], maxPages: 1 },
+        { "eeat/about-page": { paths: ["/agentur"] } }
+      );
+      expect(fixture.stored).toHaveLength(1);
+      expect(fixture.hits).toContain("/agentur");
+      const about = first(results, "eeat/about-page");
+      expect(about?.status).toBe("pass");
+      expect(about?.skipReason).toBeUndefined();
+    });
+
+    test("a crawl stopped mid-run reports the unrequested configured page as crawl-stopped (#2445)", async () => {
+      const fixture = serve({ homeLinks: '<a href="/slow">Slow</a>' });
+      const results = await audit(
+        engine,
+        fixture,
+        { configuredPagePaths: ["/agentur"], stopAfterMs: 400 },
+        { "eeat/about-page": { paths: ["/agentur"] } }
+      );
+      const about = first(results, "eeat/about-page");
+      expect(fixture.hits).not.toContain("/agentur");
+      expect(about?.status).toBe("skipped");
+      expect(about?.skipReason).toBe("crawl-stopped");
     });
 
     test("a thin probed about page is info, not missing", async () => {
@@ -355,17 +404,76 @@ for (const engine of ["v1", "v2"] as const) {
       expect(fixture.stored.some((u) => u.endsWith("/agentur"))).toBe(false);
     });
 
-    test("a path the crawl's own scope excludes is not requested", async () => {
+    test("a configured path the crawl's scope excludes is not requested and is not checked, not missing (#2445)", async () => {
+      const paths = ["/agentur", "/policies/privacy-policy"];
+      const options = {
+        "eeat/about-page": { paths: ["/agentur"] },
+        "eeat/privacy-policy": { paths: ["/policies/privacy-policy"] },
+      };
+      // Without the exclusion both fixture pages are found.
+      const open = await audit(
+        engine,
+        serve(),
+        { configuredPagePaths: paths },
+        options
+      );
+      expect(first(open, "eeat/about-page")?.status).toBe("pass");
+      expect(first(open, "eeat/privacy-policy")?.status).toBe("pass");
+
       const fixture = serve();
       const results = await audit(
         engine,
         fixture,
-        { configuredPagePaths: ["/agentur"], exclude: ["/agentur"] },
-        { "eeat/about-page": { paths: ["/agentur"] } }
+        { configuredPagePaths: paths, exclude: paths },
+        options
       );
       expect(fixture.hits).not.toContain("/agentur");
-      expect(first(results, "eeat/about-page")?.message).toBe(
-        "No About page found"
+      expect(fixture.hits).not.toContain("/policies/privacy-policy");
+      for (const [rule, path] of [
+        ["eeat/about-page", "/agentur"],
+        ["eeat/privacy-policy", "/policies/privacy-policy"],
+      ] as const) {
+        const check = first(results, rule);
+        expect(check?.status).toBe("skipped");
+        expect(check?.skipReason).toBe(EXCLUDED_BY_CONFIG_SKIP_REASON);
+        expect(check?.details).toEqual({
+          path,
+          reason: EXCLUDED_BY_CONFIG_SKIP_REASON,
+        });
+      }
+    });
+
+    test("an excluded built-in slug is not checked, not missing, and without the exclusion it is still missing (#2445)", async () => {
+      const candidates = eeatCandidatePaths();
+      expect(candidates).toContain("/about");
+      expect(candidates).toContain("/privacy-policy");
+      const open = await audit(
+        engine,
+        serve(),
+        {
+          eeatCandidatePaths: candidates,
+        },
+        {}
+      );
+      expect(first(open, "eeat/about-page")?.status).toBe("warn");
+      expect(first(open, "eeat/privacy-policy")?.status).toBe("warn");
+
+      const fixture = serve();
+      const results = await audit(
+        engine,
+        fixture,
+        {
+          eeatCandidatePaths: candidates,
+          exclude: ["/about", "/privacy-policy"],
+        },
+        {}
+      );
+      expect(fixture.hits).not.toContain("/about");
+      expect(first(results, "eeat/about-page")?.skipReason).toBe(
+        EXCLUDED_BY_CONFIG_SKIP_REASON
+      );
+      expect(first(results, "eeat/privacy-policy")?.skipReason).toBe(
+        EXCLUDED_BY_CONFIG_SKIP_REASON
       );
     });
 

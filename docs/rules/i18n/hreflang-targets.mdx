@@ -1,6 +1,7 @@
 ---
-title: "hreflang targets: redirects, errors, noindex and missing return links"
-description: "An hreflang link is ignored when its target redirects, errors, is noindex, canonicalises elsewhere or does not link back. squirrel checks each target the crawl fetched."
+title: "Hreflang targets: redirects, errors, noindex, return links"
+sidebarTitle: "hreflang targets: redirects, errors, noindex and missing return links"
+description: "An hreflang link is ignored when its target redirects, errors, is noindex, canonicalizes elsewhere or does not link back. squirrel checks each target."
 ---
 
 ## What this checks
@@ -14,13 +15,13 @@ This is a site rule. It reads the hreflang links collected during the crawl and 
 | `hreflang-to-redirect` | the target answers with a redirect. The finding names the source page, the target and the URL it ends on | warn |
 | `hreflang-to-broken` | the target answers 4xx or 5xx. The finding carries the status code | fail |
 | `hreflang-to-non-indexable` | the target is `noindex` (robots meta tag or `X-Robots-Tag` header), or its canonical is a different URL. The finding gives the reason | warn |
-| `hreflang-no-return-link` | the target has hreflang links and none of them point back at the source page. Each pair is reported once, with both URLs | fail |
+| `hreflang-no-return-link` | the target has hreflang links and none of them point back at the source page, or the target has none and the source links it in a language the source also gives itself (a one-way link between pages of one language). Each pair is reported once, with both URLs | fail |
 
 A set where every page names every other page and itself passes all four.
 
 ## What is not checked
 
-A target the crawl did not fetch is never passed or failed. That includes targets on other hosts the crawl did not visit, pages beyond the page limit, targets that answered with rate limiting or a bot-wall challenge, and non-HTML targets. They are counted in an `hreflang-not-checked` info check with the list. A target with no hreflang links at all is not reported as missing a return link: that case is for the page's own [hreflang](/rules/i18n/hreflang) check.
+A target the crawl did not fetch is never passed or failed. That includes targets on other hosts the crawl did not visit, pages beyond the page limit, targets that answered with rate limiting or a bot-wall challenge, and non-HTML targets. They are counted in an `hreflang-not-checked` info check with the list. A target with no hreflang links at all is not reported as missing a return link unless the link is same-language, as described above. Otherwise that case is for the page's own [hreflang](/rules/i18n/hreflang) check.
 
 Only a link that names the URL a redirect starts from is reported as a redirect. A link that names the final URL a redirect ends on is a link to that final page: it is judged when the crawl fetched that page, and counted as not checked when it did not.
 

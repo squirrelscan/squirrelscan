@@ -1,6 +1,6 @@
 ---
 title: "A bare #organization is one entity per page, not one entity"
-description: "A relative @id resolves against the page it sits on, so the same fragment on forty pages is forty identifiers. The markup validates and the entity still never accumulates."
+description: "A relative @id resolves against its page, so one fragment on forty pages is forty identifiers. The markup validates but the entity never accumulates."
 ---
 
 ## Why relative identifiers do not work
@@ -70,6 +70,20 @@ enable = ["schema/entity-id-format"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `entity-id-format` | Problem |  |
+| `entity-id-format` | Clean | `entity-id-format` |
+| `entity-id-format` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

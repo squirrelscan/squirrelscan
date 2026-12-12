@@ -89,6 +89,21 @@ export function extractMeta(doc: Document): MetaData {
   };
 }
 
+/** Longest `<html lang>` kept; a BCP 47 tag is well under this. */
+const HTML_LANG_MAX_CHARS = 35;
+
+/** The `<html lang>` as a spreadable field, absent when the page declares none (#2460). */
+function htmlLangField(doc: Document): { htmlLang?: string } {
+  let value: string | null | undefined;
+  try {
+    value = doc.documentElement?.getAttribute("lang");
+  } catch {
+    return {};
+  }
+  const lang = value?.trim().slice(0, HTML_LANG_MAX_CHARS);
+  return lang ? { htmlLang: lang } : {};
+}
+
 /** Most hreflang alternates kept per page (#489). Large sets list ~60 locales. */
 export const HREFLANG_ALTERNATES_MAX = 100;
 /** Longest href kept; a longer one is dropped rather than truncated. */
@@ -618,6 +633,7 @@ export function parsePage(
     visibleDateModified: visibleMeta.visibleDateModified,
 
     hreflangAlternates: extractHreflangAlternates(doc, url),
+    ...htmlLangField(doc),
 
     // Present only when the classifier ran, so a parse without one is byte-identical to before.
     ...(classified ? { classification: classified.classification } : {}),

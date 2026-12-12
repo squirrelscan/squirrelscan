@@ -6,7 +6,7 @@ import {
 } from "@squirrelscan/core-contracts";
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlChars } from "@squirrelscan/core-contracts/control-chars";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
 import type { AuditReport, CheckResult } from "../types";
@@ -39,6 +39,7 @@ import {
   fetchFallbacksLine,
   userAgentFallbackLine,
   fullScanHint,
+  creditClampLineAfter,
   scanScopeLine,
   publishedReportNote,
   auditLevelLine,
@@ -89,6 +90,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedDetailLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
@@ -267,6 +269,9 @@ function scanDetailLines(report: AuditReport): string[] {
   if (privateTarget) out.push(privateTarget);
   const hint = fullScanHint(report);
   if (hint) out.push(hint);
+  // #2476: a credit clamp is named even when no partial-scan hint fires.
+  const clampLine = creditClampLineAfter(report, hint);
+  if (clampLine) out.push(clampLine);
   const fallbacks = fetchFallbacksLine(report);
   if (fallbacks) out.push(fallbacks);
   const uaFallback = userAgentFallbackLine(report);
@@ -435,7 +440,7 @@ export function renderText(
       // that class. `unknown` keeps the pre-#1822 paragraph.
       const code = reportFailureReasonCode(report);
       if (report.statusReason) write(report.statusReason);
-      write(AUDIT_FAILURE_NEXT_STEP[code]);
+      write(auditFailureNextStep(code, "second", report.statusReason));
     }
     // Name what was refused, so a missing robots.txt or sitemap reads as
     // "the site would not say" and never as "the site has none".
@@ -562,7 +567,9 @@ export function renderText(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
   // Severity → category → weight (#1536): one global order, so everything you
   // must fix sits above everything you might. Categories are labeled per rule
@@ -614,14 +621,18 @@ export function renderText(
         rule
       );
       for (const group of siteResources.groups) {
-        write(`    ${siteResourceFixLine(group, 5, pathOnly)}`);
+        write(
+          `    ${siteResourceFixLine(group, 5, pathOnly)}${pageShareSuffix(group.pageShare)}`
+        );
       }
       for (const rollup of fixUnits(
         coverage.groups,
         options?.componentRollup !== false
       )) {
         // One actionable line per REPAIR, not per faulty element in a block.
-        write(`    ${fixRollupLine(rollup, 5, pathOnly)}`);
+        write(
+          `    ${fixRollupLine(rollup, 5, pathOnly)}${pageShareSuffix(rollup.pageShare)}`
+        );
       }
       write("");
 
@@ -637,6 +648,11 @@ export function renderText(
         if (check.componentEvidence?.state === "omitted") {
           write(
             `        Component fix evidence unavailable for ${check.componentEvidence.occurrenceCount} occurrence(s): ${componentEvidenceReason(check.componentEvidence.reason)}`
+          );
+        }
+        if (check.siteResourceEvidence?.state === "omitted") {
+          write(
+            `        Resource evidence unavailable for ${check.siteResourceEvidence.occurrenceCount} occurrence(s): ${componentEvidenceReason(check.siteResourceEvidence.reason)}`
           );
         }
 

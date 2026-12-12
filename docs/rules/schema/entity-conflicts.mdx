@@ -36,13 +36,15 @@ One service served under a different URL per locale is not a conflict. A `url` d
 
 - `url` is the only property the entity disagrees on. A differing `name`, `telephone`, legal identifier or any other property means the pages may describe two entities, so every row for that entity is reported.
 - Each `url` value is the address of one of the pages that declare the entity, so it names the page itself and not another site or section. Page addresses are compared without a trailing slash or fragment.
-- Every pair of pages that declare different `url` values list each other as hreflang alternates: reciprocal, in any language, and neither page canonicalises to another URL. A one-way reference is not enough, and `x-default` names no page and never counts.
+- Every pair of pages that declare different `url` values list each other as hreflang alternates: reciprocal in any language, or joined in one direction between pages of one language (the page that lists the other also lists itself in that language), and neither page canonicalises to another URL. A one-way reference across languages is not enough, and `x-default` names no page and never counts.
 - The entity says the same thing about `provider`, `brand`, `publisher`, `creator`, `author`, `worksFor` and `member` on every page that declares it. Each of these may be a reference, a nested object or a bare string. For each one, either it is absent everywhere or every page gives the same value. A provider that differs between two locales, a bare-string provider that reads differently, or one present on some pages only means two services, not one, and blocks the excuse.
 - Every declaring page is known and there are at most 40 of them. A conflict that lists more pages than the map stores, or more than 40 pages, is reported, because a set that large is not provably one entity under localized URLs.
 
 Only those seven predicates are compared. `offers`, `areaServed`, `serviceType`, `isPartOf`, `mainEntityOfPage` and every other property or reference may differ per locale without blocking the excuse. Currency, local offers and the locale's own website are expected to vary.
 
-A verified alias adds nothing to the findings and is counted in `details.localizedUrlAliases` on the check. The same pages without reciprocal hreflang annotations still warn on `url`.
+A verified alias adds nothing to the findings and is counted in `details.localizedUrlAliases` on the check. The same pages without hreflang annotations still warn on `url`.
+
+The rule compares `url`, `name`, `description` and `inLanguage` only between pages whose `<html lang>` has the same primary language. Two entities that share a name on a Norwegian and a Danish page are not reported as one entity. A page without a `lang` attribute is compared with every language.
 
 The entity map itself is built before hreflang is checked, so it still lists the `url` conflict for an aliased entity, and `squirrel entities --problem conflict` and the entity viewer show it even though this rule passes it. The rule is the verdict; the map is the raw record.
 
@@ -88,6 +90,20 @@ enable = ["schema/entity-conflicts"]
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
 For one run without editing the config: `squirrel audit https://nutshop.squirrelscan.com --rule-include schema/entity-conflicts`.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `entity-conflicts` | Problem |  |
+| `entity-conflicts` | Clean | `entity-conflicts` |
+| `entity-conflicts` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

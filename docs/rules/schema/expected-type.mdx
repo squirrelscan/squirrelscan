@@ -1,6 +1,7 @@
 ---
-title: "Expected schema for page type: what each kind of page should declare"
-description: "A page the classifier confidently reads as a product, article, contact or docs page that declares none of the structured data that type should carry. squirrel names the type and the schema to add."
+title: "Expected schema for page type: what each page should declare"
+sidebarTitle: "Expected schema for page type: what each kind of page should declare"
+description: "A page read as a product, article, contact or docs page that declares none of the structured data its type needs. squirrel names the schema to add."
 ---
 
 ## What this rule asks
@@ -115,6 +116,20 @@ enable = ["schema/expected-type"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `expected-type` | Problem |  |
+| `expected-type` | Clean | `expected-type` |
+| `expected-type` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

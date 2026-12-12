@@ -3945,6 +3945,12 @@
    "csp-violations|skipped|CSP violations were not checked: the page was fetched as plain HTML, not rendered in a browser||"
   ]
  },
+ "security/debug-endpoints": {
+  "digest": "119356660417570",
+  "lines": [
+   "debug-endpoints-not-checked|skipped|Debug, config and metrics endpoints not checked: probing is passive. Run with --probe active to check them.|\"not-checked\"|"
+  ]
+ },
  "security/directory-listing": {
   "digest": "210186121472131",
   "lines": [
@@ -3985,6 +3991,12 @@
   "digest": "105676344445776",
   "lines": [
    "form-https|info|No forms detected||"
+  ]
+ },
+ "security/get-state-change": {
+  "digest": "55322850100400",
+  "lines": [
+   "get-state-change|skipped|No form submitted by GET in scope on this page||"
   ]
  },
  "security/graphql-get-mutations": {
@@ -4059,6 +4071,12 @@
    "new-tab-security|info|No external target=\"_blank\" links found||"
   ]
  },
+ "security/next-data-exposure": {
+  "digest": "170510316534770",
+  "lines": [
+   "next-data-exposure|skipped|Probing is passive, so no Next.js data file was requested. Run with --probe active to check pageProps for sensitive data.||"
+  ]
+ },
  "security/open-redirect": {
   "digest": "163295195601176",
   "lines": [
@@ -4093,6 +4111,12 @@
   "digest": "242163993264146",
   "lines": [
    "security-txt|skipped|security.txt not checked: the discovery probe was not sent|\"not-checked\"|"
+  ]
+ },
+ "security/serialized-account-data": {
+  "digest": "40027771618545",
+  "lines": [
+   "serialized-account-data|pass|No serialised account records found in framework data||"
   ]
  },
  "security/sitemap-sensitive-urls": {
@@ -4141,6 +4165,12 @@
   "digest": "21302860716081",
   "lines": [
    "unpaginated-api-unchecked|skipped|Probing is passive, so no API endpoint was probed. Run with --probe active to check for unpaginated API endpoints.||"
+  ]
+ },
+ "security/url-sensitive-params": {
+  "digest": "216985917874707",
+  "lines": [
+   "url-sensitive-params|pass|No sensitive data found in URL query parameters||"
   ]
  },
  "security/version-disclosure": {

@@ -80,6 +80,7 @@ import {
 import { loadAllRules } from "@squirrelscan/rules";
 import {
   configuredPagePaths,
+  eeatCandidatePaths,
   createProbeBudget,
   selectDiscoveryProbes,
 } from "@squirrelscan/rules";
@@ -1553,6 +1554,8 @@ export async function runAudit(
         configuredPagePaths: configuredPagePaths(
           mergedConfig.rule_options as Record<string, unknown>
         ),
+        // #2445: built-in slugs the crawl scope excludes are reported as not checked, not missing.
+        eeatCandidatePaths: eeatCandidatePaths(),
         incremental: incrementalEnabled,
         // Browser-like freshness: skip re-requesting fresh pages (max-age /
         // Expires) across audits. Honored only when incremental; --refresh

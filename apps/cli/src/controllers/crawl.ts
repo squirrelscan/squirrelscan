@@ -4,7 +4,7 @@ import {
   redactUrl,
   redactUrlsInText,
 } from "@squirrelscan/core-contracts/seed-redirect";
-import { configuredPagePaths } from "@squirrelscan/rules";
+import { configuredPagePaths, eeatCandidatePaths } from "@squirrelscan/rules";
 import { customUserAgent } from "@squirrelscan/utils/headers";
 import { Effect, Stream } from "effect";
 
@@ -304,6 +304,8 @@ export async function runCrawl(
             configuredPagePaths: configuredPagePaths(
               config.rule_options as Record<string, unknown>
             ),
+            // #2445: built-in slugs the crawl scope excludes are reported as not checked, not missing.
+            eeatCandidatePaths: eeatCandidatePaths(),
             incremental: !options.refresh, // default true unless --refresh
             include: config.crawler.include,
             exclude: config.crawler.exclude,

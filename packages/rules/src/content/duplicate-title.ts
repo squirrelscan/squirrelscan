@@ -6,6 +6,11 @@ import { crawledPageKeys, redirectedAway } from "@squirrelscan/utils/url";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
+import {
+  canonicalTargetId,
+  canonicalizedAway,
+  canonicalizedAwayUrls,
+} from "../shared/canonical-consolidated";
 import { excludesNoindexPage, skipsNoindexPages } from "../shared/noindex";
 import { RegionVariantIndex } from "../shared/region-variants";
 
@@ -66,6 +71,7 @@ function buildCheck(
 // re-deriving the lowercase/trim key exactly as the legacy path does. Keeps only
 // bounded scalars resident — no parsed pages. Noindex pages are left out of both
 // paths (pub#457): a title that never appears in search cannot compete there.
+// Pages canonicalised to another crawled page are left out of both paths (#2452).
 // Reciprocal same-language hreflang variants count as one page on both paths
 // (#489), read from the same parser-extracted alternates.
 async function runViaSiteQuery(
@@ -79,14 +85,27 @@ async function runViaSiteQuery(
   }
 
   const titleToUrls = new Map<string, string[]>();
+  // Pages naming another URL as canonical, resolved against the crawl below (#2452).
+  const canonicalTargets = new Map<string, string>();
   for await (const row of siteQuery.pagesMatching(() => true)) {
     if (skipNoindex && row.robotsNoindex) continue;
     const title = row.title?.trim().toLowerCase();
     if (!title) continue;
 
+    const target = canonicalTargetId(row.normalizedUrl, row.canonical);
+    if (target !== null) canonicalTargets.set(row.normalizedUrl, target);
     const urls = titleToUrls.get(title) || [];
     urls.push(row.normalizedUrl);
     titleToUrls.set(title, urls);
+  }
+  const consolidated = await canonicalizedAwayUrls(siteQuery, canonicalTargets);
+  if (consolidated.size > 0) {
+    for (const [key, urls] of titleToUrls) {
+      titleToUrls.set(
+        key,
+        urls.filter((u) => !consolidated.has(u))
+      );
+    }
   }
 
   const duplicates = findDuplicates(titleToUrls);
@@ -112,6 +131,16 @@ export const duplicateTitleRule: Rule = {
     findingScope: "resource",
     severity: "warning",
     weight: 6,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "duplicate-title", outcome: "problem" },
+      {
+        name: "duplicate-title",
+        outcome: "clean",
+        clears: ["duplicate-title"],
+      },
+      { name: "duplicate-title", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult | Promise<RuleResult> {
@@ -134,6 +163,9 @@ export const duplicateTitleRule: Rule = {
     for (const page of pages) {
       if (excludesNoindexPage(ctx.site, page.parsed, page.headers)) continue;
       if (redirectedAway(page.url, page.finalUrl, crawled)) continue;
+      if (canonicalizedAway(page.url, page.parsed.meta.canonical, crawled)) {
+        continue;
+      }
       const title = page.parsed.meta.title?.trim().toLowerCase();
       if (!title) continue;
 

@@ -1,5 +1,6 @@
 ---
-title: "Install"
+title: "How to install the squirrelscan CLI"
+sidebarTitle: "Install"
 icon: "download"
 description: "Every way to install the squirrelscan CLI, what the installer does to your machine, and how to verify, update or remove it."
 ---
@@ -53,7 +54,7 @@ Then audit a site: `squirrel audit https://your-site.com`. The [Quickstart](/qui
 <Tip>Run `squirrel` on its own any time to see every command and a quick start.</Tip>
 
 <Note>
-**Alpine / musl Linux:** the binary needs the `libstdc++` runtime library. The installer adds it automatically when run as root; otherwise install it first with `apk add libstdc++` (or `sudo apk add libstdc++`).
+**Alpine / musl Linux:** the binary needs the `libstdc++` runtime library. The installer adds it automatically when run as root or as a non-root user with passwordless sudo (`sudo -n apk`); otherwise install it first with `apk add libstdc++` (or `sudo apk add libstdc++`).
 </Note>
 
 ## Install options

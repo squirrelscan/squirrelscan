@@ -5,7 +5,7 @@ import {
   type ReportBranding,
 } from "@squirrelscan/core-contracts";
 import { isAuditFailed } from "@squirrelscan/core-contracts";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
 import type { AuditReport } from "../types";
@@ -41,6 +41,7 @@ import {
   fetchFallbacksLine,
   userAgentFallbackLine,
   fullScanHint,
+  creditClampLineAfter,
   scanScopeLine,
   publishedReportNote,
   auditLevelLine,
@@ -83,6 +84,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedDetailLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
@@ -301,6 +303,9 @@ function scanDetailLines(report: AuditReport): string[] {
   if (privateTarget) out.push(privateTarget);
   const hint = fullScanHint(report);
   if (hint) out.push(hint);
+  // #2476: a credit clamp is named even when no partial-scan hint fires.
+  const clampLine = creditClampLineAfter(report, hint);
+  if (clampLine) out.push(clampLine);
   const fallbacks = fetchFallbacksLine(report);
   if (fallbacks) out.push(fallbacks);
   const uaFallback = userAgentFallbackLine(report);
@@ -506,7 +511,7 @@ export function renderMarkdown(
         lines.push(escapeMarkdownInline(report.statusReason));
         lines.push("");
       }
-      lines.push(AUDIT_FAILURE_NEXT_STEP[code]);
+      lines.push(auditFailureNextStep(code, "second", report.statusReason));
     }
     // Name what was refused, so a missing robots.txt or sitemap reads as
     // "the site would not say" and never as "the site has none".
@@ -676,7 +681,9 @@ export function renderMarkdown(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
 
   if (categoryIssues.length > 0) {
@@ -758,7 +765,7 @@ export function renderMarkdown(
       );
       for (const group of siteResources.groups) {
         lines.push(
-          `**${escapeMarkdownText(siteResourceFixLine(group, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/"))}**`
+          `**${escapeMarkdownText(siteResourceFixLine(group, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/") + pageShareSuffix(group.pageShare))}**`
         );
         lines.push("");
       }
@@ -768,7 +775,7 @@ export function renderMarkdown(
       )) {
         // One actionable line per REPAIR, not per faulty element in a block.
         lines.push(
-          `**${escapeMarkdownText(fixRollupLine(rollup, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/"))}**`
+          `**${escapeMarkdownText(fixRollupLine(rollup, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/") + pageShareSuffix(rollup.pageShare))}**`
         );
         lines.push("");
       }

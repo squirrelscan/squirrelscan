@@ -1,7 +1,8 @@
 ---
-title: "Output Configuration"
+title: "Output configuration: [output] options in squirrel.toml"
+sidebarTitle: "Output Configuration"
 icon: "file-output"
-description: "Configure audit report format and output destinations"
+description: "Configure the audit report format and where reports are saved with the [output] section of squirrel.toml, and its options."
 ---
 
 The `[output]` section controls how squirrelscan formats and saves audit reports.
@@ -704,6 +705,10 @@ Schema `1.29` adds the top-level `userAgentFallback` (`{ userAgent }`). It is pr
 
 Schema `1.30` adds two optional fields to `meta.coverage` on a smart audit, so a consumer can decide whether an issue can resolve after a partial re-audit. `findings.rows` has one row per rule check that held open findings going into the run: `ruleId`, `checkName`, `pagesHeld` (pages with an open finding of that check), `pagesRechecked` (of those, pages this run looked at again, whether the finding was re-observed or resolved) and `pagesCarried` (the rest, left carried from an earlier audit). Rows are ordered by `pagesCarried`, most first, and cut at 100 with `findings.truncated` set. `requested` appears when the caller named the pages to check: `pages` (how many), `rechecked` (how many of them this run re-observed), `urls` (listed, cut at 100, with `urlsTruncated` set). Both carry counts only. The report applies no threshold: how many pages must be re-checked before an issue may resolve is the consumer's decision. `findings` is absent on a first audit, when no open findings entered the run.
 
+Schema `1.31` adds the top-level `seedTwin` (`fromHost`, `toHost`, `status`, `provider`, `signal`, `reason`). It is present only when the host you asked for served a bot challenge and the crawl re-seeded from its `www` or apex twin; see [the www or apex twin](/guides/failed-audits#blocked-by-waf). It is absent otherwise.
+
+Schema `1.32` adds `pageShare` to every fix-once unit on an issue: each entry of `componentFixGroups`, `componentFixRollups` and `siteResourceFixGroups`. It has `share` (the unit's `affectedPageCount` divided by the crawled pages, from 0 to 1), `crawledPages` (the `meta.totalPages` it is a share of) and `label`: `site-wide` (90% or more of the crawled pages), `template` (50 to 89%), `some pages` (less than 50%) or `single page` (one page, whatever the share). The text, markdown, HTML and LLM reports print the same `label` at the end of each fix-once line, never the ratio. `pageShare` is a label only: it never changes which issues exist or the health score. It is absent when the report has no page count. The stored report's rule `meta` also carries an optional `findingScope` (`page` or `resource`) when the rule declares it. It is additive metadata: a rule declared `page` is never merged into a fix-once unit.
+
 Schema `1.22` adds optional `observation` metadata to issue checks. It records the evidence `mode`, whether the check was `applicable`, and any `uncertainty` that qualifies the result. `1.23` added the top-level `reportBody`, present only when a very large crawl got a sampled report body (see [large crawls](/cli/audit#large-crawls)).
 
 **Skipped checks:** `skippedChecks` lists checks a rule could not finish evaluating, so an absence of issues on those pages does not mean they are clean. It appears only when at least one check was skipped. Skipped checks are never part of `issues`, and do not count toward `passed`, `warnings`, `failed` or the score.
@@ -733,7 +738,7 @@ A rule that did not give a verdict on a page is one of these, and `outcome` on `
 |-----------|---------|------------------------|
 | `ran` | The check ran and said something: a pass, a warning, a failure or a note. Never on a skipped entry | none |
 | `not_applicable` | There was nothing for the check to look at (a `noindex` page, a contact page, no images). Clean, not a gap | `noindex`, `page-type`, `not-applicable`, and any free-text reason |
-| `coverage_gap` | The check did not look at all of what it should have, so no finding proves nothing | `scan-truncated`, `unread-page`, `tls-certificate-not-checked`, `external-links-not-checked`, `external-links-over-cap`, `external-links-out-of-time`, `link-targets-not-fetched`, `analyze-offline` (`squirrel analyze` makes no live request, so `security/http-to-https` is not probed), the five `discovery-probe-*` reasons below, and a crawl stopped at its page cap |
+| `coverage_gap` | The check did not look at all of what it should have, so no finding proves nothing | `scan-truncated`, `unread-page`, `tls-certificate-not-checked`, `external-links-not-checked`, `external-links-over-cap`, `external-links-out-of-time`, `link-targets-not-fetched`, `analyze-offline` (`squirrel analyze` makes no live request, so `security/http-to-https` is not probed), `excluded-by-config` (an E-E-A-T candidate path that `[crawler] exclude` or `include` refuses), `crawl-stopped` (a configured E-E-A-T path the crawl never requested because it was stopped by `--max-duration` or a manual stop; the page limit does not cause it), the five `discovery-probe-*` reasons below, and a crawl stopped at its page cap |
 | `timed_out` | The rule ran past its time budget | `rule-timed-out` |
 | `errored` | The rule hit an internal squirrelscan error: a defect in squirrel, not a problem with your pages | `rule-timed-out` with `details.errored`, listed as `rule-errored` in `skippedChecks` |
 | `disabled` | It was left out on purpose: a waived page, a private target the run never probes | `ignored`, `private-target` |
