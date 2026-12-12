@@ -491,10 +491,11 @@ export function projectEntityMap(
 
   let budget = Math.min(sampled.length, limits.maxNodes);
   let result = project(select(budget), map, limits, reason, groups);
-  // The page index has its own budget (`maxPageIndexBytes`) inside `maxBytes`,
-  // so the graph is measured out of the rest: otherwise a large crawl would pay
-  // for its index by losing nodes (#2117).
-  const graphLimit = limits.maxBytes - (limits.maxPageIndexBytes ?? 0);
+  // The graph is sized against `maxBytes` minus the index's reserved floor
+  // (`pageIndexBudget`), so a large crawl never pays for its index by losing
+  // nodes (#2117). Once the graph is sized, the index gets whatever remains
+  // (up to `maxPageIndexBytes`), so a small graph does not starve it (#2433).
+  const graphLimit = limits.maxBytes - (pageIndexBudget(limits) ?? 0);
   const graphSize = (r: EntityMap): number =>
     JSON.stringify(r).length -
     (r.pages.length === 0 ? 0 : JSON.stringify(r.pages).length - 2);
@@ -512,7 +513,33 @@ export function projectEntityMap(
     result = project(select(budget), map, limits, reason, groups);
     size = graphSize(result);
   }
+  const floor = pageIndexBudget(limits);
+  if (floor !== undefined && limits.maxPageIndexBytes !== undefined) {
+    const remaining = Math.min(
+      limits.maxPageIndexBytes,
+      limits.maxBytes - size
+    );
+    if (remaining > floor)
+      result = project(select(budget), map, limits, reason, groups, remaining);
+  }
   return result;
+}
+
+/**
+ * The share of `maxBytes` reserved for the page index while the graph is sized,
+ * so a tighter cap (the publish capper's 131,072) is not eaten by a fixed
+ * 128,000 index (#2433). A floor, not a ceiling: once the graph is sized the
+ * index takes whatever remains, up to `maxPageIndexBytes`. The share equals the
+ * default limits' ratio (128,000 of 640,000).
+ */
+const PAGE_INDEX_MAX_SHARE = 0.2;
+
+function pageIndexBudget(limits: EntityMapLimits): number | undefined {
+  if (limits.maxPageIndexBytes === undefined) return undefined;
+  return Math.min(
+    limits.maxPageIndexBytes,
+    Math.floor(limits.maxBytes * PAGE_INDEX_MAX_SHARE)
+  );
 }
 
 /** The publish body. The smallest copy: stored, not read. */
@@ -536,7 +563,8 @@ function project(
   map: EntityMap,
   limits: EntityMapLimits,
   reason: EntityMapTruncation["reason"],
-  groups: NodeGroups | null = null
+  groups: NodeGroups | null = null,
+  indexBudget: number | undefined = pageIndexBudget(limits)
 ): EntityMap {
   // Sample order, before the nodes are sorted for output: it ranks the edges.
   const rank = new Map(selected.map((node, index) => [node.key, index]));
@@ -546,7 +574,7 @@ function project(
   const edges = edgesFor(map.edges, rank, limits).map((edge) =>
     clampEdge(edge, limits)
   );
-  const index = projectPageIndex(map, selected, limits);
+  const index = projectPageIndex(map, selected, limits, indexBudget);
   return {
     ...map,
     site: clampString(map.site, limits),
@@ -580,9 +608,9 @@ function project(
 function projectPageIndex(
   map: EntityMap,
   kept: EntityMapNode[],
-  limits: EntityMapLimits
+  limits: EntityMapLimits,
+  budget: number | undefined
 ): { pages: EntityMapPage[]; truncated: boolean } {
-  const budget = limits.maxPageIndexBytes;
   if (budget === undefined || map.pages.length === 0)
     return { pages: [], truncated: false };
 

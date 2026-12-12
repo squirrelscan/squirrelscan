@@ -2,6 +2,7 @@
 // a hard size gate. What it drops, and what it must never drop, is the contract
 // with the cloud side.
 
+import { REPORT_CAPS } from "@squirrelscan/core-contracts";
 import {
   ENTITY_MAP_FORMAT,
   ENTITY_MAP_PUBLISH_LIMITS,
@@ -1124,6 +1125,63 @@ describe("publish page index", () => {
         ENTITY_MAP_PUBLISH_LIMITS.maxPageIndexBytes
     );
   });
+
+  test("a map that fits the publish capper's byte cap publishes whole (#2433)", () => {
+    const pageCount = 25;
+    const nodes: EntityMapNode[] = [];
+    const edges: EntityMapEdge[] = [];
+    for (let p = 0; p < pageCount; p += 1) {
+      for (let e = 0; e < 3; e += 1) nodes.push(node(`p${p}-e${e}`, 2));
+      edges.push(edge(`p${p}-e0`, `p${p}-e1`), edge(`p${p}-e1`, `p${p}-e2`));
+    }
+    const m = map(nodes, edges, pageCount);
+    m.pages = m.pages.map((page, p) => ({
+      ...page,
+      declares: [0, 1, 2].map((e) => `p${p}-e${e}`).sort(),
+    }));
+    expect(JSON.stringify(m).length).toBeLessThan(
+      REPORT_CAPS.entityMapMaxBytes
+    );
+
+    const slim = projectEntityMap(
+      m,
+      { ...SAMPLING_PUBLISH_LIMITS, maxBytes: REPORT_CAPS.entityMapMaxBytes },
+      "publish"
+    );
+    expect(slim.nodes).toHaveLength(nodes.length);
+    expect(slim.edges).toHaveLength(edges.length);
+    expect(slim.truncated?.pagesTruncated).toBeUndefined();
+  });
+
+  test.each([
+    [200, 3, 6],
+    [500, 3, 6],
+    [1_000, 1, 1],
+  ])(
+    "graph and a complete index both fit at %i pages, summarize on (#2433)",
+    (pageCount, keysPerPage, urlDepth) => {
+      const nodes: EntityMapNode[] = [];
+      for (let k = 0; k < 40; k += 1) nodes.push(node(`k${k}`, k + 1));
+      const m = map(nodes, [], pageCount);
+      m.pages = m.pages.map((_page, p) => ({
+        url: `https://example.com/${"s/".repeat(urlDepth - 1)}${p}`,
+        declares: [0, 1, 2, 3, 4, 5]
+          .slice(0, keysPerPage)
+          .map((k) => `k${(k + p) % 40}`)
+          .sort(),
+      }));
+      const limits = {
+        ...ENTITY_MAP_PUBLISH_LIMITS,
+        maxBytes: REPORT_CAPS.entityMapMaxBytes,
+      };
+      expect(limits.summarize).toBeDefined();
+      const slim = projectEntityMap(m, limits, "publish");
+      expect(slim.pages).toHaveLength(pageCount);
+      expect(slim.truncated?.pagesTruncated).toBeUndefined();
+      expect(slim.nodes.length).toBeGreaterThan(0);
+      expect(JSON.stringify(slim).length).toBeLessThanOrEqual(131_072);
+    }
+  );
 
   test("drops trailing page records when the urls alone are over budget", () => {
     const slim = slimEntityMapForPublish(indexed(8_000, 1));
