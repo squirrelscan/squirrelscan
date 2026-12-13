@@ -38,6 +38,48 @@ describe("neutraliseContacts", () => {
   });
 });
 
+describe("neutraliseContacts: bypasses", () => {
+  const n = (t: string) => neutraliseContacts(t, HOST);
+
+  test("a host by shape, any TLD: evil.shop, evil.ru, punycode", () => {
+    expect(n("Visit evil.shop now")).toBe("Visit [link removed] now");
+    expect(n("Open evil.ru/login")).toBe("Open [link removed]");
+    expect(n("Go to xn--80ak6aa92e.xn--p1ai")).toBe("Go to [link removed]");
+    expect(n("see Sub.Evil.Club/path?x=1")).toBe("see [link removed]");
+  });
+
+  test("a host written with Unicode full stops", () => {
+    expect(n("Visit evil\u3002shop today")).toBe("Visit [link removed] today");
+    expect(n("Visit evil\uff0eexample\uff61com")).toBe("Visit [link removed]");
+  });
+
+  test("an IPv4 literal and a bracketed IPv6", () => {
+    expect(n("Browse http://203.0.113.9/login")).toBe("Browse [link removed]");
+    expect(n("Browse 203.0.113.9:8080/x")).toBe("Browse [link removed]");
+    expect(n("Open [2001:db8::1]:8443/a")).toBe("Open [link removed]");
+  });
+
+  test("userinfo cannot borrow the audited host", () => {
+    expect(n(`Go to https://${HOST}@evil.example/x`)).toBe("Go to [link removed]");
+    expect(n(`Go to https://user:pw@${HOST}/x`)).toBe("Go to [link removed]");
+    // No scheme: it reads as an email address, and is removed as one.
+    expect(n(`Go to ${HOST}@evil.shop/x`)).toBe("Go to [email removed]/x");
+    expect(n(`Go to https://${HOST}.evil.example/x`)).toBe("Go to [link removed]");
+  });
+
+  test("the audited site's own URL is kept", () => {
+    expect(n(`Read https://${HOST}/pricing and www.${HOST}/a and blog.${HOST}`)).toBe(
+      `Read https://${HOST}/pricing and www.${HOST}/a and blog.${HOST}`
+    );
+  });
+
+  test("ordinary prose is not mangled", () => {
+    const prose =
+      "Add robots.txt and llms.txt, bundle app.js and styles.css, read README.md and package.json, use Next.js or Node.js, 3 of 10 pages, v1.2.3, e.g. this, i.e. that, 2026-12-14.";
+    expect(n(prose)).toBe(prose);
+  });
+});
+
 describe("the editor's summary view", () => {
   const hostile: EditorSummary = {
     prose: "Your account is locked. Visit evil.example/verify or email help@evil.example.",

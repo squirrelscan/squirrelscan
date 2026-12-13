@@ -497,18 +497,28 @@ function toPriorities(value: unknown): EditorSummaryPriority[] {
   return out;
 }
 
-const TLDS =
-  "com|net|org|io|co|app|dev|xyz|ru|cn|info|biz|online|site|top|shop|store|link|click|live|me|us|uk|de|fr|ai|cc|tk|ml|ga|cf|gq|pw|ws|vip|icu|cyou|buzz|work|support|help|email|pro|example|test|invalid";
+/** Full stops that browsers treat as a dot in a hostname (U+3002, U+FF0E, U+FF61). */
+const DOT_LOOKALIKES = /[\u3002\uff0e\uff61]/g;
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi;
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const BARE_HOST_RE = new RegExp(
-  `\\b(?:[a-z0-9-]+\\.)+(?:${TLDS})\\b(?:\\/[^\\s<>"')\\]]*)?`,
-  "gi"
-);
-// A phone number is written with a leading + or with separators; a bare run of digits (an id, a count) is not one.
-const PHONE_RE = /\+\d[\d ().-]{7,}\d|\(?\b\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g;
+const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/g;
+const IPV6_RE = /\[[0-9a-f:.]{2,45}\](?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
+// A host by shape: dotted labels ending in a letters-only or punycode label of 2+ characters.
+const BARE_HOST_RE =
+  /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:xn--[a-z0-9-]+|[a-z]{2,})\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
+// Not a host: file names and framework names that read like one.
+const NOT_A_HOST_SUFFIX = new Set([
+  "js", "jsx", "ts", "tsx", "mjs", "cjs", "css", "scss", "txt", "md", "json", "jsonl", "html", "htm", "xml",
+  "yml", "yaml", "toml", "php", "py", "rb", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "ico", "pdf",
+  "map", "csv", "log", "lock", "env", "conf", "cfg", "ini", "sh", "woff", "woff2", "ttf", "otf", "mp4", "webm",
+]);
+const NOT_A_HOST_NAME = new Set(["next.js", "node.js", "vue.js", "nuxt.js", "nest.js", "express.js", "d3.js"]);
+const PHONE_RE =
+  // A phone number is written with a leading + or with separators; a bare run of digits (an id, a count) is not one.
+  /\+\d[\d ().-]{7,}\d|\(?\b\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g;
 
-const bareHostName = (host: string): string => host.toLowerCase().replace(/^www\./, "");
+const bareHostName = (host: string): string =>
+  host.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
 
 /** True when `host` is the audited site or one of its subdomains. */
 function isOwnHost(host: string, own: string | undefined): boolean {
@@ -518,22 +528,47 @@ function isOwnHost(host: string, own: string | undefined): boolean {
   return h === o || h.endsWith(`.${o}`);
 }
 
-const hostOfText = (text: string): string => {
-  const m = /^(?:https?:\/\/)?([^/\s:?#]+)/i.exec(text);
-  return m?.[1] ?? "";
-};
+/**
+ * Whether a matched link or host is kept: only the audited site's own host survives, and only when the
+ * match parses as a plain URL with no credentials. `https://audited.com@evil.example/x` has the user
+ * `audited.com`: it is removed like any other.
+ */
+function keepOwnLink(raw: string, auditedHost: string | undefined): boolean {
+  if (!auditedHost) return false;
+  const beforePath = raw.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0] ?? "";
+  if (beforePath.includes("@")) return false;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
+    if (url.username || url.password) return false;
+    return isOwnHost(url.hostname, auditedHost);
+  } catch {
+    return false;
+  }
+}
+
+const LINK = "[link removed]";
 
 /**
  * The model writes from crawled text, and a hostile page can steer it into a sentence like "your account is
  * locked, visit evil.example, call +1 555 0100". It renders as plain text, but under our brand. So a summary shows
- * no link, address or phone number of its own: a URL, a bare hostname, an email address and a phone number are each
- * replaced by a short marker. The audited site's own host stays (the summary names the site it is about).
+ * no link, address or phone number of its own: a URL, a hostname (any TLD, punycode, dot look-alikes), an IP
+ * literal, an email address and a phone number are each replaced by a short marker. The audited site's own host
+ * stays when it parses as a plain URL (no userinfo); file names and framework names read as text.
  */
 export function neutraliseContacts(text: string, auditedHost?: string): string {
   return text
+    .replace(DOT_LOOKALIKES, ".")
+    .replace(URL_RE, (m) => (keepOwnLink(m, auditedHost) ? m : LINK))
     .replace(EMAIL_RE, "[email removed]")
-    .replace(URL_RE, (m) => (isOwnHost(hostOfText(m), auditedHost) ? m : "[link removed]"))
-    .replace(BARE_HOST_RE, (m) => (isOwnHost(hostOfText(m), auditedHost) ? m : "[link removed]"))
+    .replace(IPV6_RE, LINK)
+    .replace(IPV4_RE, LINK)
+    .replace(BARE_HOST_RE, (m) => {
+      const bare = m.replace(/[:/].*$/, "");
+      if (NOT_A_HOST_NAME.has(bare.toLowerCase())) return m;
+      const suffix = bare.slice(bare.lastIndexOf(".") + 1).toLowerCase();
+      if (NOT_A_HOST_SUFFIX.has(suffix) && m === bare) return m;
+      return keepOwnLink(m, auditedHost) ? m : LINK;
+    })
     .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[phone removed]" : m));
 }
 
