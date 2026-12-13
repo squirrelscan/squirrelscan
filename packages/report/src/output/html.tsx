@@ -156,6 +156,7 @@ import { count, discoveredPages } from "../top-line";
 import {
   buildTopSection,
   EFFORT_LABEL,
+  linkRuleSegments,
   coverageFootnote,
   type CategoryRowData,
   type NotApplicableRowData,
@@ -362,25 +363,15 @@ function LinkedRules({
   text: string;
   rules: ReadonlyArray<{ id: string; name: string }>;
 }) {
-  const names = rules
-    .filter((r) => r.name.length >= 4)
-    .sort((a, b) => b.name.length - a.name.length);
-  if (names.length === 0) return <>{text}</>;
-  const escaped = names.map((r) =>
-    r.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  );
-  const re = new RegExp(`(?<![\\w-])(${escaped.join("|")})(?![\\w-])`, "g");
-  const byName = new Map(names.map((r) => [r.name, r.id]));
-  const parts = text.split(re);
   return (
     <>
-      {parts.map((part, i) =>
-        i % 2 === 1 && byName.has(part) ? (
-          <a key={i} href={`#rule-${byName.get(part)}`} className="lnk">
-            {part}
+      {linkRuleSegments(text, rules).map((seg, i) =>
+        seg.ruleId ? (
+          <a key={i} href={`#rule-${seg.ruleId}`} className="lnk">
+            {seg.text}
           </a>
         ) : (
-          <React.Fragment key={i}>{part}</React.Fragment>
+          <React.Fragment key={i}>{seg.text}</React.Fragment>
         )
       )}
     </>

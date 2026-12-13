@@ -369,6 +369,7 @@ export {
   coverageFootnote,
   COVERAGE_SENTENCE,
   EFFORT_LABEL,
+  linkRuleSegments,
   type CategoryRowData,
   type NotApplicableRowData,
   type TopListItem,

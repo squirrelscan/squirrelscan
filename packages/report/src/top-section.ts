@@ -271,3 +271,26 @@ export const EFFORT_LABEL: Record<
   moderate: "Medium effort",
   significant: "Big fix",
 };
+
+/**
+ * A text split at the rule names it mentions: a segment with a `ruleId` is a name that has a finding to link to
+ * (longest names first, whole words only); the rest is plain text. The HTML page and the dashboard both link with it.
+ */
+export function linkRuleSegments(
+  text: string,
+  rules: ReadonlyArray<{ id: string; name: string }>
+): Array<{ text: string; ruleId?: string }> {
+  const names = rules
+    .filter((r) => r.name.length >= 4)
+    .sort((a, b) => b.name.length - a.name.length);
+  if (names.length === 0) return [{ text }];
+  const escaped = names.map((r) =>
+    r.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  );
+  const re = new RegExp(`(?<![\\w-])(${escaped.join("|")})(?![\\w-])`, "g");
+  const byName = new Map(names.map((r) => [r.name, r.id]));
+  return text.split(re).map((part, i) => {
+    const ruleId = i % 2 === 1 ? byName.get(part) : undefined;
+    return ruleId ? { text: part, ruleId } : { text: part };
+  });
+}

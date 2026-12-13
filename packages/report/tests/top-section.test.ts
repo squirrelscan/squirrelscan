@@ -6,6 +6,7 @@ import {
   buildTopSection,
   coverageFootnote,
   EFFORT_LABEL,
+  linkRuleSegments,
   type TopSectionIssue,
 } from "../src/top-section";
 
@@ -199,5 +200,26 @@ describe("coverageFootnote", () => {
       moderate: "Medium effort",
       significant: "Big fix",
     });
+  });
+});
+
+describe("linkRuleSegments", () => {
+  test("links whole rule names, longest first, and leaves the rest plain", () => {
+    const rules = [
+      { id: "a/name", name: "Name" },
+      { id: "a/button-name", name: "Button Name" },
+    ];
+    expect(
+      linkRuleSegments("Fix Button Name and Name, not Namesake.", rules)
+    ).toEqual([
+      { text: "Fix " },
+      { text: "Button Name", ruleId: "a/button-name" },
+      { text: " and " },
+      { text: "Name", ruleId: "a/name" },
+      { text: ", not Namesake." },
+    ]);
+    expect(linkRuleSegments("nothing here", [])).toEqual([
+      { text: "nothing here" },
+    ]);
   });
 });
