@@ -171,6 +171,7 @@ export {
 // Scoring
 export {
   getScoreGrade,
+  getScoreInkColor,
   getScoreColor,
   getGroupColor,
   GROUP_COLORS,
