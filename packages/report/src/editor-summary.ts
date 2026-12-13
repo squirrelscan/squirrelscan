@@ -22,6 +22,7 @@ import type {
   EditorSummaryTechnologyInput,
   SiteMetadata,
 } from "@squirrelscan/core-contracts";
+
 import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 import {
   REPORT_LIMITS,
@@ -498,78 +499,173 @@ function toPriorities(value: unknown): EditorSummaryPriority[] {
 }
 
 /** Full stops that browsers treat as a dot in a hostname (U+3002, U+FF0E, U+FF61). */
-const DOT_LOOKALIKES = /[\u3002\uff0e\uff61]/g;
-const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi;
-const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const DOT_LOOKALIKES = /[。．｡]/g;
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"')\]]+/giu;
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu;
 const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/g;
 const IPV6_RE = /\[[0-9a-f:.]{2,45}\](?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
-// A host by shape: dotted labels ending in a letters-only or punycode label of 2+ characters.
+// A host by shape, in any script: dotted labels ending in a letters-only or punycode label of 2+ characters.
 const BARE_HOST_RE =
-  /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:xn--[a-z0-9-]+|[a-z]{2,})\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
-// Not a host: file names and framework names that read like one.
-const NOT_A_HOST_SUFFIX = new Set([
-  "js", "jsx", "ts", "tsx", "mjs", "cjs", "css", "scss", "txt", "md", "json", "jsonl", "html", "htm", "xml",
-  "yml", "yaml", "toml", "php", "py", "rb", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "ico", "pdf",
-  "map", "csv", "log", "lock", "env", "conf", "cfg", "ini", "sh", "woff", "woff2", "ttf", "otf", "mp4", "webm",
+  /(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[a-z0-9-]+|\p{L}{2,})(?![\p{L}\p{N}-])(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/giu;
+/**
+ * Extensions that are not top-level domains, so `app.js` or `styles.css` read as file names. Every real TLD is
+ * left out on purpose (md, py, sh, log, zip, mov, ...): `evil.md` is a host.
+ */
+const FILE_EXTENSIONS = new Set([
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "css",
+  "scss",
+  "txt",
+  "json",
+  "jsonl",
+  "html",
+  "htm",
+  "xml",
+  "yml",
+  "yaml",
+  "toml",
+  "php",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "svg",
+  "webp",
+  "avif",
+  "ico",
+  "pdf",
+  "csv",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "mp4",
+  "webm",
+  "map",
+  "lock",
+  "env",
+  "conf",
+  "cfg",
+  "ini",
 ]);
-const NOT_A_HOST_NAME = new Set(["next.js", "node.js", "vue.js", "nuxt.js", "nest.js", "express.js", "d3.js"]);
+/** Whole file names that summaries use and that end in a real TLD (md) or a bare name. */
+const KNOWN_FILES = new Set([
+  "robots.txt",
+  "llms.txt",
+  "llms-full.txt",
+  "ads.txt",
+  "security.txt",
+  "humans.txt",
+  "sitemap.xml",
+  "package.json",
+  "tsconfig.json",
+  "composer.json",
+  "manifest.json",
+  "favicon.ico",
+  "index.html",
+  "readme.md",
+  "agents.md",
+  "claude.md",
+  "changelog.md",
+  "license.md",
+  "contributing.md",
+  "wp-config.php",
+]);
+const NOT_A_HOST_NAME = new Set([
+  "next.js",
+  "node.js",
+  "vue.js",
+  "nuxt.js",
+  "nest.js",
+  "express.js",
+  "d3.js",
+]);
 const PHONE_RE =
   // A phone number is written with a leading + or with separators; a bare run of digits (an id, a count) is not one.
   /\+\d[\d ().-]{7,}\d|\(?\b\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g;
 
-const bareHostName = (host: string): string =>
-  host.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
-
-/** True when `host` is the audited site or one of its subdomains. */
-function isOwnHost(host: string, own: string | undefined): boolean {
-  if (!own) return false;
-  const h = bareHostName(host);
-  const o = bareHostName(own);
-  return h === o || h.endsWith(`.${o}`);
+/** A hostname in its canonical (punycode, lowercase, no trailing dot) form, or null when it does not parse. */
+function canonicalHost(host: string): string | null {
+  try {
+    return new URL(`http://${host}`).hostname
+      .replace(/\.$/, "")
+      .replace(/^www\./, "");
+  } catch {
+    return null;
+  }
 }
 
-/**
- * Whether a matched link or host is kept: only the audited site's own host survives, and only when the
- * match parses as a plain URL with no credentials. `https://audited.com@evil.example/x` has the user
- * `audited.com`: it is removed like any other.
- */
-function keepOwnLink(raw: string, auditedHost: string | undefined): boolean {
-  if (!auditedHost) return false;
-  const beforePath = raw.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0] ?? "";
-  if (beforePath.includes("@")) return false;
-  try {
-    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
-    if (url.username || url.password) return false;
-    return isOwnHost(url.hostname, auditedHost);
-  } catch {
-    return false;
-  }
+/** True when `host` is the audited site or one of its subdomains, compared in punycode. */
+function isOwnHost(host: string, own: string | undefined): boolean {
+  const o = own ? canonicalHost(own) : null;
+  const h = canonicalHost(host);
+  return !!o && !!h && (h === o || h.endsWith(`.${o}`));
 }
 
 const LINK = "[link removed]";
 
 /**
+ * A kept own-host link: the audited site's origin and path only. It must parse as a plain URL with no
+ * credentials and no `@` before the path. The query and fragment are dropped (a redirect target hides there),
+ * and the path goes through the same neutralisation, so `/go/evil.shop` cannot carry a host out.
+ */
+function ownLink(raw: string, auditedHost: string | undefined): string | null {
+  if (!auditedHost) return null;
+  const bare = raw.replace(/^[a-z]+:\/\//i, "");
+  const cut = bare.search(/[/?#]/);
+  const hostPart = cut === -1 ? bare : bare.slice(0, cut);
+  if (hostPart.includes("@")) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
+    if (url.username || url.password || !isOwnHost(url.hostname, auditedHost))
+      return null;
+  } catch {
+    return null;
+  }
+  const scheme = /^https?:\/\//i.exec(raw)?.[0] ?? "";
+  const rest = cut === -1 ? "" : bare.slice(cut);
+  const path = rest.split(/[?#]/)[0] ?? "";
+  return (
+    scheme + hostPart + (path ? neutraliseContacts(path, auditedHost) : "")
+  );
+}
+
+/**
  * The model writes from crawled text, and a hostile page can steer it into a sentence like "your account is
  * locked, visit evil.example, call +1 555 0100". It renders as plain text, but under our brand. So a summary shows
- * no link, address or phone number of its own: a URL, a hostname (any TLD, punycode, dot look-alikes), an IP
- * literal, an email address and a phone number are each replaced by a short marker. The audited site's own host
- * stays when it parses as a plain URL (no userinfo); file names and framework names read as text.
+ * no link, address or phone number of its own: a URL, a hostname (any TLD, any script, punycode, dot look-alikes),
+ * an IP literal, an email address and a phone number are each replaced by a short marker. The audited site's own
+ * origin and path stay (no query, no fragment, nothing smuggled in the path); file names and framework names read
+ * as text.
  */
 export function neutraliseContacts(text: string, auditedHost?: string): string {
   return text
+    .normalize("NFKC")
     .replace(DOT_LOOKALIKES, ".")
-    .replace(URL_RE, (m) => (keepOwnLink(m, auditedHost) ? m : LINK))
+    .replace(URL_RE, (m) => ownLink(m, auditedHost) ?? LINK)
     .replace(EMAIL_RE, "[email removed]")
     .replace(IPV6_RE, LINK)
     .replace(IPV4_RE, LINK)
     .replace(BARE_HOST_RE, (m) => {
-      const bare = m.replace(/[:/].*$/, "");
-      if (NOT_A_HOST_NAME.has(bare.toLowerCase())) return m;
-      const suffix = bare.slice(bare.lastIndexOf(".") + 1).toLowerCase();
-      if (NOT_A_HOST_SUFFIX.has(suffix) && m === bare) return m;
-      return keepOwnLink(m, auditedHost) ? m : LINK;
+      const bare = m.replace(/[:/].*$/u, "");
+      const lower = bare.toLowerCase();
+      if (m === bare) {
+        if (KNOWN_FILES.has(lower) || NOT_A_HOST_NAME.has(lower)) return m;
+        if (FILE_EXTENSIONS.has(lower.slice(lower.lastIndexOf(".") + 1)))
+          return m;
+      } else if (NOT_A_HOST_NAME.has(lower)) {
+        return m;
+      }
+      return ownLink(m, auditedHost) ?? LINK;
     })
-    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[phone removed]" : m));
+    .replace(PHONE_RE, (m) =>
+      m.replace(/\D/g, "").length >= 9 ? "[phone removed]" : m
+    );
 }
 
 function guardedSummary(
@@ -604,7 +700,13 @@ function guardedSummary(
         }
       : {}),
     ...(safe.wins
-      ? { wins: safe.wins.map((w) => ({ ...w, title: n(w.title), why: n(w.why) })) }
+      ? {
+          wins: safe.wins.map((w) => ({
+            ...w,
+            title: n(w.title),
+            why: n(w.why),
+          })),
+        }
       : {}),
   };
 }
