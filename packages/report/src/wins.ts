@@ -18,7 +18,7 @@ interface WinReport {
       warnings?: number;
       failed?: number;
     }>;
-  };
+  } | null;
   ruleResults?: Record<
     string,
     { checks?: Array<{ status?: string }> } | undefined

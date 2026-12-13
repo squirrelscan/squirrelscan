@@ -1,10 +1,7 @@
 /**
  * The top of a report as data: what the HTML renderer and the dashboard both lay out (top issues and wins, the
  * overview, the per-category rows, the coverage footnote). Pure: no React, no I/O.
-import type { FlatIssue } from "./grouping";
  */
-import type { AuditReport } from "./types";
-
 import { summarySections, type EditorSummaryView } from "./editor-summary";
 import { count } from "./top-line";
 import { deriveWins } from "./wins";
@@ -85,23 +82,59 @@ export function coverageFootnote(args: {
 
 type Severity = "error" | "warning" | "info";
 
-export interface TopSectionInput {
-  report: AuditReport;
+/** The fields of a flagged rule the top section reads (the renderer's FlatIssue has them; the dashboard maps its rows). */
+export interface TopSectionIssue {
+  id: string;
+  name: string;
+  categoryCode: string;
+  severity: "error" | "warning" | "info";
+  checks: ReadonlyArray<{ status: string; message?: string }>;
+}
+
+/** The fields of a report the top section reads: the scored categories (and N/A ones) and, for wins, rule results. */
+export interface TopSectionReport {
+  healthScore?: {
+    categories?: Array<{
+      category: string;
+      name: string;
+      score: number;
+      passed?: number;
+      warnings?: number;
+      failed?: number;
+    }>;
+    notApplicable?: Array<{
+      category: string;
+      name: string;
+      reason: string;
+      failed: number;
+      warnings: number;
+    }>;
+  } | null;
+  ruleResults?: Record<
+    string,
+    { checks?: Array<{ status?: string }> } | undefined
+  >;
+}
+
+export interface TopSectionInput<I extends TopSectionIssue = TopSectionIssue> {
+  report: TopSectionReport;
   /** The editor's summary as the renderers read it, or null (a local or older report). */
   es: EditorSummaryView | null;
   /** The flagged rules, as the Findings section counts them. */
-  issues: FlatIssue[];
+  issues: I[];
   /** The ranked issues (editor priorities merged with strategic fixes); empty without a summary. */
   top: ReadonlyArray<{ key: string; title: string; why?: string }>;
   totalPages: number;
   /** Pages a rule affects (the renderer's own `reach`), for ranking top issues without a summary. */
-  reachCount: (rule: FlatIssue) => number;
+  reachCount: (rule: I) => number;
   /** Where a top-issue item links; the HTML page uses its own anchors. */
   hrefs?: { issue: (key: string) => string; rule: (id: string) => string };
 }
 
 export interface TopSection {
-  scored: NonNullable<AuditReport["healthScore"]>["categories"];
+  scored: NonNullable<
+    NonNullable<TopSectionReport["healthScore"]>["categories"]
+  >;
   overview: string[];
   linkRules: Array<{ id: string; name: string }>;
   categoryRows: CategoryRowData[];
@@ -111,9 +144,11 @@ export interface TopSection {
   plainOverview: string | null;
 }
 
-export function buildTopSection(input: TopSectionInput): TopSection {
+export function buildTopSection<I extends TopSectionIssue>(
+  input: TopSectionInput<I>
+): TopSection {
   const { report, es, issues, top, totalPages } = input;
-  const reach = (rule: FlatIssue, _pages: number) => ({
+  const reach = (rule: I, _pages: number) => ({
     count: input.reachCount(rule),
   });
   const issueHref = input.hrefs?.issue ?? ((key: string) => `#issue-${key}`);
