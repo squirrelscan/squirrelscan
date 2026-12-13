@@ -87,7 +87,7 @@ describe("display categories in scoring", () => {
             checks: [
               {
                 name: "product-schema",
-                status: "info",
+                status: "info" as const,
                 message: "No Product schema found",
                 pageUrl: "https://example.com/",
               },
