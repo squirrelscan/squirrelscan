@@ -497,7 +497,83 @@ function toPriorities(value: unknown): EditorSummaryPriority[] {
   return out;
 }
 
+const TLDS =
+  "com|net|org|io|co|app|dev|xyz|ru|cn|info|biz|online|site|top|shop|store|link|click|live|me|us|uk|de|fr|ai|cc|tk|ml|ga|cf|gq|pw|ws|vip|icu|cyou|buzz|work|support|help|email|pro|example|test|invalid";
+const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi;
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const BARE_HOST_RE = new RegExp(
+  `\\b(?:[a-z0-9-]+\\.)+(?:${TLDS})\\b(?:\\/[^\\s<>"')\\]]*)?`,
+  "gi"
+);
+const PHONE_RE = /\+?\d[\d ().-]{7,}\d/g;
+
+const bareHostName = (host: string): string => host.toLowerCase().replace(/^www\./, "");
+
+/** True when `host` is the audited site or one of its subdomains. */
+function isOwnHost(host: string, own: string | undefined): boolean {
+  if (!own) return false;
+  const h = bareHostName(host);
+  const o = bareHostName(own);
+  return h === o || h.endsWith(`.${o}`);
+}
+
+const hostOfText = (text: string): string => {
+  const m = /^(?:https?:\/\/)?([^/\s:?#]+)/i.exec(text);
+  return m?.[1] ?? "";
+};
+
+/**
+ * The model writes from crawled text, and a hostile page can steer it into a sentence like "your account is
+ * locked, visit evil.example, call +1 555 0100". It renders as plain text, but under our brand. So a summary shows
+ * no link, address or phone number of its own: a URL, a bare hostname, an email address and a phone number are each
+ * replaced by a short marker. The audited site's own host stays (the summary names the site it is about).
+ */
+export function neutraliseContacts(text: string, auditedHost?: string): string {
+  return text
+    .replace(EMAIL_RE, "[email removed]")
+    .replace(URL_RE, (m) => (isOwnHost(hostOfText(m), auditedHost) ? m : "[link removed]"))
+    .replace(BARE_HOST_RE, (m) => (isOwnHost(hostOfText(m), auditedHost) ? m : "[link removed]"))
+    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[phone removed]" : m));
+}
+
 function guardedSummary(
+  summary: EditorSummary,
+  report: AuditReport
+): EditorSummary {
+  const safe = guardedSummaryText(summary, report);
+  const host = (() => {
+    try {
+      return new URL(report.baseUrl).host;
+    } catch {
+      return undefined;
+    }
+  })();
+  const n = (t: string) => neutraliseContacts(t, host);
+  return {
+    ...safe,
+    prose: n(safe.prose),
+    verdict: n(safe.verdict),
+    bigTicket: safe.bigTicket.map(n),
+    ...(safe.categories
+      ? { categories: safe.categories.map((c) => ({ ...c, text: n(c.text) })) }
+      : {}),
+    ...(safe.priorities
+      ? {
+          priorities: safe.priorities.map((p) => ({
+            ...p,
+            title: n(p.title),
+            why: n(p.why),
+            action: n(p.action),
+          })),
+        }
+      : {}),
+    ...(safe.wins
+      ? { wins: safe.wins.map((w) => ({ ...w, title: n(w.title), why: n(w.why) })) }
+      : {}),
+  };
+}
+
+function guardedSummaryText(
   summary: EditorSummary,
   report: AuditReport
 ): EditorSummary {
