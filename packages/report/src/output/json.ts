@@ -21,35 +21,46 @@ import type {
   ReportHost,
   ScanScopeCreditClamp,
 } from "@squirrelscan/core-contracts";
-import { isAuditFailed, type PartialAudit } from "@squirrelscan/core-contracts";
 import type { ResolvedAuditSettings } from "@squirrelscan/core-contracts/audit-levels";
 import type {
   ComponentShape,
   PackedComponentOccurrence,
   PackedSubtreeLadder,
 } from "@squirrelscan/core-contracts/component-evidence";
-import { packComponentOccurrences } from "@squirrelscan/core-contracts/component-evidence";
 import type { IgnoreSummary } from "@squirrelscan/core-contracts/ignore";
-import {
-  JSON_REPORT_PAGES,
-  JSON_REPORT_SCHEMA_VERSION,
-} from "@squirrelscan/core-contracts/limits";
 import type { RuleOutcome } from "@squirrelscan/core-contracts/rule-outcome";
-import { packSiteResourceOccurrences } from "@squirrelscan/core-contracts/site-resource-evidence";
 import type {
   WcagCriterion,
   WcagLevel,
 } from "@squirrelscan/core-contracts/wcag";
+
+import { isAuditFailed, type PartialAudit } from "@squirrelscan/core-contracts";
+import { packComponentOccurrences } from "@squirrelscan/core-contracts/component-evidence";
+import {
+  JSON_REPORT_PAGES,
+  JSON_REPORT_SCHEMA_VERSION,
+} from "@squirrelscan/core-contracts/limits";
+import { packSiteResourceOccurrences } from "@squirrelscan/core-contracts/site-resource-evidence";
 import {
   isWcagLevel,
   lowestWcagLevel,
 } from "@squirrelscan/core-contracts/wcag";
 
+import type { ComponentFixGroup } from "../component-fix-groups";
+import type { GroupedCheck } from "../grouping";
 import type { UnitPageShare } from "../page-share";
+import type {
+  AuditReport,
+  AuditStatus,
+  CheckItem,
+  CheckResult,
+  ComponentOccurrence,
+  EntityMap,
+  ReportStructure,
+} from "../types";
 
 import { affectedPages } from "../affected-pages";
 import { getGroupName } from "../categories";
-import type { ComponentFixGroup } from "../component-fix-groups";
 import { componentOccurrenceKey } from "../component-fix-groups";
 import { fixUnits, ruleFixCoverage } from "../component-presentation";
 import { REPORT_PAGES_HARD_CAP } from "../constants";
@@ -66,7 +77,6 @@ import {
 } from "../coverage";
 import { editorSummaryView } from "../editor-summary";
 import { reportFailureReasonCode } from "../failure-notice";
-import type { GroupedCheck } from "../grouping";
 import {
   groupIssuesByCategory,
   flattenIssuesBySeverity,
@@ -101,15 +111,6 @@ import { isRenderableSiteResourceGroup } from "../site-resource-presentation";
 import { siteWideContext, siteWideItem } from "../site-wide-items";
 import { collectSkippedChecks, type SkippedCheck } from "../skipped";
 import { isLocalOnlyTech, techIconUrl } from "../technologies";
-import type {
-  AuditReport,
-  AuditStatus,
-  CheckItem,
-  CheckResult,
-  ComponentOccurrence,
-  EntityMap,
-  ReportStructure,
-} from "../types";
 import { safeWafBlocked, safeWafSuspect } from "../waf-blocked";
 
 /**

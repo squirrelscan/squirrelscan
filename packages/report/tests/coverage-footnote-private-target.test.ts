@@ -40,7 +40,15 @@ function report(privateTarget: boolean): AuditReport {
       overall: 80,
       taxonomy: 2,
       categories: [
-        { category: "onpage", name: "On-page SEO", score: 80, passed: 4, warnings: 1, failed: 0, total: 5 },
+        {
+          category: "onpage",
+          name: "On-page SEO",
+          score: 80,
+          passed: 4,
+          warnings: 1,
+          failed: 0,
+          total: 5,
+        },
       ],
       errorCount: 0,
       warningCount: 1,

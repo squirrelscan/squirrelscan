@@ -1,0 +1,228 @@
+/**
+ * The top of a report as data: what the HTML renderer and the dashboard both lay out (top issues and wins, the
+ * overview, the per-category rows, the coverage footnote). Pure: no React, no I/O.
+import type { FlatIssue } from "./grouping";
+ */
+import type { AuditReport } from "./types";
+
+import { summarySections, type EditorSummaryView } from "./editor-summary";
+import { count } from "./top-line";
+import { deriveWins } from "./wins";
+
+/** One row of the per-category scores: the score ring, the name and counts, and that category's fix text. */
+export interface CategoryRowData {
+  id: string;
+  name: string;
+  score: number;
+  passed: number;
+  warnings: number;
+  failed: number;
+  /** The fix text, or null when nothing is flagged. */
+  text: string | null;
+}
+
+/** A category that does not apply to this site: unscored, out of the overall score, findings still listed. */
+export interface NotApplicableRowData {
+  id: string;
+  name: string;
+  reason: string;
+  flagged: number;
+}
+
+/** One line of the top lists: a title (a link when it has somewhere to go) and a short why. */
+export interface TopListItem {
+  title: string;
+  why: string;
+  href?: string;
+}
+
+/** A sentence that states coverage: the page writes its own coverage line, so the overview leaves these out. */
+export const COVERAGE_SENTENCE =
+  /page limit|may not cover|not fetched|did not (?:check|run)|were not checked|not checked|raise the audit level|audit-levels|docs\.squirrelscan\.com/i;
+
+/** The one-line coverage footnote the page writes itself, once: partial audit, what did not run, how to scan more. */
+export function coverageFootnote(args: {
+  scanned: number;
+  discovered: string;
+  partial: boolean;
+  notChecked: string[];
+  /** What lowered the page limit, when the report carries the credit clamp (#2476). */
+  limitedBy?: "balance" | "cap";
+  /** The audited host is local or private: transport and delivery rules were skipped (pub#629). */
+  privateTarget?: boolean;
+}): string | null {
+  const kinds = [
+    ...new Set(
+      args.notChecked.map((id) =>
+        id.startsWith("links/")
+          ? "link checks"
+          : id.startsWith("security/")
+            ? "security probes"
+            : id.startsWith("crawl/")
+              ? "crawl checks"
+              : "some checks"
+      )
+    ),
+  ].slice(0, 3);
+  const bits = [
+    args.partial
+      ? `Partial audit: ${args.scanned.toLocaleString("en-US")} of ${args.discovered} pages scanned${
+          args.limitedBy === "balance"
+            ? " (limited by your credit balance)"
+            : args.limitedBy === "cap"
+              ? " (limited by the website's per-audit credit cap)"
+              : ""
+        }`
+      : "",
+    kinds.length > 0 ? `${kinds.join(", ")} not run` : "",
+    args.privateTarget
+      ? "local or private address target, some network checks skipped"
+      : "",
+  ].filter(Boolean);
+  if (bits.length === 0) return null;
+  return `${bits.join("; ")}.${args.partial ? " Raise the audit level or page limit to scan more." : ""}`;
+}
+
+type Severity = "error" | "warning" | "info";
+
+export interface TopSectionInput {
+  report: AuditReport;
+  /** The editor's summary as the renderers read it, or null (a local or older report). */
+  es: EditorSummaryView | null;
+  /** The flagged rules, as the Findings section counts them. */
+  issues: FlatIssue[];
+  /** The ranked issues (editor priorities merged with strategic fixes); empty without a summary. */
+  top: ReadonlyArray<{ key: string; title: string; why?: string }>;
+  totalPages: number;
+  /** Pages a rule affects (the renderer's own `reach`), for ranking top issues without a summary. */
+  reachCount: (rule: FlatIssue) => number;
+  /** Where a top-issue item links; the HTML page uses its own anchors. */
+  hrefs?: { issue: (key: string) => string; rule: (id: string) => string };
+}
+
+export interface TopSection {
+  scored: NonNullable<AuditReport["healthScore"]>["categories"];
+  overview: string[];
+  linkRules: Array<{ id: string; name: string }>;
+  categoryRows: CategoryRowData[];
+  notApplicableRows: NotApplicableRowData[];
+  topIssueItems: TopListItem[];
+  topWinItems: TopListItem[];
+  plainOverview: string | null;
+}
+
+export function buildTopSection(input: TopSectionInput): TopSection {
+  const { report, es, issues, top, totalPages } = input;
+  const reach = (rule: FlatIssue, _pages: number) => ({
+    count: input.reachCount(rule),
+  });
+  const issueHref = input.hrefs?.issue ?? ((key: string) => `#issue-${key}`);
+  const ruleHref = input.hrefs?.rule ?? ((id: string) => `#rule-${id}`);
+  const scored = report.healthScore?.categories ?? [];
+  // Structured category texts are preferred; a summary written before them has its category paragraphs read out of
+  // the prose by name (the fallback); with neither, the prose shows as it always did.
+  const sections = summarySections(
+    es?.paragraphs ?? [],
+    scored.map((c) => ({ name: c.name, score: c.score }))
+  );
+  const structured = (es?.categories?.length ?? 0) > 0;
+  const overview = structured
+    ? (es?.paragraphs ?? [])
+        .map((p) =>
+          p
+            .split(/(?<=[.!?])\s+/)
+            .filter((sentence) => !COVERAGE_SENTENCE.test(sentence))
+            .join(" ")
+        )
+        .filter(Boolean)
+    : sections.overview;
+  const linkRules = issues.map((i) => ({ id: i.id, name: i.name }));
+  const categoryRows: CategoryRowData[] = [...scored]
+    .sort((a, b) => a.score - b.score)
+    .map((c) => {
+      const own = issues
+        .filter((i) => i.categoryCode === c.category)
+        .sort(
+          (a, b) =>
+            Number(b.severity === "error") - Number(a.severity === "error")
+        );
+      const model =
+        es?.categories?.find((t) => t.id === c.category)?.text ??
+        sections.categories.find(
+          (r) =>
+            r.name.toLowerCase().replace(/\s*\(ax\)/, "") ===
+            c.name.toLowerCase()
+        )?.text;
+      const names = own.slice(0, 3).map((i) => i.name);
+      const more = own.length - names.length;
+      const line =
+        names.length === 0
+          ? null
+          : `Fix ${
+              names.length === 1
+                ? names[0]
+                : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+            }${more > 0 ? `, and ${more} more flagged` : ""}.`;
+      return {
+        id: c.category,
+        name: c.name,
+        score: c.score,
+        passed: count(c.passed),
+        warnings: count(c.warnings),
+        failed: count(c.failed),
+        text: own.length === 0 ? null : (model ?? line),
+      };
+    });
+  const notApplicableRows: NotApplicableRowData[] = (
+    report.healthScore?.notApplicable ?? []
+  ).map((c) => ({
+    id: c.category,
+    name: c.name,
+    reason: c.reason,
+    flagged: c.failed + c.warnings,
+  }));
+  const sevRank: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+  // Top issues: the editor's first three priorities, each linking to its card; without them (a local report or an
+  // older one) the three highest-impact flagged rules: severity first, then pages affected.
+  const topIssueItems: TopListItem[] =
+    top.length > 0
+      ? top.slice(0, 3).map((t) => ({
+          title: t.title,
+          why: t.why ?? "",
+          href: issueHref(t.key),
+        }))
+      : [...issues]
+          .sort(
+            (a, b) =>
+              sevRank[a.severity] - sevRank[b.severity] ||
+              reach(b, totalPages).count - reach(a, totalPages).count
+          )
+          .slice(0, 3)
+          .map((r) => ({
+            title: r.name,
+            why:
+              r.checks.find((c) => c.status === "fail" || c.status === "warn")
+                ?.message ?? "",
+            href: ruleHref(r.id),
+          }));
+  // Top wins: the model's wording when the summary has it, else from the report's own data.
+  const topWinItems: TopListItem[] = (
+    (es?.wins?.length ?? 0) > 0 ? (es?.wins ?? []) : deriveWins(report)
+  ).map((w) => ({ title: w.title, why: w.why }));
+  const bestCategory = [...scored].sort((a, b) => b.score - a.score)[0];
+  const worstCategory = [...scored].sort((a, b) => a.score - b.score)[0];
+  const plainOverview =
+    !es && worstCategory && bestCategory && worstCategory !== bestCategory
+      ? `${worstCategory.name} is the weakest area (${worstCategory.score}) and ${bestCategory.name} the strongest (${bestCategory.score}).`
+      : null;
+  return {
+    scored,
+    overview,
+    linkRules,
+    categoryRows,
+    notApplicableRows,
+    topIssueItems,
+    topWinItems,
+    plainOverview,
+  };
+}

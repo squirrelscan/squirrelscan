@@ -2,6 +2,8 @@
 
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 
+import type { AuditReport, CheckItem } from "../types";
+
 import {
   affectedPages,
   ruleAffectedPages,
@@ -31,7 +33,6 @@ import {
   regionScopeLine,
 } from "../region-scope";
 import { getScoreGrade } from "../scoring";
-import type { AuditReport, CheckItem } from "../types";
 
 /** "in the site footer, ..." from "In the site footer, ...", to sit inside a sentence. */
 const lowerFirst = (text: string): string =>

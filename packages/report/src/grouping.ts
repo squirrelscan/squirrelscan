@@ -5,6 +5,8 @@ import type {
   CheckTallies,
   LinkSection,
 } from "@squirrelscan/core-contracts";
+import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
+
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import {
   addRegions,
@@ -14,7 +16,14 @@ import {
   LCP_PAGE_EVIDENCE,
   PUBLISH_LIMITS,
 } from "@squirrelscan/core-contracts/limits";
-import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
+
+import type {
+  ReportRuleResult,
+  CheckItem,
+  CheckResult,
+  ComponentOccurrence,
+  SiteResourceOccurrence,
+} from "./types";
 
 import { checkAffectedPages } from "./affected-pages";
 import {
@@ -46,13 +55,6 @@ import {
 import { checkOccurrences } from "./occurrences";
 import { unitPageShare } from "./page-share";
 import { prevalenceNote, type RulePrevalenceData } from "./rule-prevalence";
-import type {
-  ReportRuleResult,
-  CheckItem,
-  CheckResult,
-  ComponentOccurrence,
-  SiteResourceOccurrence,
-} from "./types";
 
 export interface GroupedCheck {
   name: string;

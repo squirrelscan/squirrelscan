@@ -4,6 +4,8 @@
 
 import { describe, expect, test } from "bun:test";
 
+import type { AuditReport, ReportRuleResult } from "../src/types";
+
 import { GROUP_CODES } from "../src/categories";
 import { groupIssuesByCategory, groupCategoriesByGroup } from "../src/grouping";
 import { renderHtml } from "../src/output/html";
@@ -16,7 +18,6 @@ import {
   getGroupColor,
   getScoreInkColor,
 } from "../src/scoring";
-import type { AuditReport, ReportRuleResult } from "../src/types";
 
 function rule(
   id: string,

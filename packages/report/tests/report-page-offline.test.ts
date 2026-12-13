@@ -6,8 +6,9 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { renderHtml, spriteSymbol } from "../src/output/html";
 import type { AuditReport } from "../src/types";
+
+import { renderHtml, spriteSymbol } from "../src/output/html";
 
 function report(overrides: Partial<AuditReport> = {}): AuditReport {
   return {

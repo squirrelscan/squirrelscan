@@ -5,6 +5,8 @@
 
 import { describe, expect, test } from "bun:test";
 
+import type { AuditReport, ReportRuleResult } from "../src/types";
+
 import {
   groupIssuesByCategory,
   flattenIssuesBySeverity,
@@ -15,7 +17,6 @@ import { renderLlm } from "../src/output/llm";
 import { renderMarkdown } from "../src/output/markdown";
 import { renderText } from "../src/output/text";
 import { renderXml } from "../src/output/xml";
-import type { AuditReport, ReportRuleResult } from "../src/types";
 
 function rule(
   id: string,

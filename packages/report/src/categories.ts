@@ -316,7 +316,9 @@ export function getSubcategoryPriority(code: string): number {
 
 /** A category code that may be an old one (`core`, `eeat`): the display category it now lives in. */
 function displayCodeOf(category: string): string {
-  return CATEGORIES[category] ? category : (legacyNameToDisplay(category) ?? category);
+  return CATEGORIES[category]
+    ? category
+    : (legacyNameToDisplay(category) ?? category);
 }
 
 export function getCategoryName(category: string): string {

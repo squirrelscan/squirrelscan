@@ -8,6 +8,8 @@ import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
+import type { AuditReport } from "../types";
+
 import {
   affectedPages,
   ruleAffectedPageCount,
@@ -122,7 +124,6 @@ import {
   techChangeSummary,
   techIconUrl,
 } from "../technologies";
-import type { AuditReport } from "../types";
 import { getPathname } from "../url";
 import { formatReportDate } from "../utils";
 import {
