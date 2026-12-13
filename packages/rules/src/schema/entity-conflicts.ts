@@ -93,7 +93,8 @@ interface AliasContext {
  * - each `url` value is the address of one of the declaring pages, so the value names the page
  *   itself and not some other site or section;
  * - every pair of pages that declare different values lists each other as hreflang alternates
- *   (reciprocal, neither canonicalised elsewhere; `x-default` names no page and never counts);
+ *   (reciprocal, neither canonicalised elsewhere; `x-default` names no page and never counts), or
+ *   is joined by same-language links in one direction at least (#2460);
  * - the node's reference edges for those predicates are on every one of those pages, to the same
  *   target (a second check on the same data the guard reads, kept for maps built without it).
  */
@@ -124,7 +125,13 @@ function isLocalizedUrlAlias(
         if (idA === null) return false;
         for (const b of conflict.values[j]!.pages) {
           const idB = idOf(b);
-          if (idB === null || !alias.index.areReciprocalIds(idA, idB))
+          if (
+            idB === null ||
+            !(
+              alias.index.areReciprocalIds(idA, idB) ||
+              alias.index.areJoinedVariantIds(idA, idB)
+            )
+          )
             return false;
         }
       }

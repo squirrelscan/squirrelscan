@@ -9,6 +9,8 @@ import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 import {
   eeatPathsSchema,
   matchesConfiguredPaths,
+  notRequestedCandidate,
+  notRequestedCheck,
   probedConfiguredPages,
   probedNote,
 } from "../shared/eeat-paths";
@@ -167,26 +169,32 @@ export const aboutPageRule: Rule = {
               }
         );
       } else {
+        // #2445: a candidate path the audit never requested (excluded, or past a stopped crawl) may exist.
+        const unrequested = linked
+          ? null
+          : notRequestedCandidate(ctx.site, (url) => isAboutPath(url, paths));
         checks.push(
           linked
             ? linkedUncrawledCheck("about-page", "About page", linked)
-            : {
-                name: "about-page",
-                status: "warn",
-                message:
-                  probed.length > 0
-                    ? `No About page found ${probedNote(probed)}`
-                    : "No About page found",
-                value: "Create /about or /about-us page",
-                ...(probed.length > 0
-                  ? {
-                      details: {
-                        probed: true,
-                        paths: probed.map((p) => p.path),
-                      },
-                    }
-                  : {}),
-              }
+            : unrequested
+              ? notRequestedCheck("about-page", "About page", unrequested)
+              : {
+                  name: "about-page",
+                  status: "warn",
+                  message:
+                    probed.length > 0
+                      ? `No About page found ${probedNote(probed)}`
+                      : "No About page found",
+                  value: "Create /about or /about-us page",
+                  ...(probed.length > 0
+                    ? {
+                        details: {
+                          probed: true,
+                          paths: probed.map((p) => p.path),
+                        },
+                      }
+                    : {}),
+                }
         );
       }
     }

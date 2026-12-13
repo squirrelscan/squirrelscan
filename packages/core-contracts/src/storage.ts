@@ -1706,6 +1706,12 @@ export interface WellKnownProbe {
   configuredPage?: true;
   /** A configured-page probe that robots.txt disallows is not requested; status is 0 and this is true. */
   blockedByRobots?: boolean;
+  /**
+   * An E-E-A-T candidate path that was never requested, so the page is unverified rather than missing (#2445).
+   * `excluded-by-config`: the crawl's `[crawler] exclude` or `include` scope refuses the path. `crawl-stopped`:
+   * the crawl was stopped (a `--max-duration` or a manual stop) before the post-crawl request. Status is 0.
+   */
+  notRequested?: "excluded-by-config" | "crawl-stopped";
   /** Words of the probed page's text when it answered with HTML; null when it did not or could not be measured. */
   wordCount?: number | null;
   /** Where a configured-page probe ended up after redirects (the URL the answer came from). */

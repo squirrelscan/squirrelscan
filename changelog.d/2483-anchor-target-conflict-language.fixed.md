@@ -1,0 +1,1 @@
+- `links/anchor-target-conflict` no longer reports an anchor text shared by pages of two languages (for example Danish and Norwegian "Bowlingsko") as pointing at different pages; anchors are compared within one locale path language. (#2483)
