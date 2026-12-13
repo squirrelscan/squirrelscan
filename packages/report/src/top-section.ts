@@ -261,3 +261,13 @@ export function buildTopSection<I extends TopSectionIssue>(
     plainOverview,
   };
 }
+
+/** The page's own effort wording (the other formats keep `priorityEffortLabel`): it must not read as a severity. */
+export const EFFORT_LABEL: Record<
+  "quick-win" | "moderate" | "significant",
+  string
+> = {
+  "quick-win": "Quick win",
+  moderate: "Medium effort",
+  significant: "Big fix",
+};

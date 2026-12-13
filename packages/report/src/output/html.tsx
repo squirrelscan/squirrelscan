@@ -155,6 +155,7 @@ import {
 import { count, discoveredPages } from "../top-line";
 import {
   buildTopSection,
+  EFFORT_LABEL,
   coverageFootnote,
   type CategoryRowData,
   type NotApplicableRowData,
@@ -562,12 +563,6 @@ const SectionHead = ({ title, sub }: { title: string; sub?: string }) => (
 );
 
 type Effort = "quick-win" | "moderate" | "significant";
-/** The page's own effort wording (the other formats keep `priorityEffortLabel`): it must not read as a severity. */
-const EFFORT_LABEL: Record<Effort, string> = {
-  "quick-win": "Quick win",
-  moderate: "Medium effort",
-  significant: "Big fix",
-};
 
 /**
  * Strategic issues (repo#3064): changes that fix several findings at once,

@@ -364,6 +364,19 @@ export {
 } from "./start-redirect";
 
 export { deriveWins, type Win } from "./wins";
+export {
+  buildTopSection,
+  coverageFootnote,
+  COVERAGE_SENTENCE,
+  EFFORT_LABEL,
+  type CategoryRowData,
+  type NotApplicableRowData,
+  type TopListItem,
+  type TopSection,
+  type TopSectionInput,
+  type TopSectionIssue,
+  type TopSectionReport,
+} from "./top-section";
 
 // Editor's summary helpers (report-only / non-scoring; shared across formats + CLI console)
 export {
