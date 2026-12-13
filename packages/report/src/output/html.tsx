@@ -231,7 +231,35 @@ const RenderAssets = React.createContext<{
   /** Where the colour logo PNGs are served from; only set for an online (cloud) render. */
   techIconBaseUrl?: string;
   preview?: boolean;
+  /** The audited site's host: a link to any other host shows that host in its text, never a bare path. */
+  auditedHost?: string;
 }>({});
+
+const bareHost = (host: string): string => host.toLowerCase().replace(/^www\./, "");
+
+/**
+ * The text of a link to a page: its path on the audited site, but host and path for any other host, so
+ * `/account/verify` can never stand in for `evil.example/account/verify`.
+ */
+export function pageLinkText(url: string, auditedHost: string | undefined): string {
+  const path = getPathname(url) || "/";
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    return path;
+  }
+  if (!host || !auditedHost || bareHost(host) === bareHost(auditedHost)) return path;
+  return `${host.toLowerCase()}${path}`;
+}
+
+const hostOfBase = (baseUrl: string): string | undefined => {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return undefined;
+  }
+};
 
 /** The default link for a published report id, before #3182's per-org hosts. */
 function defaultReportUrl(reportId: string): string {
@@ -1054,6 +1082,7 @@ function PageLinks({
   /** Start closed whatever the count: the check's findings name their region (pub#846). */
   collapsed?: boolean;
 }) {
+  const { auditedHost } = React.useContext(RenderAssets);
   if (pages.length === 0) return null;
   const total = Math.max(count, pages.length);
   const carriedSet =
@@ -1069,7 +1098,7 @@ function PageLinks({
       rel="noreferrer"
       className="lnk-b pg"
     >
-      {getPathname(p) || "/"}
+      {pageLinkText(p, auditedHost)}
       {carriedSet?.has(p) && (
         <span className="sub-tag" title="Not re-checked this run">
           carried
@@ -1135,11 +1164,12 @@ function PageLinks({
  * label at all) renders the sentence untouched.
  */
 function FixSentence({ unit }: { unit: ReturnType<typeof fixUnits>[number] }) {
+  const { auditedHost } = React.useContext(RenderAssets);
   const sentence =
     fixRollupLine(
       unit,
       REPORT_SOURCE_PAGES_PREVIEW,
-      (page) => getPathname(page) || "/"
+      (page) => pageLinkText(page, auditedHost)
     ) + pageShareSuffix(unit.pageShare);
   const label = describeRoot(unit);
   const at = label ? sentence.indexOf(label) : -1;
@@ -1227,6 +1257,7 @@ export function SiteResourceFixCards({
 }: {
   coverage: SiteResourceCoverage;
 }) {
+  const { auditedHost } = React.useContext(RenderAssets);
   if (coverage.groups.length === 0) return null;
   return (
     <ul className="fix-groups">
@@ -1240,7 +1271,7 @@ export function SiteResourceFixCards({
               {siteResourceFixLine(
                 group,
                 REPORT_SOURCE_PAGES_PREVIEW,
-                (page) => getPathname(page) || "/"
+                (page) => pageLinkText(page, auditedHost)
               ) + pageShareSuffix(group.pageShare)}
             </p>
           </div>
@@ -1271,6 +1302,7 @@ function ItemSources({
   /** The item's check, so one carrying pages from an earlier audit is never scoped to a region (pub#860). */
   check?: GroupedCheck;
 }) {
+  const { auditedHost } = React.useContext(RenderAssets);
   const view = itemSourceView(item, structure, check);
   const renderRow = (row: ItemSourceRow, j: number) => (
     <p key={j} className="ind">
@@ -1281,7 +1313,7 @@ function ItemSources({
         rel="noreferrer"
         className="lnk"
       >
-        {getPathname(row.page) || "/"}
+        {pageLinkText(row.page, auditedHost)}
       </a>
       {row.detail ? ` (${row.detail})` : ""}
     </p>
@@ -1342,6 +1374,7 @@ function CheckBlock({
   coverage: FixCoverage;
   structure: ReportStructure | undefined;
 }) {
+  const { auditedHost } = React.useContext(RenderAssets);
   const ap = affectedPages(check);
   const items = check.items?.filter((i) => !isRedundantPageItem(i));
   // Items a capped report dropped (#2661): counted, so a short list never reads as the whole set.
@@ -1433,7 +1466,7 @@ function CheckBlock({
                         rel="noreferrer"
                         className="lnk-b"
                       >
-                        {getPathname(item.id) || "/"}
+                        {pageLinkText(item.id, auditedHost)}
                         {ownLabel ? ` · ${ownLabel}` : ""}
                       </a>
                     ) : (
@@ -3048,6 +3081,7 @@ export function renderHtml(
           techIconBaseUrl:
             options?.offline === false ? options.techIconBaseUrl : undefined,
           preview: options?.preview ?? false,
+          auditedHost: hostOfBase(report.baseUrl),
         }}
       >
         <ReportPage
