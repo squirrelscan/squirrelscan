@@ -505,7 +505,8 @@ const BARE_HOST_RE = new RegExp(
   `\\b(?:[a-z0-9-]+\\.)+(?:${TLDS})\\b(?:\\/[^\\s<>"')\\]]*)?`,
   "gi"
 );
-const PHONE_RE = /\+?\d[\d ().-]{7,}\d/g;
+// A phone number is written with a leading + or with separators; a bare run of digits (an id, a count) is not one.
+const PHONE_RE = /\+\d[\d ().-]{7,}\d|\(?\b\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g;
 
 const bareHostName = (host: string): string => host.toLowerCase().replace(/^www\./, "");
 
