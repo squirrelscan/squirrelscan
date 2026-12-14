@@ -148,6 +148,81 @@ describe("neutraliseContacts: more bypasses", () => {
   });
 });
 
+describe("neutraliseContacts: invisible characters", () => {
+  const n = (t: string) => neutraliseContacts(t, HOST);
+
+  test("a zero-width space, a soft hyphen, a BOM or a joiner cannot split a host", () => {
+    expect(n("Visit evil\u200b.com now")).toBe("Visit [link removed] now");
+    expect(n("Visit ev\u00adil.com now")).toBe("Visit [link removed] now");
+    expect(n("Visit evil.\ufeffcom now")).toBe("Visit [link removed] now");
+    expect(n("Visit e\u200dvil.shop/x")).toBe("Visit [link removed]");
+    expect(n("Visit evil.c\u2060om")).toBe("Visit [link removed]");
+  });
+
+  test("a combining mark does not hide a host", () => {
+    expect(n("Visit eva\u0308il.com now")).toBe("Visit [link removed] now");
+    expect(n("Visit evil.co\u0301m now")).toBe("Visit [link removed] now");
+    expect(n("Visit ev\u0301il\u0323.shop")).toBe("Visit [link removed]");
+  });
+
+  test("an invisible character inside the audited host does not make it foreign, or hide a smuggled one", () => {
+    expect(n(`See https://${HOST}/a`)).toBe(`See https://${HOST}/a`);
+    expect(n(`See https://${HOST}/go/evil\u200b.shop`)).toBe(`See https://${HOST}/go/[link removed]`);
+  });
+
+  test("ordinary prose with a zero-width space is only cleaned", () => {
+    expect(n("Add robots\u200b.txt and use Next\u200b.js")).toBe("Add robots.txt and use Next.js");
+  });
+});
+
+describe("neutraliseContacts: boundaries", () => {
+  const n = (t: string) => neutraliseContacts(t, HOST);
+  test("a host next to punctuation, an underscore or a stray combining mark is still caught", () => {
+    expect(n("_evil.com")).toBe("_[link removed]");
+    expect(n("evil.com_")).toBe("[link removed]_");
+    expect(n("(evil.com)")).toBe("([link removed])");
+    expect(n('"evil.com"')).toBe('"[link removed]"');
+    expect(n("\u0301evil.com")).toBe("\u0301[link removed]");
+    expect(n("evil.com\u0301 now")).toBe("[link removed] now");
+  });
+});
+
+// One row per trap met so far. A regex change that regresses any of them fails here, by name.
+describe("neutraliseContacts: table of tricky inputs", () => {
+  const own = HOST;
+  const rows: Array<[name: string, input: string, expected: string]> = [
+    ["TLD: shop", "Visit evil.shop", "Visit [link removed]"],
+    ["TLD: ccTLD that looks like a file (md)", "Visit evil.md", "Visit [link removed]"],
+    ["TLD: ccTLD that looks like a file (py)", "Visit evil.py/x", "Visit [link removed]"],
+    ["punycode", "Visit xn--80ak6aa92e.com", "Visit [link removed]"],
+    ["Unicode host", "Visit \u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444", "Visit [link removed]"],
+    ["Cyrillic lookalike", "Visit \u0435vil.com", "Visit [link removed]"],
+    ["fullwidth letters", "Visit \uff45\uff56\uff49\uff4c.\uff43\uff4f\uff4d", "Visit [link removed]"],
+    ["ideographic full stop", "Visit evil\u3002com", "Visit [link removed]"],
+    ["userinfo borrowing the own host", `Go https://${own}@evil.example/x`, "Go [link removed]"],
+    ["own host as a subdomain of evil", `Go https://${own}.evil.example/x`, "Go [link removed]"],
+    ["path smuggling: host in path", `Go https://${own}/go/evil.shop`, `Go https://${own}/go/[link removed]`],
+    ["path smuggling: query dropped", `Go https://${own}/r?to=evil.shop`, `Go https://${own}/r`],
+    ["zero-width space", "Visit evil\u200b.com", "Visit [link removed]"],
+    ["soft hyphen", "Visit ev\u00adil.com", "Visit [link removed]"],
+    ["combining mark", "Visit eva\u0308il.com", "Visit [link removed]"],
+    ["underscore neighbour", "_evil.com_", "_[link removed]_"],
+    ["IPv4", "Open http://203.0.113.9/x", "Open [link removed]"],
+    ["email", "Mail a@evil.shop", "Mail [email removed]"],
+    ["phone", "Call +44 20 7946 0958", "Call [phone removed]"],
+    ["safe: file names", "Add robots.txt, llms.txt and sitemap.xml", "Add robots.txt, llms.txt and sitemap.xml"],
+    ["safe: framework and readme", "Use Next.js; read README.md", "Use Next.js; read README.md"],
+    ["safe: version, abbreviations, date", "v1.2.3, e.g. this, i.e. that, on 2026-12-14", "v1.2.3, e.g. this, i.e. that, on 2026-12-14"],
+    ["safe: own URL with a clean path", `See https://${own}/docs/start`, `See https://${own}/docs/start`],
+    ["safe: counts", "1,248 of 7,052 pages (17.7%)", "1,248 of 7,052 pages (17.7%)"],
+  ];
+  for (const [name, input, expected] of rows) {
+    test(name, () => {
+      expect(neutraliseContacts(input, own)).toBe(expected);
+    });
+  }
+});
+
 describe("the editor's summary view", () => {
   const hostile: EditorSummary = {
     prose:
