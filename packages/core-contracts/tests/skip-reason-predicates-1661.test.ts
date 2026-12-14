@@ -10,6 +10,7 @@ import { IGNORED_SKIP_REASON } from "../src/ignore";
 import {
   CLOUD_PREFETCH_OUT_OF_TIME_SKIP_REASON,
   CRAWL_CAPPED_SKIP_REASON,
+  DNS_NOT_CHECKED_SKIP_REASON,
   EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON,
   EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON,
   EXTERNAL_LINKS_OVER_CAP_SKIP_REASON,
@@ -48,6 +49,8 @@ const TABLE: Array<[string, boolean, boolean, boolean]> = [
   // The home page rule with no verdict on the entry page (pub#2035): a check-scoped gap, listed as not checked.
   [ENTRY_NOT_FETCHED_SKIP_REASON, false, false, true],
   [TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON, false, false, true],
+  // A domain-trust rule whose DNS lookup gave no answer: a check-scoped gap, listed as not checked.
+  [DNS_NOT_CHECKED_SKIP_REASON, false, false, true],
   [EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON, false, false, true],
   [LINK_TARGETS_NOT_FETCHED_SKIP_REASON, false, false, true],
   // A page record stored without its response headers (repo#4641): a check-scoped gap, listed as not checked.

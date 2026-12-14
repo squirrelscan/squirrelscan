@@ -5,7 +5,7 @@ description: "A token, key, password or email in a query string leaks into logs,
 
 ## What sensitive data in a URL is
 
-Query strings travel far. A URL is written to server and proxy access logs, kept in browser history, sent to analytics, shared in chat and passed in the `Referer` header to other sites. A token, API key, session id, password or email address in the query string spreads to all of them, and cannot be taken back. [security/password-form-get](/rules/security/password-form-get) covers one way a password gets there. This rule looks at every URL the page shows.
+Query strings travel far. A URL is written to server and proxy access logs, kept in browser history, sent to analytics, shared in chat and passed in the `Referer` header to other sites. A token, API key, session id, password or email address in the query string spreads to all of them, and cannot be taken back. [security/password-form-get](/rules/reliability/password-form-get) covers one way a password gets there. This rule looks at every URL the page shows.
 
 ## What squirrel checks
 
@@ -84,11 +84,11 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 ## Related rules
 
 - [security/leaked-secrets](/rules/security/leaked-secrets): secrets in page markup and scripts.
-- [security/password-form-get](/rules/security/password-form-get): password forms submitted by GET.
+- [security/password-form-get](/rules/reliability/password-form-get): password forms submitted by GET.
 - [security/referrer-policy](/rules/security/referrer-policy): limits what the Referer header carries to other sites.
-- [url/session-ids](/rules/url/session-ids): session ids in URLs, as a crawl and duplicate content problem.
+- [url/session-ids](/rules/onpage/session-ids): session ids in URLs, as a crawl and duplicate content problem.
 
-Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Security findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 ## References
 

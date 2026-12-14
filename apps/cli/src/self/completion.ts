@@ -10,9 +10,10 @@ import { OUTPUT_FORMATS } from "@/constants";
 import { ok, err, commandError } from "@/controllers/types";
 import { ENTITY_PROBLEMS } from "@/entities/filters";
 import { TICKET_STATUSES, TICKET_TYPES } from "@/lib/support";
-import { GROUP_CODES, RULE_CATEGORY_VALUES } from "@/rules/categories";
+import { ACCEPTED_CATEGORY_CODES, GROUP_CODES } from "@/rules/categories";
 
-const categoryValues = RULE_CATEGORY_VALUES.join(" ");
+// Display categories first, then the old names (still accepted as aliases).
+const categoryValues = ACCEPTED_CATEGORY_CODES.join(" ");
 const groupValues = GROUP_CODES.join(" ");
 const entityFormatValues = ENTITY_FORMATS.join(" ");
 const entityProblemValues = ENTITY_PROBLEMS.join(" ");

@@ -5,6 +5,7 @@ export * from "./waf-block";
 // `[[ignore]]` waivers (#1262): what a waiver leaves in a check and a report.
 export * from "./ignore";
 export * from "./rule-outcome";
+export * from "./rule-categories";
 // Start URL redirects (#1281): chain, outcome and exit-code contract.
 export * from "./seed-redirect";
 export * from "./seed-verification";
@@ -89,6 +90,7 @@ import type { ReportCapTier } from "./limits";
 import type { PageMap } from "./page-map";
 import type { RefusedFetch } from "./refused-fetch";
 import type { CompactResolutionSignal, ResolutionSignal } from "./resolution";
+import type { DisplayCategory } from "./rule-categories";
 import type { SeedRedirectHop, SeedRedirectRecord } from "./seed-redirect";
 import type { SeedVerification } from "./seed-verification";
 import type { SiteMetadata } from "./site-metadata";
@@ -572,6 +574,14 @@ export const TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON =
   "tls-certificate-not-checked";
 
 /**
+ * `skipReason` of a `domain-trust/*` rule when its DNS or DNS-over-HTTPS lookup gave no answer: the
+ * resolver timed out or failed, the audit may not contact other hosts (`--offline`, external link
+ * checking off), or `squirrel analyze` made no live request. An evaluation gap, not a pass and never a
+ * finding: a record that could not be looked up says nothing about whether it exists.
+ */
+export const DNS_NOT_CHECKED_SKIP_REASON = "dns-not-checked";
+
+/**
  * `skipReason` of a rule whose discovery probe gave no verdict (#1794), so a consumer that resolves findings by
  * absence keeps them open: the file may exist. One per cause, from `ax/discovery-probe-state`:
  * - `discovery-probe-not-approved`: the path is not in `[crawler] discovery_probe_paths`, so it was never requested.
@@ -718,6 +728,7 @@ export type RuleCategory =
   | "blocking"
   | "gaps"
   | "reliability"
+  | "domain-trust"
   | "other";
 
 /**
@@ -729,7 +740,11 @@ export type RuleCategory =
 export type RuleGroup = "seo" | "performance" | "security" | "ai";
 
 export interface CategoryScore {
-  category: RuleCategory;
+  /**
+   * A display category (rule categories v2: `DisplayCategory`) on a score with `taxonomy: 2`; a
+   * legacy category code on a score stored before v2.
+   */
+  category: RuleCategory | DisplayCategory;
   name: string;
   score: number;
   passed: number;
@@ -754,7 +769,26 @@ export interface GroupScore {
   total: number;
 }
 
+/**
+ * A display category that does not apply to this site (Commerce on a blog): unscored and excluded
+ * from the overall score, but its findings stay visible. Counts are over its rules' checks.
+ */
+export interface NotApplicableCategory {
+  category: DisplayCategory;
+  name: string;
+  reason: string;
+  passed: number;
+  warnings: number;
+  failed: number;
+  total: number;
+}
+
 export interface HealthScore {
+  /**
+   * 2: `categories` are display categories (rule categories v2). Absent on a score stored before v2,
+   * whose `categories` are legacy category codes: renderers re-score such a report by rule id.
+   */
+  taxonomy?: 2;
   /** null when no real audit happened (0 pages / down / blocked) — N/A, not 0 (#586). */
   overall: number | null;
   categories: CategoryScore[];
@@ -764,6 +798,8 @@ export interface HealthScore {
    * `calculateHealthScore` always populates it.
    */
   groups?: GroupScore[];
+  /** Display categories that do not apply to this site (unscored, not in the overall score). */
+  notApplicable?: NotApplicableCategory[];
   errorCount: number;
   warningCount: number;
   passedCount: number;
@@ -1865,6 +1901,32 @@ export interface EditorSummary {
    * that predate it; renderers fall back to `bigTicket`.
    */
   priorities?: EditorSummaryPriority[];
+  /**
+   * The fix text per scored category, keyed by category id (`a11y`, `ax`, ...). The renderer lays out one row per
+   * category from the report's own scores and puts this text beside each; a category with no entry gets a line the
+   * renderer writes from its flagged rules. The model never writes scores. Absent on older summaries.
+   */
+  categories?: EditorSummaryCategory[];
+  /** Up to 3 top wins, worded by the model from the digest (categories scoring 85+, what the site already has). */
+  wins?: EditorSummaryWin[];
+}
+
+/** One top win in the editor's summary. */
+export interface EditorSummaryWin {
+  /** Short: what is going well. */
+  title: string;
+  /** One short sentence: why it matters. */
+  why: string;
+}
+
+/** The fix text for one category in the editor's summary. */
+export interface EditorSummaryCategory {
+  /** Category id, as `CategoryScore.category` has it. */
+  id: string;
+  /** One or two sentences: the top fixes, named after the flagged rules. No scores. */
+  text: string;
+  /** Rule ids of the category the text covers. */
+  ruleIds: string[];
 }
 
 /** One ranked next step in the editor's summary. */

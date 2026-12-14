@@ -39,7 +39,7 @@ Drive `lastmod` from the content's own modification timestamp, whether that come
 | | |
 |---|---|
 | **Rule ID** | `crawl/sitemap-lastmod-churn` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 4/10 |
@@ -53,7 +53,7 @@ Drive `lastmod` from the content's own modification timestamp, whether that come
 disable = ["crawl/sitemap-lastmod-churn"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -90,7 +90,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [content/date-agreement](/rules/content/date-agreement): the dates a page shows in its markup and its text.
 - [crawl/sitemap-valid](/rules/crawl/sitemap-valid): structural problems in the same file.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -105,13 +105,13 @@ Glossary: [Sitemap lastmod](/glossary/lastmod), [XML sitemap](/glossary/xml-site
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability section of the report. The distinct dates are listed with how many URLs carry each one. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. The distinct dates are listed with how many URLs carry each one. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

@@ -37,6 +37,12 @@ export {
   hasRequestTool,
   setLlmCall,
 } from "./tools";
+// The DNS client the domain-trust/* rules use: an embedder (or a test that must not touch the network) swaps it.
+export {
+  setDomainTrustDnsClient,
+  type DnsAnswer,
+  type DnsClient,
+} from "./domain-trust/dns";
 // The anchor graph `links/anchor-mismatch` judges. audit-engine's SiteQuery builds it with the
 // SAME builder the rule's legacy path uses, so the two paths cannot diverge (#110).
 export { AnchorGraphBuilder } from "./links/anchor-mismatch";
@@ -113,6 +119,7 @@ export * as local from "./local";
 export * as video from "./video";
 export * as analytics from "./analytics";
 export * as eeat from "./eeat";
+export * as domainTrust from "./domain-trust";
 
 // Rule modules for iteration
 export const RULE_MODULES = [
@@ -133,5 +140,6 @@ export const RULE_MODULES = [
   "video",
   "analytics",
   "eeat",
+  "domain-trust",
 ] as const;
 export * from "./template-signature-reads";

@@ -44,7 +44,7 @@ The common false positive is a single-page application whose server returns `ind
 | | |
 |---|---|
 | **Rule ID** | `ax/agents-md` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Site-wide |
 | **Severity** | info |
 | **Weight** | 1/10 |
@@ -58,7 +58,7 @@ The common false positive is a single-page application whose server returns `ind
 disable = ["ax/agents-md"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -96,7 +96,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [ax/api-discovery](/rules/ax/api-discovery): OpenAPI and OAuth documents an agent needs before it can call anything.
 - [ax/markdown-response](/rules/ax/markdown-response): serving Markdown for the site's own pages.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [llms.txt](https://squirrelscan.com/learn/llms-txt) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [llms.txt](https://squirrelscan.com/learn/llms-txt) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -111,13 +111,13 @@ Glossary: [Agent experience (AX)](/glossary/agent-experience), [AGENTS.md](/glos
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experience section of the report. The path and file size are listed when one is found. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. The path and file size are listed when one is found. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

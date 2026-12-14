@@ -449,7 +449,7 @@ export const REPORT_LIMITS = {
   // publish schema rejects whole reports past this, so hitting it strands
   // every cloud/CLI publish in prod (#982: 251 rules vs old cap of 250).
   // packages/rules has a drift-guard test asserting catalog count < this.
-  maxRules: 400,
+  maxRules: 450,
   maxChecksPerRule: 500,
   maxSummaryItems: 1000,
   maxSourcePages: 5,
@@ -866,8 +866,8 @@ export const SERVICE_LIMITS = {
   metadataMaxJsonLdBytes: 32_768,
   /** Max category lines accepted per editor-summary call (CLI sends the worst few). */
   editorSummaryMaxCategories: 24,
-  /** Max top issues accepted per editor-summary call (CLI pre-ranks + pre-caps). */
-  editorSummaryMaxIssues: 30,
+  /** Max flagged rules accepted per editor-summary call: every flagged rule of a real audit (about 320 rules exist), so no category is cut out of the summary. */
+  editorSummaryMaxIssues: 120,
   /** Max detected technologies sent per editor-summary call. */
   editorSummaryMaxTechnologies: 60,
   /** Max failing rule ids sent per editor-summary call (the catalog has about 320 rules). */

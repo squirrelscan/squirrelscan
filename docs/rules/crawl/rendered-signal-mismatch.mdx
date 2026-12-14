@@ -64,7 +64,7 @@ In a framework that sets head tags on the client (a head manager, a router hook)
 | | |
 |---|---|
 | **Rule ID** | `crawl/rendered-signal-mismatch` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Per-page |
 | **Severity** | error |
 | **Weight** | 6/10 |
@@ -78,7 +78,7 @@ In a framework that sets head tags on the client (a head manager, a router hook)
 disable = ["crawl/rendered-signal-mismatch"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -117,6 +117,6 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 ## Related rules
 
 - [ax/content-without-js](/rules/ax/content-without-js): body content that only exists after JavaScript runs.
-- [core/canonical](/rules/core/canonical): the canonical on the raw page.
-- [core/robots-meta](/rules/core/robots-meta): the robots meta on the raw page.
+- [core/canonical](/rules/onpage/canonical): the canonical on the raw page.
+- [core/robots-meta](/rules/onpage/robots-meta): the robots meta on the raw page.
 - [crawl/indexability](/rules/crawl/indexability): whether the page can be indexed at all.

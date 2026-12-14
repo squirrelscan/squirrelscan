@@ -24,7 +24,7 @@ import {
   cacheReasonsLabel,
   cacheStatsSummaryLine,
 } from "../cache-stats";
-import { getGroupName, getSubcategoryName, severityLabel } from "../categories";
+import { getSubcategoryName, severityLabel } from "../categories";
 import {
   fixRollupLine,
   fixUnits,
@@ -562,18 +562,16 @@ export function renderMarkdown(
         ? `| **Overall** | **N/A** |`
         : `| **Overall** | **${score}/100 (${getScoreGrade(score)})** |`
     );
-    // Group scores (#626) — bolded, above the finer categories. Name derives
-    // from the group CODE so renames apply to already-stored reports.
-    for (const g of report.healthScore.groups ?? []) {
-      lines.push(`| **${getGroupName(g.group)}** | **${g.score}/100** |`);
-    }
     for (const cat of report.healthScore.categories) {
       lines.push(`| ${cat.name} | ${cat.score}/100 |`);
+    }
+    for (const na of report.healthScore.notApplicable ?? []) {
+      lines.push(`| ${na.name} | Not applicable |`);
     }
     lines.push("");
     const adjustmentNote = scoreAdjustmentNoteFor(report.healthScore);
     if (adjustmentNote) lines.push(`_${adjustmentNote}_`, "");
-    if ((report.healthScore.groups ?? []).some((g) => g.group === "ai")) {
+    if (report.healthScore.categories.some((c) => c.category === "ax")) {
       for (const l of agentSignalLines(report)) lines.push(`_${l}_`, "");
     }
   }
@@ -640,11 +638,6 @@ export function renderMarkdown(
   lines.push(`- **Passed:** ${report.passed}`);
   lines.push(`- **Warnings:** ${report.warnings}`);
   lines.push(`- **Failed:** ${report.failed}`);
-  // Per-group scores (#626) so agent-experience standing (and the other 3
-  // groups) is visible right in the summary, not just down in category detail.
-  for (const g of report.healthScore?.groups ?? []) {
-    lines.push(`- **${getGroupName(g.group)}:** ${g.score}/100`);
-  }
   // repo#3397: the script weight the audit measured. Report-only, not scored.
   const javascript = javascriptShipped(report);
   if (javascript) {
