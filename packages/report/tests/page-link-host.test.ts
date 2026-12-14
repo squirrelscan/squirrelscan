@@ -39,18 +39,25 @@ function report(pages: string[], itemId?: string): AuditReport {
 
 describe("a link's text names its host when it is not the audited one", () => {
   test("the helper: path on the audited site (www or not), host and path elsewhere", () => {
-    expect(pageLinkText("https://www.example.com/a/b", "www.example.com")).toBe("/a/b");
-    expect(pageLinkText("https://example.com/a", "www.example.com")).toBe("/a");
-    expect(pageLinkText("https://evil.example/account/verify", "www.example.com")).toBe(
-      "evil.example/account/verify"
+    expect(pageLinkText("https://www.example.com/a/b", "www.example.com")).toBe(
+      "/a/b"
     );
-    expect(pageLinkText("https://evil.example", "www.example.com")).toBe("evil.example/");
+    expect(pageLinkText("https://example.com/a", "www.example.com")).toBe("/a");
+    expect(
+      pageLinkText("https://evil.example/account/verify", "www.example.com")
+    ).toBe("evil.example/account/verify");
+    expect(pageLinkText("https://evil.example", "www.example.com")).toBe(
+      "evil.example/"
+    );
     expect(pageLinkText("https://x.test/p", undefined)).toBe("/p");
   });
 
   test("the rendered report never shows another host's page as a bare path", () => {
     const html = renderHtml(
-      report(["https://www.example.com/pricing", "https://evil.example/account/verify"])
+      report([
+        "https://www.example.com/pricing",
+        "https://evil.example/account/verify",
+      ])
     );
     expect(html).toContain(">/pricing<");
     expect(html).toContain(">evil.example/account/verify<");

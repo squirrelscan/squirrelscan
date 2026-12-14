@@ -9,8 +9,6 @@
 // scores, issue counts and coverage. The merge decisions on a capped body are
 // the ones the #1185 resolution signal already makes for clipped pages.
 
-import { describe, expect, test } from "bun:test";
-
 import type {
   CheckResult,
   FindingState,
@@ -19,6 +17,7 @@ import type {
   ResolutionSignal,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
+
 import {
   resolutionUrlHash,
   SCAN_TRUNCATED_SKIP_REASON,
@@ -35,6 +34,7 @@ import {
   RULE_ID_ROBOTS_TXT,
   RULE_ID_SITEMAP_EXISTS,
 } from "@squirrelscan/utils/constants";
+import { describe, expect, test } from "bun:test";
 
 import {
   aggregateUntouchedCarried,

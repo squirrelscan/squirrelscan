@@ -1,10 +1,10 @@
 // Rule categories v2 in scoring: scores bucket by DISPLAY category (by rule id), a gated category
 // (Commerce) is Not applicable off-site-type, and the four group scores keep each rule's legacy group.
 
-import { describe, expect, test } from "bun:test";
-
 import type { CheckResult, SiteMetadata } from "@squirrelscan/core-contracts";
 import type { RuleMeta, RuleRunResult } from "@squirrelscan/rules";
+
+import { describe, expect, test } from "bun:test";
 
 import { calculateHealthScore, rescoreStoredHealthScore } from "../src/scoring";
 

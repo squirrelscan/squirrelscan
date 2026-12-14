@@ -10,6 +10,8 @@ import {
 import { DISPLAY_CATEGORY_IDS } from "@squirrelscan/rules";
 import { defineCommand } from "citty";
 
+import type { AuditReport } from "@/types";
+
 import {
   generateConsoleReport,
   generateTextReport,
@@ -59,7 +61,6 @@ import { wcagChecklistRules } from "@/reports/output/markdown";
 import { writeReportFile } from "@/reports/utils";
 import { warnIfSessionUnreadable } from "@/self/credentials";
 import { safeExit } from "@/self/updater";
-import type { AuditReport } from "@/types";
 import { isUUID, isShortId } from "@/utils";
 
 import { printFooter } from "../banner";

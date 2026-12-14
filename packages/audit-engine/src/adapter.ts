@@ -21,12 +21,6 @@ import type {
   UnverifiedReason,
 } from "@squirrelscan/core-contracts";
 import type { CrawlStats } from "@squirrelscan/core-contracts";
-import { buildJavascriptShipped } from "@squirrelscan/core-contracts";
-import {
-  CLOUD_RESOURCE_CHECK,
-  LINK_CHECK_LIMITS,
-  REPORT_LIMITS,
-} from "@squirrelscan/core-contracts/limits";
 import type {
   CrawlStorage,
   LlmsTxtRecord,
@@ -39,16 +33,6 @@ import type {
   LinkPosition,
 } from "@squirrelscan/core-contracts/storage";
 import type { SQLiteStorage } from "@squirrelscan/crawler";
-import { isInScope } from "@squirrelscan/crawler/frontier";
-import { createRobotsEvaluator } from "@squirrelscan/crawler/robots";
-import {
-  extractFontUrls,
-  extractLinks,
-  extractPreloadedScriptUrls,
-  extractScripts,
-  extractStylesheets,
-  isSameDomainScript,
-} from "@squirrelscan/parser";
 import type {
   CollectedPageSignal,
   CollectedSiteSignals,
@@ -62,6 +46,23 @@ import type {
   StylesheetContentData,
   WebAppManifestData,
 } from "@squirrelscan/rules";
+
+import { buildJavascriptShipped } from "@squirrelscan/core-contracts";
+import {
+  CLOUD_RESOURCE_CHECK,
+  LINK_CHECK_LIMITS,
+  REPORT_LIMITS,
+} from "@squirrelscan/core-contracts/limits";
+import { isInScope } from "@squirrelscan/crawler/frontier";
+import { createRobotsEvaluator } from "@squirrelscan/crawler/robots";
+import {
+  extractFontUrls,
+  extractLinks,
+  extractPreloadedScriptUrls,
+  extractScripts,
+  extractStylesheets,
+  isSameDomainScript,
+} from "@squirrelscan/parser";
 import {
   applySiteFindingBudget,
   buildCollectedPageSignal,
@@ -108,6 +109,12 @@ import { getHostname, normalizeUrl } from "@squirrelscan/utils/url";
 import { detectWafChallengePage } from "@squirrelscan/waf-detect";
 import { Duration, Effect } from "effect";
 
+import type { LateCloudResults } from "./late-cloud-results";
+import type {
+  LateLinkVerdicts,
+  LinkVerdictSettlement,
+} from "./late-link-verdicts";
+
 import { logger } from "./adapter-logger";
 import { collectDroppedBatch } from "./batch-gc";
 import { resolveCloakingProbes, selectCloakingPaths } from "./cloaking-probe";
@@ -127,11 +134,6 @@ import {
   type FetchBudgetSummary,
 } from "./fetch-budget";
 import { localIntelContext } from "./intel";
-import type { LateCloudResults } from "./late-cloud-results";
-import type {
-  LateLinkVerdicts,
-  LinkVerdictSettlement,
-} from "./late-link-verdicts";
 import { createHeaderScope, headersWithheldFrom } from "./lib/header-scope";
 import {
   linkTextLooksLikeAnAction,

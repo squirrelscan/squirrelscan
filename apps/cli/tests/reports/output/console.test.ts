@@ -3,11 +3,12 @@
 
 import { describe, expect, test, spyOn } from "bun:test";
 
+import type { AuditReport, ReportRuleResult, RuleCategory } from "@/types";
+
 import {
   generateConsoleReport,
   type ConsoleReportOptions,
 } from "@/reports/output/console";
-import type { AuditReport, ReportRuleResult, RuleCategory } from "@/types";
 
 import { createMinimalReport } from "../fixtures";
 

@@ -15,6 +15,11 @@ import type {
   SiteMetadata,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
+// `/types` not the barrel: the barrel makes a type-only import pull every rule
+// module's types, surfacing their linkedom DOM-typing quirks under a consumer's
+// tsconfig (e.g. the API Worker). types.ts is the leaf type module. (#195)
+import type { RuleRunResult } from "@squirrelscan/rules/types";
+
 import {
   displayCategoryApplies,
   hasCommerceSignals,
@@ -49,10 +54,6 @@ import {
   groupOverrideOf,
   GROUP_CODES,
 } from "@squirrelscan/rules/categories";
-// `/types` not the barrel: the barrel makes a type-only import pull every rule
-// module's types, surfacing their linkedom DOM-typing quirks under a consumer's
-// tsconfig (e.g. the API Worker). types.ts is the leaf type module. (#195)
-import type { RuleRunResult } from "@squirrelscan/rules/types";
 import {
   SCORING_CURVE_EXPONENT,
   SCORE_SCALE,
@@ -1585,7 +1586,10 @@ export function calculateHealthScoreFromTallies(
  * report keeps the score it was published with; only its category bucketing moves to the display
  * taxonomy. (From complete rule data the two agree anyway; a capped report's sample would not.)
  */
-function keepStoredHeadline(stored: HealthScore, rescored: HealthScore): HealthScore {
+function keepStoredHeadline(
+  stored: HealthScore,
+  rescored: HealthScore
+): HealthScore {
   return {
     ...stored,
     taxonomy: 2,

@@ -10,17 +10,16 @@
 // the store the same questions a second way. Two paths to one answer is two
 // places for it to be wrong.
 
-import { existsSync } from "node:fs";
+import type {
+  EntityMap,
+  EntityMapNode,
+} from "@squirrelscan/core-contracts/entity-map";
 
 import {
   diffEntityMaps,
   jsonLdGeneratedIds,
   toJsonLd,
 } from "@squirrelscan/audit-engine/entity-map";
-import type {
-  EntityMap,
-  EntityMapNode,
-} from "@squirrelscan/core-contracts/entity-map";
 import {
   ENTITY_MCP_LIMITS,
   type EntityMcpEdge,
@@ -39,6 +38,7 @@ import {
 } from "@squirrelscan/report/entities-export";
 import { getDocsUrl, loadAllRules } from "@squirrelscan/rules";
 import { Effect } from "effect";
+import { existsSync } from "node:fs";
 
 import {
   listEntityMaps,

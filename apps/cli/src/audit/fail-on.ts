@@ -10,8 +10,9 @@ import {
 } from "@squirrelscan/core-contracts";
 import { timedOutRules, type TimedOutRule } from "@squirrelscan/report";
 
-import { RULE_CATEGORY_VALUES } from "@/rules/categories";
 import type { AuditReport } from "@/types";
+
+import { RULE_CATEGORY_VALUES } from "@/rules/categories";
 
 export type FailOnOp = "<" | "<=" | ">" | ">=" | "=";
 

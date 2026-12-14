@@ -1,12 +1,11 @@
-import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { displayCategoryOf } from "@squirrelscan/core-contracts";
 import {
   PUBLIC_CATEGORY_COUNT,
   PUBLIC_RULE_COUNT_FLOOR,
 } from "@squirrelscan/utils/constants";
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { loadAllRules } from "../src/index";
 
@@ -52,7 +51,10 @@ const TOTAL_SURFACES: Surface[] = [
     file: "docs/index.mdx",
     re: /\*\*Total: (\d+)\+ rules across \d+ categories\b/g,
   },
-  { file: "docs/agent-setup/index.mdx", re: /(\d+)\+ rules across performance/g },
+  {
+    file: "docs/agent-setup/index.mdx",
+    re: /(\d+)\+ rules across performance/g,
+  },
   { file: "docs/configuration/rules.mdx", re: /\*\*(\d+)\+ rules\*\*/g },
   { file: "README.md", re: /\*\*\[(\d+)\+ rules, \d+ categories\]/g },
   {

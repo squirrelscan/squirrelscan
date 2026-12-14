@@ -2,11 +2,10 @@
 // pattern. It drifted to 18 categories once while the loader had 22; this keeps
 // the table, its link targets and the stated count in step with the loader.
 
+import { displayCategoryOf } from "@squirrelscan/core-contracts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-
-import { displayCategoryOf } from "@squirrelscan/core-contracts";
 
 import { loadAllRules } from "../src/loader";
 

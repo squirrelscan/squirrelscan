@@ -57,8 +57,8 @@ describe("groupIssuesByCategory", () => {
 
     const result = groupIssuesByCategory(ruleResults);
     expect(result.length).toBe(1);
-    expect(result[0].code).toBe("core");
-    expect(result[0].name).toBe("Core SEO");
+    expect(result[0].code).toBe("onpage");
+    expect(result[0].name).toBe("On-page SEO");
     expect(result[0].failCount).toBe(2);
     expect(result[0].warnCount).toBe(0);
     expect(result[0].rules.length).toBe(1);
@@ -105,7 +105,7 @@ describe("groupIssuesByCategory", () => {
 
     const result = groupIssuesByCategory(ruleResults);
     expect(result.length).toBe(1);
-    expect(result[0].code).toBe("core");
+    expect(result[0].code).toBe("onpage");
     expect(result[0].rules.length).toBe(2);
     expect(result[0].failCount).toBe(1);
     expect(result[0].warnCount).toBe(1);
@@ -147,7 +147,7 @@ describe("groupIssuesByCategory", () => {
     const result = groupIssuesByCategory(ruleResults);
     expect(result.length).toBe(2);
     // Core has higher priority than security
-    expect(result[0].code).toBe("core");
+    expect(result[0].code).toBe("onpage");
     expect(result[0].failCount).toBe(1);
     expect(result[1].code).toBe("security");
     expect(result[1].failCount).toBe(2);

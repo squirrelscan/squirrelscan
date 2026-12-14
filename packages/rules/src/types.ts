@@ -1,6 +1,5 @@
 // Rule interface definitions for SquirrelScan linter-style architecture
 
-import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import type {
   BusinessCategory,
   CheckItem,
@@ -51,6 +50,8 @@ import type { AuthorInfo, SchemaCollection } from "@squirrelscan/parser";
 import type { EgressPolicy } from "@squirrelscan/utils/public-egress";
 import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
 import type { Document } from "linkedom";
+
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import { z } from "zod";
 
 import type { RuleCategory } from "./categories";
