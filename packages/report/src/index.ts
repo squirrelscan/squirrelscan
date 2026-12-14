@@ -369,6 +369,11 @@ export {
 
 export { deriveWins, type Win } from "./wins";
 export {
+  orderBySeverity,
+  worstSeverity,
+  type IssueSeverity,
+} from "./issue-order";
+export {
   buildTopSection,
   coverageFootnote,
   COVERAGE_SENTENCE,

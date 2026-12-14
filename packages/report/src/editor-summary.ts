@@ -31,6 +31,12 @@ import {
 
 import { ruleCategoryCode } from "./categories";
 import { scanScopeUnfetched } from "./coverage";
+import { groupIssuesByCategory } from "./grouping";
+import {
+  orderBySeverity,
+  worstSeverity,
+  type IssueSeverity,
+} from "./issue-order";
 import { notCheckedRules } from "./not-checked";
 import { checkOccurrences } from "./occurrences";
 import { guardSummaryText, stripOutOf100 } from "./summary-text";
@@ -891,17 +897,39 @@ function fallbackProse(report: AuditReport): string {
  */
 export function editorSummaryView(
   es: EditorSummary | undefined | null,
-  report?: AuditReport
+  report?: AuditReport,
+  severityOf?: (ruleId: string) => IssueSeverity | undefined
 ): EditorSummaryView | null {
   const stored = toEditorSummary(es);
   if (!stored) return null;
   const summary = report ? guardedSummary(stored, report) : stored;
+  const sev = severityOf ?? (report ? reportRuleSeverity(report) : undefined);
+  const priorities = summary.priorities ?? [];
   return {
     ...summary,
     paragraphs: summary.prose
       .split(/\n{2,}/)
       .map((para) => para.trim())
       .filter(Boolean),
-    priorities: summary.priorities ?? [],
+    // Severity order, then the editor's own order: the one list every surface numbers and takes its top issues from.
+    priorities: sev
+      ? orderBySeverity(priorities, (p) => worstSeverity(p.ruleIds, sev))
+      : priorities,
   };
+}
+
+/** Each rule's effective severity in a report (what actually fired, not the rule's declared level). */
+export function reportRuleSeverity(
+  report: AuditReport
+): (ruleId: string) => IssueSeverity | undefined {
+  const bySeverity = new Map<string, IssueSeverity>();
+  for (const category of groupIssuesByCategory(
+    report.ruleResults,
+    report.checkTallies,
+    undefined,
+    report.totalPages
+  )) {
+    for (const rule of category.rules) bySeverity.set(rule.id, rule.severity);
+  }
+  return (id) => bySeverity.get(id);
 }

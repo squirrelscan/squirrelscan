@@ -97,6 +97,7 @@ import {
   type PassedRule,
 } from "../grouping";
 import { hostRows } from "../host";
+import { orderBySeverity, worstSeverity } from "../issue-order";
 import {
   affectedPagesSuffix,
   hasItemSources,
@@ -2328,7 +2329,23 @@ function ReportPage({
     privateTarget: privateTargetSkippedRules(report).length > 0,
   });
   const strategic = strategicIssues(report);
-  const top = failedRun ? [] : mergeIssues(priorities, strategic);
+  // Severity order (the editor's order within a severity): the Issues list, its numbering and the header's top
+  // three all come from this one list. A strategic fix carries its own high/medium/low level; the rest are as
+  // severe as the worst rule they cover.
+  const top = failedRun
+    ? []
+    : orderBySeverity(mergeIssues(priorities, strategic), (t) =>
+        t.severity
+          ? (
+              {
+                critical: "error",
+                high: "error",
+                medium: "warning",
+                low: "info",
+              } as const
+            )[t.severity]
+          : worstSeverity(t.ruleIds, (id) => ruleSeverity.get(id))
+      );
   const {
     overview,
     linkRules,
