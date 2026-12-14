@@ -124,12 +124,7 @@ import {
   itemRegionScope,
   regionScopeLine,
 } from "../region-scope";
-import {
-  GROUP_COLORS,
-  getGroupColor,
-  getScoreGrade,
-  getScoreInkColor,
-} from "../scoring";
+import { getScoreGrade, getScoreInkColor } from "../scoring";
 import { siteProfileFlags, siteProfileRows } from "../site-metadata";
 import {
   ruleSiteResourceCoverage,
@@ -466,12 +461,13 @@ function CategoryRows({
             return (
               <span
                 key={c.id}
-                className="inline-flex items-center gap-1 border px-1.5 py-0.5 font-medium"
-                style={{ color: ink, borderColor: ink }}
+                className="inline-flex items-center gap-1 border border-border bg-muted px-1.5 py-0.5 font-medium text-muted-foreground"
                 data-summary-category={c.id}
               >
                 {c.name}
-                <span className="font-bold tabular-nums">{c.score}</span>
+                <span className="font-bold tabular-nums" style={{ color: ink }}>
+                  {c.score}
+                </span>
               </span>
             );
           })}
@@ -682,13 +678,6 @@ const LOCAL_TIME_SCRIPT = `document.querySelectorAll("time[data-local-time]").fo
 export const AUDIT_LEVELS_DOCS_URL =
   "https://docs.squirrelscan.com/guides/audit-levels";
 
-/** Group colour as a CSS variable, so Tailwind classes can use `var(--gc)`. */
-const gcVar = (group: string) =>
-  ({
-    "--gc": getGroupColor(group).base,
-    "--gc-bg": getGroupColor(group).bg,
-  }) as React.CSSProperties;
-
 /**
  * One merged issue: an editor's-summary priority, a strategic fix, or both when
  * they cover the same rules. All text but the rule ids is model-written.
@@ -825,10 +814,7 @@ function TopIssues({
           const sev = issueSeverity(t, ruleSeverity);
           return (
             <li key={t.key} id={`issue-${t.key}`}>
-              <Panel
-                className="grid grid-cols-1 gap-3 border-l-[3px] border-l-[var(--gc)] sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-4"
-                style={gcVar(gs[0] ?? "")}
-              >
+              <Panel className="grid grid-cols-1 gap-3 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-4">
                 <div className="flex flex-row items-center gap-2 sm:flex-col sm:items-start">
                   <span className="flex size-8 items-center justify-center border border-border bg-muted text-sm font-bold text-muted-foreground">
                     {i + 1}
@@ -1450,7 +1436,6 @@ function IssueRow({
       {...(rule.wcag ? { "data-wcag-level": lowestWcagLevel(rule.wcag) } : {})}
       data-sev={rule.severity}
       data-sev-label={severityLabel(rule.severity)}
-      style={gcVar(rule.group)}
     >
       <summary className="ir-sum">
         <Sym id="caret" className="chev ir-chev" />
@@ -1474,7 +1459,7 @@ function IssueRow({
           {totalPages > 1 && (
             <div className="mt-1.5 h-1 overflow-hidden bg-muted sm:ml-auto">
               <div
-                className="h-full bg-[var(--gc)]"
+                className="h-full bg-foreground/40"
                 style={{ width: `${Math.max(r.pct, 4)}%` }}
               />
             </div>
@@ -1597,7 +1582,6 @@ function Issues({
             className="chip-link chip-group"
             href={`#g-${g}`}
             key={g}
-            style={gcVar(getCategoryGroup(g))}
             title={categoryTitle(g)}
           >
             {getCategoryName(g)} <b>{counts[g]}</b>
@@ -1823,23 +1807,14 @@ const CATEGORY_FILTER_CSS = [...Object.keys(CATEGORIES)]
   .map((c) => {
     const a = `#g-${c}:target`;
     return (
-      `${a}~.chips .chip-link[href="#g-${c}"]{background:var(--gc);color:var(--primary-foreground);border-color:var(--gc)}` +
-      `${a}~.chips .chip-link[href="#g-${c}"]::before{background:var(--primary-foreground)}` +
+      `${a}~.chips .chip-link[href="#g-${c}"]{background:var(--foreground);color:var(--background);border-color:var(--foreground)}` +
       `${a}~.bands .issue:not([data-cat="${c}"]){display:none}` +
       `${a}~.bands .band:not(:has(.issue[data-cat="${c}"])){display:none}`
     );
   })
   .join("");
 
-/** GroupBadge colours as one stylesheet, keyed by data-g (instead of inline styles on every tag). */
-const GROUP_TAG_CSS = Object.entries(GROUP_COLORS)
-  .map(
-    ([g, c]) =>
-      `.gtag[data-g="${g}"]{color:${c.text};background:${c.bg};border-color:${c.border}}`
-  )
-  .join("");
-
-/** Light GroupBadge for rows repeated many times. */
+/** The neutral category tag for rows repeated many times; `data-g` carries the group as data. */
 const GTag = ({ group, category }: { group: string; category?: string }) => (
   <span
     className="gtag"
@@ -2436,7 +2411,7 @@ function ReportPage({
         <style dangerouslySetInnerHTML={{ __html: REPORT_CSS }} />
         <style
           dangerouslySetInnerHTML={{
-            __html: GROUP_TAG_CSS + CATEGORY_FILTER_CSS,
+            __html: CATEGORY_FILTER_CSS,
           }}
         />
         {brandStyle && (

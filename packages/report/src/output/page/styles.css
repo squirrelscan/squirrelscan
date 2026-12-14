@@ -116,17 +116,7 @@
   background: var(--card);
   color: inherit;
 }
-/* Group chips carry their group colour (--gc, set inline from GROUP_COLORS). */
-.chip-group::before {
-  content: "";
-  width: 0.5rem;
-  height: 0.5rem;
-  background: var(--gc);
-}
-.chip-group:hover {
-  border-color: var(--gc);
-}
-/* The per-category :target rules (chip colour, hiding other categories) are generated in html.tsx. */
+/* The per-category :target rules (the active tab, hiding other categories) are generated in html.tsx. */
 .issue[open] .issue-msg {
   display: none;
 }
@@ -161,7 +151,13 @@ section {
     @apply flex items-center gap-2;
   }
   .ir {
-    @apply border-b border-l-[3px] border-border border-l-[var(--gc)] last:border-b-0;
+    @apply border-b border-l-[3px] border-border last:border-b-0;
+  }
+  .ir[data-sev="error"] {
+    border-left-color: var(--destructive);
+  }
+  .ir[data-sev="warning"] {
+    border-left-color: oklch(0.7 0.14 70);
   }
   .ir-sum {
     @apply grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] items-center gap-3 px-4 py-3 hover:bg-muted/50 group-open:bg-muted/50 sm:grid-cols-[1rem_minmax(0,1fr)_9rem];
@@ -206,9 +202,9 @@ section {
   .tag-yellow {
     @apply bg-[oklch(0.7_0.1_60/0.1)] text-[oklch(0.50_0.12_60)];
   }
-  /* Group tag: GroupBadge, coloured by data-g from GROUP_COLORS (see GROUP_TAG_CSS). */
+  /* Category tag: one neutral chip, no colour (colour is for severity, scores and tech logos). */
   .gtag {
-    @apply inline-flex items-center border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider;
+    @apply inline-flex items-center border border-border bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground;
   }
   /* Shared-component and shared-resource fix cards (#2307, #2341): one defect, one repair, N
      pages. The weaker attribution differs in words and in weight, never in colour alone. */

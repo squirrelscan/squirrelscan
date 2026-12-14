@@ -77,11 +77,11 @@ function report(rules: ReportRuleResult[]): AuditReport {
   } as unknown as AuditReport;
 }
 
-/** Every `gtag` pill as `title|text`. */
+/** Every `gtag` pill as `group|text`: the page names the display category, the group stays as data. */
 function badges(html: string): string[] {
   return [
     ...html.matchAll(
-      /class="gtag" data-g="[^"]*" title="([^"]*)"[^>]*>([^<]*)<\/span>/g
+      /class="gtag" data-g="([^"]*)" title="[^"]*"[^>]*>([^<]*)<\/span>/g
     ),
   ].map((m) => `${m[1]}|${m[2]}`);
 }
@@ -109,9 +109,9 @@ describe("reliability badges (pub#842)", () => {
     );
     expect(badges(html).sort()).toEqual(
       [
-        "Performance|Performance",
-        "Reliability, scored under Performance|Reliability",
-        "Reliability, scored under Performance|Reliability",
+        "performance|Performance",
+        "performance|Reliability",
+        "performance|Reliability",
       ].sort()
     );
     expect(html).not.toMatch(
@@ -121,18 +121,20 @@ describe("reliability badges (pub#842)", () => {
 
   test("html: a form rule is Reliability but keeps its Security group in the title", () => {
     const html = renderHtml(report([rule("security/form-https", "security")]));
-    expect(badges(html)).toEqual(["Reliability, scored under Security|Reliability"]);
+    expect(badges(html)).toEqual(["security|Reliability"]);
   });
 
   test("html: the broken-link rules are Links (SEO badge); an old report that stored them as Reliability keeps the group it scored under", () => {
-    expect(badges(renderHtml(report([rule("links/broken-links", "links")])))).toEqual(["SEO|SEO"]);
-    expect(badges(renderHtml(report([rule("links/broken-links", "reliability")])))).toEqual([
-      "Performance|Performance",
-    ]);
+    expect(
+      badges(renderHtml(report([rule("links/broken-links", "links")])))
+    ).toEqual(["seo|Links"]);
+    expect(
+      badges(renderHtml(report([rule("links/broken-links", "reliability")])))
+    ).toEqual(["performance|Links"]);
   });
 
   test("html: a report stored with the Links category keeps its SEO badge", () => {
     const html = renderHtml(report([rule("links/broken-links", "links")]));
-    expect(badges(html)).toEqual(["SEO|SEO"]);
+    expect(badges(html)).toEqual(["seo|Links"]);
   });
 });

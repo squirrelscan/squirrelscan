@@ -272,9 +272,10 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect((html.match(/class="gtag"/g) || []).length).toBe(5);
     expect(html).toContain(">On-page SEO</span>");
     expect(html).not.toContain(">SEO</span>");
-    // Each pill is tinted with its group's accent (inline from GROUP_COLORS).
+    // Categories carry no colour: the group is data on the pill, not a tint.
     for (const code of ["seo", "performance", "security", "ai"] as const) {
-      expect(html).toContain(GROUP_COLORS[code].text);
+      expect(html).toContain(`data-g="${code}"`);
+      expect(html).not.toContain(GROUP_COLORS[code].text);
     }
   });
 

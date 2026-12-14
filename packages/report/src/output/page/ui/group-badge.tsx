@@ -43,8 +43,8 @@ export function GroupBadge({
 }
 
 /**
- * Coloured label for a display category, by its own name (Accessibility, On-page SEO, Trust), in its group's
- * accent. An issue's chips use this so they match the category rows, not the parent group's name.
+ * A display category by its own name (Accessibility, On-page SEO, Trust) on the one neutral chip: categories carry
+ * no colour. Colour is for severity, scores and tech logos. The group stays in `data-group` as data.
  */
 export function CategoryBadge({
   category,
@@ -53,21 +53,15 @@ export function CategoryBadge({
   category: string;
   className?: string;
 }) {
-  const group = getCategoryGroup(category);
-  const color = getGroupColor(group);
   return (
     <span
       className={cn(
-        "inline-flex items-center border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+        "inline-flex items-center border border-border bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground",
         className
       )}
-      style={{
-        color: color.text,
-        background: color.bg,
-        borderColor: color.border,
-      }}
-      title={CATEGORIES[category]?.description ?? getGroupTitle(group)}
+      title={CATEGORIES[category]?.description ?? getCategoryName(category)}
       data-category={category}
+      data-group={getCategoryGroup(category)}
     >
       {getCategoryName(category)}
     </span>
