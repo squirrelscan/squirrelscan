@@ -35,7 +35,10 @@ export function withCategoryCopy(source: string, category: Category): string {
       (_m, a: string, b: string) => `${heading}\n${a}${id}${b}`,
     )
     .replace(/^(?:[A-Z][^\n]*?) findings ship in every audit next to the ([^\n]*?) rules\./m, (m) =>
-      m.replace(/^[^\n]*? findings ship/, `${name} findings ship`).replace(/core SEO/g, "on-page SEO"),
+      m
+        .replace(/^[^\n]*? findings ship/, `${name} findings ship`)
+        .replace(/core SEO/g, "on-page SEO")
+        .replace(/the SEO, performance/, "the performance, SEO"),
     )
     .replace(/What the (?!report )[^\n]*? section looks like on a real site\./g, `What the ${name} section looks like on a real site.`)
     .replace(/(open the) [^\n]*? (section of the report\.)/g, `$1 ${name} $2`)
