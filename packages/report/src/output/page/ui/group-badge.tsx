@@ -1,7 +1,13 @@
 // Classic JSX in the CLI build needs React in scope.
 import React from "react";
 
-import { getGroupName, getGroupTitle } from "../../../categories";
+import {
+  CATEGORIES,
+  getCategoryGroup,
+  getCategoryName,
+  getGroupName,
+  getGroupTitle,
+} from "../../../categories";
 import { getGroupColor } from "../../../scoring";
 import { cn } from "./utils";
 
@@ -32,6 +38,38 @@ export function GroupBadge({
       title={getGroupTitle(group)}
     >
       {getGroupName(group)}
+    </span>
+  );
+}
+
+/**
+ * Coloured label for a display category, by its own name (Accessibility, On-page SEO, Trust), in its group's
+ * accent. An issue's chips use this so they match the category rows, not the parent group's name.
+ */
+export function CategoryBadge({
+  category,
+  className,
+}: {
+  category: string;
+  className?: string;
+}) {
+  const group = getCategoryGroup(category);
+  const color = getGroupColor(group);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+        className
+      )}
+      style={{
+        color: color.text,
+        background: color.bg,
+        borderColor: color.border,
+      }}
+      title={CATEGORIES[category]?.description ?? getGroupTitle(group)}
+      data-category={category}
+    >
+      {getCategoryName(category)}
     </span>
   );
 }

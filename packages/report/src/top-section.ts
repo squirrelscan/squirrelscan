@@ -1,6 +1,7 @@
 /**
  * The top of a report as data: what the HTML renderer and the dashboard both lay out (top issues and wins, the
  * overview, the per-category rows, the coverage footnote). Pure: no React, no I/O.
+import { CATEGORIES, ruleCategoryCode } from "./categories";
  */
 import { summarySections, type EditorSummaryView } from "./editor-summary";
 import { count } from "./top-line";
@@ -293,4 +294,25 @@ export function linkRuleSegments(
     const ruleId = i % 2 === 1 ? byName.get(part) : undefined;
     return ruleId ? { text: part, ruleId } : { text: part };
   });
+}
+
+/**
+ * The distinct display categories a list of rule ids touches, most-cited first (ties in category order). Always the
+ * rule's display category, never a stored legacy one, so an issue's chips read the same on every surface.
+ * `legacyOf` supplies a stored category for a rule the map does not know.
+ */
+export function categoriesOfRules(
+  ids: readonly string[],
+  legacyOf?: (id: string) => string | undefined
+): string[] {
+  const count = new Map<string, number>();
+  for (const id of new Set(ids)) {
+    const c = ruleCategoryCode(id, legacyOf?.(id));
+    count.set(c, (count.get(c) ?? 0) + 1);
+  }
+  const order = Object.keys(CATEGORIES);
+  return [...count.keys()].sort(
+    (a, b) =>
+      count.get(b)! - count.get(a)! || order.indexOf(a) - order.indexOf(b)
+  );
 }

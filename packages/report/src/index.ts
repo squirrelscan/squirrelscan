@@ -215,6 +215,9 @@ export type { RuleCatalogLookup, RuleCatalogText } from "./rule-catalog";
 export {
   renderHtml,
   reportInlineScripts,
+  techBrand,
+  techDisplayName,
+  stripQualifier,
   type HtmlRenderOptions,
 } from "./output/html";
 export { renderMarkdown } from "./output/markdown";
@@ -378,6 +381,7 @@ export {
   type TopSectionInput,
   type TopSectionIssue,
   type TopSectionReport,
+  categoriesOfRules,
 } from "./top-section";
 
 // Editor's summary helpers (report-only / non-scoring; shared across formats + CLI console)

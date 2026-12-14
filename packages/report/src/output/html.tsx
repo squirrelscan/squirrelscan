@@ -157,6 +157,7 @@ import {
   buildTopSection,
   EFFORT_LABEL,
   linkRuleSegments,
+  categoriesOfRules,
   coverageFootnote,
   type CategoryRowData,
   type NotApplicableRowData,
@@ -186,7 +187,7 @@ import { Badge, type BadgeColor } from "./page/ui/badge";
 import { SquirrelLogo } from "./page/ui/brand";
 import { Card } from "./page/ui/card";
 import { DecorativeHeader } from "./page/ui/decorative-header";
-import { GroupBadge } from "./page/ui/group-badge";
+import { CategoryBadge } from "./page/ui/group-badge";
 import { Metrics } from "./page/ui/metrics";
 import { Panel } from "./page/ui/panel";
 import { Progress } from "./page/ui/progress";
@@ -243,13 +244,17 @@ const RenderAssets = React.createContext<{
   auditedHost?: string;
 }>({});
 
-const bareHost = (host: string): string => host.toLowerCase().replace(/^www\./, "");
+const bareHost = (host: string): string =>
+  host.toLowerCase().replace(/^www\./, "");
 
 /**
  * The text of a link to a page: its path on the audited site, but host and path for any other host, so
  * `/account/verify` can never stand in for `evil.example/account/verify`.
  */
-export function pageLinkText(url: string, auditedHost: string | undefined): string {
+export function pageLinkText(
+  url: string,
+  auditedHost: string | undefined
+): string {
   const path = getPathname(url) || "/";
   let host = "";
   try {
@@ -257,7 +262,8 @@ export function pageLinkText(url: string, auditedHost: string | undefined): stri
   } catch {
     return path;
   }
-  if (!host || !auditedHost || bareHost(host) === bareHost(auditedHost)) return path;
+  if (!host || !auditedHost || bareHost(host) === bareHost(auditedHost))
+    return path;
   return `${host.toLowerCase()}${path}`;
 }
 
@@ -677,29 +683,12 @@ const LOCAL_TIME_SCRIPT = `document.querySelectorAll("time[data-local-time]").fo
 export const AUDIT_LEVELS_DOCS_URL =
   "https://docs.squirrelscan.com/guides/audit-levels";
 
-/** Rule id → its parent group (the rule's row when on this page, else its category). */
-type Known = Map<string, string>;
-const ruleGroup = (id: string, known: Known): string =>
-  known.get(id) ?? getCategoryGroup(ruleCategoryCode(id));
-
 /** Group colour as a CSS variable, so Tailwind classes can use `var(--gc)`. */
 const gcVar = (group: string) =>
   ({
     "--gc": getGroupColor(group).base,
     "--gc-bg": getGroupColor(group).bg,
   }) as React.CSSProperties;
-
-/** The distinct parent groups a list of rule ids touches, most-cited first (ties in group order). */
-const groupsOf = (ids: string[], known: Known): string[] => {
-  const count = new Map<string, number>();
-  for (const id of new Set(ids)) {
-    const g = ruleGroup(id, known);
-    count.set(g, (count.get(g) ?? 0) + 1);
-  }
-  return GROUPS.filter((g) => count.has(g)).sort(
-    (a, b) => count.get(b)! - count.get(a)!
-  );
-};
 
 /**
  * One merged issue: an editor's-summary priority, a strategic fix, or both when
@@ -811,13 +800,11 @@ function issueSeverity(
 
 function TopIssues({
   items,
-  known,
   ruleSeverity,
   ctx,
   techName,
 }: {
   items: TopIssue[];
-  known: Known;
   ruleSeverity: Map<string, Severity>;
   ctx: PromptContext;
   techName: Map<string, string>;
@@ -835,7 +822,7 @@ function TopIssues({
       </div>
       <ol className="grid gap-3">
         {items.map((t, i) => {
-          const gs = groupsOf(t.ruleIds, known);
+          const gs = categoriesOfRules(t.ruleIds);
           const sev = issueSeverity(t, ruleSeverity);
           return (
             <li key={t.key} id={`issue-${t.key}`}>
@@ -871,7 +858,7 @@ function TopIssues({
                       {EFFORT_LABEL[t.effort] ?? EFFORT_LABEL.moderate}
                     </Badge>
                     {gs.map((g) => (
-                      <GroupBadge key={g} group={g} />
+                      <CategoryBadge key={g} category={g} />
                     ))}
                   </div>
                   {t.why && (
@@ -1084,10 +1071,8 @@ function PageLinks({
 function FixSentence({ unit }: { unit: ReturnType<typeof fixUnits>[number] }) {
   const { auditedHost } = React.useContext(RenderAssets);
   const sentence =
-    fixRollupLine(
-      unit,
-      REPORT_SOURCE_PAGES_PREVIEW,
-      (page) => pageLinkText(page, auditedHost)
+    fixRollupLine(unit, REPORT_SOURCE_PAGES_PREVIEW, (page) =>
+      pageLinkText(page, auditedHost)
     ) + pageShareSuffix(unit.pageShare);
   const label = describeRoot(unit);
   const at = label ? sentence.indexOf(label) : -1;
@@ -1186,10 +1171,8 @@ export function SiteResourceFixCards({
             {/* The paragraph holds the shared sentence and NOTHING else, so its
                 text can be compared with markdown's, character for character. */}
             <p className="fix-group-line">
-              {siteResourceFixLine(
-                group,
-                REPORT_SOURCE_PAGES_PREVIEW,
-                (page) => pageLinkText(page, auditedHost)
+              {siteResourceFixLine(group, REPORT_SOURCE_PAGES_PREVIEW, (page) =>
+                pageLinkText(page, auditedHost)
               ) + pageShareSuffix(group.pageShare)}
             </p>
           </div>
@@ -1740,7 +1723,7 @@ function PassedRules({ rules }: { rules: PassedRule[] }) {
 }
 
 /** The logo map: simple-icons' (generated) with the hand-added ones on top, keyed by technology id. */
-const techBrand = (id: string): TechBrand | undefined => {
+export const techBrand = (id: string): TechBrand | undefined => {
   const generated = GENERATED_BRANDS[id];
   const extra = EXTRA_TECH_LOGOS[id];
   return generated || extra
@@ -2287,7 +2270,6 @@ function ReportPage({
   const es = editorSummaryView(report.editorSummary, report);
   const priorities = es?.priorities ?? [];
   const passedRules = reportPassedRules(report, includePassed);
-  const known: Known = new Map(issues.map((i) => [i.id, i.group]));
   const techName = new Map(
     (report.technologies?.items ?? []).map((t) => [t.id, t.name])
   );
@@ -2712,7 +2694,6 @@ function ReportPage({
           {top.length > 0 ? (
             <TopIssues
               items={top}
-              known={known}
               ruleSeverity={ruleSeverity}
               ctx={ctx}
               techName={techName}

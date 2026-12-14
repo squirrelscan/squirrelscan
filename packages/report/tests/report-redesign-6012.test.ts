@@ -182,6 +182,21 @@ describe("issues and findings are counted apart", () => {
   });
 });
 
+describe("an issue's category chips", () => {
+  test("are the display categories of its rules by name, never the parent group", () => {
+    const html = renderHtml(report(), { preview: true });
+    const chips = [
+      ...html.matchAll(/data-category="([a-z0-9-]+)"[^>]*>([^<]+)</g),
+    ];
+    expect(chips.length).toBeGreaterThan(0);
+    for (const [, id, name] of chips) {
+      expect(name).not.toBe("SEO");
+      expect(name).not.toBe("Agent Experience");
+      expect(id).not.toBe("core");
+    }
+  });
+});
+
 describe("the effort chip", () => {
   const html = renderHtml(report(), { preview: true });
   test("reads as effort: its own labels, neutral styling, a tooltip", () => {
