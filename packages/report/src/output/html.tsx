@@ -1918,7 +1918,7 @@ const GTag = ({ group, category }: { group: string; category?: string }) => (
     data-g={group}
     title={category ? getBadgeTitle(category, group) : getGroupTitle(group)}
   >
-    {category ? getBadgeName(category) : getGroupName(group)}
+    {category ? getBadgeName(category, group) : getGroupName(group)}
   </span>
 );
 

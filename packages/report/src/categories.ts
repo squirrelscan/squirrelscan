@@ -366,10 +366,13 @@ export function getGroupTitle(group: string): string {
  * for a category badged by its own name ("Reliability", scored under
  * Performance). Unknown category → `other`'s group.
  */
-export function getBadgeName(category: string): string {
+export function getBadgeName(category: string, ruleGroup?: string): string {
   const info = CATEGORIES[normalizeCategoryCode(category)];
   if (info?.badgeByCategory) return info.name;
-  return getGroupName(getCategoryGroup(normalizeCategoryCode(category)));
+  // A rule's own score group wins over its category's default, so the name and the title agree.
+  return getGroupName(
+    ruleGroup ?? getCategoryGroup(normalizeCategoryCode(category))
+  );
 }
 
 /** The badge's tooltip: the group's full title, or which group a category-badged rule is scored under. */

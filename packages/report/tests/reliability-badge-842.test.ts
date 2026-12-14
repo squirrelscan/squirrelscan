@@ -1,11 +1,10 @@
-// pub#836, pub#842, pub#843: the broken-link rules are reliability findings.
+// pub#836, pub#842, pub#843: a Reliability rule's badge names its category.
 //
-// `links/broken-links`, `links/broken-external-links` and `links/broken-anchors`
-// moved from the Links category (SEO group) to Reliability. Reliability rolls
-// up into the Performance group, so the HTML badge, which names the rule's
-// group, read "Performance" on a dead link. A Reliability rule's badge now
-// names its category; its score still counts toward Performance. A report
-// stored before the move keeps the category it was stored with.
+// Reliability rolls up into the Performance group, so the HTML badge, which names the
+// rule's group, read "Performance" on a failed script. A Reliability rule's badge names
+// its category; its score still counts toward its own group. Rule categories v2: the
+// broken-link rules (`links/broken-*`) are back in Links, and the form rules
+// (`security/form-https` and friends) joined Reliability while still scoring under Security.
 
 import { describe, expect, test } from "bun:test";
 
@@ -100,11 +99,11 @@ describe("reliability badges (pub#842)", () => {
     expect(getBadgeTitle("links")).toBe("SEO");
   });
 
-  test("html: the broken-link rules read Reliability, a perf rule still reads Performance", () => {
+  test("html: the Reliability rules read Reliability, a perf rule still reads Performance", () => {
     const html = renderHtml(
       report([
-        rule("links/broken-links", "reliability"),
-        rule("links/broken-external-links", "reliability"),
+        rule("reliability/broken-resources", "reliability"),
+        rule("reliability/js-errors", "reliability"),
         rule("perf/lcp", "perf"),
       ])
     );
@@ -116,11 +115,23 @@ describe("reliability badges (pub#842)", () => {
       ].sort()
     );
     expect(html).not.toMatch(
-      />Performance<\/span>\s*<span class="rule-name">links\/broken-links/
+      />Performance<\/span>\s*<span class="rule-name">reliability\/js-errors/
     );
   });
 
-  test("html: a report stored before the move keeps its stored Links category and SEO badge", () => {
+  test("html: a form rule is Reliability but keeps its Security group in the title", () => {
+    const html = renderHtml(report([rule("security/form-https", "security")]));
+    expect(badges(html)).toEqual(["Reliability, scored under Security|Reliability"]);
+  });
+
+  test("html: the broken-link rules are Links (SEO badge); an old report that stored them as Reliability keeps the group it scored under", () => {
+    expect(badges(renderHtml(report([rule("links/broken-links", "links")])))).toEqual(["SEO|SEO"]);
+    expect(badges(renderHtml(report([rule("links/broken-links", "reliability")])))).toEqual([
+      "Performance|Performance",
+    ]);
+  });
+
+  test("html: a report stored with the Links category keeps its SEO badge", () => {
     const html = renderHtml(report([rule("links/broken-links", "links")]));
     expect(badges(html)).toEqual(["SEO|SEO"]);
   });
