@@ -148,6 +148,33 @@ describe("neutraliseContacts: more bypasses", () => {
   });
 });
 
+describe("neutraliseContacts: invisible characters", () => {
+  const n = (t: string) => neutraliseContacts(t, HOST);
+
+  test("a zero-width space, a soft hyphen, a BOM or a joiner cannot split a host", () => {
+    expect(n("Visit evil\u200b.com now")).toBe("Visit [link removed] now");
+    expect(n("Visit ev\u00adil.com now")).toBe("Visit [link removed] now");
+    expect(n("Visit evil.\ufeffcom now")).toBe("Visit [link removed] now");
+    expect(n("Visit e\u200dvil.shop/x")).toBe("Visit [link removed]");
+    expect(n("Visit evil.c\u2060om")).toBe("Visit [link removed]");
+  });
+
+  test("a combining mark does not hide a host", () => {
+    expect(n("Visit eva\u0308il.com now")).toBe("Visit [link removed] now");
+    expect(n("Visit evil.co\u0301m now")).toBe("Visit [link removed] now");
+    expect(n("Visit ev\u0301il\u0323.shop")).toBe("Visit [link removed]");
+  });
+
+  test("an invisible character inside the audited host does not make it foreign, or hide a smuggled one", () => {
+    expect(n(`See https://${HOST}/a`)).toBe(`See https://${HOST}/a`);
+    expect(n(`See https://${HOST}/go/evil\u200b.shop`)).toBe(`See https://${HOST}/go/[link removed]`);
+  });
+
+  test("ordinary prose with a zero-width space is only cleaned", () => {
+    expect(n("Add robots\u200b.txt and use Next\u200b.js")).toBe("Add robots.txt and use Next.js");
+  });
+});
+
 describe("the editor's summary view", () => {
   const hostile: EditorSummary = {
     prose:
