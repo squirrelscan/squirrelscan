@@ -215,9 +215,8 @@ describe("renderers surface groups (#626)", () => {
     expect(out).toContain("=== WARNINGS ===");
     expect(out).toContain("[ON-PAGE SEO]");
     expect(out).toContain("[PERFORMANCE]");
-    expect(out).toContain("Group Breakdown:");
-    // Breakdown name derives from the group code, not the stored name.
-    expect(out).toContain("Agents");
+    // Presentation is by display category: no group breakdown on the page, the groups stay in the data.
+    expect(out).not.toContain("Group Breakdown");
     expect(out).not.toContain("AI Readiness");
   });
 
@@ -269,11 +268,10 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(html).toContain('<section id="findings">');
     expect(html).not.toContain('class="category-header"');
     expect(html).not.toContain('class="group-heading"');
-    // 5 rules → 5 tags; the seo group's two categories both label as "SEO".
+    // 5 rules → 5 tags, each named by its display category (never the parent group's name), tinted by the group.
     expect((html.match(/class="gtag"/g) || []).length).toBe(5);
-    expect(
-      (html.match(/data-g="seo" title="SEO">SEO<\/span>/g) || []).length
-    ).toBe(2);
+    expect(html).toContain(">On-page SEO</span>");
+    expect(html).not.toContain(">SEO</span>");
     // Each pill is tinted with its group's accent (inline from GROUP_COLORS).
     for (const code of ["seo", "performance", "security", "ai"] as const) {
       expect(html).toContain(GROUP_COLORS[code].text);
@@ -352,14 +350,11 @@ describe("severity headings replace the group headings (#1536)", () => {
     // The flat redesign has no subcategory headers in HTML (text/md keep them);
     // both blocking rules sit in the security group section with its label.
     expect(html).not.toContain("subcategory-header");
-    expect(html).toContain('id="g-security"');
-    // Blocking rules sit in Reliability (v2) but still score under Security: badged by category, grouped by score group.
+    expect(html).toContain('id="g-reliability"');
+    expect(html).not.toContain('id="g-security"');
+    // Blocking rules sit in Reliability (v2) but still score under Security: badged by category, tinted by the score group.
     expect(
-      (
-        html.match(
-          /data-g="security" title="Reliability, scored under Security">Reliability<\/span>/g
-        ) || []
-      ).length
+      (html.match(/data-g="security"[^>]*>Reliability<\/span>/g) || []).length
     ).toBe(2);
   });
 
@@ -372,9 +367,8 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(md).toContain("###### blocking/tracker");
   });
 
-  test("html: rules from multiple categories share one group section and label", () => {
-    // A second security category joins blocking in the same #g-security
-    // filter; the blocking rules carry the Reliability badge, the security rule the Security one.
+  test("html: the findings filter has one tab per display category, most findings first", () => {
+    // A second category joins blocking: Reliability (2 findings) then Security (1), each its own tab and badge.
     const r = reportBlockingOnly();
     (r.ruleResults as Record<string, unknown>)["security/https"] = {
       meta: {
@@ -389,17 +383,18 @@ describe("severity headings replace the group headings (#1536)", () => {
       checks: [fail("no https")],
     };
     const html = renderHtml(r);
+    expect((html.match(/id="g-reliability"/g) || []).length).toBe(1);
     expect((html.match(/id="g-security"/g) || []).length).toBe(1);
+    expect(html).toMatch(
+      /href="#g-reliability"[^>]*>[^<]*Reliability <b>2<\/b>/
+    );
+    expect(html).toMatch(/href="#g-security"[^>]*>[^<]*Security <b>1<\/b>/);
+    const tab = (c: string) => html.indexOf(`chip-group" href="#g-${c}"`);
+    expect(tab("reliability")).toBeGreaterThan(-1);
+    expect(tab("reliability")).toBeLessThan(tab("security"));
+    expect(html).not.toContain("SEO <b>");
     expect(
-      (html.match(/data-g="security" title="Security">Security<\/span>/g) || [])
-        .length
+      (html.match(/data-g="security"[^>]*>Security<\/span>/g) || []).length
     ).toBe(1);
-    expect(
-      (
-        html.match(
-          /data-g="security" title="Reliability, scored under Security">/g
-        ) || []
-      ).length
-    ).toBe(2);
   });
 });

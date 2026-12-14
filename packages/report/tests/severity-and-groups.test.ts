@@ -9,8 +9,6 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { AuditReport, ReportRuleResult } from "../src/types";
-
 import { groupIssuesByCategory } from "../src/grouping";
 import { renderHtml } from "../src/output/html";
 import { renderJson } from "../src/output/json";
@@ -18,6 +16,7 @@ import { renderLlm } from "../src/output/llm";
 import { renderMarkdown } from "../src/output/markdown";
 import { renderText } from "../src/output/text";
 import { renderXml } from "../src/output/xml";
+import type { AuditReport, ReportRuleResult } from "../src/types";
 
 function rule(
   id: string,
@@ -281,33 +280,47 @@ describe("Recommendation label for info severity — human renderers only (#4)",
   });
 });
 
-describe("SUMMARY surfaces all 4 group scores incl. Agent Experience (#4, #626)", () => {
-  test("text: SUMMARY block lists every group's score", () => {
+describe("SUMMARY presents categories, not groups (#626)", () => {
+  test("text: SUMMARY block has no per-group score lines", () => {
     const out = renderText(reportAcrossSeverities());
     const summaryBlock = out.split("SUMMARY")[1].split("ISSUES")[0];
-    expect(summaryBlock).toContain("SEO: 55/100");
-    expect(summaryBlock).toContain("Performance: 80/100");
-    expect(summaryBlock).toContain("Security: 90/100");
-    // Name derives from the group CODE ("ai" → "Agents"), not the stored name.
-    expect(summaryBlock).toContain("Agents: 40/100");
-    expect(summaryBlock).not.toContain("AI Readiness");
+    expect(summaryBlock).not.toContain("SEO: 55/100");
+    expect(summaryBlock).not.toContain("Agents: 40/100");
   });
 
-  test("markdown: Summary section lists every group's score", () => {
+  test("markdown: Summary section has no per-group score lines", () => {
     const md = renderMarkdown(reportAcrossSeverities());
     const summaryBlock = md.split("## Summary")[1].split("## Issues")[0];
-    expect(summaryBlock).toContain("**SEO:** 55/100");
-    expect(summaryBlock).toContain("**Performance:** 80/100");
-    expect(summaryBlock).toContain("**Security:** 90/100");
-    expect(summaryBlock).toContain("**Agents:** 40/100");
-    expect(summaryBlock).not.toContain("AI Readiness");
+    expect(summaryBlock).not.toContain("**SEO:** 55/100");
+    expect(summaryBlock).not.toContain("**Agents:** 40/100");
   });
 
-  test("text: omits group lines entirely when healthScore has no groups (back-compat)", () => {
+  test("text: the score block lists display categories by name, no group block", () => {
     const r = reportAcrossSeverities();
-    delete (r.healthScore as { groups?: unknown }).groups;
+    (r.healthScore as { categories: unknown }).categories = [
+      {
+        category: "a11y",
+        name: "Accessibility",
+        score: 61,
+        passed: 4,
+        warnings: 2,
+        failed: 1,
+        total: 7,
+      },
+      {
+        category: "onpage",
+        name: "On-page SEO",
+        score: 80,
+        passed: 9,
+        warnings: 1,
+        failed: 0,
+        total: 10,
+      },
+    ];
     const out = renderText(r);
-    const summaryBlock = out.split("SUMMARY")[1].split("ISSUES")[0];
-    expect(summaryBlock).not.toContain("/100");
+    expect(out).toContain("Category Breakdown:");
+    expect(out).toContain("Accessibility");
+    expect(out).toContain("On-page SEO");
+    expect(out).not.toContain("Group Breakdown");
   });
 });

@@ -22,7 +22,7 @@ import {
   cacheReasonsLabel,
   cacheStatsSummaryLine,
 } from "../cache-stats";
-import { getGroupName, getSubcategoryName, severityLabel } from "../categories";
+import { getSubcategoryName, severityLabel } from "../categories";
 import {
   fixRollupLine,
   fixUnits,
@@ -169,26 +169,6 @@ function formatHealthScoreText(report: AuditReport): string {
   lines.push("");
   const adjustmentNote = scoreAdjustmentNoteFor(score);
   if (adjustmentNote) lines.push(adjustmentNote, "");
-  // Group Breakdown (#626): the 4 top-level groups, above the finer categories.
-  const groups = score.groups ?? [];
-  if (groups.length > 0) {
-    lines.push("Group Breakdown:");
-    lines.push("-".repeat(50));
-    for (const g of groups) {
-      const bar =
-        "█".repeat(Math.floor(g.score / 10)) +
-        "░".repeat(10 - Math.floor(g.score / 10));
-      // Name derives from the group CODE (not the stored name) so renames
-      // apply to already-stored reports.
-      lines.push(`${getGroupName(g.group).padEnd(20)} ${bar} ${g.score}%`);
-      lines.push(
-        `  Passed: ${g.passed} | Warnings: ${g.warnings} | Failed: ${g.failed}`
-      );
-      if (g.group === "ai")
-        for (const l of agentSignalLines(report)) lines.push(`  ${l}`);
-    }
-    lines.push("");
-  }
   if (score.categories.length > 0) {
     lines.push("Category Breakdown:");
     lines.push("-".repeat(50));
@@ -200,6 +180,8 @@ function formatHealthScoreText(report: AuditReport): string {
       lines.push(
         `  Passed: ${cat.passed} | Warnings: ${cat.warnings} | Failed: ${cat.failed}`
       );
+      if (cat.category === "ax")
+        for (const l of agentSignalLines(report)) lines.push(`  ${l}`);
     }
     lines.push("");
   }
@@ -542,11 +524,6 @@ export function renderText(
   write(`Passed: ${report.passed}`);
   write(`Warnings: ${report.warnings}`);
   write(`Failed: ${report.failed}`);
-  // Per-group scores (#626) so agent-experience standing (and the other 3
-  // groups) is visible right in the summary, not just down in category detail.
-  for (const g of report.healthScore?.groups ?? []) {
-    write(`${getGroupName(g.group)}: ${g.score}/100`);
-  }
   write("");
   // repo#3397: the script weight the audit measured. Report-only, not scored.
   const javascript = javascriptShippedLine(report);

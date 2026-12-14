@@ -65,7 +65,7 @@ describe("generateConsoleReport", () => {
     expect(out).not.toContain("Group Breakdown");
   });
 
-  test("renders the 4 top-level group scores as a Group Breakdown (#1017)", () => {
+  test("never prints a Group Breakdown: the console presents display categories (groups stay in the data)", () => {
     const report = createMinimalReport();
     report.healthScore!.groups = [
       {
@@ -78,50 +78,19 @@ describe("generateConsoleReport", () => {
         total: 8,
       },
       {
-        group: "performance",
-        name: "Performance",
-        score: 90,
-        passed: 3,
-        warnings: 0,
-        failed: 0,
-        total: 3,
-      },
-      {
-        group: "security",
-        name: "Security",
-        score: 100,
-        passed: 2,
-        warnings: 0,
-        failed: 0,
-        total: 2,
-      },
-      // Stale stored name ("AI Readiness") — display must derive from the
-      // group code, not the stored name, so renames apply retroactively.
-      {
         group: "ai",
-        name: "AI Readiness",
+        name: "Agents",
         score: 40,
-        passed: 0,
-        warnings: 1,
-        failed: 0,
-        total: 1,
+        passed: 1,
+        warnings: 2,
+        failed: 3,
+        total: 6,
       },
     ];
-
     const out = capture(report);
-    expect(out).toContain("Group Breakdown (checks):");
-    expect(out).toContain("SEO");
-    expect(out).toContain("Performance");
-    expect(out).toContain("Security");
-    expect(out).toContain("Agents");
+    expect(out).not.toContain("Group Breakdown");
+    expect(out).toContain("Category Breakdown (checks):");
     expect(out).not.toContain("AI Readiness");
-
-    // Group Breakdown precedes the finer Category Breakdown (matches
-    // text.ts/markdown.ts ordering).
-    const groupIdx = out.indexOf("Group Breakdown (checks):");
-    const categoryIdx = out.indexOf("Category Breakdown (checks):");
-    expect(groupIdx).toBeGreaterThan(-1);
-    expect(categoryIdx).toBeGreaterThan(groupIdx);
   });
 
   test("ISSUES section orders categories by severity, matching cloud ordering (#1017)", () => {

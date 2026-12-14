@@ -1,9 +1,10 @@
 // Console report output
 
+import type { EditorSummaryView } from "@squirrelscan/report";
+
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlCharsPreservingSgr } from "@squirrelscan/core-contracts/control-chars";
 import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
-import type { EditorSummaryView } from "@squirrelscan/report";
 import {
   reportFailureReasonCode,
   wafBlockedPagesLines,
@@ -37,7 +38,6 @@ import {
   startRedirectLine,
   ignoredLine,
   ignoredNoteLines,
-  getGroupName,
   getSubcategoryName,
   groupTechnologies,
   hostRows,
@@ -74,6 +74,17 @@ import {
   agentSignalLines,
 } from "@squirrelscan/report";
 
+import type {
+  AuditReport,
+  DomainStats,
+  EntityMap,
+  GroupScore,
+  HealthScore,
+  ReportStructure,
+  ReportTechnologies,
+  SiteMetadata,
+} from "@/types";
+
 import { getScoreGrade } from "@/audit/scoring";
 import {
   fmt,
@@ -86,16 +97,6 @@ import {
 } from "@/cli/format";
 import { groupIssuesByCategory } from "@/reports/grouping";
 import { DISPLAY_CATEGORY_IDS } from "@/rules/categories";
-import type {
-  AuditReport,
-  DomainStats,
-  EntityMap,
-  GroupScore,
-  HealthScore,
-  ReportStructure,
-  ReportTechnologies,
-  SiteMetadata,
-} from "@/types";
 
 /**
  * Every console line in this renderer goes through here.
@@ -809,41 +810,6 @@ function printEntities(map: EntityMap): void {
   }
 }
 
-function printGroupBreakdown(groups: GroupScore[], report: AuditReport): void {
-  if (groups.length === 0) return;
-
-  log(fmt.bold("Group Breakdown (checks):"));
-  log(divider());
-
-  const maxP = Math.max(...groups.map((g) => g.passed)).toString().length;
-  const maxW = Math.max(...groups.map((g) => g.warnings)).toString().length;
-  const maxF = Math.max(...groups.map((g) => g.failed)).toString().length;
-
-  for (const g of groups) {
-    // Name derives from the group CODE (not the stored name) so renames
-    // apply to already-stored reports (matches text.ts/markdown.ts).
-    const name = fmt.bold(getGroupName(g.group).padEnd(22));
-    const bar = progressBar(g.score);
-    const pct = scoreColor(g.score)(`${String(g.score).padStart(3)}%`);
-
-    const p = fmt.green(`✓${String(g.passed).padStart(maxP)}`);
-    const w =
-      g.warnings > 0
-        ? fmt.yellow(`⚠${String(g.warnings).padStart(maxW)}`)
-        : fmt.dim(`⚠${String(g.warnings).padStart(maxW)}`);
-    const f =
-      g.failed > 0
-        ? fmt.red(`✗${String(g.failed).padStart(maxF)}`)
-        : fmt.dim(`✗${String(g.failed).padStart(maxF)}`);
-
-    log(`${name} ${bar}  ${pct}   ${p}  ${w}  ${f}`);
-    if (g.group === "ai")
-      for (const l of agentSignalLines(report)) log(`  ${fmt.dim(l)}`);
-  }
-
-  log("");
-}
-
 function printCategoryBreakdown(score: HealthScore, report: AuditReport): void {
   if (score.overall === null) {
     log(`Health Score: ${fmt.dim("N/A")} ${fmt.dim("(no auditable pages)")}`);
@@ -860,11 +826,6 @@ function printCategoryBreakdown(score: HealthScore, report: AuditReport): void {
     )
   );
   log("");
-
-  // The 4 top-level group scores (#1017), above the finer categories — mirrors
-  // text.ts's/markdown.ts's "Group Breakdown" so the console default matches
-  // the other report formats and cloud's group-score summary.
-  printGroupBreakdown(score.groups ?? [], report);
 
   if (score.categories.length === 0) return;
 
@@ -894,6 +855,8 @@ function printCategoryBreakdown(score: HealthScore, report: AuditReport): void {
         : fmt.dim(`✗${String(cat.failed).padStart(maxF)}`);
 
     log(`${name} ${bar}  ${pct}   ${p}  ${w}  ${f}`);
+    if (cat.category === "ax")
+      for (const l of agentSignalLines(report)) log(`  ${fmt.dim(l)}`);
   }
   for (const na of score.notApplicable ?? []) {
     log(

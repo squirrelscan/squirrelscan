@@ -39,9 +39,9 @@ import {
 } from "../affected-pages";
 import { cacheHitRatePercent, cacheReasonsLabel } from "../cache-stats";
 import {
-  getBadgeName,
-  getBadgeTitle,
+  CATEGORIES,
   getCategoryGroup,
+  getCategoryName,
   ruleCategoryCode,
   getGroupName,
   getGroupTitle,
@@ -355,7 +355,6 @@ const SEVERITY: Record<
   },
 };
 const BAND_ORDER: Severity[] = ["error", "info", "warning"];
-const GROUPS = ["seo", "performance", "security", "ai"] as const;
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -668,7 +667,7 @@ function CopyPrompt({
 const FINDING_COPY_SCRIPT = `(function(){var el=document.getElementById("fix-prompts");if(!el||!navigator.clipboard)return;var data;try{data=JSON.parse(el.textContent)}catch(e){return}document.querySelectorAll("[data-copy-rule]").forEach(function(b){if(data.rules[b.getAttribute("data-copy-rule")])b.hidden=false});document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-copy-rule]");if(!b)return;var body=data.rules[b.getAttribute("data-copy-rule")];if(!body)return;var text=data.head+"\\n\\n"+body.split("\\n").map(function(l){return l===data.token?data.note:l}).join("\\n");navigator.clipboard.writeText(text).then(function(){var l=b.querySelector("[data-copy-label]"),t=l.textContent;l.textContent="Copied";b.setAttribute("data-copied","");clearTimeout(b._t);b._t=setTimeout(function(){l.textContent=t;b.removeAttribute("data-copied")},1600)})})})();`;
 
 /** Builds the Pages view from the finding rows (DOM APIs and textContent only). */
-const PAGES_SCRIPT = `(function(){var sec=document.getElementById("pages"),list=document.getElementById("pages-list");if(!sec||!list)return;var by={};document.querySelectorAll("details.issue").forEach(function(d){var id=d.id.slice(5),n=d.querySelector("summary .font-semibold"),name=n?n.textContent:id,sev=d.getAttribute("data-sev"),lab=d.getAttribute("data-sev-label"),g=d.getAttribute("data-group"),seen={};d.querySelectorAll("a.pg").forEach(function(a){var u=a.href;if(seen[u])return;seen[u]=1;(by[u]=by[u]||{u:u,p:(a.firstChild&&a.firstChild.nodeValue)||"/",r:[]}).r.push({id:id,name:name,sev:sev,lab:lab,g:g})})});var rows=Object.keys(by).map(function(k){var x=by[k];x.e=x.r.filter(function(r){return r.sev==="error"}).length;x.o=x.r.length-x.e;return x}).sort(function(a,b){return b.e-a.e||b.o-a.o||(a.u<b.u?-1:1)});if(!rows.length)return;var CAP=40,NS="http://www.w3.org/2000/svg";function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}function icon(id,c){var s=document.createElementNS(NS,"svg");s.setAttribute("class",c);s.setAttribute("aria-hidden","true");s.setAttribute("fill","currentColor");var u=document.createElementNS(NS,"use");u.setAttribute("href","#i-"+id);s.appendChild(u);return s}var SEV={error:"tag tag-red",info:"tag tag-blue",warning:"tag tag-yellow"};rows.slice(0,CAP).forEach(function(x){var det=el("details","prow group border-b border-border last:border-b-0"),sum=el("summary","flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-muted/50 group-open:bg-muted/50");sum.appendChild(icon("caret","chev size-3.5 shrink-0 text-muted-foreground transition-transform"));var path=el("span","min-w-0 flex-1 truncate font-mono text-[13px]",x.p);path.title=x.u;sum.appendChild(path);if(x.e)sum.appendChild(el("span",SEV.error,x.e+(x.e===1?" error":" errors")));if(x.o)sum.appendChild(el("span",SEV.warning,x.o+" other"));var out=el("a","text-muted-foreground hover:text-foreground");out.href=x.u;out.target="_blank";out.rel="noreferrer";out.setAttribute("aria-label","Open page");out.appendChild(icon("out","size-3.5"));sum.appendChild(out);det.appendChild(sum);var ul=el("ul","grid gap-1.5 px-4 pb-4 pl-11 text-sm");x.r.forEach(function(r){var li=el("li","row");li.appendChild(el("span",SEV[r.sev]||SEV.warning,r.lab));var gt=el("span","gtag",r.g==="ai"?"Agents":r.g==="seo"?"SEO":r.g==="performance"?"Performance":r.g==="security"?"Security":r.g);gt.setAttribute("data-g",r.g);li.appendChild(gt);var a=el("a","lnk",r.name);a.href="#rule-"+r.id;li.appendChild(a);ul.appendChild(li)});det.appendChild(ul);list.appendChild(det)});if(rows.length>CAP){var note=document.getElementById("pages-note");if(note)note.textContent="Showing "+CAP+" of "+rows.length+" pages with findings. "+note.textContent}sec.hidden=false})();`;
+const PAGES_SCRIPT = `(function(){var sec=document.getElementById("pages"),list=document.getElementById("pages-list");if(!sec||!list)return;var by={};document.querySelectorAll("details.issue").forEach(function(d){var id=d.id.slice(5),n=d.querySelector("summary .font-semibold"),name=n?n.textContent:id,sev=d.getAttribute("data-sev"),lab=d.getAttribute("data-sev-label"),g=d.getAttribute("data-group"),cn=d.getAttribute("data-cat-name"),seen={};d.querySelectorAll("a.pg").forEach(function(a){var u=a.href;if(seen[u])return;seen[u]=1;(by[u]=by[u]||{u:u,p:(a.firstChild&&a.firstChild.nodeValue)||"/",r:[]}).r.push({id:id,name:name,sev:sev,lab:lab,g:g,cn:cn})})});var rows=Object.keys(by).map(function(k){var x=by[k];x.e=x.r.filter(function(r){return r.sev==="error"}).length;x.o=x.r.length-x.e;return x}).sort(function(a,b){return b.e-a.e||b.o-a.o||(a.u<b.u?-1:1)});if(!rows.length)return;var CAP=40,NS="http://www.w3.org/2000/svg";function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}function icon(id,c){var s=document.createElementNS(NS,"svg");s.setAttribute("class",c);s.setAttribute("aria-hidden","true");s.setAttribute("fill","currentColor");var u=document.createElementNS(NS,"use");u.setAttribute("href","#i-"+id);s.appendChild(u);return s}var SEV={error:"tag tag-red",info:"tag tag-blue",warning:"tag tag-yellow"};rows.slice(0,CAP).forEach(function(x){var det=el("details","prow group border-b border-border last:border-b-0"),sum=el("summary","flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-muted/50 group-open:bg-muted/50");sum.appendChild(icon("caret","chev size-3.5 shrink-0 text-muted-foreground transition-transform"));var path=el("span","min-w-0 flex-1 truncate font-mono text-[13px]",x.p);path.title=x.u;sum.appendChild(path);if(x.e)sum.appendChild(el("span",SEV.error,x.e+(x.e===1?" error":" errors")));if(x.o)sum.appendChild(el("span",SEV.warning,x.o+" other"));var out=el("a","text-muted-foreground hover:text-foreground");out.href=x.u;out.target="_blank";out.rel="noreferrer";out.setAttribute("aria-label","Open page");out.appendChild(icon("out","size-3.5"));sum.appendChild(out);det.appendChild(sum);var ul=el("ul","grid gap-1.5 px-4 pb-4 pl-11 text-sm");x.r.forEach(function(r){var li=el("li","row");li.appendChild(el("span",SEV[r.sev]||SEV.warning,r.lab));var gt=el("span","gtag",r.cn||r.g);gt.setAttribute("data-g",r.g);li.appendChild(gt);var a=el("a","lnk",r.name);a.href="#rule-"+r.id;li.appendChild(a);ul.appendChild(li)});det.appendChild(ul);list.appendChild(det)});if(rows.length>CAP){var note=document.getElementById("pages-note");if(note)note.textContent="Showing "+CAP+" of "+rows.length+" pages with findings. "+note.textContent}sec.hidden=false})();`;
 
 const COPY_SCRIPT = `document.addEventListener("click",function(e){var s=e.target.closest&&e.target.closest("[data-copy]");if(!s)return;var d=s.parentElement,pre=d&&d.querySelector("pre");if(!pre||!navigator.clipboard||d.open)return;e.preventDefault();navigator.clipboard.writeText(pre.textContent).then(function(){var l=s.querySelector("[data-copy-label]"),t=l.textContent;l.textContent="Copied";s.setAttribute("data-copied","");clearTimeout(s._t);s._t=setTimeout(function(){l.textContent=t;s.removeAttribute("data-copied")},1600)},function(){d.open=true})});`;
 
@@ -1444,6 +1443,10 @@ function IssueRow({
       className="issue ir group"
       id={`rule-${rule.id}`}
       data-group={rule.group}
+      data-cat={ruleCategoryCode(rule.id, rule.categoryCode)}
+      data-cat-name={getCategoryName(
+        ruleCategoryCode(rule.id, rule.categoryCode)
+      )}
       {...(rule.wcag ? { "data-wcag-level": lowestWcagLevel(rule.wcag) } : {})}
       data-sev={rule.severity}
       data-sev-label={severityLabel(rule.severity)}
@@ -1454,7 +1457,10 @@ function IssueRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold">{rule.name}</span>
-            <GTag group={rule.group} category={rule.categoryCode} />
+            <GTag
+              group={rule.group}
+              category={ruleCategoryCode(rule.id, rule.categoryCode)}
+            />
             {r.fullyCarried && (
               <Badge color="neutral" appearance="tag" className="carried-badge">
                 carried
@@ -1562,9 +1568,16 @@ function Issues({
   structure: ReportStructure | undefined;
 }) {
   const { preview } = React.useContext(RenderAssets);
+  // Tabs are display categories with at least one finding, most findings first (ties in category order).
   const counts: Record<string, number> = {};
-  for (const i of issues) counts[i.group] = (counts[i.group] ?? 0) + 1;
-  const present = GROUPS.filter((g) => counts[g]);
+  for (const i of issues) {
+    const c = ruleCategoryCode(i.id, i.categoryCode);
+    counts[c] = (counts[c] ?? 0) + 1;
+  }
+  const order = Object.keys(CATEGORIES);
+  const present = Object.keys(counts).sort(
+    (a, b) => counts[b]! - counts[a]! || order.indexOf(a) - order.indexOf(b)
+  );
   return (
     <section id="findings">
       <SectionHead
@@ -1584,9 +1597,10 @@ function Issues({
             className="chip-link chip-group"
             href={`#g-${g}`}
             key={g}
-            style={gcVar(g)}
+            style={gcVar(getCategoryGroup(g))}
+            title={categoryTitle(g)}
           >
-            {getGroupName(g)} <b>{counts[g]}</b>
+            {getCategoryName(g)} <b>{counts[g]}</b>
           </a>
         ))}
       </div>
@@ -1804,6 +1818,19 @@ export function stripQualifier(name: string): string {
   return out;
 }
 
+/** The findings filter, one block per display category: the matching anchor's :target hides every other category's issues. */
+const CATEGORY_FILTER_CSS = [...Object.keys(CATEGORIES)]
+  .map((c) => {
+    const a = `#g-${c}:target`;
+    return (
+      `${a}~.chips .chip-link[href="#g-${c}"]{background:var(--gc);color:var(--primary-foreground);border-color:var(--gc)}` +
+      `${a}~.chips .chip-link[href="#g-${c}"]::before{background:var(--primary-foreground)}` +
+      `${a}~.bands .issue:not([data-cat="${c}"]){display:none}` +
+      `${a}~.bands .band:not(:has(.issue[data-cat="${c}"])){display:none}`
+    );
+  })
+  .join("");
+
 /** GroupBadge colours as one stylesheet, keyed by data-g (instead of inline styles on every tag). */
 const GROUP_TAG_CSS = Object.entries(GROUP_COLORS)
   .map(
@@ -1817,11 +1844,15 @@ const GTag = ({ group, category }: { group: string; category?: string }) => (
   <span
     className="gtag"
     data-g={group}
-    title={category ? getBadgeTitle(category, group) : getGroupTitle(group)}
+    title={category ? categoryTitle(category) : getGroupTitle(group)}
   >
-    {category ? getBadgeName(category, group) : getGroupName(group)}
+    {category ? getCategoryName(category) : getGroupName(group)}
   </span>
 );
+
+/** A display category's tooltip: what it covers. */
+const categoryTitle = (category: string): string =>
+  CATEGORIES[category]?.description ?? getCategoryName(category);
 
 /**
  * Icons repeated on every row, drawn once as an SVG sprite and referenced with
@@ -2257,7 +2288,6 @@ function ReportPage({
   const title = report.homepage?.title?.trim() || host;
   const description = report.homepage?.description?.trim();
   const score = report.healthScore?.overall;
-  const groups = report.healthScore?.groups ?? [];
   const failedRun = isAuditFailed(report.status);
   const issues = flattenIssuesBySeverity(
     groupIssuesByCategory(
@@ -2370,12 +2400,9 @@ function ReportPage({
     : "#";
   const shot = shotSrc === "#" ? null : shotSrc;
   const base = reportBase;
-  const groupsPart = groups.length
-    ? ` · ${groups.map((g) => `${getGroupName(g.group)} ${g.score}`).join(" · ")}`
-    : "";
   const metaDescription =
     score != null
-      ? `Health score ${score} (${getScoreGrade(score)})${groupsPart} · ${plural(totalPages, "page")} audited`
+      ? `Health score ${score} (${getScoreGrade(score)}) · ${plural(totalPages, "page")} audited`
       : `Website audit report · ${plural(totalPages, "page")} · ${failed} failed, ${warnings} warnings`;
 
   return (
@@ -2407,7 +2434,11 @@ function ReportPage({
           </>
         )}
         <style dangerouslySetInnerHTML={{ __html: REPORT_CSS }} />
-        <style dangerouslySetInnerHTML={{ __html: GROUP_TAG_CSS }} />
+        <style
+          dangerouslySetInnerHTML={{
+            __html: GROUP_TAG_CSS + CATEGORY_FILTER_CSS,
+          }}
+        />
         {brandStyle && (
           <style dangerouslySetInnerHTML={{ __html: brandStyle }} />
         )}

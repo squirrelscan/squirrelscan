@@ -82,8 +82,8 @@
   }
 }
 
-/* No-JS group filter: the scorecard and chips link to #g-<group>; the matching
-   anchor's :target hides every issue outside that group. */
+/* No-JS group filter: the chips link to #g-<category>; the matching
+   anchor's :target hides every issue outside that display category. */
 .filter-anchor {
   display: block;
   height: 0;
@@ -126,32 +126,7 @@
 .chip-group:hover {
   border-color: var(--gc);
 }
-#g-seo:target ~ .chips .chip-link[href="#g-seo"],
-#g-performance:target ~ .chips .chip-link[href="#g-performance"],
-#g-security:target ~ .chips .chip-link[href="#g-security"],
-#g-ai:target ~ .chips .chip-link[href="#g-ai"] {
-  background: var(--gc);
-  color: var(--primary-foreground);
-  border-color: var(--gc);
-}
-#g-seo:target ~ .chips .chip-link[href="#g-seo"]::before,
-#g-performance:target ~ .chips .chip-link[href="#g-performance"]::before,
-#g-security:target ~ .chips .chip-link[href="#g-security"]::before,
-#g-ai:target ~ .chips .chip-link[href="#g-ai"]::before {
-  background: var(--primary-foreground);
-}
-#g-seo:target ~ .bands .issue:not([data-group="seo"]),
-#g-performance:target ~ .bands .issue:not([data-group="performance"]),
-#g-security:target ~ .bands .issue:not([data-group="security"]),
-#g-ai:target ~ .bands .issue:not([data-group="ai"]) {
-  display: none;
-}
-#g-seo:target ~ .bands .band:not(:has(.issue[data-group="seo"])),
-#g-performance:target ~ .bands .band:not(:has(.issue[data-group="performance"])),
-#g-security:target ~ .bands .band:not(:has(.issue[data-group="security"])),
-#g-ai:target ~ .bands .band:not(:has(.issue[data-group="ai"])) {
-  display: none;
-}
+/* The per-category :target rules (chip colour, hiding other categories) are generated in html.tsx. */
 .issue[open] .issue-msg {
   display: none;
 }
