@@ -449,7 +449,7 @@ export const REPORT_LIMITS = {
   // publish schema rejects whole reports past this, so hitting it strands
   // every cloud/CLI publish in prod (#982: 251 rules vs old cap of 250).
   // packages/rules has a drift-guard test asserting catalog count < this.
-  maxRules: 400,
+  maxRules: 450,
   maxChecksPerRule: 500,
   maxSummaryItems: 1000,
   maxSourcePages: 5,
