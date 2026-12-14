@@ -46,7 +46,7 @@ Leave the directive in place when the page is genuinely not meant for search. Th
 disable = ["crawl/indexability"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -85,7 +85,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [core/robots-meta](/rules/onpage/robots-meta): the same directives at warning status, naming the source and any crawler a header scopes them to.
 - [Pages kept out of search](/rules#pages-kept-out-of-search): the title, description, H1, duplicate and orphan rules that skip pages this test marks noindex.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -100,13 +100,13 @@ Glossary: [Indexability](/glossary/indexability), [noindex](/glossary/noindex), 
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability section of the report. Every blocked page is listed with the directive that blocked it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. Every blocked page is listed with the directive that blocked it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

@@ -58,7 +58,7 @@ The common false positive is a video loaded by a script after page load. squirre
 disable = ["schema/video"]
 ```
 
-### Disable all Structured Data rules
+### Disable all Structured data rules
 
 ```toml squirrel.toml
 [rules]
@@ -97,7 +97,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [video/video-accessible](/rules/media/video-accessible): captions and transcripts for the video itself.
 - [schema/json-ld-valid](/rules/schema/json-ld-valid): whether the JSON-LD parses and passes schema.org validation at all.
 
-Structured data findings ship in every audit next to the core SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Structured data findings ship in every audit next to the on-page SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -113,13 +113,13 @@ Glossary: [Rich results](/glossary/rich-results), [VideoObject schema](/glossary
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Structured Data section of the report. Each video page lists the properties it is missing. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Structured data section of the report. Each video page lists the properties it is missing. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Structured Data section looks like on a real site.
+    What the Structured data section looks like on a real site.
   </Card>
 </CardGroup>

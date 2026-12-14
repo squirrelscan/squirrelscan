@@ -60,11 +60,11 @@ The common false positive is a multi-location business whose pages each show the
 disable = ["local/nap-consistency"]
 ```
 
-### Disable all Local SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["local/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -105,7 +105,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [eeat/contact-page](/rules/trust/contact-page): whether a contact page exists and offers more than one way to get in touch.
 - [links/tel-mailto](/rules/links/tel-mailto): `tel:` and `mailto:` links whose href disagrees with the number or address shown to the reader.
 
-Local SEO findings ship in every audit next to the core SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the on-page SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -121,13 +121,13 @@ Glossary: [LocalBusiness schema](/glossary/local-business-schema), [NAP consiste
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Local SEO section of the report. Each deviating value is listed with the pages that carry it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the On-page SEO section of the report. Each deviating value is listed with the pages that carry it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Local SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

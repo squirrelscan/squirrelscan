@@ -78,11 +78,11 @@ Fill the shipping and return policy nodes with their real properties; an empty t
 disable = ["ax/commerce-readiness"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Commerce rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["ax/*"]
+disable = ["commerce/*"]
 ```
 
 ## Check names by outcome
@@ -109,13 +109,13 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Agent Experience section of the report. Signed-out local audits need no account and cost nothing.
+Run `squirrel audit https://example.com` and open the Commerce section of the report. Signed-out local audits need no account and cost nothing.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Commerce section looks like on a real site.
   </Card>
 </CardGroup>

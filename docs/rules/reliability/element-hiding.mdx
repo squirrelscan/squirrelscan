@@ -36,7 +36,7 @@ Where the element really is an advert, the finding is accurate and the choice is
 | | |
 |---|---|
 | **Rule ID** | `adblock/element-hiding` |
-| **Category** | [Blocking](/rules/reliability) → Ad blocking |
+| **Category** | [Reliability](/rules/reliability) → Ad blocking |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 3/10 |
@@ -63,11 +63,11 @@ maxMatchesToReport = 25
 disable = ["adblock/element-hiding"]
 ```
 
-### Disable all blocking rules
+### Disable all Reliability rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["adblock/*"]
+disable = ["reliability/*"]
 ```
 
 ### Enable only this rule
@@ -100,7 +100,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [content/hidden-text](/rules/content/hidden-text): content hidden by your own CSS rather than by a blocker.
 - [analytics/gtm-present](/rules/reliability/gtm-present): the measurement that may be blocked with it.
 
-Blocking findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Reliability findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -115,13 +115,13 @@ Glossary: [Ad blocker filter lists](/glossary#filter-list).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Blocking section of the report. Each matching selector is listed, up to the configured maximum. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Reliability section of the report. Each matching selector is listed, up to the configured maximum. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Blocking section looks like on a real site.
+    What the Reliability section looks like on a real site.
   </Card>
 </CardGroup>

@@ -51,11 +51,11 @@ The common false positive is a page deliberately relying on the fallback. That i
 disable = ["core/twitter-cards"]
 ```
 
-### Disable all Core SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["core/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -87,7 +87,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [social/share-buttons](/rules/onpage/share-buttons): the on-page sharing affordances.
 - [social/social-profiles](/rules/onpage/social-profiles): links to the site's social profiles in the page itself.
 
-Core SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -103,13 +103,13 @@ Glossary: [Open Graph](/glossary/open-graph).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Core SEO section of the report. Each page reports the card type it declared, or that it has none. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the On-page SEO section of the report. Each page reports the card type it declared, or that it has none. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Core SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

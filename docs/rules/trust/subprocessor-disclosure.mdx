@@ -45,11 +45,11 @@ A stale list is worse than none in a security review, because it is checkable an
 disable = ["legal/subprocessor-disclosure"]
 ```
 
-### Disable all Legal Compliance rules
+### Disable all Trust rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["legal/*"]
+disable = ["trust/*"]
 ```
 
 ### Enable only this rule
@@ -82,7 +82,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/third-party-cookies](/rules/security/third-party-cookies): the vendors visible from the page itself.
 - [eeat/trust-signals](/rules/trust/trust-signals): the other things a buyer checks during review.
 
-Legal Compliance findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Trust findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -96,13 +96,13 @@ Glossary: [Privacy policy](/glossary#privacy-policy).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Legal Compliance section of the report. The site is reported with the disclosure URL it found, or that it found none. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Trust section of the report. The site is reported with the disclosure URL it found, or that it found none. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Legal Compliance section looks like on a real site.
+    What the Trust section looks like on a real site.
   </Card>
 </CardGroup>

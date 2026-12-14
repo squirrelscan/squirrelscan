@@ -50,11 +50,11 @@ For an image whose dimensions are unknown at render time, set `aspect-ratio` in 
 disable = ["images/dimensions"]
 ```
 
-### Disable all Images rules
+### Disable all Images and media rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["images/*"]
+disable = ["media/*"]
 ```
 
 ### Enable only this rule
@@ -86,7 +86,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [images/offscreen-lazy](/rules/media/offscreen-lazy): lazy images, which shift the layout hardest without dimensions.
 - [images/srcset](/rules/media/srcset): serving the right file for the reserved space.
 
-Images findings ship in every audit next to the SEO, performance and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.
+Images and media findings ship in every audit next to the performance, SEO and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -101,13 +101,13 @@ Glossary: [Cumulative Layout Shift (CLS)](/glossary/cls), [Image width and heigh
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Images section of the report. Every image missing a dimension is listed with a markup snippet. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Images and media section of the report. Every image missing a dimension is listed with a markup snippet. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Images section looks like on a real site.
+    What the Images and media section looks like on a real site.
   </Card>
 </CardGroup>

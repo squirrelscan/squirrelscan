@@ -4,13 +4,13 @@ sidebarTitle: "Trust"
 description: "Audit rules for the evidence a reader uses to trust a site: authors, about and contact pages, policies, consent and disclosures."
 ---
 
-E-E-A-T rules look for the evidence a reader uses to decide whether to believe a site: who runs it, who wrote the page, what the claims rest on, and how to reach a human. Most of them check for a page or a piece of structured data rather than judging its quality, so a pass means the signal exists and not that it is convincing. Several are gated on the audit's own site classification, since author credentials matter on a medical site and mean nothing on a landing page.
+Trust rules look for the evidence a reader uses to decide whether to believe a site: who runs it, who wrote the page, what the claims rest on, and how to reach a human. Most of them check for a page or a piece of structured data rather than judging its quality, so a pass means the signal exists and not that it is convincing. Several are gated on the audit's own site classification, since author credentials matter on a medical site and mean nothing on a landing page.
 
 <Note>squirrelscan does not measure E-E-A-T, and there is no E-E-A-T score to measure. Google says [E-E-A-T itself isn't a specific ranking factor](https://developers.google.com/search/docs/fundamentals/creating-helpful-content); it is what Google's quality raters are asked to assess. These rules report whether the on-page signals exist.</Note>
 
 ## Policies and consent
 
-Legal Compliance rules check for the pages and mechanisms that privacy law and commercial practice expect: a consent gate before non-essential cookies, a privacy policy, terms of service, and a sub-processor disclosure for businesses that handle customer data. They confirm the thing exists and is reachable, not that its contents satisfy any particular regulator. Two of them escalate when the audit's site metadata places the audience under a stricter regime.
+The policy checks look for the pages and mechanisms that privacy law and commercial practice expect: a consent gate before non-essential cookies, a privacy policy, terms of service, and a sub-processor disclosure for businesses that handle customer data. They confirm the thing exists and is reachable, not that its contents satisfy any particular regulator. Two of them escalate when the audit's site metadata places the audience under a stricter regime.
 
 
 ## Run only these rules
@@ -81,13 +81,13 @@ These carry the highest severity and weight in the category.
 
 ## Related categories
 
-[Content](/rules/content) checks the text itself: length, dates that disagree and placeholder copy. [Structured data](/rules/schema) checks the Article, Organization and author markup, and [Crawlability](/rules/crawl) decides whether the pages carrying these signals can be indexed at all.
+[Content](/rules/content) checks the text itself: length, dates that disagree and placeholder copy. [Structured data](/rules/schema) checks the Article, Organization and author markup, and [Crawling and indexing](/rules/crawl) decides whether the pages carrying these signals can be indexed at all.
 
 ## Learn more
 
 - [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai), the coding agent workflow for working through a report
 - [Website audit tool](https://squirrelscan.com/tools/website-audit)
-- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the E-E-A-T section on a real site
+- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Trust section on a real site
 
 ## Disable all Trust rules
 

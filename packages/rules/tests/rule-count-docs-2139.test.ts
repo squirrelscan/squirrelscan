@@ -52,7 +52,7 @@ const TOTAL_SURFACES: Surface[] = [
     file: "docs/index.mdx",
     re: /\*\*Total: (\d+)\+ rules across \d+ categories\b/g,
   },
-  { file: "docs/agent-setup/index.mdx", re: /(\d+)\+ rules across SEO/g },
+  { file: "docs/agent-setup/index.mdx", re: /(\d+)\+ rules across performance/g },
   { file: "docs/configuration/rules.mdx", re: /\*\*(\d+)\+ rules\*\*/g },
   { file: "README.md", re: /\*\*\[(\d+)\+ rules, \d+ categories\]/g },
   {

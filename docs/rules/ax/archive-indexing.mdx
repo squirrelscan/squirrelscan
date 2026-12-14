@@ -64,7 +64,7 @@ The common false positive is a site that launched recently. Common Crawl runs mo
 disable = ["ax/archive-indexing"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -105,7 +105,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/robots-txt](/rules/crawl/robots-txt): whether robots.txt exists and parses at all.
 - [crawl/indexability](/rules/crawl/indexability): the directives that keep pages out of any index.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -121,13 +121,13 @@ Glossary: [AI crawler](/glossary/ai-crawler).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experience section of the report. Each archive shows its latest capture date. Cloud audits run the lookup.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. Each archive shows its latest capture date. Cloud audits run the lookup.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

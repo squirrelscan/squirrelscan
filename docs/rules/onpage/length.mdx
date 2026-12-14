@@ -47,11 +47,11 @@ An established URL is worth more than a shorter one. Apply this to new pages and
 disable = ["url/length"]
 ```
 
-### Disable all URL Structure rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["url/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -84,7 +84,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [url/slug-convention](/rules/onpage/slug-convention): path depth measured against the site's own norm.
 - [url/slug-keywords](/rules/onpage/slug-keywords): whether the length is buying anything.
 
-URL Structure findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -99,13 +99,13 @@ Glossary: [URL slug](/glossary/url-slug).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the URL Structure section of the report. Every long URL is listed with its character count and segment depth. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the On-page SEO section of the report. Every long URL is listed with its character count and segment depth. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the URL Structure section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

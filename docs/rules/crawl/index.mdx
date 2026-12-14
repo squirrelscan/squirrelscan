@@ -4,11 +4,11 @@ sidebarTitle: "Crawling and indexing"
 description: "Audit rules for whether crawlers can reach and index your pages: robots.txt, sitemaps, redirects, indexability, and language and region targeting."
 ---
 
-Crawlability rules cover the layer before ranking: whether a search engine can reach a page, is permitted to index it, and is being told the truth about it. They read robots.txt, every discovered sitemap, the robots directives in each page's head and headers, and the redirect chains the crawl recorded. Most findings here are configuration mismatches rather than content problems, which makes them cheap to fix and easy to ship by accident.
+Crawling and indexing rules cover the layer before ranking: whether a search engine can reach a page, is permitted to index it, and is being told the truth about it. They read robots.txt, every discovered sitemap, the robots directives in each page's head and headers, and the redirect chains the crawl recorded. Most findings here are configuration mismatches rather than content problems, which makes them cheap to fix and easy to ship by accident.
 
 ## Language and region targeting
 
-Internationalization rules cover two declarations. The `lang` attribute on the `html` element says what language this page is in, which a screen reader uses to pick a voice. The hreflang tags say which other language or region versions exist, which is what stops them competing with each other in search. Both are cheap to get right and quietly wrong on a lot of sites.
+The language checks cover two declarations. The `lang` attribute on the `html` element says what language this page is in, which a screen reader uses to pick a voice. The hreflang tags say which other language or region versions exist, which is what stops them competing with each other in search. Both are cheap to get right and quietly wrong on a lot of sites.
 
 
 ## Run only these rules
@@ -100,14 +100,14 @@ These carry the highest severity and weight in the category.
 
 ## Related categories
 
-[Core SEO](/rules/onpage) covers the canonical tag and the robots meta tag on each page. [Links](/rules/links) checks the internal links that crawlers follow, and [Agent experience](/rules/ax) checks what AI crawlers may fetch under your robots.txt.
+[On-page SEO](/rules/onpage) covers the canonical tag and the robots meta tag on each page. [Links](/rules/links) checks the internal links that crawlers follow, and [Agent experience (AX)](/rules/ax) checks what AI crawlers may fetch under your robots.txt.
 
 ## Learn more
 
 - [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai), the coding agent workflow for working through a report
 - [Screaming Frog alternative](https://squirrelscan.com/learn/screaming-frog-alternative), for crawling a site from the command line
 - [robots.txt generator](https://squirrelscan.com/tools/robots-txt-generator)
-- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Crawlability section on a real site
+- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Crawling and indexing section on a real site
 
 ## Disable all Crawling and indexing rules
 

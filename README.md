@@ -4,7 +4,7 @@
 
 **The website QA tool for your coding agent**
 
-squirrelscan is an Open Source cli tool that audits websites for SEO, performance, security, accessibility, agent experience and other issues, and gives your coding agent exact fixes. Run it from the CLI, inside your coding agent, in the cloud, or over MCP.
+squirrelscan is an Open Source cli tool for website QA: 380+ checks across performance, security, accessibility, SEO, agent experience and 10 more categories, with exact fixes for your coding agent. Run it from the CLI, inside your coding agent, in the cloud, or over MCP.
 
 Combine your coding agent with a deterministic and extensible audit tool.
 
@@ -127,7 +127,7 @@ squirrel auth login
 
 ## Reports
 
-A health score and grade, group scores for SEO, performance, security and Agent Experience (AX) colored by score, a ranked list of issues, and a copy fix prompt for each one that you can paste into your coding agent. Publish reports to the web to share with team members or coding agents (fix instructions are embedded).
+A health score and grade, group scores for performance, security, SEO and Agent Experience (AX) colored by score, a ranked list of issues, and a copy fix prompt for each one that you can paste into your coding agent. Publish reports to the web to share with team members or coding agents (fix instructions are embedded).
 
 ![A squirrelscan report for squirrelscan.com. The header shows the site, 220 of 220 pages scanned, the Full audit level and a health score of 79 (C). A notice says 912 of 1412 external links were not checked. Four group cards show SEO 86 (B), Performance 59 (F), Security 95 (A) and Agents 42 (F), each with its error and warning counts. Below are pass, warning and fail totals, an auto-generated summary, and the first three ranked issues, each with a Copy fix prompt button.](docs/images/report/example-report.webp)
 
