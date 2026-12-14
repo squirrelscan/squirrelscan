@@ -1,0 +1,1 @@
+- Every report now opens with a verdict, the top issues and top wins, a short summary and one score circle per category. Issues are listed in severity order (error, warning, info) in the HTML, text, Markdown, LLM and console reports, and the top issues use the same order.

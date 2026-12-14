@@ -1,0 +1,1 @@
+- Rule pages in the docs moved to the new category slugs (for example `/rules/eeat/author-byline` is now `/rules/trust/author-byline`, and `/rules/ai/ai-content` is now `/rules/ax/ai-content`). The old addresses redirect with a 301, so existing links and bookmarks keep working. The rule index, README and glossary tables show the 15 categories with their rule counts.

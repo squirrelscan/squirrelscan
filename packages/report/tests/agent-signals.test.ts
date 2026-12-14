@@ -54,7 +54,19 @@ function report(
     ruleResults: Object.fromEntries(results.map((r) => [r.meta.id, r])),
     healthScore: {
       overall: 80,
-      categories: [],
+      // Agent signal lines hang off the display category "ax" (the Agents group fixture implies it).
+      categories: groups.some((g) => g.group === "ai")
+        ? [
+            {
+              category: "ax",
+              name: "Agent experience (AX)",
+              score: 90,
+              passed: 3,
+              warnings: 0,
+              failed: 0,
+            },
+          ]
+        : [],
       groups,
       passedCount: 0,
       warningCount: 0,
