@@ -3,12 +3,11 @@
 
 import { describe, expect, test, spyOn } from "bun:test";
 
-import type { AuditReport, ReportRuleResult, RuleCategory } from "@/types";
-
 import {
   generateConsoleReport,
   type ConsoleReportOptions,
 } from "@/reports/output/console";
+import type { AuditReport, ReportRuleResult, RuleCategory } from "@/types";
 
 import { createMinimalReport } from "../fixtures";
 
@@ -95,25 +94,24 @@ describe("generateConsoleReport", () => {
 
   test("ISSUES section orders categories by severity, matching cloud ordering (#1017)", () => {
     const report = createMinimalReport();
-    // "content" (topic priority 80) has only a warning; "gaps" (priority 15)
-    // has an error. Severity must win over the topic-priority table.
+    // Security (priority 90) has only a warning; Agent experience (priority 20) has an error.
+    // Severity must win over the topic-priority table.
     report.ruleResults = {
-      "content/warn-rule": rule("content/warn-rule", "content", "warning", [
-        warn("thin content"),
+      "security/https": rule("security/https", "security", "warning", [
+        warn("mixed content"),
       ]),
-      "gaps/err-rule": rule("gaps/err-rule", "gaps", "error", [
-        fail("missing keyword coverage"),
+      "ax/agents-md": rule("ax/agents-md", "ax", "error", [
+        fail("no AGENTS.md"),
       ]),
     };
 
     const out = capture(report);
-    // Match the box-header prefix so "Content" doesn't false-match inside
-    // "Keyword & Content Gaps" (gaps' display name contains "Content").
-    const gapsIdx = out.indexOf("┌ Keyword & Content Gaps");
-    const contentIdx = out.indexOf("┌ Content");
-    expect(gapsIdx).toBeGreaterThan(-1);
-    expect(contentIdx).toBeGreaterThan(-1);
-    expect(gapsIdx).toBeLessThan(contentIdx);
+    // The box headers are v2 display category names.
+    const axIdx = out.indexOf("┌ Agent experience (AX)");
+    const securityIdx = out.indexOf("┌ Security");
+    expect(axIdx).toBeGreaterThan(-1);
+    expect(securityIdx).toBeGreaterThan(-1);
+    expect(axIdx).toBeLessThan(securityIdx);
   });
 
   // #1067
