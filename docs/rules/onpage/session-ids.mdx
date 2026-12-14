@@ -54,11 +54,11 @@ Redirect the old URLs to the clean ones, and add a self-referencing canonical on
 disable = ["url/session-ids"]
 ```
 
-### Disable all URL Structure rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["url/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -90,7 +90,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/canonical-chain](/rules/crawl/canonical-chain): where the canonical for these URLs points.
 - [security/referrer-policy](/rules/security/referrer-policy): limits what the Referer header carries to other sites.
 
-URL Structure findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 ## References
 
@@ -106,6 +106,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the URL Structure
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the URL Structure section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

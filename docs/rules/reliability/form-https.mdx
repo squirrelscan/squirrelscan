@@ -45,11 +45,11 @@ Change the scheme at the source, or drop the origin entirely and use a relative 
 disable = ["security/form-https"]
 ```
 
-### Disable all Security rules
+### Disable all Reliability rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["security/*"]
+disable = ["reliability/*"]
 ```
 
 ### Enable only this rule
@@ -82,7 +82,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/mixed-content](/rules/security/mixed-content): subresources with the same downgrade problem.
 - [a11y/form-labels](/rules/a11y/form-labels): the accessibility pass over the same markup.
 
-Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Reliability findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -104,6 +104,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Security sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Security section looks like on a real site.
+    What the Reliability section looks like on a real site.
   </Card>
 </CardGroup>

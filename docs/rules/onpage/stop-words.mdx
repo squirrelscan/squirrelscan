@@ -46,11 +46,11 @@ Do not rewrite existing URLs for this. The finding is informational, and the red
 disable = ["url/stop-words"]
 ```
 
-### Disable all URL Structure rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["url/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -82,7 +82,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [url/hyphens](/rules/onpage/hyphens): the separator this rule splits on.
 - [content/keyword-stuffing](/rules/content/keyword-stuffing): excessive repetition of one word in the page copy.
 
-URL Structure findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -103,6 +103,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the URL Structure
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the URL Structure section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

@@ -74,11 +74,11 @@ Put the same author and date in the page's `Article` structured data, so the vis
 disable = ["eeat/byline-consistency"]
 ```
 
-### Disable all E-E-A-T rules
+### Disable all Trust rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["eeat/*"]
+disable = ["trust/*"]
 ```
 
 ### Enable only this rule
@@ -111,7 +111,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [content/title-pattern-outlier](/rules/content/title-pattern-outlier): the same idea for titles, pages that break the site's own title template.
 - [content/thin-vs-site-norm](/rules/content/thin-vs-site-norm): word count judged against the site's own norm for each page type.
 
-E-E-A-T findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Trust findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -128,6 +128,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the E-E-A-T secti
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the E-E-A-T section looks like on a real site.
+    What the Trust section looks like on a real site.
   </Card>
 </CardGroup>

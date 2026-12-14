@@ -49,11 +49,11 @@ Move content-defining values into the path where they matter: `/shoes/running` r
 disable = ["url/parameters"]
 ```
 
-### Disable all URL Structure rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["url/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -86,7 +86,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/pagination](/rules/crawl/pagination): the parameter pattern that should stay indexable.
 - [analytics/gtm-present](/rules/reliability/gtm-present): the tags that generate the tracking parameters.
 
-URL Structure findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -108,6 +108,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the URL Structure
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the URL Structure section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

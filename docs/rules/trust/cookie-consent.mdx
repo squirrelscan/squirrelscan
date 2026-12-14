@@ -44,11 +44,11 @@ Do not pre-tick optional categories, make rejecting as easy as accepting, and st
 disable = ["legal/cookie-consent"]
 ```
 
-### Disable all Legal Compliance rules
+### Disable all Trust rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["legal/*"]
+disable = ["trust/*"]
 ```
 
 ### Enable only this rule
@@ -80,7 +80,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/cookie-flags](/rules/security/cookie-flags): the flags on the cookies your own server sets.
 - [legal/privacy-policy](/rules/trust/legal-privacy-policy): the policy the banner links to.
 
-Legal Compliance findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Trust findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -102,6 +102,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Legal Complia
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Legal Compliance section looks like on a real site.
+    What the Trust section looks like on a real site.
   </Card>
 </CardGroup>

@@ -51,11 +51,11 @@ A `?ref=` parameter on an internal link will be counted as affiliate. Check what
 disable = ["eeat/affiliate-disclosure"]
 ```
 
-### Disable all E-E-A-T rules
+### Disable all Trust rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["eeat/*"]
+disable = ["trust/*"]
 ```
 
 ### Enable only this rule
@@ -89,7 +89,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/new-tab](/rules/security/new-tab): the rel attributes those links should carry.
 - [eeat/trust-signals](/rules/trust/trust-signals): the other things a reader weighs on a review page.
 
-E-E-A-T findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Trust findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -111,6 +111,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the E-E-A-T secti
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the E-E-A-T section looks like on a real site.
+    What the Trust section looks like on a real site.
   </Card>
 </CardGroup>

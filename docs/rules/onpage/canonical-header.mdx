@@ -51,11 +51,11 @@ The common false positive is a CDN adding the header automatically with the requ
 disable = ["core/canonical-header"]
 ```
 
-### Disable all Core SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["core/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -88,7 +88,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/robots-meta-conflict](/rules/crawl/robots-meta-conflict): the same kind of contradiction in indexing directives.
 - [crawl/indexability-conflicts](/rules/crawl/indexability-conflicts): robots.txt disagreeing with the meta tags and headers about indexing.
 
-Core SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -111,6 +111,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Core SEO sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Core SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

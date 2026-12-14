@@ -62,11 +62,11 @@ The common false positive is a holding page or a site mid-redesign, where the ho
 disable = ["ai/site-metadata"]
 ```
 
-### Disable all AI rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["ai/*"]
+disable = ["ax/*"]
 ```
 
 ## Check names by outcome
@@ -90,7 +90,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [social/social-profiles](/rules/onpage/social-profiles): the accounts the profile collects.
 - [eeat/ymyl-detection](/rules/trust/ymyl-detection): the other classification that changes which rules apply.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [Generative engine optimization](https://squirrelscan.com/learn/generative-engine-optimization) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the SEO, performance and security rules. See [Generative engine optimization](https://squirrelscan.com/learn/generative-engine-optimization) for how an agent works through a report.
 
 ## References
 
@@ -106,6 +106,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experie
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

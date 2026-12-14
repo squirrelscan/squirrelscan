@@ -129,7 +129,13 @@ Machine-readable JSON output for automation and integrations.
     "overall": 78,
     "grade": "C",
     "groups": [],
-    "categories": [{ "name": "Core SEO", "score": 82 }]
+    "categories": [{ "name": "On-page SEO", "score": 82 }],
+    "notApplicable": [
+      {
+        "name": "Commerce",
+        "reason": "Commerce is scored for ecommerce and marketplace sites; no site profile, and no ecommerce platform, product data or cart pages were found"
+      }
+    ]
   },
   "summary": { "passed": 1204, "warnings": 15, "failed": 8, "skipped": 2 },
   "issues": [
@@ -137,7 +143,7 @@ Machine-readable JSON output for automation and integrations.
       "ruleId": "core/meta-title",
       "name": "Meta title",
       "description": "...",
-      "category": "Core SEO",
+      "category": "On-page SEO",
       "group": "seo",
       "severity": "error",
       "checks": [
@@ -276,8 +282,9 @@ For a 51-page audit:
 <audit version="0.0.13">
 <site url="https://example.com" crawled="42" date="2025-01-18T10:30:00Z"/>
 <score overall="87" grade="B">
- <cat name="Core SEO" score="100"/>
- <cat name="Links" score="85"/>
+ <cat name="On-page SEO" score="100" scope="category"/>
+ <cat name="Links" score="85" scope="category"/>
+ <cat name="Commerce" applicable="false" scope="category"/>
 </score>
 <summary passed="83" warnings="13" failed="9"/>
 <issues>
@@ -339,7 +346,8 @@ See [OUTPUT-FORMAT.md](https://github.com/squirrelscan/skills/blob/main/skills/a
     <scan-scope origin="cli" crawled="42" max-pages="100" capped="false"/>
   </site>
   <health-score overall="87" grade="B">
-    <category name="Core SEO" score="100"/>
+    <category name="On-page SEO" score="100"/>
+    <category name="Commerce" applicable="false" reason="Commerce is scored for ecommerce and marketplace sites; no site profile, and no ecommerce platform, product data or cart pages were found"/>
   </health-score>
   <summary passed="180" warnings="6" failed="2"/>
   <issues>
@@ -619,7 +627,8 @@ Top-level keys. Keys marked optional are omitted when they do not apply.
     "groups": [
       { "group": "seo", "name": "string", "score": 0, "passed": 0, "warnings": 0, "failed": 0, "total": 0 }
     ],
-    "categories": [{ "name": "string", "score": 0 }]
+    "categories": [{ "name": "string", "score": 0 }],
+    "notApplicable": [{ "name": "string", "reason": "string" }]
   },
   "summary": { "passed": 0, "warnings": 0, "failed": 0, "skipped": 0 },
   "pages": [{ "url": "string", "finalUrl": "string", "status": 200, "outcome": "ok", "ruleCount": 0 }],

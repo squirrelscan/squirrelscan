@@ -143,11 +143,11 @@ An invalid value (an unknown key type, a bit size out of range, a version that d
 disable = ["security/tls-certificate"]
 ```
 
-### Disable all Security rules
+### Disable all Domain and email trust rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["security/*"]
+disable = ["domain-trust/*"]
 ```
 
 ### Enable only this rule
@@ -200,6 +200,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Security sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Security section looks like on a real site.
+    What the Domain and email trust section looks like on a real site.
   </Card>
 </CardGroup>

@@ -62,11 +62,11 @@ Generate the set from one source so the pairs cannot drift apart when a URL chan
 disable = ["i18n/hreflang-targets"]
 ```
 
-### Disable all Internationalization rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["i18n/*"]
+disable = ["crawl/*"]
 ```
 
 ### Enable only this rule
@@ -106,7 +106,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/indexability](/rules/crawl/indexability): which pages are kept out of the index.
 - [links/broken-links](/rules/links/broken-links): broken links in the page body.
 
-Internationalization findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

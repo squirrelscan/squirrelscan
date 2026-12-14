@@ -54,11 +54,11 @@ Keep the important part of the image away from the edges. Different platforms cr
 disable = ["social/og-image-size"]
 ```
 
-### Disable all Social Media rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["social/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -95,7 +95,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [core/twitter-cards](/rules/onpage/twitter-cards): the equivalent tags for X.
 - [images/image-file-size](/rules/media/image-file-size): the weight of the file being referenced.
 
-Social Media findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -117,6 +117,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Social Media 
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Social Media section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

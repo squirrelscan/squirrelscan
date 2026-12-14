@@ -32,7 +32,7 @@ Whatever you do, treat the numbers you already have as an undercount rather than
 | | |
 |---|---|
 | **Rule ID** | `adblock/privacy-blocked` |
-| **Category** | [Blocking](/rules/reliability) → Privacy blocking |
+| **Category** | [Reliability](/rules/reliability) → Privacy blocking |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 2/10 |
@@ -59,11 +59,11 @@ maxMatchesToReport = 25
 disable = ["adblock/privacy-blocked"]
 ```
 
-### Disable all blocking rules
+### Disable all Reliability rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["adblock/*"]
+disable = ["reliability/*"]
 ```
 
 ### Enable only this rule
@@ -96,7 +96,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/third-party-cookies](/rules/security/third-party-cookies): the same hosts seen from the privacy side.
 - [legal/cookie-consent](/rules/trust/cookie-consent): the consent gate those trackers also need.
 
-Blocking findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Reliability findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -118,6 +118,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Blocking sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Blocking section looks like on a real site.
+    What the Reliability section looks like on a real site.
   </Card>
 </CardGroup>

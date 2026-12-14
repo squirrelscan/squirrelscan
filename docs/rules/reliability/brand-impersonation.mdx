@@ -47,11 +47,11 @@ An OAuth flow proxied through your own authentication service is not flagged, be
 disable = ["integrity/brand-impersonation"]
 ```
 
-### Disable all Site Integrity rules
+### Disable all Reliability rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["integrity/*"]
+disable = ["reliability/*"]
 ```
 
 ### Enable only this rule
@@ -84,7 +84,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [integrity/orphan-page](/rules/reliability/orphan-page): whether the page is linked from anywhere on your site.
 - [integrity/kit-signature](/rules/reliability/kit-signature): threat-intel signatures for the same kits, when the intel feature is on.
 
-Site Integrity findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Reliability findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -106,6 +106,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Site Integrit
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Site Integrity section looks like on a real site.
+    What the Reliability section looks like on a real site.
   </Card>
 </CardGroup>

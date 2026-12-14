@@ -62,11 +62,11 @@ The common false positive is a filtered or sorted view that canonicalises to the
 disable = ["core/canonical"]
 ```
 
-### Disable all Core SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["core/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -99,7 +99,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/canonical-chain](/rules/crawl/canonical-chain): a canonical pointing at a URL that redirects instead of answering.
 - [crawl/schema-noindex-conflict](/rules/crawl/schema-noindex-conflict): rich-result markup on a page that is blocked from indexing.
 
-Core SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -121,6 +121,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Core SEO sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Core SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

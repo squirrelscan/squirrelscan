@@ -57,11 +57,11 @@ The common false positive is a site whose origin sets the charset in the header 
 disable = ["core/charset"]
 ```
 
-### Disable all Core SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["core/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -94,7 +94,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [content/mime-type](/rules/content/mime-type): the content type the header declares alongside the charset.
 - [i18n/lang-attribute](/rules/crawl/lang-attribute): the language declaration that sits next to it.
 
-Core SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -116,6 +116,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Core SEO sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Core SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

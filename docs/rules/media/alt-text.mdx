@@ -51,11 +51,11 @@ For an icon inside a labelled button, the empty alt is right: the button carries
 disable = ["images/alt-text"]
 ```
 
-### Disable all Images rules
+### Disable all Images and media rules
 
 ```toml squirrel.toml
 [rules]
-disable = ["images/*"]
+disable = ["media/*"]
 ```
 
 ### Enable only this rule
@@ -99,7 +99,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [images/figure-figcaption](/rules/media/figure-figcaption): captions, which are visible text rather than an alternative.
 - [images/filename-quality](/rules/media/filename-quality): the filename a screen reader falls back to.
 
-Images findings ship in every audit next to the SEO, performance and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.
+Images and media findings ship in every audit next to the SEO, performance and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -122,6 +122,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Images sectio
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Images section looks like on a real site.
+    What the Images and media section looks like on a real site.
   </Card>
 </CardGroup>

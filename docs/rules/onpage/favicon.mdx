@@ -49,11 +49,11 @@ The common false positive is a site relying on the implicit `/favicon.ico` path 
 disable = ["core/favicon"]
 ```
 
-### Disable all Core SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["core/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -86,7 +86,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [social/og-image-size](/rules/onpage/og-image-size): whether that share image is usable.
 - [images/svg-inline](/rules/media/svg-inline): large inline SVGs adding weight to the HTML.
 
-Core SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the performance, security and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 ## References
 
@@ -103,6 +103,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Core SEO sect
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Core SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

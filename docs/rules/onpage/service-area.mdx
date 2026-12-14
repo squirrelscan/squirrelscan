@@ -44,11 +44,11 @@ The patterns are anchored to the end of the pathname, so only the hub matches. A
 disable = ["local/service-area"]
 ```
 
-### Disable all Local SEO rules
+### Disable the whole On-page SEO category
 
 ```toml squirrel.toml
 [rules]
-disable = ["local/*"]
+disable = ["onpage/*"]
 ```
 
 ### Enable only this rule
@@ -81,7 +81,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [local/nap-consistency](/rules/onpage/nap-consistency): whether those location pages agree on one phone number and address.
 - [content/thin-vs-site-norm](/rules/content/thin-vs-site-norm): pages far shorter than the site's own norm for their page type, which is what templated city pages look like.
 
-Local SEO findings ship in every audit next to the core SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+On-page SEO findings ship in every audit next to the on-page SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -103,6 +103,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Local SEO sec
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Local SEO section looks like on a real site.
+    What the On-page SEO section looks like on a real site.
   </Card>
 </CardGroup>

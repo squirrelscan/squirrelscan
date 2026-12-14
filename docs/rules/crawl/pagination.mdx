@@ -49,7 +49,7 @@ A filtered listing whose parameters happen to include `p` or `start` is treated 
 disable = ["crawl/pagination"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -87,7 +87,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/sitemap-coverage](/rules/crawl/sitemap-coverage): whether the paginated URLs are in the sitemap at all.
 - [content/duplicate-title](/rules/content/duplicate-title): paginated pages sharing one title.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -109,6 +109,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability 
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>
