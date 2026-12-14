@@ -17,7 +17,7 @@ The rule runs on every crawled page. It lowercases the URL path, splits it on hy
 - Pass when one or two are found. Message: `URL has minimal stop words`, with them listed.
 - Pass when none are found. Message: `URL has no stop words`.
 
-Severity is info and the weight is 2, the lowest in the URL Structure category. The list covers `a`, `an`, `and`, `are`, `as`, `at`, `be`, `but`, `by`, `for`, `from`, `has`, `have`, `in`, `is`, `it`, `of`, `on`, `or`, `our`, `that`, `the`, `their`, `there`, `they`, `this`, `to`, `was`, `were`, `what`, `which`, `will`, `with`, `would` and `your`. It is English-only, so a slug in another language is scored against English words and will usually pass.
+Severity is info and the weight is 2, the lowest in the On-page SEO category. The list covers `a`, `an`, `and`, `are`, `as`, `at`, `be`, `but`, `by`, `for`, `from`, `has`, `have`, `in`, `is`, `it`, `of`, `on`, `or`, `our`, `that`, `the`, `their`, `there`, `they`, `this`, `to`, `was`, `were`, `what`, `which`, `will`, `with`, `would` and `your`. It is English-only, so a slug in another language is scored against English words and will usually pass.
 
 ## How to fix it
 
@@ -96,7 +96,7 @@ Glossary: [URL slug](/glossary/url-slug).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the URL Structure section of the report. Each slug is listed with the stop words it contains. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the On-page SEO section of the report. Each slug is listed with the stop words it contains. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

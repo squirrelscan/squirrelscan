@@ -4,7 +4,7 @@ sidebarTitle: "Structured data"
 description: "Audit rules for structured data: JSON-LD syntax, required schema.org properties for each type, and entity identity across the whole site."
 ---
 
-Structured Data rules work at two scales. Per-page rules read the JSON-LD a page carries and name the exact property each schema.org type is missing; markup that will not parse is reported before anything else, since nothing downstream can read it.
+Structured data rules work at two scales. Per-page rules read the JSON-LD a page carries and name the exact property each schema.org type is missing; markup that will not parse is reported before anything else, since nothing downstream can read it.
 
 The rest read the [entity map](/guides/entity-map), the whole site's JSON-LD collapsed into one graph. That is where the expensive failures live: sixty valid `Organization` blocks with nothing to say they are one organization pass every per-page check and still leave a search engine with sixty companies. The `schema/entity-*` rules cover identity, agreement and reachability across the crawl, and [fixing structured data identity](/guides/entity-map/fixing) has the change to make in each generator.
 
@@ -86,16 +86,16 @@ These carry the highest severity and weight in the category.
 
 ## Related categories
 
-[Crawlability](/rules/crawl) flags rich result markup on a page that is noindexed. [E-E-A-T](/rules/trust) looks for author and address markup among its trust signals, and [Local SEO](/rules/onpage) checks that the phone number and address agree across pages.
+[Crawling and indexing](/rules/crawl) flags rich result markup on a page that is noindexed. [Trust](/rules/trust) looks for author and address markup among its trust signals, and [On-page SEO](/rules/onpage) checks that the phone number and address agree across pages.
 
 ## Learn more
 
 - [Entity map guide](/guides/entity-map), for reading the site-wide graph these rules check
 - [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai), the coding agent workflow for working through a report
 - [Website audit tool](https://squirrelscan.com/tools/website-audit)
-- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Structured Data section on a real site
+- [Sample report](https://squirrelscan.com/reports/squirrelscan-sample), with the Structured data section on a real site
 
-## Disable all Structured Data rules
+## Disable all Structured data rules
 
 ```toml squirrel.toml
 [rules]
