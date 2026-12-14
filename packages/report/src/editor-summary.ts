@@ -506,7 +506,7 @@ const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/g;
 const IPV6_RE = /\[[0-9a-f:.]{2,45}\](?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
 // A host by shape, in any script: dotted labels ending in a letters-only or punycode label of 2+ characters.
 const BARE_HOST_RE =
-  /(?<![\p{L}\p{N}\p{M}\p{Pc}-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}\p{Pc}-]*[\p{L}\p{N}\p{M}])?\.)+(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})(?![\p{L}\p{N}\p{M}\p{Pc}-])(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/giu;
+  /(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}\p{Pc}-]*[\p{L}\p{N}\p{M}])?\.)+(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})(?![\p{L}\p{N}-])(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/giu;
 /** Characters that render as nothing (zero-width, soft hyphen, BOM, format and default-ignorable): they split a host the regex would catch. */
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}­​-‍⁠﻿]/gu;
 /**
