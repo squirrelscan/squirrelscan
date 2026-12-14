@@ -415,6 +415,12 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Same environment the old deploy-docs.yml used. Not `production`: that
+    # environment gates on a manual approval, which is wrong for docs. The
+    # Turntable secrets are scoped to this environment, ref refs/heads/main and
+    # the protected trust class, so pull_request and merge_group runs of this
+    # file can never read them.
+    environment: docs-production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
