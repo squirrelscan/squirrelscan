@@ -11,21 +11,23 @@ An endpoint such as `/api/orders/1`, `/api/orders/2` is keyed by an auto-increme
 
 This is an advisory, not a confirmed vulnerability. An unauthenticated crawl cannot show whether one signed-in user can read another user's record, so the rule only reports the pattern.
 
-The rule is passive. It reads the endpoint discovery results: URLs the crawl already found in your pages and scripts (`fetch(...)`, `axios.*` and `XMLHttpRequest` call sites and API-looking string literals). It sends no request, at any [probing intensity](/configuration/security), and it never tries a second id or a second account. Because it reads no response bodies, it does not look at `id` fields inside JSON; it judges the URL alone.
+The rule is passive. It reads the endpoint discovery results: URLs the crawl already found in your pages and in the same-origin script files they load (`fetch(...)`, `axios.*`, `XMLHttpRequest` and jQuery call sites and API-looking string literals), plus form actions on API paths. Inline `<script>` blocks are scanned the same way, but their URLs count only on an API-looking path, like every URL found in the page HTML. It sends no request, at any [probing intensity](/configuration/security), and it never tries a second id or a second account. Because it reads no response bodies, it does not look at `id` fields inside JSON; it judges the URL alone.
 
 ### What is flagged
 
-An endpoint on the audited website's own origin that looks like an API (a path word such as `api`, `rest`, `rpc` or `json`, a `v1`-style segment, a `.json` ending, or a call found in script rather than a plain link), and either of:
+An endpoint on the audited website's own origin that looks like an API (a path word such as `api`, `rest`, `rpc` or `json`, a `v1`-style segment, a `.json` ending, or a call found in a same-origin script file), and either of:
 
 - A path segment of 1 to 6 digits without a leading zero, right after a collection word: `/api/orders/42`.
 - On an API path, a query key that names an id (`id`, `uid`, `userId`, `order_id`) with such a value: `/api/orders?id=42`. The key match is case-sensitive, so a word that only ends in "id" (`paid`, `valid`, `grid`) is not an id key.
 
-Endpoints are grouped by pattern. `/api/orders/1` and `/api/orders/2` are one finding that lists the ids seen. At most 20 patterns are reported per audit.
+Endpoints are grouped by pattern, with every id in the path replaced: `/api/orders/1` and `/api/orders/2` are one finding that lists the ids seen, and so are `/api/users/1/orders/2` and `/api/users/3/orders/4` (`/api/users/{id}/orders/{id}`, listing the inner ids). At most 20 patterns are reported per audit.
 
 ### What is not flagged
 
 - UUIDs, ULIDs, hashes, slugs, long numbers and other opaque ids.
-- Counters that are not resource ids: the number after `page`, `p`, `v`, `version`, `limit`, `offset`, `size`, `year`, `month`, `day`, `port`, `width`, `height`, `zoom`, `tile`, `rev`, `revision` or `build`, and version segments such as `v1`.
+- Counters that are not resource ids: the number after `page`, `p`, `top`, `resize`, `v`, `version`, `limit`, `offset`, `size`, `year`, `month`, `day`, `port`, `width`, `height`, `w`, `h`, `zoom`, `tile`, `rev`, `revision` or `build`, and version segments such as `v1`.
+- Date paths: a year followed by a month, as in `/posts/2024/05` or `/posts/2024/05/17`.
+- Config ids that pick one of a small fixed set, in any case and with or without `-` or `_`: `store`, `shop`, `site`, `website`, `country`, `region`, `state`, `zone`, `lang`, `language`, `locale`, `currency` and `channel` followed by `id` (`store_id`, `countryId`). Another id key in the same query string is still checked.
 - Plain navigation links such as `/blog/3` that are not under an API path.
 - Head links and script URLs, even on an API path (WordPress lists a public `wp-json/wp/v2/posts/<id>` link in every post).
 - A number right after `api`, `rest`, `rpc`, `json` or `ajax` (`/api/42`). A number after `services` is still a services record (`/api/services/42`).

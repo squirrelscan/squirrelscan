@@ -1,0 +1,1 @@
+- `security/sequential-resource-ids` no longer flags counter, size and date segments (`/top/10`, `/resize/300`, `/posts/2024/05`) or config ids (`store_id`, `country_id`, `lang_id`), and it templates every nested id (`/users/{id}/orders/{id}`) so those endpoints group into one finding; the docs now say which script sources the rule reads (#2488)
