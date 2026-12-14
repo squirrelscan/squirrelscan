@@ -498,7 +498,220 @@ function toPriorities(value: unknown): EditorSummaryPriority[] {
   return out;
 }
 
+/** Full stops that browsers treat as a dot in a hostname (U+3002, U+FF0E, U+FF61). */
+const DOT_LOOKALIKES = /[。．｡]/g;
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"')\]]+/giu;
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu;
+const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/g;
+const IPV6_RE = /\[[0-9a-f:.]{2,45}\](?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
+// A host by shape, in any script: dotted labels ending in a letters-only or punycode label of 2+ characters.
+const BARE_HOST_RE =
+  /(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:xn--[a-z0-9-]+|\p{L}{2,})(?![\p{L}\p{N}-])(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/giu;
+/**
+ * Extensions that are not top-level domains, so `app.js` or `styles.css` read as file names. Every real TLD is
+ * left out on purpose (md, py, sh, log, zip, mov, ...): `evil.md` is a host.
+ */
+const FILE_EXTENSIONS = new Set([
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "css",
+  "scss",
+  "txt",
+  "json",
+  "jsonl",
+  "html",
+  "htm",
+  "xml",
+  "yml",
+  "yaml",
+  "toml",
+  "php",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "svg",
+  "webp",
+  "avif",
+  "ico",
+  "pdf",
+  "csv",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "mp4",
+  "webm",
+  "map",
+  "lock",
+  "env",
+  "conf",
+  "cfg",
+  "ini",
+]);
+/** Whole file names that summaries use and that end in a real TLD (md) or a bare name. */
+const KNOWN_FILES = new Set([
+  "robots.txt",
+  "llms.txt",
+  "llms-full.txt",
+  "ads.txt",
+  "security.txt",
+  "humans.txt",
+  "sitemap.xml",
+  "package.json",
+  "tsconfig.json",
+  "composer.json",
+  "manifest.json",
+  "favicon.ico",
+  "index.html",
+  "readme.md",
+  "agents.md",
+  "claude.md",
+  "changelog.md",
+  "license.md",
+  "contributing.md",
+  "wp-config.php",
+]);
+const NOT_A_HOST_NAME = new Set([
+  "next.js",
+  "node.js",
+  "vue.js",
+  "nuxt.js",
+  "nest.js",
+  "express.js",
+  "d3.js",
+]);
+const PHONE_RE =
+  // A phone number is written with a leading + or with separators; a bare run of digits (an id, a count) is not one.
+  /\+\d[\d ().-]{7,}\d|\(?\b\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g;
+
+/** A hostname in its canonical (punycode, lowercase, no trailing dot) form, or null when it does not parse. */
+function canonicalHost(host: string): string | null {
+  try {
+    return new URL(`http://${host}`).hostname
+      .replace(/\.$/, "")
+      .replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/** True when `host` is the audited site or one of its subdomains, compared in punycode. */
+function isOwnHost(host: string, own: string | undefined): boolean {
+  const o = own ? canonicalHost(own) : null;
+  const h = canonicalHost(host);
+  return !!o && !!h && (h === o || h.endsWith(`.${o}`));
+}
+
+const LINK = "[link removed]";
+
+/**
+ * A kept own-host link: the audited site's origin and path only. It must parse as a plain URL with no
+ * credentials and no `@` before the path. The query and fragment are dropped (a redirect target hides there),
+ * and the path goes through the same neutralisation, so `/go/evil.shop` cannot carry a host out.
+ */
+function ownLink(raw: string, auditedHost: string | undefined): string | null {
+  if (!auditedHost) return null;
+  const bare = raw.replace(/^[a-z]+:\/\//i, "");
+  const cut = bare.search(/[/?#]/);
+  const hostPart = cut === -1 ? bare : bare.slice(0, cut);
+  if (hostPart.includes("@")) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
+    if (url.username || url.password || !isOwnHost(url.hostname, auditedHost))
+      return null;
+  } catch {
+    return null;
+  }
+  const scheme = /^https?:\/\//i.exec(raw)?.[0] ?? "";
+  const rest = cut === -1 ? "" : bare.slice(cut);
+  const path = rest.split(/[?#]/)[0] ?? "";
+  return (
+    scheme + hostPart + (path ? neutraliseContacts(path, auditedHost) : "")
+  );
+}
+
+/**
+ * The model writes from crawled text, and a hostile page can steer it into a sentence like "your account is
+ * locked, visit evil.example, call +1 555 0100". It renders as plain text, but under our brand. So a summary shows
+ * no link, address or phone number of its own: a URL, a hostname (any TLD, any script, punycode, dot look-alikes),
+ * an IP literal, an email address and a phone number are each replaced by a short marker. The audited site's own
+ * origin and path stay (no query, no fragment, nothing smuggled in the path); file names and framework names read
+ * as text.
+ */
+export function neutraliseContacts(text: string, auditedHost?: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(DOT_LOOKALIKES, ".")
+    .replace(URL_RE, (m) => ownLink(m, auditedHost) ?? LINK)
+    .replace(EMAIL_RE, "[email removed]")
+    .replace(IPV6_RE, LINK)
+    .replace(IPV4_RE, LINK)
+    .replace(BARE_HOST_RE, (m) => {
+      const bare = m.replace(/[:/].*$/u, "");
+      const lower = bare.toLowerCase();
+      if (m === bare) {
+        if (KNOWN_FILES.has(lower) || NOT_A_HOST_NAME.has(lower)) return m;
+        if (FILE_EXTENSIONS.has(lower.slice(lower.lastIndexOf(".") + 1)))
+          return m;
+      } else if (NOT_A_HOST_NAME.has(lower)) {
+        return m;
+      }
+      return ownLink(m, auditedHost) ?? LINK;
+    })
+    .replace(PHONE_RE, (m) =>
+      m.replace(/\D/g, "").length >= 9 ? "[phone removed]" : m
+    );
+}
+
 function guardedSummary(
+  summary: EditorSummary,
+  report: AuditReport
+): EditorSummary {
+  const safe = guardedSummaryText(summary, report);
+  const host = (() => {
+    try {
+      return new URL(report.baseUrl).host;
+    } catch {
+      return undefined;
+    }
+  })();
+  const n = (t: string) => neutraliseContacts(t, host);
+  return {
+    ...safe,
+    prose: n(safe.prose),
+    verdict: n(safe.verdict),
+    bigTicket: safe.bigTicket.map(n),
+    ...(safe.categories
+      ? { categories: safe.categories.map((c) => ({ ...c, text: n(c.text) })) }
+      : {}),
+    ...(safe.priorities
+      ? {
+          priorities: safe.priorities.map((p) => ({
+            ...p,
+            title: n(p.title),
+            why: n(p.why),
+            action: n(p.action),
+          })),
+        }
+      : {}),
+    ...(safe.wins
+      ? {
+          wins: safe.wins.map((w) => ({
+            ...w,
+            title: n(w.title),
+            why: n(w.why),
+          })),
+        }
+      : {}),
+  };
+}
+
+function guardedSummaryText(
   summary: EditorSummary,
   report: AuditReport
 ): EditorSummary {

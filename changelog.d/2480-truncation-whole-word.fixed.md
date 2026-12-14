@@ -1,0 +1,1 @@
+- `content/truncation-artifacts` no longer flags a title, meta description or excerpt that ends in an ellipsis after a whole word that the page text also shows as a whole word (#2480)

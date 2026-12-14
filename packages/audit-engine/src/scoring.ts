@@ -1581,13 +1581,26 @@ export function calculateHealthScoreFromTallies(
 }
 
 /**
+ * The stored headline numbers (overall, groups, counts) with the re-scored categories: a stored
+ * report keeps the score it was published with; only its category bucketing moves to the display
+ * taxonomy. (From complete rule data the two agree anyway; a capped report's sample would not.)
+ */
+function keepStoredHeadline(stored: HealthScore, rescored: HealthScore): HealthScore {
+  return {
+    ...stored,
+    taxonomy: 2,
+    categories: rescored.categories,
+    notApplicable: rescored.notApplicable,
+  };
+}
+
+/**
  * A stored report's health score in the display taxonomy (rule categories v2).
  *
  * A report stored before v2 carries category scores under the legacy codes. Category scores cannot
  * be re-bucketed from those, so re-score from the rule-level data the report kept: the per-check
  * tallies (`checkTallies`, counted before the publish capper sampled anything) or, on an uncapped
- * report, the checks themselves. The result is the score `calculateHealthScore` would have given
- * the same run today; overall and the four group scores come out as stored, since only the
+ * report, the checks themselves. Overall and the four group scores stay as stored; only the
  * category bucketing differs. A score already in v2, or a report with no rule data, is returned
  * as is.
  */
@@ -1645,19 +1658,25 @@ export function rescoreStoredHealthScore(report: {
         ...(productData ? { productData } : {}),
       });
     }
-    return calculateHealthScoreFromTallies(
-      tallies,
-      penaltyResults,
-      siteMetadata,
-      commerce
+    return keepStoredHeadline(
+      healthScore,
+      calculateHealthScoreFromTallies(
+        tallies,
+        penaltyResults,
+        siteMetadata,
+        commerce
+      )
     );
   }
 
-  return calculateHealthScore({
-    results: new Map(Object.entries(ruleResults)),
-    siteMetadata,
-    commerce,
-  });
+  return keepStoredHeadline(
+    healthScore,
+    calculateHealthScore({
+      results: new Map(Object.entries(ruleResults)),
+      siteMetadata,
+      commerce,
+    })
+  );
 }
 
 // Score → grade/color thresholds live once in core-contracts; re-export the
