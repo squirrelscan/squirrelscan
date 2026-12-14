@@ -1,1 +1,0 @@
-- `eeat/about-page` and `eeat/privacy-policy` now report a candidate path that `[crawler] exclude` or `include` refuses, or that a stopped crawl never requested, as not checked with the typed reasons `excluded-by-config` and `crawl-stopped`, instead of a missing page. (#2445)
