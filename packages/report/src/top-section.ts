@@ -1,8 +1,8 @@
 /**
  * The top of a report as data: what the HTML renderer and the dashboard both lay out (top issues and wins, the
  * overview, the per-category rows, the coverage footnote). Pure: no React, no I/O.
-import { CATEGORIES, ruleCategoryCode } from "./categories";
  */
+import { CATEGORIES, ruleCategoryCode } from "./categories";
 import { summarySections, type EditorSummaryView } from "./editor-summary";
 import { count } from "./top-line";
 import { deriveWins } from "./wins";
