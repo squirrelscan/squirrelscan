@@ -1,6 +1,6 @@
 {
   "name": "@squirrelscan/cli",
-  "version": "0.0.195",
+  "version": "0.0.196",
   "description": "QA for your website: performance, security, accessibility, SEO and more, with exact fixes for your coding agent. Free CLI, built for Claude Code, Cursor and AI workflows.",
   "bin": {
     "squirrelscan": "./build/squirrelscan"

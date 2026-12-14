@@ -1,1 +1,0 @@
-- The console audit output and `squirrel report` list issues under the 15 rule categories (for example "Agent experience (AX)" and "Domain and email trust") instead of the four score groups, and the group breakdown block no longer appears in the console, text and Markdown output.

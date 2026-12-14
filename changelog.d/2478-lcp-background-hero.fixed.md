@@ -1,1 +1,0 @@
-- `perf/lcp-fetchpriority` and `perf/lcp-hints` no longer flag an eager image further down the page (such as a services grid) when the real hero is a CSS background preloaded with `fetchpriority="high"` (#2478).
