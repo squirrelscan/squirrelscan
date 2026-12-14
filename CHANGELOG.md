@@ -17,6 +17,15 @@ How it works:
   `bun run changelog` prints them as the next release's section, and the release bump PR
   assembles them into a new `## vX.Y.Z` section and deletes them.
 
+## v0.0.197 (2026-12-15)
+
+A small follow-up to v0.0.196 with two rule fixes: unspaced Japanese, Chinese and Thai anchors, and fewer false alarms from `security/sequential-resource-ids`. Both came from a contributor.
+
+### Fixed
+
+- `links/anchor-target-conflict` no longer reports Japanese, Chinese and Thai variants of one label (`初心者向けガイド`, `初心者のためのランニングガイド`) as unrelated anchor texts: words in scripts written without spaces are now found with a word segmenter (#2481)
+- `security/sequential-resource-ids` no longer flags counter, size and date segments (`/top/10`, `/resize/300`, `/posts/2024/05`) or config ids (`store_id`, `country_id`, `lang_id`), and it templates every nested id (`/users/{id}/orders/{id}`) so those endpoints group into one finding; the docs now say which script sources the rule reads (#2488)
+
 ## v0.0.196 (2026-12-15)
 
 This release sorts every rule into 15 categories and gives every report a new top: a verdict, the top issues and wins, a short summary and one score circle per category. The console output follows the same 15 categories, seven new domain and email trust rules check SPF, DMARC and friends, and the rule docs moved to match (old addresses redirect with a 301).
