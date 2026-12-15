@@ -14,6 +14,8 @@ import type {
   EditorSummaryCoverageInput,
   EditorSummaryIssueInput,
   EditorSummaryNotCheckedInput,
+  EditorSummaryCategory,
+  EditorSummaryWin,
   EditorSummaryPriority,
   EditorSummaryRequest,
   EditorSummarySiteProfile,
@@ -27,8 +29,14 @@ import {
   SERVICE_LIMITS,
 } from "@squirrelscan/core-contracts/limits";
 
-import { normalizeCategoryCode } from "./categories";
+import { ruleCategoryCode } from "./categories";
 import { scanScopeUnfetched } from "./coverage";
+import { groupIssuesByCategory } from "./grouping";
+import {
+  orderBySeverity,
+  worstSeverity,
+  type IssueSeverity,
+} from "./issue-order";
 import { notCheckedRules } from "./not-checked";
 import { checkOccurrences } from "./occurrences";
 import { guardSummaryText, stripOutOf100 } from "./summary-text";
@@ -107,7 +115,7 @@ function buildTopIssues(
     issues.push({
       ruleId,
       title: rr.meta.name,
-      category: normalizeCategoryCode(rr.meta.category),
+      category: ruleCategoryCode(ruleId, rr.meta.category),
       severity: hasFail ? "error" : "warning",
       weight: rr.meta.weight,
       ...(occurrences > 0 ? { occurrences } : {}),
@@ -379,6 +387,10 @@ export function toEditorSummary(res: unknown): EditorSummary | null {
   const r = res as Partial<Record<keyof EditorSummary, unknown>>;
   if (typeof r.prose !== "string" || r.prose.trim() === "") return null;
   const priorities = toPriorities(r.priorities);
+  const categories = toCategoryTexts(
+    (r as { categories?: unknown }).categories
+  );
+  const wins = toWins((r as { wins?: unknown }).wins);
   return {
     prose: r.prose,
     bigTicket: Array.isArray(r.bigTicket)
@@ -388,6 +400,8 @@ export function toEditorSummary(res: unknown): EditorSummary | null {
     model: typeof r.model === "string" ? r.model : "",
     generatedAt: typeof r.generatedAt === "string" ? r.generatedAt : "",
     ...(priorities.length > 0 ? { priorities } : {}),
+    ...(categories.length > 0 ? { categories } : {}),
+    ...(wins.length > 0 ? { wins } : {}),
   };
 }
 
@@ -406,6 +420,54 @@ const stringIds = (value: unknown): string[] =>
         .slice(0, MAX_PRIORITY_IDS)
         .map((id) => clampItemString(id, REPORT_LIMITS.maxShortString))
     : [];
+
+/** The fix text per category from a response or a stored report, or [] when absent (older summaries). */
+function toCategoryTexts(value: unknown): EditorSummaryCategory[] {
+  if (!Array.isArray(value)) return [];
+  const out: EditorSummaryCategory[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const c = item as Partial<Record<keyof EditorSummaryCategory, unknown>>;
+    if (typeof c.id !== "string" || c.id.trim() === "" || seen.has(c.id))
+      continue;
+    if (typeof c.text !== "string" || c.text.trim() === "") continue;
+    seen.add(c.id);
+    out.push({
+      id: clampItemString(c.id.trim(), REPORT_LIMITS.maxShortString),
+      text: clampItemString(c.text.trim(), REPORT_LIMITS.maxMediumString),
+      ruleIds: stringIds(c.ruleIds),
+    });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+/** The model's top wins from a response or a stored report, or [] when absent. */
+function toWins(value: unknown): EditorSummaryWin[] {
+  if (!Array.isArray(value)) return [];
+  const out: EditorSummaryWin[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const w = item as Partial<Record<keyof EditorSummaryWin, unknown>>;
+    if (typeof w.title !== "string" || w.title.trim() === "") continue;
+    out.push({
+      title: clampItemString(
+        w.title.replace(/\s+/g, " ").trim(),
+        REPORT_LIMITS.maxShortString
+      ),
+      why:
+        typeof w.why === "string"
+          ? clampItemString(
+              w.why.replace(/\s+/g, " ").trim(),
+              REPORT_LIMITS.maxShortString
+            )
+          : "",
+    });
+    if (out.length >= 3) break;
+  }
+  return out;
+}
 
 /**
  * Ranked priorities from a response or a stored report, or [] when absent.
@@ -442,7 +504,223 @@ function toPriorities(value: unknown): EditorSummaryPriority[] {
   return out;
 }
 
+/** Full stops that browsers treat as a dot in a hostname (U+3002, U+FF0E, U+FF61). */
+const DOT_LOOKALIKES = /[。．｡]/g;
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"')\]]+/giu;
+const EMAIL_RE = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/giu;
+const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/g;
+const IPV6_RE = /\[[0-9a-f:.]{2,45}\](?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/gi;
+// A host by shape, in any script: dotted labels ending in a letters-only or punycode label of 2+ characters.
+const BARE_HOST_RE =
+  /(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}\p{Pc}-]*[\p{L}\p{N}\p{M}])?\.)+(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,})(?![\p{L}\p{N}-])(?::\d{1,5})?(?:\/[^\s<>"')\]]*)?/giu;
+/** Characters that render as nothing (zero-width, soft hyphen, BOM, format and default-ignorable): they split a host the regex would catch. */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}­​-‍⁠﻿]/gu;
+/**
+ * Extensions that are not top-level domains, so `app.js` or `styles.css` read as file names. Every real TLD is
+ * left out on purpose (md, py, sh, log, zip, mov, ...): `evil.md` is a host.
+ */
+const FILE_EXTENSIONS = new Set([
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "css",
+  "scss",
+  "txt",
+  "json",
+  "jsonl",
+  "html",
+  "htm",
+  "xml",
+  "yml",
+  "yaml",
+  "toml",
+  "php",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "svg",
+  "webp",
+  "avif",
+  "ico",
+  "pdf",
+  "csv",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "mp4",
+  "webm",
+  "map",
+  "lock",
+  "env",
+  "conf",
+  "cfg",
+  "ini",
+]);
+/** Whole file names that summaries use and that end in a real TLD (md) or a bare name. */
+const KNOWN_FILES = new Set([
+  "robots.txt",
+  "llms.txt",
+  "llms-full.txt",
+  "ads.txt",
+  "security.txt",
+  "humans.txt",
+  "sitemap.xml",
+  "package.json",
+  "tsconfig.json",
+  "composer.json",
+  "manifest.json",
+  "favicon.ico",
+  "index.html",
+  "readme.md",
+  "agents.md",
+  "claude.md",
+  "changelog.md",
+  "license.md",
+  "contributing.md",
+  "wp-config.php",
+]);
+const NOT_A_HOST_NAME = new Set([
+  "next.js",
+  "node.js",
+  "vue.js",
+  "nuxt.js",
+  "nest.js",
+  "express.js",
+  "d3.js",
+]);
+const PHONE_RE =
+  // A phone number is written with a leading + or with separators; a bare run of digits (an id, a count) is not one.
+  /\+\d[\d ().-]{7,}\d|\(?\b\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g;
+
+/** A hostname in its canonical (punycode, lowercase, no trailing dot) form, or null when it does not parse. */
+function canonicalHost(host: string): string | null {
+  try {
+    return new URL(`http://${host}`).hostname
+      .replace(/\.$/, "")
+      .replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/** True when `host` is the audited site or one of its subdomains, compared in punycode. */
+function isOwnHost(host: string, own: string | undefined): boolean {
+  const o = own ? canonicalHost(own) : null;
+  const h = canonicalHost(host);
+  return !!o && !!h && (h === o || h.endsWith(`.${o}`));
+}
+
+const LINK = "[link removed]";
+
+/**
+ * A kept own-host link: the audited site's origin and path only. It must parse as a plain URL with no
+ * credentials and no `@` before the path. The query and fragment are dropped (a redirect target hides there),
+ * and the path goes through the same neutralisation, so `/go/evil.shop` cannot carry a host out.
+ */
+function ownLink(raw: string, auditedHost: string | undefined): string | null {
+  if (!auditedHost) return null;
+  const bare = raw.replace(/^[a-z]+:\/\//i, "");
+  const cut = bare.search(/[/?#]/);
+  const hostPart = cut === -1 ? bare : bare.slice(0, cut);
+  if (hostPart.includes("@")) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
+    if (url.username || url.password || !isOwnHost(url.hostname, auditedHost))
+      return null;
+  } catch {
+    return null;
+  }
+  const scheme = /^https?:\/\//i.exec(raw)?.[0] ?? "";
+  const rest = cut === -1 ? "" : bare.slice(cut);
+  const path = rest.split(/[?#]/)[0] ?? "";
+  return (
+    scheme + hostPart + (path ? neutraliseContacts(path, auditedHost) : "")
+  );
+}
+
+/**
+ * The model writes from crawled text, and a hostile page can steer it into a sentence like "your account is
+ * locked, visit evil.example, call +1 555 0100". It renders as plain text, but under our brand. So a summary shows
+ * no link, address or phone number of its own: a URL, a hostname (any TLD, any script, punycode, dot look-alikes),
+ * an IP literal, an email address and a phone number are each replaced by a short marker. The audited site's own
+ * origin and path stay (no query, no fragment, nothing smuggled in the path); file names and framework names read
+ * as text.
+ */
+export function neutraliseContacts(text: string, auditedHost?: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(INVISIBLE, "")
+    .replace(DOT_LOOKALIKES, ".")
+    .replace(URL_RE, (m) => ownLink(m, auditedHost) ?? LINK)
+    .replace(EMAIL_RE, "[email removed]")
+    .replace(IPV6_RE, LINK)
+    .replace(IPV4_RE, LINK)
+    .replace(BARE_HOST_RE, (m) => {
+      const bare = m.replace(/[:/].*$/u, "");
+      const lower = bare.toLowerCase();
+      if (m === bare) {
+        if (KNOWN_FILES.has(lower) || NOT_A_HOST_NAME.has(lower)) return m;
+        if (FILE_EXTENSIONS.has(lower.slice(lower.lastIndexOf(".") + 1)))
+          return m;
+      } else if (NOT_A_HOST_NAME.has(lower)) {
+        return m;
+      }
+      return ownLink(m, auditedHost) ?? LINK;
+    })
+    .replace(PHONE_RE, (m) =>
+      m.replace(/\D/g, "").length >= 9 ? "[phone removed]" : m
+    );
+}
+
 function guardedSummary(
+  summary: EditorSummary,
+  report: AuditReport
+): EditorSummary {
+  const safe = guardedSummaryText(summary, report);
+  const host = (() => {
+    try {
+      return new URL(report.baseUrl).host;
+    } catch {
+      return undefined;
+    }
+  })();
+  const n = (t: string) => neutraliseContacts(t, host);
+  return {
+    ...safe,
+    prose: n(safe.prose),
+    verdict: n(safe.verdict),
+    bigTicket: safe.bigTicket.map(n),
+    ...(safe.categories
+      ? { categories: safe.categories.map((c) => ({ ...c, text: n(c.text) })) }
+      : {}),
+    ...(safe.priorities
+      ? {
+          priorities: safe.priorities.map((p) => ({
+            ...p,
+            title: n(p.title),
+            why: n(p.why),
+            action: n(p.action),
+          })),
+        }
+      : {}),
+    ...(safe.wins
+      ? {
+          wins: safe.wins.map((w) => ({
+            ...w,
+            title: n(w.title),
+            why: n(w.why),
+          })),
+        }
+      : {}),
+  };
+}
+
+function guardedSummaryText(
   summary: EditorSummary,
   report: AuditReport
 ): EditorSummary {
@@ -458,6 +736,14 @@ function guardedSummary(
     prose: text.prose,
     verdict: text.verdict,
     bigTicket: summary.bigTicket.map(stripOutOf100),
+    ...(summary.categories
+      ? {
+          categories: summary.categories.map((c) => ({
+            ...c,
+            text: stripOutOf100(c.text),
+          })),
+        }
+      : {}),
     ...(summary.priorities
       ? {
           priorities: summary.priorities.map((p) => ({
@@ -496,6 +782,64 @@ export interface EditorSummaryView extends EditorSummary {
    * server derives `bigTicket` from them), or shows `bigTicket` when empty.
    */
   priorities: EditorSummaryPriority[];
+}
+
+/** One per-category row of the summary: the category, its score, and the fix text. */
+export interface SummaryCategoryRow {
+  name: string;
+  score: number;
+  text: string;
+}
+
+/** The summary's prose, told apart: an overview, one row per category, and what follows the rows (a footnote). */
+export interface SummarySections {
+  overview: string[];
+  categories: SummaryCategoryRow[];
+  footnote: string[];
+}
+
+const normName = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\(ax\)/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** "Accessibility, 36: text" and "Agent experience (AX) (37): text" (the model's form and the fallback's). */
+const CATEGORY_PARAGRAPH =
+  /^([A-Z][^:\n]{1,60}?)(?:,\s*|\s*\()(\d{1,3})\)?:\s+([\s\S]+)$/;
+
+/**
+ * Tells the category paragraphs from the overview and the footnote. A paragraph is a category row only when it
+ * opens with a category the report scores, under its own name, with a score: nothing else is guessed, so a summary
+ * written before this layout (no such paragraphs) gets `categories: []` and renders as before.
+ */
+export function summarySections(
+  paragraphs: string[],
+  categories: ReadonlyArray<{ name: string; score: number }>
+): SummarySections {
+  const known = new Map(categories.map((c) => [normName(c.name), c]));
+  const rows: Array<{ at: number; row: SummaryCategoryRow }> = [];
+  paragraphs.forEach((p, at) => {
+    const m = CATEGORY_PARAGRAPH.exec(p);
+    if (!m) return;
+    const cat = known.get(normName(m[1]!));
+    if (!cat) return;
+    rows.push({
+      at,
+      row: { name: m[1]!.trim(), score: Number(m[2]), text: m[3]!.trim() },
+    });
+  });
+  if (rows.length === 0) {
+    return { overview: paragraphs, categories: [], footnote: [] };
+  }
+  const first = rows[0]!.at;
+  const last = rows[rows.length - 1]!.at;
+  return {
+    overview: paragraphs.slice(0, first),
+    categories: rows.map((r) => r.row),
+    footnote: paragraphs.slice(last + 1),
+  };
 }
 
 /**
@@ -553,17 +897,39 @@ function fallbackProse(report: AuditReport): string {
  */
 export function editorSummaryView(
   es: EditorSummary | undefined | null,
-  report?: AuditReport
+  report?: AuditReport,
+  severityOf?: (ruleId: string) => IssueSeverity | undefined
 ): EditorSummaryView | null {
   const stored = toEditorSummary(es);
   if (!stored) return null;
   const summary = report ? guardedSummary(stored, report) : stored;
+  const sev = severityOf ?? (report ? reportRuleSeverity(report) : undefined);
+  const priorities = summary.priorities ?? [];
   return {
     ...summary,
     paragraphs: summary.prose
       .split(/\n{2,}/)
       .map((para) => para.trim())
       .filter(Boolean),
-    priorities: summary.priorities ?? [],
+    // Severity order, then the editor's own order: the one list every surface numbers and takes its top issues from.
+    priorities: sev
+      ? orderBySeverity(priorities, (p) => worstSeverity(p.ruleIds, sev))
+      : priorities,
   };
+}
+
+/** Each rule's effective severity in a report (what actually fired, not the rule's declared level). */
+export function reportRuleSeverity(
+  report: AuditReport
+): (ruleId: string) => IssueSeverity | undefined {
+  const bySeverity = new Map<string, IssueSeverity>();
+  for (const category of groupIssuesByCategory(
+    report.ruleResults,
+    report.checkTallies,
+    undefined,
+    report.totalPages
+  )) {
+    for (const rule of category.rules) bySeverity.set(rule.id, rule.severity);
+  }
+  return (id) => bySeverity.get(id);
 }

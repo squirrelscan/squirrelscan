@@ -79,9 +79,9 @@ describe("security/tls-certificate not checked (#1259)", () => {
     ]);
   });
 
-  test("the html, llm and xml reports list it too, and the llm and xml name the reason", () => {
+  test("the llm and xml reports list it too and name the reason; html has no in-page notice", () => {
     const html = String(renderHtml(report() as never));
-    expect(html).toContain("TLS certificate not checked");
+    expect(html).not.toContain("TLS certificate not checked");
     for (const out of [
       String(renderLlm(report() as never)),
       String(renderXml(report() as never)),

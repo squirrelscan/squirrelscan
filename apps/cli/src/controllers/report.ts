@@ -54,6 +54,7 @@ import {
 import { retiredAuditReason } from "@/reports/retired";
 import {
   CATEGORIES,
+  type RuleCategory,
   isValidCategory,
   normalizeCategoryCode,
 } from "@/rules/categories";
@@ -339,9 +340,9 @@ export function convertSlimReport(report: SlimJsonReport): AuditReport {
         : undefined;
     const categoryCandidate =
       byName ?? normalizeCategoryCode(issue.ruleId.split("/")[0] ?? "other");
-    const category = isValidCategory(categoryCandidate)
-      ? categoryCandidate
-      : "other";
+    const category = (
+      isValidCategory(categoryCandidate) ? categoryCandidate : "other"
+    ) as RuleCategory;
 
     const checks: CheckResult[] = [];
 

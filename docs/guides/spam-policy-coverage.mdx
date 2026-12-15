@@ -12,11 +12,11 @@ Google's [spam policies](https://developers.google.com/search/docs/essentials/sp
 |---|---|---|
 | Hidden text and links | [content/hidden-text](/rules/content/hidden-text) | Text and links hidden with `display: none`, zero font size, off-screen offsets or same-on-same colour, with screen-reader and collapsed-UI patterns exempt |
 | Keyword stuffing | [content/keyword-stuffing](/rules/content/keyword-stuffing) | Excessive keyword repetition in page content |
-| Doorway abuse | [integrity/seo-doorway](/rules/integrity/seo-doorway) | Thin, off-topic, keyword-stuffed affiliate pages on an unrelated site |
-| Cloaking | [integrity/cloaking](/rules/integrity/cloaking) | Responses that differ for a Googlebot user-agent or when a query token is added. Needs the opt-in integrity cloaking probe |
-| Malicious behavior | [integrity/obfuscated-script](/rules/integrity/obfuscated-script), [integrity/fake-auth-overlay](/rules/integrity/fake-auth-overlay) | Packed inline scripts and full-screen login iframes |
+| Doorway abuse | [integrity/seo-doorway](/rules/reliability/seo-doorway) | Thin, off-topic, keyword-stuffed affiliate pages on an unrelated site |
+| Cloaking | [integrity/cloaking](/rules/reliability/cloaking) | Responses that differ for a Googlebot user-agent or when a query token is added. Needs the opt-in integrity cloaking probe |
+| Malicious behavior | [integrity/obfuscated-script](/rules/reliability/obfuscated-script), [integrity/fake-auth-overlay](/rules/reliability/fake-auth-overlay) | Packed inline scripts and full-screen login iframes |
 | Hacked content | [Hacked site signals](/glossary/hacked-site) | Off-template pages, orphan pages, phishing kits and known malicious URLs |
-| Scam and fraud (impersonation) | [integrity/brand-impersonation](/rules/integrity/brand-impersonation) | Sign-in controls that point at hosts the brand does not own |
+| Scam and fraud (impersonation) | [integrity/brand-impersonation](/rules/reliability/brand-impersonation) | Sign-in controls that point at hosts the brand does not own |
 
 ## Partly covered
 
@@ -26,7 +26,7 @@ These policies have a related signal, not a rule built for the policy.
 |---|---|---|
 | Sneaky redirects | [crawl/redirect-chain](/rules/crawl/redirect-chain) | Redirect chains are reported. Redirects that depend on user-agent, referrer or JavaScript are not flagged as such |
 | Scaled content abuse | [content/duplicate-content](/rules/content/duplicate-content), [content/thin-vs-site-norm](/rules/content/thin-vs-site-norm), [content/title-pattern-outlier](/rules/content/title-pattern-outlier) | Exact duplicates, thin pages and title templates are found. Templated near-duplicates at scale are not scored as one signal |
-| Thin affiliate pages | [eeat/affiliate-disclosure](/rules/eeat/affiliate-disclosure) | Disclosure is checked. Affiliate link density against original content is not |
+| Thin affiliate pages | [eeat/affiliate-disclosure](/rules/trust/affiliate-disclosure) | Disclosure is checked. Affiliate link density against original content is not |
 
 ## Not covered yet
 

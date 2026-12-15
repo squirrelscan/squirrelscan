@@ -48,7 +48,7 @@ What a probe sends and where it can go:
 - The response body is never read, and it is fetched without decompression, so a compressed body is never inflated.
 - A third-party action is requested only on a public address: never a private, loopback, link-local or cloud metadata address, or a name that resolves to one, unless the audited site is itself on a private network (and never link-local or metadata even then). A same-site action is requested only on the site's own host or a subdomain of it, and a subdomain of a public site, or another port on its host, only on a public address. The request goes to the exact address that was checked.
 
-On an `https:` site, a plain `http:` action is left to [security/form-https](/rules/security/form-https), which reports insecure submission. On an `http:` site (a local dev server, for example) a same-site `http:` action is judged from the crawl's status when the crawl fetched it, and is not probed otherwise.
+On an `https:` site, a plain `http:` action is left to [security/form-https](/rules/reliability/form-https), which reports insecure submission. On an `http:` site (a local dev server, for example) a same-site `http:` action is judged from the crawl's status when the crawl fetched it, and is not probed otherwise.
 
 ## How to fix it
 
@@ -121,7 +121,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 ## Related rules
 
-- [security/form-https](/rules/security/form-https): forms that submit over plain `http:`.
+- [security/form-https](/rules/reliability/form-https): forms that submit over plain `http:`.
 - [a11y/form-labels](/rules/a11y/form-labels): fields that have no accessible label.
 - [content/dev-leakage](/rules/content/dev-leakage): staging and localhost hosts in links and images.
 - [links/broken-links](/rules/links/broken-links): the same idea for anchor targets.

@@ -15,8 +15,11 @@ import type { LockedRuleReason } from "@squirrelscan/core-contracts";
 import {
   CLOUD_PREFETCH_OUT_OF_TIME_SKIP_REASON,
   CRAWL_CAPPED_SKIP_REASON,
+  DNS_NOT_CHECKED_SKIP_REASON,
   EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON,
   EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON,
+  EXCLUDED_BY_CONFIG_SKIP_REASON,
+  CRAWL_STOPPED_SKIP_REASON,
   EXTERNAL_LINKS_OVER_CAP_SKIP_REASON,
   LINK_TARGETS_NOT_FETCHED_SKIP_REASON,
   isDiscoveryProbeSkipReason,
@@ -33,6 +36,8 @@ import {
 } from "@squirrelscan/core-contracts/rule-outcome";
 
 import type { CheckResult, ReportRuleResult } from "./types";
+
+import { ruleCategoryCode } from "./categories";
 
 export interface NotCheckedRule {
   ruleId: string;
@@ -73,10 +78,17 @@ const HINTS: ReadonlyMap<string, string> = new Map(
     // #1259: no handshake was made. The rule's message names why.
     [TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON]:
       "Run the audit again from a network that can open a direct TLS connection to the host (with --offline it contacts the audited host only, and behind an HTTP proxy it needs one that allows CONNECT to the address), or check the certificate with a TLS tool.",
+    // domain-trust/*: the DNS or DNS-over-HTTPS lookup gave no answer, so the record may exist.
+    [DNS_NOT_CHECKED_SKIP_REASON]:
+      "Run the audit again from a network that can reach DNS and the DNS-over-HTTPS resolver (the lookups are skipped with --offline, with external link checking off, and by `squirrel analyze`), or look the records up with dig.",
     [EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON]:
       "Turn external link checks on to check them: in the CLI pass --external-links (or drop --no-external-links, --offline, or external_links.enabled = false); in the cloud they are a website setting.",
     [LINK_TARGETS_NOT_FETCHED_SKIP_REASON]:
       "Turn internal link checks back on (they are off with --no-internal-links or internal_links.enabled = false), raise internal_links.max_targets, or run a Surface or Full audit, which follows links, to check them.",
+    [EXCLUDED_BY_CONFIG_SKIP_REASON]:
+      "Remove the path from [crawler] exclude (or add it to include) to have it requested, or check the page by hand.",
+    [CRAWL_STOPPED_SKIP_REASON]:
+      "Run the audit again without stopping the crawl early (raise --max-duration) so the configured page is requested.",
     [EXTERNAL_LINKS_OVER_CAP_SKIP_REASON]:
       "Raise the limit with external_links.max_links, or audit more pages, to check them.",
     [EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON]:
@@ -299,7 +311,7 @@ export function timedOutRules(report: NotCheckedReportShape): TimedOutRule[] {
     out.push({
       ruleId,
       name: result.meta.name,
-      category: result.meta.category,
+      category: ruleCategoryCode(ruleId, result.meta.category),
       pages,
       budgetMs: num(skipped[0]!.details?.budgetMs),
       ...(errored
@@ -358,9 +370,10 @@ export function notCheckedRules(
         NOT_CHECKED_SKIP_REASONS.has(c.skipReason) &&
         // An info rule restates what another rule reports, except a discovery probe rule (#1794) and
         // ax/markdown-response's unanswered strict probe (repo#1322): its own finding is the one a
-        // consumer would resolve by absence.
+        // consumer would resolve by absence. The same holds for a domain-trust rule whose DNS lookup gave no answer.
         (!info ||
           isDiscoveryProbeSkipReason(c.skipReason) ||
+          c.skipReason === DNS_NOT_CHECKED_SKIP_REASON ||
           c.skipReason === STRICT_PROBE_UNANSWERED_SKIP_REASON)
     );
     if (!check || check.skipReason === undefined) continue;

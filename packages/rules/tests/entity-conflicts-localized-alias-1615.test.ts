@@ -171,18 +171,32 @@ for (const [engine, build] of BOTH_ENGINES) {
       expect(result.items![0]!.label).toContain("url:");
     });
 
-    test("a one-way reference is not reciprocal and still warns", async () => {
+    test("a one-way reference across two languages is not reciprocal and still warns", async () => {
       const oneWay: PageSpec[] = [
         {
           url: EN,
           alternates: [
             ["en", EN],
-            ["en-dk", DK],
+            ["de", DK],
           ],
         },
         { url: DK },
       ];
       expect((await check(build(serviceMap(), oneWay))).status).toBe("warn");
+    });
+
+    test("a one-way reference between pages of one language is alternates (#2460)", async () => {
+      const oneWay: PageSpec[] = [
+        {
+          url: EN,
+          alternates: [
+            ["en", EN],
+            ["en", DK],
+          ],
+        },
+        { url: DK },
+      ];
+      expect((await check(build(serviceMap(), oneWay))).status).toBe("pass");
     });
 
     test("a page that canonicalises elsewhere is not an alternate and still warns", async () => {

@@ -31,6 +31,7 @@
     "semver": "^7.8.3"
   },
   "overrides": {
+    "css-what": "^8.1.0",
     "glob": "^14.0.6",
     "tar": "^8.0.5",
     "cross-spawn": "^7.1.0",

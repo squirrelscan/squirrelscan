@@ -54,7 +54,19 @@ function report(
     ruleResults: Object.fromEntries(results.map((r) => [r.meta.id, r])),
     healthScore: {
       overall: 80,
-      categories: [],
+      // Agent signal lines hang off the display category "ax" (the Agents group fixture implies it).
+      categories: groups.some((g) => g.group === "ai")
+        ? [
+            {
+              category: "ax",
+              name: "Agent experience (AX)",
+              score: 90,
+              passed: 3,
+              warnings: 0,
+              failed: 0,
+            },
+          ]
+        : [],
       groups,
       passedCount: 0,
       warningCount: 0,
@@ -129,10 +141,9 @@ describe("renderers", () => {
     }
   });
 
-  test("html carries them in the Agents card", async () => {
+  test("html has no agent-score explainer", async () => {
     const out = await renderHtml(report(ruleSet, agents));
-    expect(out).toContain("data-agent-signals");
-    expect(out).toContain("Markdown response missing");
+    expect(out).not.toContain("data-agent-signals");
   });
 
   test("no line without an Agents group", async () => {

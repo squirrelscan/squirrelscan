@@ -10,7 +10,10 @@
 // rules pages, and the same floor rule (the advertised total is the live total rounded DOWN to the
 // nearest 10, so the live total is in [floor, floor + 10), and `PUBLIC_RULE_COUNT_FLOOR` must equal it).
 
-import { normalizeCategoryCode } from "@squirrelscan/core-contracts";
+import {
+  DISPLAY_CATEGORIES,
+  displayCategoryOf,
+} from "@squirrelscan/core-contracts";
 import {
   PUBLIC_CATEGORY_COUNT,
   PUBLIC_RULE_COUNT_FLOOR,
@@ -19,15 +22,16 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CATEGORIES } from "../src/categories";
 import { loadAllRules } from "../src/loader";
 
 const ROOT = join(import.meta.dir, "../../..");
 
 /** Live rule count per category code, from the same registry the audit runs. */
+// By DISPLAY category (rule categories v2), resolved by rule id: the 15 categories the docs show.
 const registry = new Map<string, number>();
-for (const rule of loadAllRules().values()) {
-  registry.set(rule.meta.category, (registry.get(rule.meta.category) ?? 0) + 1);
+for (const [id, rule] of loadAllRules()) {
+  const code = displayCategoryOf(id, rule.meta.category);
+  registry.set(code, (registry.get(code) ?? 0) + 1);
 }
 const total = [...registry.values()].reduce((sum, n) => sum + n, 0);
 
@@ -38,7 +42,8 @@ const advertisedFloor = Math.floor(total / FLOOR_STEP) * FLOOR_STEP;
 /** category display name -> code, for the categories the registry has rules in. */
 const codeByName = new Map(
   [...registry.keys()].map((code) => [
-    (CATEGORIES as Record<string, { name: string }>)[code]?.name ?? code,
+    (DISPLAY_CATEGORIES as Record<string, { name: string }>)[code]?.name ??
+      code,
     code,
   ])
 );
@@ -150,10 +155,11 @@ describe("rule counts in README.md and docs/index.mdx", () => {
 // documents opt-in cloud gap analysis, which ships no local rules, so its count is not derived here.
 describe("rules page category cards", () => {
   const RULES_DOCS_DIR = "docs/rules";
-  const DOCS_ONLY_CATEGORIES = new Set(["gaps"]);
+  // Gap analysis is opt-in cloud and ships no local rules: it has no card, and no category of its own.
+  const DOCS_ONLY_CATEGORIES = new Set<string>();
   const CARD_RE =
     /<Card\b[^>]*\bhref="\/rules\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/Card>/g;
-  const COUNT_RE = /\((\d+)\s+rules\b/;
+  const COUNT_RE = /\((\d+)\s+rules?\b/;
 
   const candidates = [
     `${RULES_DOCS_DIR}/index.mdx`,
@@ -171,7 +177,7 @@ describe("rules page category cards", () => {
     }
     const cards = [...text.matchAll(CARD_RE)].map(([, slug, body]) => ({
       slug: slug as string,
-      code: normalizeCategoryCode(slug as string),
+      code: slug as string,
       count: (body as string).match(COUNT_RE)?.[1],
     }));
     return cards.length === 0 ? [] : [{ file, cards }];
@@ -246,7 +252,7 @@ describe("rule counts stated in prose", () => {
     {
       file: `${RULES_DOCS_DIR}/index.mdx`,
       against: "total",
-      // The paired bold counts ("**340+ rules** across **22 categories**") make this a whole-catalog claim.
+      // The paired bold counts ("**340+ rules** across **15 categories**") make this a whole-catalog claim.
       re: /\*\*(\d+)\+ rules\*\*\s+\S+\s+\*\*\d+ categories\*\*/,
     },
     {
@@ -254,7 +260,7 @@ describe("rule counts stated in prose", () => {
       // category as a sentence under the next heading.
       file: `${RULES_DOCS_DIR}/security/index.mdx`,
       against: "security",
-      re: /safe link practices \((\d+) rules\)/,
+      re: /third-party scripts and outdated software \((\d+) rules\)/,
     },
   ];
 

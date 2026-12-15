@@ -22,7 +22,7 @@ Accessibility barriers are specific. A form field with no label, a button with n
 
 The accessibility rules are hand-written checks that cover part of WCAG. They are not axe-core and they are not a conformance test. W3C's guidance on evaluation tools says tools cannot check every accessibility aspect automatically, and that human judgement is required. Many criteria, such as whether alt text is meaningful or a page can be used with a keyboard, need a person.
 
-The rules read the HTML and inline styles, and the `<style>` blocks where a rule needs them. They do not read external stylesheets. Several examples: [a11y/color-contrast](/rules/a11y/color-contrast) measures only text whose colors are both set inline. [a11y/form-labels](/rules/a11y/form-labels) fails form controls with no label. [a11y/link-text](/rules/a11y/link-text) flags empty and generic links. [a11y/heading-order](/rules/a11y/heading-order) flags skipped heading levels, and [a11y/html-lang-valid](/rules/a11y/html-lang-valid) checks the page language. [a11y/touch-targets](/rules/a11y/touch-targets) reads inline sizes against 44 pixels. [images/alt-text](/rules/images/alt-text) reports images with no `alt`. A clean audit means these checks found nothing, not that the site conforms to WCAG.
+The rules read the HTML and inline styles, and the `<style>` blocks where a rule needs them. They do not read external stylesheets. Several examples: [a11y/color-contrast](/rules/a11y/color-contrast) measures only text whose colors are both set inline. [a11y/form-labels](/rules/a11y/form-labels) fails form controls with no label. [a11y/link-text](/rules/a11y/link-text) flags empty and generic links. [a11y/heading-order](/rules/a11y/heading-order) flags skipped heading levels, and [a11y/html-lang-valid](/rules/a11y/html-lang-valid) checks the page language. [a11y/touch-targets](/rules/a11y/touch-targets) reads inline sizes against 44 pixels. [images/alt-text](/rules/media/alt-text) reports images with no `alt`. A clean audit means these checks found nothing, not that the site conforms to WCAG.
 
 {/* glossary:rules:start */}
 
@@ -34,7 +34,7 @@ The rules read the HTML and inline styles, and the `<style>` blocks where a rule
 | [Heading order: why skipping from h1 to h3 matters](/rules/a11y/heading-order) | Screen reader users navigate by heading level, and a skipped level makes the outline harder to follow. squirrel checks document order on every page. | warning |
 | [html lang: valid values and what a missing one breaks](/rules/a11y/html-lang-valid) | Without a lang attribute a screen reader guesses the pronunciation, often wrongly. squirrel checks the html element on every page. | error |
 | [Touch target size: the 24 and 44 pixel minimums](/rules/a11y/touch-targets) | Buttons and links smaller than a fingertip are hard to hit on a phone. squirrel flags interactive elements sized below 44 pixels inline. | warning |
-| [Missing alt attribute: what an empty alt means](/rules/images/alt-text) | An image with no alt attribute has no name for a screen reader. An empty alt is the correct way to say decorative, and squirrel accepts it. | warning |
+| [Missing alt attribute: what an empty alt means](/rules/media/alt-text) | An image with no alt attribute has no name for a screen reader. An empty alt is the correct way to say decorative, and squirrel accepts it. | warning |
 
 {/* glossary:rules:end */}
 

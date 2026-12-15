@@ -6,10 +6,13 @@ import type {
   AuditFailureReasonCode,
   AuditStatus,
   CheckResult,
+  CheckTallies,
   HealthScore,
   CategoryScore,
   GroupScore,
+  NotApplicableCategory,
   RuleGroup,
+  SiteMetadata,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
 // `/types` not the barrel: the barrel makes a type-only import pull every rule
@@ -17,6 +20,11 @@ import type {
 // tsconfig (e.g. the API Worker). types.ts is the leaf type module. (#195)
 import type { RuleRunResult } from "@squirrelscan/rules/types";
 
+import {
+  displayCategoryApplies,
+  hasCommerceSignals,
+  type CommerceSignalInput,
+} from "@squirrelscan/core-contracts";
 import { unpackComponentOccurrences } from "@squirrelscan/core-contracts/component-evidence";
 import {
   auditFailureDetail,
@@ -37,10 +45,13 @@ import {
 // pull linkedom + node builtins), so importing it here would drag those into
 // the API Worker bundle. categories.ts is leaf-clean. (#195)
 import {
-  type RuleCategory,
-  getCategoryName,
+  DISPLAY_CATEGORIES,
+  DISPLAY_CATEGORY_IDS,
+  type DisplayCategory,
+  displayCategoryOf,
   getCategoryGroup,
   getGroupName,
+  groupOverrideOf,
   GROUP_CODES,
 } from "@squirrelscan/rules/categories";
 import {
@@ -67,6 +78,18 @@ import { isRateLimitStatus } from "@squirrelscan/utils/rate-limit";
 // Scoring context - expects RuleRunResult with meta.category
 export interface ScoringContext {
   results: Map<string, RuleRunResult>;
+  /**
+   * The run's resolved Stage-0 site profile. Decides which display categories apply (Commerce is
+   * scored for ecommerce and marketplace sites only). Absent or low confidence: every category is
+   * scored, as before.
+   */
+  siteMetadata?: SiteMetadata;
+  /**
+   * What the engine can see of the site, used only when there is no usable `siteMetadata`: Commerce
+   * is scored when it finds an ecommerce platform, Product data or cart and checkout URLs, and is Not
+   * applicable otherwise. Product data and cart URLs are also read from `results`.
+   */
+  commerce?: CommerceSignalInput;
 }
 
 // ============================================
@@ -510,20 +533,6 @@ function parseCarriedPayload(payload?: string | null): CarriedPayload {
   }
 }
 
-function groupResultsByCategory(
-  results: Map<string, RuleRunResult>
-): Map<string, RuleRunResult[]> {
-  const groups = new Map<string, RuleRunResult[]>();
-  for (const result of results.values()) {
-    const category = result.meta.category;
-    if (!groups.has(category)) {
-      groups.set(category, []);
-    }
-    groups.get(category)!.push(result);
-  }
-  return groups;
-}
-
 // Calculate earned weight for a rule's checks
 // Returns -1 for fully-skipped rules (should be excluded from scoring)
 // `advisory` (severity "info" rules): warn checks surface in the report as
@@ -755,73 +764,6 @@ export function ruleScoreFromTally(tally: IssueTally): number {
 }
 
 // Internal result type that includes weight metadata for overall score calculation
-interface CategoryScoreResult {
-  categoryScore: CategoryScore;
-  totalWeight: number;
-  earnedWeight: number;
-  // Item-aware tally, exposed so the group roll-up can compute its own
-  // density penalty from local counts. (#683)
-  tally: IssueTally;
-}
-
-function calculateCategoryScoreFromResults(
-  category: RuleCategory,
-  ruleResults: RuleRunResult[]
-): CategoryScoreResult | null {
-  let totalWeight = 0;
-  let earnedWeight = 0;
-  const tally = emptyTally();
-
-  for (const { meta, checks, syntheticPassCount } of ruleResults) {
-    const advisory = meta.severity === "info";
-    // #918: carried-clean passes ride as a count, not per-page objects.
-    const synthetic = syntheticPassCount ?? 0;
-    const passRate = calculateRuleScore(checks, advisory, synthetic);
-    // Skip fully-skipped rules (passRate === -1)
-    if (passRate === -1) continue;
-
-    totalWeight += meta.weight;
-    earnedWeight += meta.weight * passRate;
-    addChecksToTally(tally, checks, advisory, synthetic);
-  }
-
-  // Return null for non-applicable categories
-  if (totalWeight === 0) {
-    return null;
-  }
-
-  const baseScore = (earnedWeight / totalWeight) * SCORE_SCALE;
-  const curved = applyScoringCurve(baseScore);
-
-  // Item-aware issue-density penalty per category (#683). Previously penalties
-  // were site-level only, so a category could read green while carrying many
-  // element-level errors; now it uses the category's LOCAL item-aware counts,
-  // keeping category / group / overall mutually consistent.
-  const { multiplier } = calculateIssueDensityPenalty(
-    tally.passed,
-    tally.warnUnits,
-    tally.failUnits,
-    tally.sharedWarnUnits,
-    tally.sharedFailUnits
-  );
-  const score = Math.round(curved * multiplier);
-
-  return {
-    categoryScore: {
-      category,
-      name: "", // Will be set by caller from CATEGORY_METADATA
-      score,
-      passed: tally.passed,
-      warnings: tally.warnings,
-      failed: tally.failed,
-      total: tally.passed + tally.warnings + tally.failed,
-    },
-    totalWeight,
-    earnedWeight,
-    tally,
-  };
-}
-
 // Calculate penalty multiplier for critical crawl failures
 // Returns a multiplier (0-1) to apply to the curved score
 // Penalties are applied multiplicatively - each reduces the remaining score
@@ -1191,7 +1133,13 @@ export function deriveAuditStatusFromPages(
  * so every score goes. The counts stay: they describe the checks that ran.
  */
 export function withoutUnobservedScores(healthScore: HealthScore): HealthScore {
-  return { ...healthScore, overall: null, categories: [], groups: [] };
+  return {
+    ...healthScore,
+    overall: null,
+    categories: [],
+    groups: [],
+    notApplicable: undefined,
+  };
 }
 
 /**
@@ -1222,90 +1170,162 @@ function rootFailureFromPages(
   });
 }
 
-// Main scoring function - only scores enabled rules
-export function calculateHealthScore(ctx: ScoringContext): HealthScore {
-  const { results } = ctx;
+// One rule's contribution to the score: its weight, earned weight and item-aware tally.
+// Both scoring paths (full checks, folded tallies) reduce to this, then share `assembleHealthScore`.
+interface ScoredRule {
+  id: string;
+  category: DisplayCategory;
+  group: RuleGroup;
+  totalWeight: number;
+  earnedWeight: number;
+  tally: IssueTally;
+}
 
-  // No rules ran (0 pages, or every page errored/was blocked) ⇒ no audit
-  // happened. Must NOT read as a perfect 100/A — the caller surfaces the
-  // failure via AuditReport.status; the score itself is null / N-A (#586,
-  // was 0 in #489 — 0 read as "audited, scored zero"; null = "no score").
-  if (results.size === 0) {
-    return {
-      overall: null,
-      categories: [],
-      groups: [],
-      errorCount: 0,
-      warningCount: 0,
-      passedCount: 0,
-      debug: {
-        base: 0,
-        curved: 0,
-        penalties: 0,
-      },
-    };
+/** A rule's score group: its legacy category's group (so the four group scores never shift), unless overridden. */
+function groupOfRule(ruleId: string, legacyCategory: string): RuleGroup {
+  return groupOverrideOf(ruleId) ?? getCategoryGroup(legacyCategory);
+}
+
+/**
+ * Category scores (display taxonomy), group scores, the overall score and the Not applicable
+ * categories, from per-rule contributions. A category that does not apply to this site (Commerce on
+ * a blog) is unscored: it contributes no weight to its group or the overall score, and is listed in
+ * `notApplicable` with its counts so findings stay visible.
+ */
+/**
+ * Does a display category apply? A usable site profile decides. Without one, a gated category
+ * (Commerce) is scored only when the engine found signals of it, and is Not applicable otherwise: it
+ * is never scored by default.
+ */
+function categoryVerdict(
+  code: DisplayCategory,
+  siteMetadata: SiteMetadata | undefined,
+  commerceSignal: boolean
+): { applies: true } | { applies: false; reason: string } {
+  const gate = DISPLAY_CATEGORIES[code].appliesWhen;
+  const usable =
+    siteMetadata !== undefined && siteMetadata.confidence !== "low";
+  if (!gate || usable) return displayCategoryApplies(code, siteMetadata);
+  if (commerceSignal) return { applies: true };
+  return {
+    applies: false,
+    reason: `${DISPLAY_CATEGORIES[code].notApplicableReason ?? DISPLAY_CATEGORIES[code].name}; no site profile, and no ecommerce platform, product data or cart pages were found`,
+  };
+}
+
+function assembleHealthScore(
+  scored: ScoredRule[],
+  penaltyResults: Map<string, RuleRunResult>,
+  siteMetadata: SiteMetadata | undefined,
+  commerceSignal: boolean
+): HealthScore {
+  const byCategory = new Map<DisplayCategory, ScoredRule[]>();
+  for (const rule of scored) {
+    const list = byCategory.get(rule.category);
+    if (list) list.push(rule);
+    else byCategory.set(rule.category, [rule]);
   }
 
-  const categoryResults = groupResultsByCategory(results);
-
   const categories: CategoryScore[] = [];
+  const notApplicable: NotApplicableCategory[] = [];
   let totalWeight = 0;
   let earnedWeight = 0;
   const overallTally = emptyTally();
-
-  // Group-level roll-up (#626): the same weighted bookkeeping as categories,
-  // bucketed by each category's top-level group. Scored like a category
-  // (pass-ratio + curve + the item-aware issue-density penalty from local
-  // counts, #683 — previously site-level only, which let a group read green
-  // while carrying many element-level errors).
   const groupAgg = new Map<
     RuleGroup,
     { totalWeight: number; earnedWeight: number; tally: IssueTally }
   >();
 
-  for (const [category, ruleResultsInCategory] of categoryResults) {
-    const result = calculateCategoryScoreFromResults(
-      category as RuleCategory,
-      ruleResultsInCategory
-    );
-
-    // Skip non-applicable categories (no weight)
-    if (result === null) {
+  for (const [category, rules] of byCategory) {
+    const catTally = emptyTally();
+    let catTotalWeight = 0;
+    let catEarnedWeight = 0;
+    for (const rule of rules) {
+      catTotalWeight += rule.totalWeight;
+      catEarnedWeight += rule.earnedWeight;
+      addTally(catTally, rule.tally);
+    }
+    const verdict = categoryVerdict(category, siteMetadata, commerceSignal);
+    // A category with no weight is skipped, unless it does not apply to this site: that one is still
+    // listed as Not applicable (below), whatever its rules did.
+    if (catTotalWeight === 0 && verdict.applies) continue;
+    if (!verdict.applies) {
+      notApplicable.push({
+        category,
+        name: DISPLAY_CATEGORIES[category].name,
+        reason: verdict.reason,
+        passed: catTally.passed,
+        warnings: catTally.warnings,
+        failed: catTally.failed,
+        total: catTally.passed + catTally.warnings + catTally.failed,
+      });
       continue;
     }
 
-    // Use the precomputed weights from category calculation
-    totalWeight += result.totalWeight;
-    earnedWeight += result.earnedWeight;
+    const baseScore = (catEarnedWeight / catTotalWeight) * SCORE_SCALE;
+    const curved = applyScoringCurve(baseScore);
+    // Item-aware issue-density penalty per category (#683), from the category's LOCAL counts.
+    const { multiplier } = calculateIssueDensityPenalty(
+      catTally.passed,
+      catTally.warnUnits,
+      catTally.failUnits,
+      catTally.sharedWarnUnits,
+      catTally.sharedFailUnits
+    );
+    categories.push({
+      category,
+      name: DISPLAY_CATEGORIES[category].name,
+      score: Math.round(curved * multiplier),
+      passed: catTally.passed,
+      warnings: catTally.warnings,
+      failed: catTally.failed,
+      total: catTally.passed + catTally.warnings + catTally.failed,
+    });
 
-    // Set category name from metadata (category already set in calculateCategoryScoreFromResults)
-    result.categoryScore.name = getCategoryName(result.categoryScore.category);
-    categories.push(result.categoryScore);
+    totalWeight += catTotalWeight;
+    earnedWeight += catEarnedWeight;
+    addTally(overallTally, catTally);
 
-    addTally(overallTally, result.tally);
-
-    // Roll the same weights + item-aware tally up into the category's group.
-    const group = getCategoryGroup(result.categoryScore.category);
-    const agg = groupAgg.get(group) ?? {
-      totalWeight: 0,
-      earnedWeight: 0,
-      tally: emptyTally(),
-    };
-    agg.totalWeight += result.totalWeight;
-    agg.earnedWeight += result.earnedWeight;
-    addTally(agg.tally, result.tally);
-    groupAgg.set(group, agg);
+    // Group roll-up (#626) per RULE, so a category that mixes legacy groups (Reliability) leaves
+    // each rule counting in the group it always counted in.
+    for (const rule of rules) {
+      const agg = groupAgg.get(rule.group) ?? {
+        totalWeight: 0,
+        earnedWeight: 0,
+        tally: emptyTally(),
+      };
+      agg.totalWeight += rule.totalWeight;
+      agg.earnedWeight += rule.earnedWeight;
+      addTally(agg.tally, rule.tally);
+      groupAgg.set(rule.group, agg);
+    }
   }
 
-  // Emit groups in canonical display order (GROUP_CODES), skipping groups with
-  // no applicable rules — same "no weight ⇒ omit" rule as categories.
+  // A gated category none of whose rules produced a scored check (Commerce's rules all skipped on a
+  // blog) is Not applicable too, so the report says so instead of silently omitting the category.
+  for (const code of DISPLAY_CATEGORY_IDS) {
+    if (!DISPLAY_CATEGORIES[code].appliesWhen) continue;
+    if (notApplicable.some((n) => n.category === code)) continue;
+    const verdict = categoryVerdict(code, siteMetadata, commerceSignal);
+    if (verdict.applies) continue;
+    notApplicable.push({
+      category: code,
+      name: DISPLAY_CATEGORIES[code].name,
+      reason: verdict.reason,
+      passed: 0,
+      warnings: 0,
+      failed: 0,
+      total: 0,
+    });
+  }
+
+  // Emit groups in canonical display order (GROUP_CODES), skipping groups with no applicable rules.
   const groups: GroupScore[] = [];
   for (const group of GROUP_CODES) {
     const agg = groupAgg.get(group);
     if (!agg || agg.totalWeight === 0) continue;
     const groupBase = (agg.earnedWeight / agg.totalWeight) * SCORE_SCALE;
     const groupCurved = applyScoringCurve(groupBase);
-    // Same item-aware density penalty as categories/overall, on local counts.
     const { multiplier: groupMultiplier } = calculateIssueDensityPenalty(
       agg.tally.passed,
       agg.tally.warnUnits,
@@ -1324,42 +1344,24 @@ export function calculateHealthScore(ctx: ScoringContext): HealthScore {
     });
   }
 
-  // Sort by error count (most errors first), then warnings, then score
-  // Perfect categories (100%, no issues) shown last for positive feedback
+  // Sort by error count (most errors first), then warnings, then score.
+  // Perfect categories (100%, no issues) go last for positive feedback.
   categories.sort((a, b) => {
     const aPerfect = a.score === 100 && a.failed === 0 && a.warnings === 0;
     const bPerfect = b.score === 100 && b.failed === 0 && b.warnings === 0;
-
-    // Perfect categories go last
     if (aPerfect && !bPerfect) return 1;
     if (!aPerfect && bPerfect) return -1;
-
-    // Most errors first
-    if (a.failed !== b.failed) {
-      return b.failed - a.failed;
-    }
-
-    // Same errors: most warnings first
-    if (a.warnings !== b.warnings) {
-      return b.warnings - a.warnings;
-    }
-
-    // Same errors and warnings: lowest score first
+    if (a.failed !== b.failed) return b.failed - a.failed;
+    if (a.warnings !== b.warnings) return b.warnings - a.warnings;
     return a.score - b.score;
   });
 
-  // `totalWeight === 0` here means rules DID run but every applicable check was
-  // skipped/info (an issue-free audit) ⇒ full score, as before. The genuine "no
-  // audit happened" case (down/403/0-page) is caught by the empty-results guard
-  // above (→ 0) and surfaced via AuditReport.status (#489).
+  // `totalWeight === 0` here means rules DID run but every applicable check was skipped/info (an
+  // issue-free audit) => full score. The genuine "no audit happened" case is caught by the callers.
   const baseScore =
     totalWeight > 0 ? (earnedWeight / totalWeight) * SCORE_SCALE : SCORE_SCALE;
-
-  // Apply curve to compress high scores
   const curvedScore = applyScoringCurve(baseScore);
-
-  // Apply proportional penalties for critical failures
-  const penaltyMultiplier = calculatePenaltyMultiplier(results);
+  const penaltyMultiplier = calculatePenaltyMultiplier(penaltyResults);
   const {
     multiplier: issuePenaltyMultiplier,
     deduction: issuePenalty,
@@ -1375,14 +1377,15 @@ export function calculateHealthScore(ctx: ScoringContext): HealthScore {
   const overall = Math.round(
     curvedScore * penaltyMultiplier * issuePenaltyMultiplier
   );
-
   const penaltyFromCritical = curvedScore * (1 - penaltyMultiplier);
   const penaltyFromIssues =
     curvedScore * penaltyMultiplier * (1 - issuePenaltyMultiplier);
 
   return {
     overall,
+    taxonomy: 2,
     categories,
+    ...(notApplicable.length > 0 ? { notApplicable } : {}),
     groups,
     errorCount: overallTally.failed,
     warningCount: overallTally.warnings,
@@ -1390,12 +1393,83 @@ export function calculateHealthScore(ctx: ScoringContext): HealthScore {
     debug: {
       base: Math.round(baseScore),
       curved: curvedScore,
-      penalties: Math.round(penaltyFromCritical + penaltyFromIssues), // Show as point deduction for readability
+      penalties: Math.round(penaltyFromCritical + penaltyFromIssues),
       issuePenalty: Math.round(penaltyFromIssues),
       issueDensity: Number((issuePenalty * 100).toFixed(1)),
       ...sharedDebug(overallTally, sharedDeduction),
     },
   };
+}
+
+function emptyHealthScore(): HealthScore {
+  return {
+    overall: null,
+    taxonomy: 2,
+    categories: [],
+    groups: [],
+    errorCount: 0,
+    warningCount: 0,
+    passedCount: 0,
+    debug: { base: 0, curved: 0, penalties: 0 },
+  };
+}
+
+// Main scoring function - only scores enabled rules
+export function calculateHealthScore(ctx: ScoringContext): HealthScore {
+  const { results, siteMetadata, commerce } = ctx;
+
+  // No rules ran (0 pages, or every page errored/was blocked) => no audit happened. Must NOT read
+  // as a perfect 100/A: the score is null / N-A (#586), surfaced via AuditReport.status.
+  if (results.size === 0) return emptyHealthScore();
+
+  const scored: ScoredRule[] = [];
+  for (const [ruleId, { meta, checks, syntheticPassCount }] of results) {
+    const advisory = meta.severity === "info";
+    // #918: carried-clean passes ride as a count, not per-page objects.
+    const synthetic = syntheticPassCount ?? 0;
+    const passRate = calculateRuleScore(checks, advisory, synthetic);
+    // Skip fully-skipped rules (passRate === -1)
+    if (passRate === -1) continue;
+    const tally = emptyTally();
+    addChecksToTally(tally, checks, advisory, synthetic);
+    scored.push({
+      id: ruleId,
+      category: displayCategoryOf(ruleId, meta.category),
+      group: groupOfRule(ruleId, meta.category),
+      totalWeight: meta.weight,
+      earnedWeight: meta.weight * passRate,
+      tally,
+    });
+  }
+  return assembleHealthScore(
+    scored,
+    results,
+    siteMetadata,
+    hasCommerceSignals({
+      ...commerce,
+      productData: commerce?.productData || productDataInResults(results),
+      urls: [...(commerce?.urls ?? []), ...urlsInResults(results)],
+    })
+  );
+}
+
+/** The one check `schema/product` emits for a page with no Product data. */
+const NO_PRODUCT_CHECK = "product-schema";
+
+function productDataInResults(results: Map<string, RuleRunResult>): boolean {
+  const product = results.get("schema/product");
+  return (
+    product?.checks.some(
+      (c) => c.name !== NO_PRODUCT_CHECK && c.status !== "skipped"
+    ) ?? false
+  );
+}
+
+function urlsInResults(results: Map<string, RuleRunResult>): string[] {
+  const urls = new Set<string>();
+  for (const { checks } of results.values())
+    for (const c of checks) if (c.pageUrl) urls.add(c.pageUrl);
+  return [...urls];
 }
 
 // (#2256) The debug fields that say how much of the density penalty came from
@@ -1418,6 +1492,8 @@ function sharedDebug(
 export interface RuleTally {
   meta: RuleRunResult["meta"];
   tally: IssueTally;
+  /** `schema/product` only: Product data was found on a page (a commerce signal). */
+  productData?: boolean;
 }
 
 /**
@@ -1439,6 +1515,13 @@ export function foldRuleResultIntoTallies(
     entry = { meta: result.meta, tally: emptyTally() };
     tallies.set(ruleId, entry);
   }
+  if (
+    ruleId === "schema/product" &&
+    result.checks.some(
+      (c) => c.name !== NO_PRODUCT_CHECK && c.status !== "skipped"
+    )
+  )
+    entry.productData = true;
   const advisory = result.meta.severity === "info";
   addChecksToTally(
     entry.tally,
@@ -1466,161 +1549,138 @@ export function foldRuleResultIntoTallies(
  */
 export function calculateHealthScoreFromTallies(
   tallies: Map<string, RuleTally>,
-  penaltyResults: Map<string, RuleRunResult>
+  penaltyResults: Map<string, RuleRunResult>,
+  siteMetadata?: SiteMetadata,
+  commerce?: CommerceSignalInput
 ): HealthScore {
-  if (tallies.size === 0) {
-    return {
-      overall: null,
-      categories: [],
-      groups: [],
-      errorCount: 0,
-      warningCount: 0,
-      passedCount: 0,
-      debug: { base: 0, curved: 0, penalties: 0 },
-    };
-  }
+  if (tallies.size === 0) return emptyHealthScore();
 
-  // Bucket rule tallies by category (mirrors groupResultsByCategory).
-  const byCategory = new Map<RuleCategory, RuleTally[]>();
-  for (const rt of tallies.values()) {
-    const category = rt.meta.category as RuleCategory;
-    const list = byCategory.get(category);
-    if (list) list.push(rt);
-    else byCategory.set(category, [rt]);
-  }
-
-  const categories: CategoryScore[] = [];
-  let totalWeight = 0;
-  let earnedWeight = 0;
-  const overallTally = emptyTally();
-  const groupAgg = new Map<
-    RuleGroup,
-    { totalWeight: number; earnedWeight: number; tally: IssueTally }
-  >();
-
-  for (const [category, ruleTallies] of byCategory) {
-    let catTotalWeight = 0;
-    let catEarnedWeight = 0;
-    const catTally = emptyTally();
-
-    for (const { meta, tally } of ruleTallies) {
-      const passRate = ruleScoreFromTally(tally);
-      if (passRate === -1) continue; // fully skipped/info rule — exclude
-      catTotalWeight += meta.weight;
-      catEarnedWeight += meta.weight * passRate;
-      addTally(catTally, tally);
-    }
-
-    if (catTotalWeight === 0) continue; // non-applicable category
-
-    const baseScore = (catEarnedWeight / catTotalWeight) * SCORE_SCALE;
-    const curved = applyScoringCurve(baseScore);
-    const { multiplier } = calculateIssueDensityPenalty(
-      catTally.passed,
-      catTally.warnUnits,
-      catTally.failUnits,
-      catTally.sharedWarnUnits,
-      catTally.sharedFailUnits
-    );
-    categories.push({
-      category,
-      name: getCategoryName(category),
-      score: Math.round(curved * multiplier),
-      passed: catTally.passed,
-      warnings: catTally.warnings,
-      failed: catTally.failed,
-      total: catTally.passed + catTally.warnings + catTally.failed,
-    });
-
-    totalWeight += catTotalWeight;
-    earnedWeight += catEarnedWeight;
-    addTally(overallTally, catTally);
-
-    const group = getCategoryGroup(category);
-    const agg = groupAgg.get(group) ?? {
-      totalWeight: 0,
-      earnedWeight: 0,
-      tally: emptyTally(),
-    };
-    agg.totalWeight += catTotalWeight;
-    agg.earnedWeight += catEarnedWeight;
-    addTally(agg.tally, catTally);
-    groupAgg.set(group, agg);
-  }
-
-  const groups: GroupScore[] = [];
-  for (const group of GROUP_CODES) {
-    const agg = groupAgg.get(group);
-    if (!agg || agg.totalWeight === 0) continue;
-    const groupBase = (agg.earnedWeight / agg.totalWeight) * SCORE_SCALE;
-    const groupCurved = applyScoringCurve(groupBase);
-    const { multiplier: groupMultiplier } = calculateIssueDensityPenalty(
-      agg.tally.passed,
-      agg.tally.warnUnits,
-      agg.tally.failUnits,
-      agg.tally.sharedWarnUnits,
-      agg.tally.sharedFailUnits
-    );
-    groups.push({
-      group,
-      name: getGroupName(group),
-      score: Math.round(groupCurved * groupMultiplier),
-      passed: agg.tally.passed,
-      warnings: agg.tally.warnings,
-      failed: agg.tally.failed,
-      total: agg.tally.passed + agg.tally.warnings + agg.tally.failed,
+  const scored: ScoredRule[] = [];
+  for (const [ruleId, { meta, tally }] of tallies) {
+    const passRate = ruleScoreFromTally(tally);
+    if (passRate === -1) continue; // fully skipped/info rule: exclude
+    scored.push({
+      id: ruleId,
+      category: displayCategoryOf(ruleId, meta.category),
+      group: groupOfRule(ruleId, meta.category),
+      totalWeight: meta.weight,
+      earnedWeight: meta.weight * passRate,
+      tally,
     });
   }
-
-  categories.sort((a, b) => {
-    const aPerfect = a.score === 100 && a.failed === 0 && a.warnings === 0;
-    const bPerfect = b.score === 100 && b.failed === 0 && b.warnings === 0;
-    if (aPerfect && !bPerfect) return 1;
-    if (!aPerfect && bPerfect) return -1;
-    if (a.failed !== b.failed) return b.failed - a.failed;
-    if (a.warnings !== b.warnings) return b.warnings - a.warnings;
-    return a.score - b.score;
-  });
-
-  const baseScore =
-    totalWeight > 0 ? (earnedWeight / totalWeight) * SCORE_SCALE : SCORE_SCALE;
-  const curvedScore = applyScoringCurve(baseScore);
-  const penaltyMultiplier = calculatePenaltyMultiplier(penaltyResults);
-  const {
-    multiplier: issuePenaltyMultiplier,
-    deduction: issuePenalty,
-    sharedDeduction,
-  } = calculateIssueDensityPenalty(
-    overallTally.passed,
-    overallTally.warnUnits,
-    overallTally.failUnits,
-    overallTally.sharedWarnUnits,
-    overallTally.sharedFailUnits
+  return assembleHealthScore(
+    scored,
+    penaltyResults,
+    siteMetadata,
+    hasCommerceSignals({
+      ...commerce,
+      productData:
+        commerce?.productData ||
+        tallies.get("schema/product")?.productData === true,
+    })
   );
+}
 
-  const overall = Math.round(
-    curvedScore * penaltyMultiplier * issuePenaltyMultiplier
-  );
-  const penaltyFromCritical = curvedScore * (1 - penaltyMultiplier);
-  const penaltyFromIssues =
-    curvedScore * penaltyMultiplier * (1 - issuePenaltyMultiplier);
-
+/**
+ * The stored headline numbers (overall, groups, counts) with the re-scored categories: a stored
+ * report keeps the score it was published with; only its category bucketing moves to the display
+ * taxonomy. (From complete rule data the two agree anyway; a capped report's sample would not.)
+ */
+function keepStoredHeadline(
+  stored: HealthScore,
+  rescored: HealthScore
+): HealthScore {
   return {
-    overall,
-    categories,
-    groups,
-    errorCount: overallTally.failed,
-    warningCount: overallTally.warnings,
-    passedCount: overallTally.passed,
-    debug: {
-      base: Math.round(baseScore),
-      curved: curvedScore,
-      penalties: Math.round(penaltyFromCritical + penaltyFromIssues),
-      issuePenalty: Math.round(penaltyFromIssues),
-      issueDensity: Number((issuePenalty * 100).toFixed(1)),
-      ...sharedDebug(overallTally, sharedDeduction),
-    },
+    ...stored,
+    taxonomy: 2,
+    categories: rescored.categories,
+    notApplicable: rescored.notApplicable,
   };
+}
+
+/**
+ * A stored report's health score in the display taxonomy (rule categories v2).
+ *
+ * A report stored before v2 carries category scores under the legacy codes. Category scores cannot
+ * be re-bucketed from those, so re-score from the rule-level data the report kept: the per-check
+ * tallies (`checkTallies`, counted before the publish capper sampled anything) or, on an uncapped
+ * report, the checks themselves. Overall and the four group scores stay as stored; only the
+ * category bucketing differs. A score already in v2, or a report with no rule data, is returned
+ * as is.
+ */
+export function rescoreStoredHealthScore(report: {
+  healthScore: HealthScore;
+  ruleResults?: Record<string, RuleRunResult>;
+  checkTallies?: CheckTallies;
+  siteMetadata?: SiteMetadata;
+  /** The report's detected technologies and crawled page URLs: commerce signals when there is no profile. */
+  technologies?: Iterable<{ id: string }>;
+  urls?: Iterable<string>;
+}): HealthScore {
+  const { healthScore, ruleResults, checkTallies, siteMetadata } = report;
+  const commerce: CommerceSignalInput = {
+    technologies: report.technologies,
+    urls: report.urls,
+  };
+  if (healthScore.taxonomy === 2 || healthScore.overall === null)
+    return healthScore;
+  if (!ruleResults || Object.keys(ruleResults).length === 0) return healthScore;
+
+  const penaltyResults = new Map<string, RuleRunResult>();
+  for (const id of [RULE_ID_ROBOTS_TXT, RULE_ID_SITEMAP_EXISTS]) {
+    const r = ruleResults[id];
+    if (r) penaltyResults.set(id, r);
+  }
+
+  if (checkTallies && Object.keys(checkTallies).length > 0) {
+    const tallies = new Map<string, RuleTally>();
+    for (const [ruleId, byCheck] of Object.entries(checkTallies)) {
+      const meta = ruleResults[ruleId]?.meta;
+      if (!meta) continue;
+      const tally = emptyTally();
+      for (const c of Object.values(byCheck)) {
+        tally.passed += c.passed ?? 0;
+        tally.warnings += c.warnings ?? 0;
+        tally.failed += c.failed ?? 0;
+        tally.warnUnits += c.warnUnits ?? 0;
+        tally.failUnits += c.failUnits ?? 0;
+        tally.sharedWarnUnits =
+          (tally.sharedWarnUnits ?? 0) + (c.sharedWarnUnits ?? 0);
+        tally.sharedFailUnits =
+          (tally.sharedFailUnits ?? 0) + (c.sharedFailUnits ?? 0);
+      }
+      const productData =
+        ruleId === "schema/product" &&
+        Object.entries(byCheck).some(
+          ([name, c]) =>
+            name !== NO_PRODUCT_CHECK &&
+            (c.passed ?? 0) + (c.warnings ?? 0) + (c.failed ?? 0) > 0
+        );
+      tallies.set(ruleId, {
+        meta,
+        tally,
+        ...(productData ? { productData } : {}),
+      });
+    }
+    return keepStoredHeadline(
+      healthScore,
+      calculateHealthScoreFromTallies(
+        tallies,
+        penaltyResults,
+        siteMetadata,
+        commerce
+      )
+    );
+  }
+
+  return keepStoredHeadline(
+    healthScore,
+    calculateHealthScore({
+      results: new Map(Object.entries(ruleResults)),
+      siteMetadata,
+      commerce,
+    })
+  );
 }
 
 // Score → grade/color thresholds live once in core-contracts; re-export the

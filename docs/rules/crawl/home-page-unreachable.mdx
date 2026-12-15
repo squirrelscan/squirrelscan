@@ -34,7 +34,7 @@ Check the cause named in the finding, then run the audit again.
 | | |
 |---|---|
 | **Rule ID** | `crawl/home-page-unreachable` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | error |
 | **Weight** | 10/10 |
@@ -48,7 +48,7 @@ Check the cause named in the finding, then run the audit again.
 disable = ["crawl/home-page-unreachable"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -97,6 +97,6 @@ Run `squirrel audit https://example.com`. When the home page fails to load, the 
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

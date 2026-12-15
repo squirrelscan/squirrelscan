@@ -76,46 +76,14 @@
   }
 }
 
-/* Header backdrop (DecorativeHeader): a faint pixel grid with drifting icons. */
-@keyframes drift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  25% {
-    transform: translate3d(3px, -4px, 0);
-  }
-  50% {
-    transform: translate3d(-2px, -6px, 0);
-  }
-  75% {
-    transform: translate3d(4px, -3px, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-.animate-drift {
-  will-change: transform;
-  animation: drift 8s ease-in-out infinite;
-}
-.pixel-grid {
-  background-image:
-    linear-gradient(to right, oklch(0.85 0.01 85 / 0.3) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(0.85 0.01 85 / 0.3) 1px, transparent 1px);
-  background-size: 8px 8px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  .animate-drift {
-    animation: none;
-  }
 }
 
-/* No-JS group filter: the scorecard and chips link to #g-<group>; the matching
-   anchor's :target hides every issue outside that group. */
+/* No-JS group filter: the chips link to #g-<category>; the matching
+   anchor's :target hides every issue outside that display category. */
 .filter-anchor {
   display: block;
   height: 0;
@@ -148,42 +116,7 @@
   background: var(--card);
   color: inherit;
 }
-/* Group chips carry their group colour (--gc, set inline from GROUP_COLORS). */
-.chip-group::before {
-  content: "";
-  width: 0.5rem;
-  height: 0.5rem;
-  background: var(--gc);
-}
-.chip-group:hover {
-  border-color: var(--gc);
-}
-#g-seo:target ~ .chips .chip-link[href="#g-seo"],
-#g-performance:target ~ .chips .chip-link[href="#g-performance"],
-#g-security:target ~ .chips .chip-link[href="#g-security"],
-#g-ai:target ~ .chips .chip-link[href="#g-ai"] {
-  background: var(--gc);
-  color: var(--primary-foreground);
-  border-color: var(--gc);
-}
-#g-seo:target ~ .chips .chip-link[href="#g-seo"]::before,
-#g-performance:target ~ .chips .chip-link[href="#g-performance"]::before,
-#g-security:target ~ .chips .chip-link[href="#g-security"]::before,
-#g-ai:target ~ .chips .chip-link[href="#g-ai"]::before {
-  background: var(--primary-foreground);
-}
-#g-seo:target ~ .bands .issue:not([data-group="seo"]),
-#g-performance:target ~ .bands .issue:not([data-group="performance"]),
-#g-security:target ~ .bands .issue:not([data-group="security"]),
-#g-ai:target ~ .bands .issue:not([data-group="ai"]) {
-  display: none;
-}
-#g-seo:target ~ .bands .band:not(:has(.issue[data-group="seo"])),
-#g-performance:target ~ .bands .band:not(:has(.issue[data-group="performance"])),
-#g-security:target ~ .bands .band:not(:has(.issue[data-group="security"])),
-#g-ai:target ~ .bands .band:not(:has(.issue[data-group="ai"])) {
-  display: none;
-}
+/* The per-category :target rules (the active tab, hiding other categories) are generated in html.tsx. */
 .issue[open] .issue-msg {
   display: none;
 }
@@ -218,7 +151,13 @@ section {
     @apply flex items-center gap-2;
   }
   .ir {
-    @apply border-b border-l-[3px] border-border border-l-[var(--gc)] last:border-b-0;
+    @apply border-b border-l-[3px] border-border last:border-b-0;
+  }
+  .ir[data-sev="error"] {
+    border-left-color: var(--destructive);
+  }
+  .ir[data-sev="warning"] {
+    border-left-color: oklch(0.7 0.14 70);
   }
   .ir-sum {
     @apply grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] items-center gap-3 px-4 py-3 hover:bg-muted/50 group-open:bg-muted/50 sm:grid-cols-[1rem_minmax(0,1fr)_9rem];
@@ -263,9 +202,9 @@ section {
   .tag-yellow {
     @apply bg-[oklch(0.7_0.1_60/0.1)] text-[oklch(0.50_0.12_60)];
   }
-  /* Group tag: GroupBadge, coloured by data-g from GROUP_COLORS (see GROUP_TAG_CSS). */
+  /* Category tag: one neutral chip, no colour (colour is for severity, scores and tech logos). */
   .gtag {
-    @apply inline-flex items-center border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider;
+    @apply inline-flex items-center border border-border bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground;
   }
   /* Shared-component and shared-resource fix cards (#2307, #2341): one defect, one repair, N
      pages. The weaker attribution differs in words and in weight, never in colour alone. */
@@ -332,4 +271,25 @@ section {
   --em-warn: var(--accent);
   --em-danger: var(--destructive);
   font-family: var(--font-sans);
+}
+
+.tech-logo{display:inline-grid;place-items:center;width:.875rem;height:.875rem;flex-shrink:0}
+.tech-logo>*{grid-area:1/1}
+.tech-logo>img{width:.875rem;height:.875rem;object-fit:contain;opacity:0}
+.tech-logo[data-loaded]>img{opacity:1}
+.tech-logo[data-loaded]>svg{visibility:hidden}
+
+/* Narrow screens: wide content scrolls inside its own box and never widens the page. */
+#em-root {
+  max-width: 100%;
+  overflow-x: auto;
+}
+main > section,
+main > section > * {
+  min-width: 0;
+}
+.ir table,
+#em-root table,
+.pm-scroll {
+  max-width: 100%;
 }

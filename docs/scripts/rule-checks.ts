@@ -23,6 +23,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ruleDocsPath } from "../../packages/core-contracts/src/rule-categories";
 import { loadAllRules } from "../../packages/rules/src/loader";
 import type { RuleMeta } from "../../packages/rules/src/types";
 
@@ -73,8 +74,7 @@ export function withBlock(text: string, meta: RuleMeta): string {
 }
 
 export function pagePath(ruleId: string): string {
-  const [category, name] = ruleId.split("/");
-  return join(DOCS, "rules", category!, `${name}.mdx`);
+  return join(DOCS, "rules", `${ruleDocsPath(ruleId)}.mdx`);
 }
 
 function main(): number {
@@ -83,7 +83,7 @@ function main(): number {
   for (const { meta } of loadAllRules().values()) {
     if (!meta.checks) continue;
     const file = pagePath(meta.id);
-    const rel = `rules/${meta.id}.mdx`;
+    const rel = `rules/${ruleDocsPath(meta.id)}.mdx`;
     // read once and handle a missing page here, not via existsSync first (CodeQL js/file-system-race)
     let text: string;
     try {

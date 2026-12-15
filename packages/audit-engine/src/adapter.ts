@@ -66,6 +66,7 @@ import {
 import {
   applySiteFindingBudget,
   buildCollectedPageSignal,
+  buildSitePageView,
   createSiteFindingBudget,
   createRunner,
   isRuleEnabled,
@@ -2824,6 +2825,7 @@ export function runRulesOnStorage(
       resourceSizes,
       sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(scope?.siteMetadata ? { siteMetadata: scope.siteMetadata } : {}),
     };
   });
 }
@@ -4435,6 +4437,9 @@ export function runStreamingRules(
           .filter((p) => !p.redirectSource)
           .map((p) => p.url),
         pageScanBatchSize: batchSize,
+        // The scalars the sitemap, hreflang and E-E-A-T site rules read (#2309), from the
+        // same pages `site.pages` holds, so the rules see one universe on both paths.
+        pageViews: () => parsedPages.map(buildSitePageView),
         // Only a run with links/anchor-mismatch or links/anchor-target-conflict enabled pays for
         // the anchor graph (#110, #1372).
         anchorGraph: [
@@ -4568,6 +4573,9 @@ export function runStreamingRules(
       resourceSizes: assets.resourceSizes,
       sitemapUrlStatuses: assets.sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(runnerScope?.siteMetadata
+        ? { siteMetadata: runnerScope.siteMetadata }
+        : {}),
       tallies,
       peakLiveDocsPageStream: streamed.peakLiveDocs,
       pagesNotEvaluated: streamed.pagesNotEvaluated,

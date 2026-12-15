@@ -99,15 +99,15 @@ Check my meta tags and sitemap and fix the title template
 
 </div>
 
-The agent runs the crawl, core, content, URL, social, language and image rules at surface level. It fixes the templates behind the issues and re-audits with `--refresh`.
+The agent runs the crawling and indexing, on-page, content and media rules at surface level. It fixes the templates behind the issues and re-audits with `--refresh`.
 
 ## How it works
 
 1. Check the CLI and login status and tell you the cost.
 2. Run `squirrel audit` at `--level surface` with the SEO-related rule categories.
-3. Read errors in `crawl` and `core` first, grouped by template, and check intent before changing anything.
+3. Read errors in `crawl` and `onpage` first, grouped by template, and check intent before changing anything.
 4. Fix in order and re-audit with `--refresh` after the deploy.
-5. Stop when a `--level full` re-audit has no error-severity issues in `crawl` and `core`, and what is left is judgment listed for you.
+5. Stop when a `--level full` re-audit has no error-severity issues in `crawl` and `onpage`, and what is left is judgment listed for you.
 
 ## Related skills
 
@@ -118,13 +118,10 @@ The agent runs the crawl, core, content, URL, social, language and image rules a
 
 ## Related rules and guides
 
-- [Crawlability rules](/rules/crawl)
-- [Core SEO rules](/rules/core)
+- [Crawling and indexing rules](/rules/crawl)
+- [On-page SEO rules](/rules/onpage)
 - [Content rules](/rules/content)
-- [URL rules](/rules/url)
-- [Social rules](/rules/social)
-- [Internationalization rules](/rules/i18n)
-- [Image rules](/rules/images)
+- [Images and media rules](/rules/media)
 
 ## Source on GitHub
 

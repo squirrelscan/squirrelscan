@@ -18,11 +18,12 @@ The rule is site-wide and emits a single check named `anchor-target-conflict`. I
 
 - Only contextual links count. Links inside a `nav`, `header`, `footer` or `aside` landmark are template text and are left out, as are `nofollow` links, fragment links, `rel="next"` and `rel="prev"` links and paginated URLs.
 - Anchor text is compared without case and extra whitespace.
+- Anchors are compared only among source pages of the same language, read from a two-letter first path segment of the page URL, with an optional region (`/nb-no/` and `/da-dk/` are two languages, `/da-dk/` and `/da-eu/` are one). A segment such as `/hr/` or `/go/` counts as a language whether or not it is a locale. Each language reports its own conflict. Pages with no locale segment are compared together.
 - Generic anchors never count: `read more`, `learn more`, `click here`, `view all`, `next`, their translations, and conventional account and legal labels such as `Log in` and `Privacy`. They point everywhere by design.
 - Only pages that answered 2xx with HTML are targets.
 - The rule is skipped below 10 crawled pages.
 - Anchor to several URLs: an anchor is reported only when one destination takes at least 70% of the pages that use that anchor. That destination is the norm, and the finding lists the deviating destinations with up to five example source pages. An even split has no norm to deviate from and is not reported.
-- URL with divergent anchors: a URL is reported when at least four anchor texts that share no word each come from at least two source pages. Anchors that share a word (`Pricing`, `Our pricing`) are one variant. The homepage is never reported here, because it is linked as `Home`, the brand name and the logo.
+- URL with divergent anchors: a URL is reported when at least four anchor texts that share no word each come from at least two source pages. Anchors that share a word (`Pricing`, `Our pricing`) are one variant. Japanese, Chinese and Thai are written without spaces, so their words are found with a word segmenter: `初心者向けガイド` and `初心者のためのランニングガイド` share `初心者` and are one variant. One-character and hiragana-only words, such as the particles `の` and `ため`, do not count as a shared word. The homepage is never reported here, because it is linked as `Home`, the brand name and the logo.
 - The link graph is bounded. A very large crawl can leave out some link pairs, and the number left out is in `details.droppedPairs`. Each page pair keeps at most eight distinct anchor texts, in the order the links appear on the page.
 
 Outcomes:
@@ -95,7 +96,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [links/anchor-mismatch](/rules/links/anchor-mismatch): whether the text pointing at a page matches that page.
 - [a11y/identical-links-same-purpose](/rules/a11y/identical-links-same-purpose): identical link text pointing at different pages, per page.
 
-Links findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
