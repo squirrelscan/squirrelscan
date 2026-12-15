@@ -2724,6 +2724,22 @@ export async function runAudit(
       phaseTimer.enter("report");
       logger.debug("step 3: generating report", crawlId);
 
+      // Technologies section. Its ecommerce platforms also decide whether Commerce applies when
+      // there is no site profile (#2512), so it resolves before the score.
+      // Cloud tech-detect (credited, cross-scan diff) wins; otherwise fall back to
+      // a free local scan so quick/logged-out audits still surface the stack (#407).
+      // The local scan always runs (free, no request): beside the cloud section it adds what whole bundles
+      // hold past the cloud payload caps (#1406), and only its result is merged, never its bytes.
+      const technologies = resolveTechnologiesSection(
+        techResult?.technologies ?? null,
+        {
+          baseUrl: url,
+          siteContext: techSample,
+          scripts: assets.scripts,
+          scriptsNotRead: assets.scriptsNotRead,
+          limits: localTechBundleLimits(mergedConfig),
+        }
+      );
       const report = await Effect.runPromise(
         reconstructReport(sqliteStorage, crawlId, smartMerge, {
           // Same batch the streamed rules phases used, so one setting describes
@@ -2733,6 +2749,8 @@ export async function runAudit(
           includePageRuleCounts: options.includePages === true,
           fullBody: options.fullReport === true,
           additionalNamespaces: pluginRuleNamespaces,
+          siteMetadata: cloudResult?.siteMetadata ?? undefined,
+          technologies: technologies?.items,
         })
       );
 
@@ -2998,21 +3016,6 @@ export async function runAudit(
               : { disabledReason: "disabled-by-env" }),
       };
 
-      // Report-only technologies section (never affects the health score).
-      // Cloud tech-detect (credited, cross-scan diff) wins; otherwise fall back to
-      // a free local scan so quick/logged-out audits still surface the stack (#407).
-      // The local scan always runs (free, no request): beside the cloud section it adds what whole bundles
-      // hold past the cloud payload caps (#1406), and only its result is merged, never its bytes.
-      const technologies = resolveTechnologiesSection(
-        techResult?.technologies ?? null,
-        {
-          baseUrl: url,
-          siteContext: techSample,
-          scripts: assets.scripts,
-          scriptsNotRead: assets.scriptsNotRead,
-          limits: localTechBundleLimits(mergedConfig),
-        }
-      );
       if (technologies) report.technologies = technologies;
 
       // Report-only host section (#10): resolved addresses, offline GeoIP country, connect latency.

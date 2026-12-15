@@ -1,0 +1,1 @@
+- Fix the CLI and the cloud scoring the same crawl differently: the CLI now scores with the detected technologies, crawled URLs and site profile, so Commerce is applicable by the same rule in both, for example on a Shopify site with no product data or cart URLs. (#2512)
