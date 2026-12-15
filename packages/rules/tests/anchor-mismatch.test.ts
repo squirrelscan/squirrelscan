@@ -989,6 +989,29 @@ describe("links/anchor-mismatch compounds and listing labels (#1626)", () => {
     expect(c.status).toBe("pass");
   });
 
+  test("a trailing count on the anchor does not hide the compound match (#2454)", async () => {
+    const c = await check([
+      {
+        ...HOME,
+        links: [body("/collections/fahrradhandschuhe", "Handschuhe (6)")],
+      },
+      {
+        url: "https://example.com/collections/fahrradhandschuhe",
+        title: "Fahrradhandschuhe für Winter und Sommer",
+      },
+    ]);
+    expect(c.status).toBe("pass");
+  });
+
+  test("known limitation: a loanword spelling variant is not matched (#2454)", async () => {
+    // Danish "klubben" (the club) vs the brand page "Brand Club": no shared stem, so it warns.
+    const c = await check([
+      { ...HOME, links: [body("/da-dk/pages/club", "Mere om klubben")] },
+      { url: "https://example.com/da-dk/pages/club", title: "Brand Club" },
+    ]);
+    expect(c.status).toBe("warn");
+  });
+
   test("the target's word inside a longer anchor word is not a compound match", async () => {
     const c = await check([
       { ...HOME, links: [body("/gloves", "Fahrradhandschuhe")] },

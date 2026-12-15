@@ -1,6 +1,6 @@
 ---
 title: "Dangerous HTTP methods: TRACE, PUT and DELETE left enabled"
-description: "TRACE enables cross-site tracing, and PUT, DELETE, PATCH and CONNECT widen the attack surface. squirrel sends OPTIONS to a few paths, reads the Allow header, and confirms TRACE with one safe request."
+description: "TRACE enables cross-site tracing, and PUT, DELETE and PATCH widen the attack surface. squirrel sends OPTIONS, reads Allow and confirms TRACE safely."
 ---
 
 ## Why dangerous methods matter

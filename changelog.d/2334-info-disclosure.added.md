@@ -1,1 +1,0 @@
-- **security/info-disclosure**: a new rule that flags stack traces, framework debug pages and database errors shown in crawled 2xx page bodies, quoting a bounded snippet. Error responses are not read yet. (#2334)

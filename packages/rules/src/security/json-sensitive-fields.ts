@@ -397,6 +397,8 @@ const CREDENTIAL_SUFFIXES: ReadonlyArray<[string, CredentialClass]> = [
   ["password", "password"],
   ["privatekey", "secret"],
   ["secretkey", "secret"],
+  ["masterkey", "secret"],
+  ["adminkey", "secret"],
   ["apikey", "secret"],
   ["secret", "secret"],
   ["accesstoken", "token"],
@@ -424,11 +426,34 @@ const PUBLIC_TOKEN_KEYS = new Set([
   "captchatoken",
 ]);
 
+// Keys whose values are shipped to every browser by design, matched exactly
+// and vendor by vendor. Never a suffix: `elasticsearchApiKey`,
+// `opensearchApiKey` and Meilisearch master or admin keys are server secrets.
+const PUBLIC_KEYS = new Set([
+  // Datadog RUM
+  "clienttoken",
+  "datadogclienttoken",
+  "ddclienttoken",
+  // Algolia search-only key
+  "algoliasearchonlyapikey",
+  "algoliasearchapikey",
+  "searchapikey",
+  "searchonlyapikey",
+  // Stripe publishable
+  "publishablekey",
+  "stripepublishablekey",
+  // Google browser key
+  "googlebrowserkey",
+  "googlemapsapikey",
+  "browserkey",
+]);
+
 /** The credential class a key names, or null. */
 export function credentialClass(key: string): CredentialClass | null {
   const k = normalizeKey(key);
   if (k.length === 0 || k.length > 64) return null;
   if (PUBLIC_TOKEN_KEYS.has(k)) return null;
+  if (PUBLIC_KEYS.has(k)) return null;
   const exact = CREDENTIAL_EXACT[k];
   if (exact) return exact;
   for (const [suffix, cls] of CREDENTIAL_SUFFIXES) {
@@ -485,7 +510,77 @@ const RECORD_ID_KEYS = new Set([
   "customerid",
   "memberid",
 ]);
+const PERSON_NAME_KEYS = new Set([
+  "firstname",
+  "lastname",
+  "fullname",
+  "givenname",
+  "familyname",
+  "surname",
+  "dob",
+  "dateofbirth",
+  "birthdate",
+  "birthday",
+]);
+const DOB_KEYS = new Set(["dob", "dateofbirth", "birthdate", "birthday"]);
 const EMAIL_KEYS = new Set(["email", "emailaddress", "mail"]);
+
+const BUSINESS_KEYS = new Set([
+  "name",
+  "title",
+  "slug",
+  "businessname",
+  "category",
+  "categories",
+  "cuisine",
+  "storename",
+  "companyname",
+  "openinghours",
+  "hours",
+  "rating",
+  "website",
+]);
+const BUSINESS_TYPE_RE =
+  /^(?:listing|place|business|store|restaurant|location|venue|dispensary|organization|localbusiness)$/i;
+
+/** A directory listing: an address with a business name or category, or a listing type. */
+function isBusinessShape(
+  obj: Record<string, unknown>,
+  normalized: string[],
+  hasAddress: boolean
+): boolean {
+  const keys = Object.keys(obj);
+  for (let i = 0; i < keys.length; i++) {
+    const k = normalized[i]!;
+    if (k === "type" || k === "kind" || k === "recordtype") {
+      const v = obj[keys[i]!];
+      if (typeof v === "string" && BUSINESS_TYPE_RE.test(v.trim())) return true;
+    }
+  }
+  if (normalized.some((k) => PERSON_NAME_KEYS.has(k))) return false;
+  return hasAddress && normalized.some((k) => BUSINESS_KEYS.has(k));
+}
+
+/** Parent keys whose whole subtree is a business or place record. */
+const BUSINESS_PARENT_KEYS = new Set([
+  "store",
+  "stores",
+  "business",
+  "venue",
+  "place",
+  "restaurant",
+  "dispensary",
+  "location",
+  "company",
+  "organization",
+]);
+
+/** A value that looks like a phone number: phone characters only, 7 to 15 digits. */
+function isPhoneValue(str: string): boolean {
+  if (str.length > 32 || !/^[+()\d\s.\-x]+$/i.test(str)) return false;
+  const digits = str.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 15;
+}
 
 function isPhoneKey(k: string): boolean {
   return PHONE_KEYS.has(k) || k.endsWith("phone") || k.endsWith("phonenumber");
@@ -629,6 +724,13 @@ export interface JsonScanResult {
     distinctEmails: number;
     distinctPhones: number;
     personalRecords: number;
+    /**
+     * Objects with an email or phone that are not business listings (an
+     * address plus a business name or category, or a listing or place type).
+     */
+    individualRecords: number;
+    /** Email addresses that are bare array elements (a list of emails). */
+    bareEmails: number;
     privilegeFields: number;
     /** Field paths carrying the personal data, folded and clamped. */
     paths: string[];
@@ -680,6 +782,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
   const flaggedValues = new Set<string>();
   const publicMemo = new Map<string, boolean>();
   let personalRecords = 0;
+  let individualRecords = 0;
+  let bareEmails = 0;
   let privilegeFields = 0;
   let nodes = 0;
   let walkTruncated = false;
@@ -700,11 +804,14 @@ export function scanJsonValue(root: unknown): JsonScanResult {
     }
   };
 
-  const stack: Array<{ value: unknown; path: string; depth: number }> = [
-    { value: root, path: "$", depth: 0 },
-  ];
+  const stack: Array<{
+    value: unknown;
+    path: string;
+    depth: number;
+    business: boolean;
+  }> = [{ value: root, path: "$", depth: 0, business: false }];
   while (stack.length > 0) {
-    const { value, path, depth } = stack.pop()!;
+    const { value, path, depth, business } = stack.pop()!;
     if (++nodes > MAX_NODES) {
       walkTruncated = true;
       break;
@@ -715,7 +822,14 @@ export function scanJsonValue(root: unknown): JsonScanResult {
     }
     if (Array.isArray(value)) {
       for (let i = value.length - 1; i >= 0; i--)
-        stack.push({ value: value[i], path: `${path}[]`, depth: depth + 1 });
+        stack.push({
+          value: value[i],
+          path: `${path}[]`,
+          depth: depth + 1,
+          // An array under a business is not exempt: its elements must be
+          // business-shaped themselves (company.employees[] is people).
+          business: false,
+        });
       continue;
     }
     if (!isPlainObject(value)) {
@@ -727,6 +841,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
         } else if (PII_EMAIL_RE.test(value)) {
           emails.add(fingerprint(value));
           piiPaths.add(clampPath(path));
+          if (path.endsWith("[]")) bareEmails++;
         }
       }
       continue;
@@ -742,11 +857,37 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           PII_EMAIL_RE.test(value[keys[i]!] as string))
     );
     let personal = false;
+    const children: Array<{
+      value: unknown;
+      path: string;
+      key: string;
+    }> = [];
+    let personName = false;
+    const contactKinds = new Set<string>();
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!;
       const k = normalized[i]!;
       const child = value[key];
       const childPath = `${path}${pathSegment(key)}`;
+      if (PERSON_NAME_KEYS.has(k) && typeof child === "string" && child.trim())
+        personName = true;
+      if (
+        EMAIL_KEYS.has(k) &&
+        typeof child === "string" &&
+        PII_EMAIL_RE.test(child)
+      )
+        contactKinds.add("email");
+      if (typeof child === "string" || typeof child === "number") {
+        if (isPhoneKey(k) && isPhoneValue(String(child).trim()))
+          contactKinds.add("phone");
+        if (PERSONAL_RECORD_KEYS.has(k) && String(child).trim())
+          contactKinds.add(DOB_KEYS.has(k) ? "dob" : "address");
+      } else if (
+        PERSONAL_RECORD_KEYS.has(k) &&
+        isPlainObject(child) &&
+        Object.keys(child).length > 0
+      )
+        contactKinds.add("address");
 
       if (
         PRIVILEGE_KEYS.has(k) &&
@@ -772,9 +913,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           }
         }
         if (isPhoneKey(k)) {
-          const digits = str.replace(/\D/g, "");
-          if (digits.length >= 7 && digits.length <= 15) {
-            phones.add(fingerprint(digits));
+          if (isPhoneValue(str.trim())) {
+            phones.add(fingerprint(str.replace(/\D/g, "")));
             piiPaths.add(clampPath(childPath));
             continue;
           }
@@ -796,10 +936,33 @@ export function scanJsonValue(root: unknown): JsonScanResult {
         (child !== null && typeof child === "object") ||
         typeof child === "string"
       ) {
-        stack.push({ value: child, path: childPath, depth: depth + 1 });
+        children.push({ value: child, path: childPath, key: k });
       }
     }
     if (personal) personalRecords++;
+    // The address flag, not `personal`: a birth date also sets `personal`.
+    const isBusiness = isBusinessShape(
+      value,
+      normalized,
+      contactKinds.has("address")
+    );
+    // A person (name parts or a birth date) is never exempt by inheritance.
+    const inherited = business && !personName && !contactKinds.has("dob");
+    if (contactKinds.size >= 1 && !inherited && !isBusiness)
+      individualRecords++;
+    // Only the business object's own sub-objects (address, geo, contact) are
+    // exempt, never arrays or people below it.
+    const exemptChildren =
+      !personName && !contactKinds.has("dob") && (inherited || isBusiness);
+    for (const c of children)
+      stack.push({
+        value: c.value,
+        path: c.path,
+        depth: depth + 1,
+        business:
+          !Array.isArray(c.value) &&
+          (exemptChildren || BUSINESS_PARENT_KEYS.has(c.key)),
+      });
   }
 
   return {
@@ -808,6 +971,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       distinctEmails: emails.size,
       distinctPhones: phones.size,
       personalRecords,
+      individualRecords,
+      bareEmails,
       privilegeFields,
       paths: [...piiPaths].sort().slice(0, MAX_ITEMS_PER_ENDPOINT),
     },
@@ -826,10 +991,22 @@ export function isBulkPii(pii: JsonScanResult["pii"]): boolean {
 }
 
 /**
+ * Bulk personal data about private individuals. Stricter than `isBulkPii`: a
+ * count of emails, phones or addresses alone also matches public business
+ * directories, so only records shaped like a person count.
+ */
+export function isBulkIndividualPii(pii: JsonScanResult["pii"]): boolean {
+  return (
+    pii.individualRecords >= BULK_PII_MIN_RECORDS ||
+    pii.bareEmails >= BULK_PII_MIN_RECORDS
+  );
+}
+
+/**
  * Server-side keys the leaked-secrets matchers recognise in the response text.
  * Publishable keys and session values the crawl itself was issued are left out.
  */
-function leakedSecretKinds(
+export function leakedSecretKinds(
   body: string,
   url: string,
   alreadyFlagged?: Set<string>
@@ -901,6 +1078,8 @@ export function scanJsonResponse(
         distinctEmails: emails.size,
         distinctPhones: 0,
         personalRecords: 0,
+        individualRecords: 0,
+        bareEmails: 0,
         privilegeFields: 0,
         paths: [],
       },
@@ -931,7 +1110,7 @@ export function scanJsonResponse(
 
 // ── reporting ──────────────────────────────────────────────────────
 
-function sensitiveItems(
+export function sensitiveItems(
   url: string,
   findings: SensitiveFinding[]
 ): CheckItem[] {
@@ -961,7 +1140,7 @@ function sensitiveMessage(
   return `${url} returns ${kinds.slice(0, 4).join(", ")}${more}${SENSITIVE_MESSAGE_TAIL}${partial}`;
 }
 
-function piiSummary(pii: JsonScanResult["pii"]): string {
+export function piiSummary(pii: JsonScanResult["pii"]): string {
   const parts: string[] = [];
   if (pii.distinctEmails > 0)
     parts.push(`${pii.distinctEmails} distinct email address(es)`);
@@ -971,7 +1150,11 @@ function piiSummary(pii: JsonScanResult["pii"]): string {
     parts.push(
       `${pii.personalRecords} record(s) with an address or date of birth`
     );
-  return parts.join(", ");
+  if (pii.individualRecords > 0)
+    parts.push(`${pii.individualRecords} record(s) with contact details`);
+  if (pii.bareEmails > 0)
+    parts.push(`${pii.bareEmails} email address(es) in a list`);
+  return parts.length > 0 ? parts.join(", ") : "personal data for many records";
 }
 
 export const jsonSensitiveFieldsRule: Rule = {

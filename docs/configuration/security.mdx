@@ -1,7 +1,8 @@
 ---
-title: "Security configuration"
+title: "Security configuration: [security] probing options"
+sidebarTitle: "Security configuration"
 icon: "shield"
-description: "Set how hard an audit probes each page beyond what the crawl fetched, and how long all probing may take"
+description: "Set how hard an audit probes each page beyond what the crawl fetched, and how long all probing may take."
 ---
 
 The `[security]` section sets the **probing intensity** of an audit. Probing is
@@ -94,7 +95,7 @@ default.
 
 These rules send requests only when probing is `active` or `aggressive`. Below
 the level a rule needs, it records one skipped check and sends nothing. The GraphQL,
-API, auth endpoint, admin endpoint, open redirect, query error, actuator, WordPress, exposed-files, exposed-backups and directory-listing probes go only to the audited origin, and the Supabase probe only to the project host the site's own scripts name; see below for the form check. `--offline` does not turn them off: offline is about which hosts are requested, passive is about probing, and they are separate. An offline `surface` or `full` run still probes unless you pass `--passive` (see [Offline and passive are separate](/cli/audit#offline-and-passive-are-separate)). The Supabase probe is the exception: it requests another host, so `--offline` skips it.
+API, auth endpoint, admin endpoint, open redirect, query error, actuator, debug endpoint, WordPress, exposed-files, exposed-backups and directory-listing probes go only to the audited origin, and the Supabase probe only to the project host the site's own scripts name; see below for the form check. `--offline` does not turn them off: offline is about which hosts are requested, passive is about probing, and they are separate. An offline `surface` or `full` run still probes unless you pass `--passive` (see [Offline and passive are separate](/cli/audit#offline-and-passive-are-separate)). The Supabase probe is the exception: it requests another host, so `--offline` skips it.
 
 | Rule | What it sends | Level |
 |------|---------------|-------|
@@ -103,6 +104,7 @@ API, auth endpoint, admin endpoint, open redirect, query error, actuator, WordPr
 | [`security/graphql-get-mutations`](/rules/security/graphql-get-mutations) | One `GET /graphql?query=mutation{__typename}` per GraphQL endpoint, at most five. The no-op mutation names no schema field and cannot write | `active` |
 | [`security/unauthenticated-api`](/rules/security/unauthenticated-api) | One `GET` per same-origin API endpoint the audit found, at most ten, with no cookies, no `Authorization` header and no query string. Never a path that only takes `POST`, `PUT`, `PATCH` or `DELETE`, and never a session or state-changing path such as `login`, `logout`, `verify` or `webhook` | `active` |
 | [`security/json-sensitive-fields`](/rules/security/json-sensitive-fields) | One `GET` per same-origin API endpoint found in your pages and scripts whose call site uses `GET` or states no method, at most ten. No cookies, no request body | `active` |
+| [`security/next-data-exposure`](/rules/security/next-data-exposure) | One `GET` of the `/_next/data/<buildId>/<path>.json` file of each crawled server-rendered Next.js page, at most ten. buildId read from the page's own `__NEXT_DATA__`. No cookies, no request body | `active` |
 | [`security/exposed-files`](/rules/security/exposed-files) | One `GET` to a random path (the baseline), then one request per path on a fixed list of 20 sensitive files such as `/.git/HEAD`, `/.env` and `/db.sql`, each a `GET`. Stops on a `429` or a bot challenge | `aggressive` |
 | [`security/exposed-backups`](/rules/security/exposed-backups) | Per crawled server-side file (such as `/shop/cart.php`), at most 15 files: one `GET` each for six sibling names in the same directory (`cart.php.bak`, `cart.php~`, `.cart.php.swp`, `cart.php.old`, `cart.bak`, `cart.php.zip`), plus one `GET` for the same shape of a random file name when a sibling looks exposed. At most 120 requests per run. Stops on a `429` or a bot challenge | `aggressive` |
 | [`security/directory-listing`](/rules/security/directory-listing) | One `GET` to a random folder that cannot exist (the baseline), then one `GET` per parent folder of a same-origin stylesheet, script, image or font the crawl found, at most 20 folders, never the site root. Stops on a `429` or a bot challenge | `aggressive` |
@@ -111,6 +113,7 @@ API, auth endpoint, admin endpoint, open redirect, query error, actuator, WordPr
 | [`security/query-error-fuzz`](/rules/security/query-error-fuzz) | Per same-origin URL with a query string, one unmodified `GET` (the baseline), then per parameter, at most eight, one `GET` per token with only that parameter changed to a quote, a double quote, `%00`, `[]`, `99999999999999999999` or `-1`. A parameter stops at its first finding, and a whole run stops at 60 requests, a `429` or a bot challenge. Never a `POST`, `PUT` or `DELETE`, no cookies, redirects not followed, at most 64 KB read | `aggressive` |
 | [`security/client-side-authz`](/rules/security/client-side-authz) | One unauthenticated `GET` per admin API endpoint your pages and scripts reference (a path word such as `admin`, `staff` or `internal`), at most eight. Never a path that names an action, never a URL only called with a write method, and never the query string | `active` |
 | [`security/exposed-actuator`](/rules/security/exposed-actuator) | One `GET` each to `/actuator`, `/actuator/env`, `/actuator/configprops` and `/actuator/mappings` per actuator base path, at most three bases | `active` |
+| [`security/debug-endpoints`](/rules/security/debug-endpoints) | One `GET` each to ten fixed debug, config, env, metrics and health paths such as `/api/env` and `/metrics`, plus at most five matching same-origin endpoints found in your pages and scripts. No cookies, no request body. Stops on a `429`, a bot challenge or a timeout | `active` |
 | | One `GET /actuator/heapdump` with `Range: bytes=0-63`, reading at most 64 bytes, whether or not an open index lists it. Spring Boot 1.x's gzipped dump counts when it opens with the gzip magic and is sent as a `.hprof` or `.hprof.gz` attachment. At most one per run: none after any heapdump answer other than `401`, `403` or `404`, including a timeout. An `aggressive` run asks for the heap dump, and an exposed server writes one when asked, which costs that server a pause and disk space, so use `aggressive` only on sites you run. | `aggressive` |
 | [`security/wordpress-exposure`](/rules/security/wordpress-exposure) | Only on a site detected as WordPress. One `GET` each to `/readme.html` and `/xmlrpc.php` (never a `POST`), at most 64 KB read | `active` |
 | | One `GET` each to `/wp-json/wp/v2/users` and `/?author=1`, which list or reveal usernames. The redirect is never followed. Four requests in all | `aggressive` |

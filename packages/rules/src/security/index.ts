@@ -8,6 +8,7 @@ import { cookieFlagsRule } from "./cookie-flags";
 import { cspRule } from "./csp";
 import { cspBlocksOwnResourcesRule } from "./csp-blocks-own-resources";
 import { cspViolationsRule } from "./csp-violations";
+import { debugEndpointsRule } from "./debug-endpoints";
 import { directoryListingRule } from "./directory-listing";
 import { exposedActuatorRule } from "./exposed-actuator";
 import { exposedBackupsRule } from "./exposed-backups";
@@ -15,6 +16,7 @@ import { exposedFilesRule } from "./exposed-files";
 import { firebaseOpenRulesRule } from "./firebase-open-rules";
 import { formCaptchaRule } from "./form-captcha";
 import { formHttpsRule } from "./form-https";
+import { getStateChangeRule } from "./get-state-change";
 import { graphqlGetMutationsRule } from "./graphql-get-mutations";
 import { graphqlIntrospectionRule } from "./graphql-introspection";
 import { hstsRule } from "./hsts";
@@ -27,12 +29,15 @@ import { jsonSensitiveFieldsRule } from "./json-sensitive-fields";
 import { leakedSecretsRule } from "./leaked-secrets";
 import { mixedContentRule } from "./mixed-content";
 import { newTabRule } from "./new-tab";
+import { nextDataExposureRule } from "./next-data-exposure";
 import { openRedirectRule } from "./open-redirect";
 import { passwordFormGetRule } from "./password-form-get";
 import { permissionsPolicyRule } from "./permissions-policy";
 import { queryErrorFuzzRule } from "./query-error-fuzz";
 import { referrerPolicyRule } from "./referrer-policy";
 import { securityTxtRule } from "./security-txt";
+import { sequentialResourceIdsRule } from "./sequential-resource-ids";
+import { serializedAccountDataRule } from "./serialized-account-data";
 import { sitemapSensitiveUrlsRule } from "./sitemap-sensitive-urls";
 import { sriRule } from "./sri";
 import { supabaseRlsRule } from "./supabase-rls";
@@ -41,6 +46,7 @@ import { tlsCertificateRule } from "./tls-certificate";
 import { tokenStorageRule } from "./token-storage";
 import { unauthenticatedApiRule } from "./unauthenticated-api";
 import { unpaginatedApiRule } from "./unpaginated-api";
+import { urlSensitiveParamsRule } from "./url-sensitive-params";
 import { versionDisclosureRule } from "./version-disclosure";
 import { wordpressExposureRule } from "./wordpress-exposure";
 import { xContentTypeRule } from "./x-content-type";
@@ -63,9 +69,12 @@ export const rules: Rule[] = [
   formCaptchaRule,
   newTabRule,
   passwordFormGetRule,
+  urlSensitiveParamsRule,
+  getStateChangeRule,
   leakedSecretsRule,
   htmlCommentExposureRule,
   tokenStorageRule,
+  serializedAccountDataRule,
   thirdPartyCookiesRule,
   sriRule,
   sitemapSensitiveUrlsRule,
@@ -75,6 +84,7 @@ export const rules: Rule[] = [
   unauthenticatedApiRule,
   unpaginatedApiRule,
   jsonSensitiveFieldsRule,
+  nextDataExposureRule,
   exposedFilesRule,
   exposedBackupsRule,
   directoryListingRule,
@@ -83,10 +93,12 @@ export const rules: Rule[] = [
   clientSideAuthzRule,
   exposedActuatorRule,
   httpMethodsRule,
+  debugEndpointsRule,
   supabaseRlsRule,
   firebaseOpenRulesRule,
   infoDisclosureRule,
   securityTxtRule,
+  sequentialResourceIdsRule,
   versionDisclosureRule,
   queryErrorFuzzRule,
   wordpressExposureRule,
@@ -100,6 +112,7 @@ export {
   cspRule,
   cspViolationsRule,
   directoryListingRule,
+  debugEndpointsRule,
   exposedFilesRule,
   exposedActuatorRule,
   exposedBackupsRule,
@@ -116,6 +129,8 @@ export {
   leakedSecretsRule,
   mixedContentRule,
   newTabRule,
+  nextDataExposureRule,
+  getStateChangeRule,
   openRedirectRule,
   passwordFormGetRule,
   permissionsPolicyRule,
@@ -123,6 +138,8 @@ export {
   referrerPolicyRule,
   infoDisclosureRule,
   securityTxtRule,
+  sequentialResourceIdsRule,
+  serializedAccountDataRule,
   sriRule,
   sitemapSensitiveUrlsRule,
   supabaseRlsRule,

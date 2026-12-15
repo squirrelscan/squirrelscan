@@ -57,6 +57,8 @@ export function detectPayment(
 ): string | null {
   if (headers.has("crawler-price")) return "crawler-price";
   if (headers.has("crawler-charged")) return "crawler-charged";
+  // Sent by Cloudflare pay per crawl when it refuses a request (#2474).
+  if (headers.has("crawler-error")) return "crawler-error";
   if (status === 402) {
     const head = body.slice(0, 4_096);
     if (head.includes("x402Version") || /"accepts"\s*:/.test(head))

@@ -1,6 +1,7 @@
 ---
-title: "Your organization is not connected to anything that corroborates it"
-description: "sameAs is how a search engine learns the company on your site is the company on LinkedIn and Wikidata. Without it the entity stands alone."
+title: "Missing sameAs: an organization linked to nothing else"
+sidebarTitle: "Your organization is not connected to anything that corroborates it"
+description: "The sameAs property is how a search engine learns the company on your site is the one on LinkedIn and Wikidata. Without it the entity stands alone."
 ---
 
 ## What sameAs buys
@@ -49,7 +50,7 @@ List profiles that are genuinely about this organization. `sameAs` asserts ident
 | | |
 |---|---|
 | **Rule ID** | `schema/entity-sameas-missing` |
-| **Category** | [Structured Data](/rules/schema) |
+| **Category** | [Structured data](/rules/schema) |
 | **Scope** | Site-wide |
 | **Severity** | info |
 | **Weight** | 2/10 |
@@ -63,7 +64,7 @@ List profiles that are genuinely about this organization. `sameAs` asserts ident
 disable = ["schema/entity-sameas-missing"]
 ```
 
-### Disable all Structured Data rules
+### Disable all Structured data rules
 
 ```toml squirrel.toml
 [rules]
@@ -79,9 +80,23 @@ enable = ["schema/entity-sameas-missing"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `entity-sameas-missing` | Problem |  |
+| `entity-sameas-missing` | Clean | `entity-sameas-missing` |
+| `entity-sameas-missing` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
-- [social/social-profiles](/rules/social/social-profiles): the profile links found in the page itself.
+- [social/social-profiles](/rules/onpage/social-profiles): the profile links found in the page itself.
 - [schema/entity-organization-missing](/rules/schema/entity-organization-missing): a site with no organization at all.
 - [schema/entity-authors](/rules/schema/entity-authors): the same question asked of a Person.
 - [schema/organization](/rules/schema/organization): the per-page check that the Organization block is complete.
@@ -109,6 +124,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com`, then `squirrel entities` 
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Structured Data section looks like on a real site.
+    What the Structured data section looks like on a real site.
   </Card>
 </CardGroup>

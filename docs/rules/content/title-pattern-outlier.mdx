@@ -63,14 +63,28 @@ enable = ["content/title-pattern-outlier"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `title-pattern-outlier` | Problem |  |
+| `title-pattern-outlier` | Clean | `title-pattern-outlier` |
+| `title-pattern-outlier` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
-- [core/meta-title](/rules/core/meta-title): the per-page title checks this rule defers to.
+- [core/meta-title](/rules/onpage/meta-title): the per-page title checks this rule defers to.
 - [content/duplicate-title](/rules/content/duplicate-title): titles that repeat rather than diverge.
 - [content/thin-vs-site-norm](/rules/content/thin-vs-site-norm): the same outlier approach applied to length.
-- [url/slug-convention](/rules/url/slug-convention): the same approach applied to URL conventions.
+- [url/slug-convention](/rules/onpage/slug-convention): the same approach applied to URL conventions.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

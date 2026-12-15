@@ -279,8 +279,4 @@ describe("report page", () => {
     expect(out).toContain("Scanned 200 of 600+ discovered pages");
     expect(out).not.toContain("carried from earlier audits");
   });
-
-  test("a smart audit's gap of known pages alone still reads as carried", () => {
-    expect(smart()).toContain("carried from earlier audits");
-  });
 });

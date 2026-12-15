@@ -1,5 +1,11 @@
 // Category metadata for report display (no rule deps)
 
+import {
+  displayCategoriesInOrder,
+  knownDisplayCategoryOf,
+  legacyNameToDisplay,
+} from "@squirrelscan/core-contracts";
+
 /**
  * Top-level rule groups (#626). Mirror of the RuleGroup union in
  * packages/core-contracts/src/index.ts (canonical) — this package is
@@ -47,7 +53,8 @@ export const GROUPS: Record<RuleGroup, GroupInfo> = {
 /** All group codes in display order. */
 export const GROUP_CODES = Object.keys(GROUPS) as RuleGroup[];
 
-export const CATEGORIES: Record<string, CategoryInfo> = {
+/** The pre-v2 category table: legacy codes (a rule's `meta.category`), for a report or id that carries one. */
+const LEGACY_CATEGORIES: Record<string, CategoryInfo> = {
   crawl: {
     code: "crawl",
     name: "Crawlability",
@@ -223,6 +230,33 @@ export const CATEGORIES: Record<string, CategoryInfo> = {
   },
 };
 
+/**
+ * The display categories (rule categories v2), in display order: the taxonomy reports, the CLI and
+ * the docs show. Canonical data is `DISPLAY_CATEGORIES` in core-contracts; `priority` is importance, for
+ * sorting categories that tie on severity (higher first); display order is `order`.
+ */
+export const CATEGORIES: Record<string, CategoryInfo> = {
+  ...Object.fromEntries(
+    displayCategoriesInOrder().map((c) => [
+      c.code,
+      {
+        code: c.code,
+        name: c.name,
+        description: c.description,
+        priority: c.priority,
+        group: c.group,
+        // A category whose findings are not about its group is badged by its own name.
+        ...(c.code === "reliability" ||
+        c.code === "commerce" ||
+        c.code === "domain-trust"
+          ? { badgeByCategory: true as const }
+          : {}),
+      } satisfies CategoryInfo,
+    ])
+  ),
+  other: LEGACY_CATEGORIES["other"]!,
+};
+
 export const OTHER_CATEGORY = "other";
 
 /**
@@ -280,21 +314,43 @@ export function getSubcategoryPriority(code: string): number {
   return SUBCATEGORIES[code]?.priority ?? 0;
 }
 
+/** A category code that may be an old one (`core`, `eeat`): the display category it now lives in. */
+function displayCodeOf(category: string): string {
+  return CATEGORIES[category]
+    ? category
+    : (legacyNameToDisplay(category) ?? category);
+}
+
 export function getCategoryName(category: string): string {
-  return CATEGORIES[category]?.name ?? CATEGORIES.other.name;
+  return CATEGORIES[displayCodeOf(category)]?.name ?? CATEGORIES.other.name;
 }
 
 export function getCategoryPriority(category: string): number {
-  return CATEGORIES[category]?.priority ?? 0;
+  return CATEGORIES[displayCodeOf(category)]?.priority ?? 0;
 }
 
 export function isValidCategory(code: string): boolean {
   return code in CATEGORIES;
 }
 
+/**
+ * The display category of a rule, by id. Never reads a stored category for display: a report
+ * stored before v2 shows its rules in the same categories as one stored today.
+ */
+export function ruleCategoryCode(
+  ruleId: string,
+  legacyCategory?: string
+): string {
+  return knownDisplayCategoryOf(ruleId, legacyCategory) ?? OTHER_CATEGORY;
+}
+
 /** The top-level group a category rolls up into (#626); unknown → `other`'s group. */
 export function getCategoryGroup(category: string): RuleGroup {
-  return CATEGORIES[category]?.group ?? CATEGORIES.other.group;
+  return (
+    CATEGORIES[category]?.group ??
+    LEGACY_CATEGORIES[category]?.group ??
+    CATEGORIES.other.group
+  );
 }
 
 /** Display name for a group code (e.g. "seo" → "SEO"); unknown → the raw code. */
@@ -312,16 +368,20 @@ export function getGroupTitle(group: string): string {
  * for a category badged by its own name ("Reliability", scored under
  * Performance). Unknown category → `other`'s group.
  */
-export function getBadgeName(category: string): string {
+export function getBadgeName(category: string, ruleGroup?: string): string {
   const info = CATEGORIES[normalizeCategoryCode(category)];
   if (info?.badgeByCategory) return info.name;
-  return getGroupName(getCategoryGroup(normalizeCategoryCode(category)));
+  // A rule's own score group wins over its category's default, so the name and the title agree.
+  return getGroupName(
+    ruleGroup ?? getCategoryGroup(normalizeCategoryCode(category))
+  );
 }
 
 /** The badge's tooltip: the group's full title, or which group a category-badged rule is scored under. */
-export function getBadgeTitle(category: string): string {
+export function getBadgeTitle(category: string, ruleGroup?: string): string {
   const info = CATEGORIES[normalizeCategoryCode(category)];
-  const group = getCategoryGroup(normalizeCategoryCode(category));
+  // A rule's own score group wins: a category can mix groups (Reliability holds integrity rules scored under Security).
+  const group = ruleGroup ?? getCategoryGroup(normalizeCategoryCode(category));
   if (info?.badgeByCategory)
     return `${info.name}, scored under ${getGroupTitle(group)}`;
   return getGroupTitle(group);
@@ -350,3 +410,6 @@ export function severityLabel(
     ? label.charAt(0).toUpperCase() + label.slice(1)
     : label;
 }
+
+/** A rule's score-group override (canonical in core-contracts). */
+export { groupOverrideOf } from "@squirrelscan/core-contracts";

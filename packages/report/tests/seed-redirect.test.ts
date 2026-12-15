@@ -64,14 +64,17 @@ function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
 
-/** Every renderer, so a disclosure can never be wired into only some of them. */
+/**
+ * Every renderer that carries the disclosure, so it can never be wired into
+ * only some of them. The HTML page deliberately has no in-page notices, so it
+ * is not listed here; its own tests below assert it stays silent.
+ */
 const RENDERERS: ReadonlyArray<{
   name: string;
   render: (r: AuditReport) => string;
 }> = [
   { name: "text", render: (r) => renderText(r) },
   { name: "markdown", render: (r) => renderMarkdown(r) },
-  { name: "html", render: (r) => renderHtml(r, { reportId: "rep_1" }) },
   { name: "llm", render: (r) => renderLlm(r) },
   { name: "json", render: (r) => renderJson(r) },
   { name: "xml", render: (r) => renderXml(r) },
@@ -319,13 +322,11 @@ describe("renderers surface the refused redirect", () => {
     expect(rendered.some((line) => line.startsWith("> "))).toBe(false);
   });
 
-  test("html", () => {
+  test("html carries no in-page notice, redirect or not", () => {
     const html = renderHtml(redirected, { reportId: "rep_1" });
-    expect(html).toContain(
-      "Seed redirected off-site to https://other.example/landing"
-    );
-    expect(html).toContain("not followed");
-    // No node at all when there is nothing to disclose.
+    expect(html).not.toContain("Seed redirected");
+    expect(html).not.toContain("not followed");
+    expect(html).not.toContain("https://other.example/landing");
     const clean = renderHtml(baseReport(), { reportId: "rep_1" });
     expect(clean).not.toContain("Seed redirected");
     expect(clean).not.toContain('class="scan-hint"');
@@ -447,9 +448,9 @@ describe("the site-controlled URL is escaped in every format", () => {
     expect(seedRedirect(hostile)?.finalUrl).toBe(canonical);
   });
 
-  test("html escapes it as a React text child and never links it", () => {
+  test("html never emits it, as text or as a link", () => {
     const html = renderHtml(hostile, { reportId: "rep_1" });
-    expect(html).toContain("%3Cimg/onerror=y%3E&amp;");
+    expect(html).not.toContain("%3Cimg/onerror=y%3E");
     expect(html).not.toContain("<img/onerror=y>");
     // The whole point of the line is that we did NOT follow the redirect.
     expect(html).not.toContain('href="https://evil.example/');

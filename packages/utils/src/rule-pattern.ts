@@ -1,5 +1,7 @@
-// Deps-free, worker-clean rule-id pattern matcher; single source of truth so
+// Worker-clean rule-id pattern matcher; single source of truth so
 // the matching semantics can never silently diverge.
+
+import { knownDisplayCategoryOf } from "@squirrelscan/core-contracts";
 
 // Legacy category-code aliases (old code → canonical). MIRROR of CATEGORY_ALIASES
 // in packages/core-contracts/src/index.ts (canonical), packages/rules/src/categories.ts,
@@ -20,6 +22,17 @@ function canonicalCategory(code: string): string {
   // resolve to Object.prototype and violate the string return type.
   return Object.hasOwn(CATEGORY_ALIASES, code) ? CATEGORY_ALIASES[code] : code;
 }
+
+// Display categories (rule categories v2) with no legacy id prefix. `trust/*` selects the rules whose
+// display category is trust, wherever their id is filed (`eeat/`, `legal/`). Every other `category/*`
+// pattern keeps its id-prefix meaning, so a config written before v2 selects what it always did.
+const DISPLAY_ONLY_CATEGORIES: ReadonlySet<string> = new Set([
+  "onpage",
+  "trust",
+  "media",
+  "commerce",
+  "domain-trust",
+]);
 
 /** Split a rule id / pattern into `{ category, rest }` at the first `/`. */
 function splitCategory(value: string): { category: string; rest: string } {
@@ -47,6 +60,9 @@ export function matchesRulePattern(ruleId: string, pattern: string): boolean {
 
   if (pattern.endsWith("/*")) {
     const patternCategory = pattern.slice(0, -2);
+    if (DISPLAY_ONLY_CATEGORIES.has(patternCategory)) {
+      return knownDisplayCategoryOf(ruleId) === patternCategory;
+    }
     const { category: idCategory } = splitCategory(ruleId);
     // A bare id with no child (no `/`) is not a category member.
     if (idCategory === "") return false;

@@ -3,9 +3,9 @@
 // These are NOT wishes: each case states what the rule does with a page shaped like the reported ones, and why. The
 // anti-stuffing bounds that decide them are deliberate (a spammer can dress a phrase as card microcopy or a menu):
 // text is deducted when it varies between 3+ cards or is identical on 5+ cards (#1441), at most 20% of a page's words
-// in total, and a menu of plain `div` links counts like any other copy. If the product decision on #1441 loosens a
-// bound, these tests are the ones to change, on purpose. The 20% cap (AC1/AC3 of #1441: a card-dominated page, and
-// raising the cap on large grids) awaits that decision.
+// in total. A menu of links is the exception, decided on #2444: link lists leave the density basis. If a product
+// decision loosens a bound, these tests are the ones to change, on purpose. The 20% cap (AC1/AC3 of #1441: a
+// card-dominated page, and raising the cap on large grids) awaits that decision.
 
 import { parseHTML } from "@squirrelscan/parser/dom";
 import { describe, expect, test } from "bun:test";
@@ -137,7 +137,7 @@ describe("a newsletter teaser is copy (#1441)", () => {
   });
 });
 
-describe("a menu of plain div links on a contact page (#1441)", () => {
+describe("a menu of plain div links on a contact page (#1441, reversed by #2444)", () => {
   const cats = [
     "bademode",
     "curvy",
@@ -155,49 +155,33 @@ describe("a menu of plain div links on a contact page (#1441)", () => {
       "de",
       `<body>${links}<main><h1>Kontakt</h1><p>${copy(words)}</p></main></body>`
     );
+  const sharedWord = (i: number) =>
+    `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]} ${i}`;
 
-  test("20 links with varied category words (the real mega menu's shape) and 90 words of copy raise nothing", async () => {
+  test("20 links with varied category words and 110 words of copy raise nothing", async () => {
     const varied = menu(
       (i) => `${cats[i % 8]} ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
     );
-    expect((await check(contact(varied, 90))).status).toBe("pass");
+    expect((await check(contact(varied, 110))).status).toBe("pass");
   });
-  test("20 links that share one category word are counted and flagged, by design: a spammer writes the same plain links", async () => {
-    const shared = menu(
-      (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
+  test("20 links that share one category word are navigation, not copy: they raise nothing", async () => {
+    expect(await flagged(contact(menu(sharedWord), 110))).toEqual([]);
+    expect((await check(contact(menu(sharedWord), 110))).status).toBe("pass");
+  });
+  test("a menu signal (role=menubar) changes nothing: shared-word links are left out either way", async () => {
+    const signal = `<div role="menubar">${Array.from({ length: 20 }, (_, i) => `<div><a href="/c/${i}">${sharedWord(i)}</a></div>`).join("")}</div>`;
+    expect(await flagged(contact(signal, 110))).toEqual([]);
+  });
+  test("stuffing in the body copy next to the menu is still flagged", async () => {
+    const stuffed = page(
+      "de",
+      `<body>${menu(sharedWord)}<main><h1>Kontakt</h1><p>${"bademode ".repeat(30)}${copy(100)}</p></main></body>`
     );
-    expect(await flagged(contact(shared, 90))).toEqual(["bademode"]);
+    expect(await flagged(stuffed)).toContain("bademode");
   });
-  test("a menu signal (role=menubar) leaves varied links out, but links that share one word are still counted", async () => {
-    const signal = (label: (i: number) => string) =>
-      `<div role="menubar">${Array.from({ length: 20 }, (_, i) => `<div><a href="/c/${i}">${label(i)}</a></div>`).join("")}</div>`;
-    expect(
-      await flagged(
-        contact(
-          signal(
-            (i) =>
-              `${cats[i % 8]} ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
-          ),
-          90
-        )
-      )
-    ).toEqual([]);
-    expect(
-      await flagged(
-        contact(
-          signal(
-            (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
-          ),
-          90
-        )
-      )
-    ).toContain("bademode");
-  });
-  test("under 100 words in total the page is too short to measure, menu or not", async () => {
-    const shared = menu(
-      (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
-    );
-    expect((await check(contact(shared, 40))).status).toBe("info");
+  test("the menu's words do not count toward the 100-word minimum: 40 words of copy plus a menu is too short", async () => {
+    expect((await check(contact(menu(sharedWord), 40))).status).toBe("info");
+    expect((await check(contact(menu(sharedWord), 90))).status).toBe("info");
   });
 });
 
@@ -250,7 +234,7 @@ describe("an identical price or rating line repeated across 5+ cards is card mic
   });
 });
 
-describe("a short contact page with a large plain menu (#1441, pinned trade-off)", () => {
+describe("a short contact page with a large plain menu (#2444)", () => {
   const cats = ["bademode", "curvy", "waesche", "kleider"];
   const links = (label: (i: number) => string) =>
     `<div id="menu">${Array.from({ length: 20 }, (_, i) => `<div><a href="/c/${i}">${label(i)}</a></div>`).join("")}</div>`;
@@ -260,32 +244,20 @@ describe("a short contact page with a large plain menu (#1441, pinned trade-off)
       `<body>${menu}<main><h1>Kontakt</h1><p>${copy(words)}</p></main></body>`
     );
 
-  test("under 100 words of copy, the menu's own words are measured with it: 60 words of copy plus 20 two-word links is 100 words, so a shared category word IS counted and flagged", async () => {
-    // By design: with no landmark or menu signal a plain `div` menu is page copy (hidden stuffing looks the
-    // same), and the 100-word minimum counts every measured word, the menu's included. This is the reported
-    // contact page's shape (the main copy under 100 words, a mega menu of category names).
+  test("under 100 words of copy, the menu's own words are not measured with it: 60 words of copy plus 20 two-word links is too short, not flagged", async () => {
     const shared = links(
-      (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
+      (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]} ${i}`
     );
-    expect(await flagged(contact(shared, 60))).toEqual(["bademode"]);
+    const c = await check(contact(shared, 60));
+    expect(c.status).toBe("info");
+    expect(c.items).toBeUndefined();
   });
-  test("the same menu with varied category words raises nothing, and a page of 40 words of copy is too short to measure", async () => {
+  test("varied category words behave the same, and a page of 40 words of copy is too short to measure", async () => {
     const varied = links(
       (i) =>
         `${cats[i % 4]}${letters(i)} ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
     );
-    expect((await check(contact(varied, 60))).status).toBe("pass");
-    expect(
-      (
-        await check(
-          contact(
-            links(
-              (i) => `bademode ${["neu", "sale", "alle", "top", "mehr"][i % 5]}`
-            ),
-            40
-          )
-        )
-      ).status
-    ).toBe("info");
+    expect((await check(contact(varied, 60))).status).toBe("info");
+    expect((await check(contact(varied, 40))).status).toBe("info");
   });
 });

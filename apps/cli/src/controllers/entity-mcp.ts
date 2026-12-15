@@ -36,7 +36,7 @@ import {
   renderEntitiesMermaid,
   MERMAID_NODE_CAP,
 } from "@squirrelscan/report/entities-export";
-import { loadAllRules } from "@squirrelscan/rules";
+import { getDocsUrl, loadAllRules } from "@squirrelscan/rules";
 import { Effect } from "effect";
 import { existsSync } from "node:fs";
 
@@ -713,7 +713,7 @@ function buildFinding(
     severity: meta.severity,
     message: check.message,
     solution: meta.solution,
-    docsUrl: `https://docs.squirrelscan.com/rules/${ruleId}`,
+    docsUrl: getDocsUrl(ruleId),
     keys: keys.slice(0, ENTITY_MCP_LIMITS.findings),
     pages: pages.slice(0, ENTITY_MCP_LIMITS.entityPages),
     more: Math.max(0, keys.length - ENTITY_MCP_LIMITS.findings),

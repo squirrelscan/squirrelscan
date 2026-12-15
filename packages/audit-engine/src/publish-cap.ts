@@ -115,7 +115,8 @@ import { addChecksToTally, emptyTally } from "./scoring";
 export type CappableRuleMeta = Pick<
   RuleMetaLite,
   "id" | "name" | "category" | "subcategory" | "scope" | "severity" | "weight"
->;
+> &
+  Partial<Pick<RuleMetaLite, "findingScope">>;
 
 /**
  * The rule meta a capped report keeps. `description` stays, EMPTY, because the
@@ -733,6 +734,9 @@ function capMeta(meta: CappableRuleMeta): CappedRuleMeta {
     scope: meta.scope,
     severity: meta.severity,
     weight: meta.weight,
+    ...(meta.findingScope !== undefined
+      ? { findingScope: meta.findingScope }
+      : {}),
   };
 }
 

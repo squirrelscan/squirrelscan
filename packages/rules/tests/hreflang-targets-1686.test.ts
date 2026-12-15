@@ -238,6 +238,42 @@ for (const collected of [false, true]) {
       expect(named(checks, "hreflang-no-return-link").status).toBe("pass");
     });
 
+    test("a same-language link to a target with no hreflang is a missing return link (#2460)", async () => {
+      const checks = await run(
+        [
+          {
+            path: "/en",
+            links: [
+              ["en", "/en"],
+              ["en", "/en-eu"],
+            ],
+          },
+          { path: "/en-eu" },
+        ],
+        { collected }
+      );
+      const c = named(checks, "hreflang-no-return-link");
+      expect(c.status).toBe("fail");
+      expect(c.items!.map((i) => i.id)).toEqual([`${B}/en -> ${B}/en-eu`]);
+    });
+
+    test("a same-language link to a no-hreflang target that canonicalises elsewhere is not reported twice (#2460)", async () => {
+      const checks = await run(
+        [
+          {
+            path: "/en",
+            links: [
+              ["en", "/en"],
+              ["en", "/en-eu"],
+            ],
+          },
+          { path: "/en-eu", canonical: `${B}/en` },
+        ],
+        { collected }
+      );
+      expect(named(checks, "hreflang-no-return-link").status).toBe("pass");
+    });
+
     test("targets the crawl did not fetch are counted as not checked and never fail", async () => {
       const checks = await run([{ path: "/en", links: [["de", "/missing"]] }], {
         collected,
