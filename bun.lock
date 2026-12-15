@@ -13,7 +13,7 @@
     },
     "apps/cli": {
       "name": "@squirrelscan/cli",
-      "version": "0.0.197",
+      "version": "0.0.198",
       "bin": {
         "squirrelscan": "./build/squirrelscan",
       },

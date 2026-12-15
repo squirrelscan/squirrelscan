@@ -17,6 +17,32 @@ How it works:
   `bun run changelog` prints them as the next release's section, and the release bump PR
   assembles them into a new `## vX.Y.Z` section and deletes them.
 
+## v0.0.198 (2026-12-15)
+
+v0.0.196 and v0.0.197 were tagged but never published, because of problems in the release pipeline. v0.0.198 is the first published release with their changes, listed again here in full.
+
+This release sorts every rule into 15 categories, gives every report a new top (a verdict, the top issues and wins, a short summary and one score circle per category), adds seven domain and email trust rules, and fixes two rules.
+
+### Added
+
+- Seven `domain-trust/*` rules check the domain and email trust of the audited site's registrable domain: `domain-trust/spf`, `domain-trust/dmarc`, `domain-trust/dkim`, `domain-trust/mx`, `domain-trust/caa`, `domain-trust/dnssec` and `domain-trust/hsts-preload`. They are reported in the new Domain and email trust category. A lookup that fails or times out is listed under Not checked with the new `dns-not-checked` reason, never a finding, and nothing is looked up on `--offline` audits or in `squirrel analyze`.
+
+### Changed
+
+- Rules are now grouped into 15 categories: Accessibility, Security, Performance, Agent experience (AX), On-page SEO, Crawling and indexing, Structured data, Links, Content, Trust, Images and media, Mobile, Reliability, Commerce, and Domain and email trust. The same 15 appear in reports, the CLI and the docs. Older audits show the new categories with no migration.
+- Every report now opens with a verdict, the top issues and top wins, a short summary and one score circle per category. Issues are listed in severity order (error, warning, info) in the HTML, text, Markdown, LLM and console reports.
+- The console audit output and `squirrel report` list issues under the 15 rule categories instead of the four score groups.
+- The HTML report has one default design: no pixel grid and no tab bar, technology badges with inline SVG logos and proper names, a severity on the left of each ranked issue and no rule chips.
+
+### Fixed
+
+- `links/anchor-target-conflict` no longer reports Japanese, Chinese and Thai variants of one label as unrelated anchor texts: words in scripts written without spaces are now found with a word segmenter (#2481)
+- `security/sequential-resource-ids` no longer flags counter, size and date segments (`/top/10`, `/resize/300`, `/posts/2024/05`) or config ids (`store_id`, `country_id`, `lang_id`), and it templates every nested id (`/users/{id}/orders/{id}`) so those endpoints group into one finding (#2488)
+
+### Docs
+
+- Rule pages in the docs moved to the new category slugs (for example `/rules/eeat/author-byline` is now `/rules/trust/author-byline`). The old addresses redirect with a 301, so existing links and bookmarks keep working.
+
 ## v0.0.197 (2026-12-15)
 
 A small follow-up to v0.0.196 with two rule fixes: unspaced Japanese, Chinese and Thai anchors, and fewer false alarms from `security/sequential-resource-ids`. Both came from a contributor.
