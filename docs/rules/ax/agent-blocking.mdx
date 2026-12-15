@@ -1,6 +1,6 @@
 ---
 title: "Blocking AI agents at the edge: what robots.txt hides"
-description: "A WAF or bot-management rule serving GPTBot or Claude-User a challenge the browser never sees. squirrel probes the homepage as a browser, GPTBot and Claude-User, and every AI token on request."
+description: "Find a WAF or bot rule that serves GPTBot or Claude-User a challenge. squirrel probes the homepage as a browser, GPTBot and Claude-User."
 ---
 
 ## What edge blocking is
@@ -59,7 +59,7 @@ The common false positive is a rate limit that happens to catch the probe. A sin
 | | |
 |---|---|
 | **Rule ID** | `ax/agent-blocking` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Site-wide |
 | **Severity** | error |
 | **Weight** | 3/10 |
@@ -73,7 +73,7 @@ The common false positive is a rate limit that happens to catch the probe. A sin
 disable = ["ax/agent-blocking"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -89,6 +89,23 @@ enable = ["ax/agent-blocking"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `agent-access` | Problem |  |
+| `agent-access-payment` | Problem |  |
+| `agent-access-probes` | Problem |  |
+| `agent-blocking` | Clean | `agent-access` |
+| `agent-access` | Not checked |  |
+| `agent-blocking` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/ai-crawlers](/rules/ax/ai-crawlers): the declared policy in robots.txt, which this rule tests against reality.
@@ -96,7 +113,7 @@ enable = ["ax/agent-blocking"]
 - [ax/content-without-js](/rules/ax/content-without-js): content an agent cannot see even when it does reach the page.
 - [security/csp](/rules/security/csp): the Content-Security-Policy header and its directives, set in the same place.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -112,13 +129,13 @@ Glossary: [Agent experience (AX)](/glossary/agent-experience), [AI crawler](/glo
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experience section of the report. Each probe shows its status and body size against the browser. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. Each probe shows its status and body size against the browser. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

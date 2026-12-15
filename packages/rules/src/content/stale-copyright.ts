@@ -1,11 +1,16 @@
 // content/stale-copyright - Footer copyright year older than the current year
 
-import { z } from "zod";
 import type { Element } from "linkedom";
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
-import { ComponentOccurrenceCache, componentOccurrence } from "../shared/component-occurrence";
+import { z } from "zod";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import {
+  ComponentOccurrenceCache,
+  componentOccurrence,
+} from "../shared/component-occurrence";
 
 export const optionsSchema = z.object({
   // Injected so a test never depends on the wall clock: a rule that reads the
@@ -17,7 +22,9 @@ export const optionsSchema = z.object({
     .min(1970)
     .max(9999)
     .optional()
-    .describe("Year to compare the footer against; defaults to the current UTC year"),
+    .describe(
+      "Year to compare the footer against; defaults to the current UTC year"
+    ),
 });
 
 /**
@@ -41,7 +48,7 @@ const FOOTER_SELECTORS = [
  * padding, but is bounded so a year far away in unrelated text isn't captured.
  */
 const COPYRIGHT_RE =
-  /(?:©|\(c\)|&copy;|copyright)[^0-9]{0,30}?(\d{4})(?:\s*(?:[-–—]|to)\s*(\d{4}))?/gi;
+  /(?:©|\(c\)|&copy;|copyright)[^0-9]{0,30}?(\d{4})(?:\s*(?:[-–\u2014]|to)\s*(\d{4}))?/gi;
 
 /** Years a page could plausibly assert. Anything outside is a version or an id, not a year. */
 const MIN_YEAR = 1990;
@@ -80,7 +87,7 @@ export function latestCopyrightYear(text: string): number | undefined {
  */
 function innermostAssertingElements(
   footers: readonly Element[],
-  year: number,
+  year: number
 ): Element[] {
   const out: Element[] = [];
   const seen = new Set<Element>();
@@ -114,13 +121,23 @@ export const staleCopyrightRule: Rule = {
       "A footer copyright year behind the current year is the most common 'this site is abandoned' signal a visitor sees, and it costs nothing to fix. Render the year dynamically from the server or build step rather than hardcoding it, or use a range whose end year updates ('2019-2026'). If the date is a deliberate legal assertion tied to a fixed publication, move it out of site chrome and into the page body so it reads as a statement about that content rather than about the site.",
     category: "content",
     scope: "page",
-    findingScope: "page",
+    findingScope: "resource",
     verdictScope: "page",
     // Warning, never error: a stale year is a trust smell, not a defect — the page
     // works. Weight stays low so one templated footer repeated across every page
     // cannot dominate the content category score.
     severity: "warning",
     weight: 2,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "footer-copyright-year", outcome: "problem" },
+      {
+        name: "footer-copyright-year",
+        outcome: "clean",
+        clears: ["footer-copyright-year"],
+      },
+      { name: "footer-copyright-year", outcome: "skipped" },
+    ],
     optionsSchema,
   },
 
@@ -185,18 +202,19 @@ export const staleCopyrightRule: Rule = {
             // assertion across all footer regions. Attach evidence only for
             // elements that assert THAT selected value, so older suppressed
             // notices never become invented findings.
-            componentOccurrences: innermostAssertingElements(footers, year).map((element) =>
-              componentOccurrence(
-                {
-                  pageUrl: ctx.page.url,
-                  observedUrl: ctx.page.finalUrl ?? ctx.page.url,
+            componentOccurrences: innermostAssertingElements(footers, year).map(
+              (element) =>
+                componentOccurrence(
+                  {
+                    pageUrl: ctx.page.url,
+                    observedUrl: ctx.page.finalUrl ?? ctx.page.url,
                     rendered: ctx.page.rendered === true,
-                  element,
-                  kind: "stale-copyright",
-                  values: { year, currentYear },
-                },
-                occurrenceCache,
-              ),
+                    element,
+                    kind: "stale-copyright",
+                    values: { year, currentYear },
+                  },
+                  occurrenceCache
+                )
             ),
           }
         : {
@@ -205,7 +223,7 @@ export const staleCopyrightRule: Rule = {
             // A year AHEAD of now is not a finding: sites legitimately roll over early.
             message: `Footer copyright year is ${year}`,
             value: year,
-          },
+          }
     );
     return { checks };
   },

@@ -217,6 +217,7 @@ import type {
   HealthScore as _HS,
   JavascriptShipped as _JS,
   RefusedFetch,
+  SeedTwinFallback,
   WafBlockedSummary,
   WafSuspectSummary,
   ReportStructure as _RST,
@@ -477,6 +478,8 @@ export interface ReportRuleResult {
     scope: "page" | "site";
     severity: "error" | "warning" | "info";
     weight: number;
+    /** Page-scoped vs shared finding (repo#1885); absent when the rule declares none. */
+    findingScope?: "page" | "resource";
   };
   checks: CheckResult[];
 }
@@ -571,6 +574,8 @@ export interface AuditReport {
    * structurally different, so it has to be declared in both.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Mirrors core-contracts `AuditReport`. */
+  seedTwin?: SeedTwinFallback;
   /** Pages that look like a provider's refusal without its block marker (#1258); audited. Mirrors core-contracts `AuditReport`. */
   wafSuspect?: WafSuspectSummary;
   siteChecks: CheckResult[];
@@ -725,6 +730,10 @@ export interface AuditReport {
     pagesWithStaleCarry?: number;
     /** What became of the known pages with open findings (#1759). */
     seedVerification?: import("@squirrelscan/core-contracts/seed-verification").SeedVerification;
+    /** The page set the caller asked this run to check, and how much of it was re-observed (#2079). */
+    requested?: import("@squirrelscan/core-contracts/finding-coverage").RequestedPages;
+    /** Per rule check: pages held with an open finding vs pages re-checked and carried (#2079). */
+    findings?: import("@squirrelscan/core-contracts/finding-coverage").FindingCoverage;
   };
   /**
    * Scan scope disclosure (#1180): where the audit ran and how much of the site
@@ -736,6 +745,8 @@ export interface AuditReport {
     maxPages?: number;
     /** Requested page cap, when it exceeded MAX_PAGES_CAP and was clamped (#1909). */
     requestedMaxPages?: number;
+    /** Credits lowered the page limit (#2476). */
+    creditClamp?: import("@squirrelscan/core-contracts").ScanScopeCreditClamp;
     pagesCrawled: number;
     /** The `render` block the audit wrote, saved so a rebuilt report restores it (repo#3094). */
     render?: import("@squirrelscan/core-contracts").ReportRender;
@@ -862,9 +873,12 @@ export interface AuditOptions {
   maxDepth?: number; // optional crawl-depth ceiling (#318); unset = unlimited
   /**
    * Audit exactly these URLs and nothing else (`--target-url`, #1777): absolute, or a path on the audited
-   * site. No sitemap, discovery probes or link following; site-wide rules skip with `targeted-run`.
+   * site. No sitemap, discovery probes or link following; rules that need the whole site skip with
+   * `targeted-run` (the site rules that can be judged from the listed pages alone still run, #1778).
    */
   targetUrls?: string[];
+  /** Comparison set of a targeted run (`--compare-url`, #2096): fetched once next to `targetUrls`. */
+  compareUrls?: string[];
   /** Wall-clock budget for the whole audit, seconds (#1271); unset = no limit. */
   maxDurationSeconds?: number;
   /** Epoch ms the budget counts from (the command's start); unset = when the audit starts. */

@@ -1,7 +1,10 @@
 // a11y/identical-links-same-purpose - Identical links go to same destination
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
+import { visibleTextMissingFromAriaLabel } from "../shared/visible-label-text";
 
 const MAX_CONTEXT_ANCESTORS = 64;
 const MAX_LABELLED_BY_IDS = 8;
@@ -40,7 +43,7 @@ function accessibleName(link: Element, doc: Document): string {
 function elementContext(
   element: Element,
   doc: Document,
-  cache: Map<Element, ElementContext>,
+  cache: Map<Element, ElementContext>
 ): ElementContext {
   const cached = cache.get(element);
   if (cached) return cached;
@@ -66,14 +69,18 @@ function elementContext(
 function linkContext(
   link: Element,
   doc: Document,
-  contextCache: Map<Element, ElementContext>,
+  contextCache: Map<Element, ElementContext>
 ): string {
   let ancestor = link.parentElement;
 
   for (let depth = 0; ancestor && depth < MAX_CONTEXT_ANCESTORS; depth++) {
     const context = elementContext(ancestor, doc, contextCache);
     if (context.label) return context.label;
-    if (context.leadingLink && context.leadingLink !== link && context.leadingLinkLabel) {
+    if (
+      context.leadingLink &&
+      context.leadingLink !== link &&
+      context.leadingLinkLabel
+    ) {
       return context.leadingLinkLabel;
     }
 
@@ -106,7 +113,10 @@ export const identicalLinksSamePurposeRule: Rule = {
     const checks: CheckResult[] = [];
 
     const links = doc.querySelectorAll("a[href]");
-    const linkGroups = new Map<string, { text: string; context: string; hrefs: Set<string> }>();
+    const linkGroups = new Map<
+      string,
+      { text: string; context: string; hrefs: Set<string> }
+    >();
     const contextCache = new Map<Element, ElementContext>();
 
     for (const link of links) {
@@ -114,6 +124,8 @@ export const identicalLinksSamePurposeRule: Rule = {
       const href = link.getAttribute("href");
 
       if (!text || !href) continue;
+      // One defect, one finding: a11y/label-content-name-mismatch already flags this link.
+      if (visibleTextMissingFromAriaLabel(link)) continue;
       if (text.length < 2) continue; // Skip very short text like "1", "2"
       if (href.startsWith("#")) continue; // Skip anchor links
 
@@ -141,7 +153,9 @@ export const identicalLinksSamePurposeRule: Rule = {
         // Same text, different destinations
         const destinations = Array.from(hrefs);
         const contextLabel = context ? ` in "${context}"` : "";
-        inconsistentLinks.push(`"${text}"${contextLabel} → ${destinations.length} different URLs`);
+        inconsistentLinks.push(
+          `"${text}"${contextLabel} → ${destinations.length} different URLs`
+        );
       }
     }
 
@@ -153,7 +167,9 @@ export const identicalLinksSamePurposeRule: Rule = {
         items: inconsistentLinks.slice(0, 10).map((id) => ({ id })),
         details: {
           suggestion: "Make link text unique to differentiate destinations",
-          ...(inconsistentLinks.length > 10 ? { additional: inconsistentLinks.length - 10 } : {}),
+          ...(inconsistentLinks.length > 10
+            ? { additional: inconsistentLinks.length - 10 }
+            : {}),
         },
       });
     } else if (links.length > 0) {

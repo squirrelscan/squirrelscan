@@ -1,7 +1,8 @@
 ---
-title: "FAQ"
+title: "squirrelscan FAQ: common questions answered"
+sidebarTitle: "FAQ"
 icon: "circle-help"
-description: "Short answers to the questions people ask first: what is open source, what is sent, what robots.txt does, what is stored and for how long, what it costs, who is behind it, and how it compares"
+description: "Short answers on open source, what is sent, robots.txt, what is stored and for how long, cost, and who is behind it"
 ---
 
 The questions a skeptical developer asks first, answered briefly. Each answer links to the page it comes from, and those pages win if anything here is out of date.
@@ -13,14 +14,14 @@ The `squirrel` CLI, the audit engine and the rule packages are [MIT licensed](ht
 Signed out, a local audit runs the deterministic rules on your machine and needs no account ([Local audits with the CLI](/guides/local-audits-cli)). These need the cloud ([Cloud overview](/cloud)):
 
 - Browser rendering, for JavaScript-heavy sites
-- AI analysis rules, such as [`ai/llm-parsability`](/rules/ai/llm-parsability) ([Cloud rules](/cloud/rules))
+- AI analysis rules, such as [`ai/llm-parsability`](/rules/ax/llm-parsability) ([Cloud rules](/cloud/rules))
 - Shared data: full ad blocker filter lists and a global dead-link cache
 - Publishing reports, issue tracking over time, the dashboard and teams
 - The [hosted MCP server](/developers/mcp)
 
 ## What does telemetry send?
 
-Telemetry is on by default. The CLI sends the event name, the CLI version, a random install ID and a bounded error category. After `squirrel auth login` it also attaches your user ID, so events tie to your account. It does not send API keys, URLs, hosts, paths, email addresses, report contents or raw error messages, and it sends nothing when telemetry is off. The CLI shows this once before its first telemetry-enabled command ([`self` settings](/cli/self#telemetry)).
+Telemetry is on by default. The CLI sends the event name, the CLI version, a random install ID and a bounded error category. A failed `squirrel self update` also sends that category's fixed one-line description, taken from a set list and never the raw error text. After `squirrel auth login` it also attaches your user ID, so events tie to your account. It does not send API keys, URLs, hosts, paths, email addresses, report contents or raw error messages, and it sends nothing when telemetry is off. The CLI shows this once before its first telemetry-enabled command ([`self` settings](/cli/self#telemetry)).
 
 To turn it off:
 
@@ -54,7 +55,7 @@ Cloud audits have the same switch per website, also off by default. See [`respec
 - **Local audits are free** when you are signed out or pass `--offline`.
 - **Signed in**, every audit spends credits: 50 per audit plus 2 per audited page, including audits you run locally with `squirrel audit`.
 - **Free plan:** 500 credits a month, no card required, one allowance per email inbox.
-- **Pro:** $19 a month ($190 a year) for 3,000 credits a month.
+- **Pro:** \$19 a month (\$190 a year) for 3,000 credits a month.
 
 External link checks, top-ups and the Team plan are in [Credits and pricing](/cloud/credits). If your balance runs out, audits still run locally and cloud rules are skipped.
 

@@ -36,7 +36,7 @@ A cross-page canonical, where one page deliberately points at another, is report
 | | |
 |---|---|
 | **Rule ID** | `crawl/canonical-chain` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Per-page |
 | **Severity** | warning |
 | **Weight** | 5/10 |
@@ -50,7 +50,7 @@ A cross-page canonical, where one page deliberately points at another, is report
 disable = ["crawl/canonical-chain"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -66,14 +66,32 @@ enable = ["crawl/canonical-chain"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `page-redirect-chain` | Problem |  |
+| `canonical-chain` | Problem |  |
+| `canonical-protocol` | Problem |  |
+| `canonical-target` | Problem |  |
+| `canonical-redirects` | Problem |  |
+| `canonical-chain` | Clean | `canonical-chain` |
+| `canonical-chain` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [crawl/redirect-chain](/rules/crawl/redirect-chain): multi-hop chains anywhere on the site.
 - [crawl/pagination](/rules/crawl/pagination): paginated pages canonicalizing to page 1.
 - [crawl/indexability-conflicts](/rules/crawl/indexability-conflicts): directives that disagree about the same URL.
-- [url/trailing-slash](/rules/url/trailing-slash): the slash difference this check normalises away.
+- [url/trailing-slash](/rules/onpage/trailing-slash): the slash difference this check normalises away.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -88,13 +106,13 @@ Glossary: [Canonical URL](/glossary/canonical-url), [Redirect chain](/glossary/r
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability section of the report. Each canonical is reported with its target and any redirect hops behind it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. Each canonical is reported with its target and any redirect hops behind it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

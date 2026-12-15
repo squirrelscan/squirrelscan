@@ -4,7 +4,8 @@ import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import {
   collectImagePreloadKeys,
-  findLcpCandidate,
+  findLcpCandidates,
+  hasBackgroundHeroPreload,
   isImagePreloaded,
 } from "../shared/lcp-candidate";
 
@@ -33,7 +34,8 @@ export const lcpFetchpriorityRule: Rule = {
     const checks: CheckResult[] = [];
 
     // The hero candidate comes from the shared finder, so perf/lcp-hints agrees.
-    const candidate = findLcpCandidate(doc);
+    const candidates = findLcpCandidates(doc, 3);
+    const candidate = candidates[0];
 
     if (!candidate) {
       checks.push({
@@ -52,7 +54,7 @@ export const lcpFetchpriorityRule: Rule = {
     const isPreloaded = isImagePreloaded(
       candidate,
       collectImagePreloadKeys(doc, ctx.page.url),
-      ctx.page.url,
+      ctx.page.url
     );
 
     if (hasHighPriority || isPreloaded) {
@@ -66,11 +68,23 @@ export const lcpFetchpriorityRule: Rule = {
       return { checks };
     }
 
+    // A high-priority preload that matches no <img> is a CSS background hero
+    // already handled; the next eager image is not the hero.
+    if (hasBackgroundHeroPreload(doc, candidates, ctx.page.url)) {
+      checks.push({
+        name: "lcp-fetchpriority",
+        status: "pass",
+        message: "Hero is a preloaded background image",
+      });
+      return { checks };
+    }
+
     const filename = src.split("/").pop()?.split("?")[0] || src;
     checks.push({
       name: "lcp-fetchpriority",
       status: "warn",
-      message: "Hero/LCP image loaded eagerly without fetchpriority='high' or preload",
+      message:
+        "Hero/LCP image loaded eagerly without fetchpriority='high' or preload",
       items: [
         {
           id: src,

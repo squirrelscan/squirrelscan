@@ -1,8 +1,8 @@
 // links/https-downgrade - HTTPS to HTTP downgrade detection
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { isCloudflareEmailProtectionUrl } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import {
   addSection,
@@ -25,6 +25,15 @@ export const httpsDowngradeRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "https-downgrade", outcome: "problem" },
+      {
+        name: "https-downgrade",
+        outcome: "clean",
+        clears: ["https-downgrade"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -62,7 +71,8 @@ export const httpsDowngradeRule: Rule = {
       // the items stay bare.
       const placed = new Map<string, SectionCounts>();
       for (const link of ctx.parsed.links ?? []) {
-        if (link.url.startsWith("http://")) addSection(placed, link.url, link.section);
+        if (link.url.startsWith("http://"))
+          addSection(placed, link.url, link.section);
       }
       const resolve = (href: string): string | undefined => {
         try {

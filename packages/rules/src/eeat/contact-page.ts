@@ -1,20 +1,23 @@
 // eeat/contact-page - Contact page with multiple methods
 
+import { getPathname } from "@squirrelscan/utils";
+import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
-import { getPathname } from "@squirrelscan/utils";
-
+import { eeatPathsSchema, matchesConfiguredPaths } from "../shared/eeat-paths";
 import {
   INPAGE_SECTIONS_UNMEASURED_MESSAGE,
   describeSectionPage,
   findInPageSection,
   inPageSectionsUnmeasured,
 } from "../shared/inpage-section";
-import { eeatPathsSchema, matchesConfiguredPaths } from "../shared/eeat-paths";
-import { findLinkedUncrawledPage, linkedUncrawledCheck } from "../shared/linked-uncrawled-page";
+import {
+  findLinkedUncrawledPage,
+  linkedUncrawledCheck,
+} from "../shared/linked-uncrawled-page";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const optionsSchema = z.object({ paths: eeatPathsSchema });
 
@@ -35,13 +38,25 @@ export const contactPageRule: Rule = {
     findingScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "contact-page", outcome: "problem" },
+      { name: "contact-methods", outcome: "problem" },
+      { name: "contact-page", outcome: "clean", clears: ["contact-page"] },
+      {
+        name: "contact-methods",
+        outcome: "clean",
+        clears: ["contact-methods"],
+      },
+      { name: "contact-page", outcome: "skipped" },
+    ],
     optionsSchema,
   },
 
   run(ctx: RuleContext): RuleResult {
     const { paths } = optionsSchema.parse(ctx.options);
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -62,14 +77,19 @@ export const contactPageRule: Rule = {
     // signal that THIS page is the contact page.
     let contactPage: {
       url: string;
-      links: (typeof pages)[0]["parsed"]["links"];
+      hasEmail: boolean;
+      hasPhone: boolean;
     } | null = null;
 
     for (const page of pages) {
       const matchesUrl = isContactPath(page.url, paths);
-      const matchesSchema = page.parsed.schemas.hasType("ContactPage");
+      const matchesSchema = page.contactSchema;
       if (matchesUrl || matchesSchema) {
-        contactPage = { url: page.url, links: page.parsed.links };
+        contactPage = {
+          url: page.url,
+          hasEmail: page.hasMailto,
+          hasPhone: page.hasTel,
+        };
         break;
       }
     }
@@ -92,7 +112,7 @@ export const contactPageRule: Rule = {
                 status: "info",
                 message: `Contact section exists on ${where} but has no email, phone or form`,
                 value: "Add a mailto: or tel: link, or a contact form",
-              },
+              }
         );
         return { checks };
       }
@@ -107,7 +127,14 @@ export const contactPageRule: Rule = {
       }
       // pub#740: a Contact page the pages link to but the crawl never fetched
       // is unverified, not missing. Its contact methods cannot be read.
-      const linked = ctx.site ? findLinkedUncrawledPage(ctx.site, { href: (url) => isContactPath(url, paths) }) : null;
+      const linked = ctx.site
+        ? findLinkedUncrawledPage(
+            { ...ctx.site, pages },
+            {
+              href: (url) => isContactPath(url, paths),
+            }
+          )
+        : null;
       checks.push(
         linked
           ? linkedUncrawledCheck("contact-page", "Contact page", linked)
@@ -116,7 +143,7 @@ export const contactPageRule: Rule = {
               status: "warn",
               message: "No Contact page found",
               value: "Create /contact page",
-            },
+            }
       );
       return { checks };
     }
@@ -129,8 +156,7 @@ export const contactPageRule: Rule = {
     });
 
     // Check for contact methods
-    const hasEmail = contactPage.links.some((l) => l.url.startsWith("mailto:"));
-    const hasPhone = contactPage.links.some((l) => l.url.startsWith("tel:"));
+    const { hasEmail, hasPhone } = contactPage;
 
     const methods: string[] = [];
     if (hasEmail) methods.push("email");

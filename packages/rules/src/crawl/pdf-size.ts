@@ -1,10 +1,12 @@
 // crawl/pdf-size - Checks linked PDF sizes against Googlebot limits
 
+import {
+  GOOGLEBOT_PDF_MAX_BYTES,
+  GOOGLEBOT_PDF_WARN_BYTES,
+} from "@squirrelscan/utils/constants";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
-import { GOOGLEBOT_PDF_MAX_BYTES, GOOGLEBOT_PDF_WARN_BYTES } from "@squirrelscan/utils/constants";
 
 export const optionsSchema = z.object({
   warn_bytes: z
@@ -14,7 +16,9 @@ export const optionsSchema = z.object({
   error_bytes: z
     .number()
     .default(GOOGLEBOT_PDF_MAX_BYTES)
-    .describe("Byte size to trigger error (60MB default, under Google's 64MB PDF limit)"),
+    .describe(
+      "Byte size to trigger error (60MB default, under Google's 64MB PDF limit)"
+    ),
 });
 
 export const pdfSizeRule: Rule = {
@@ -31,6 +35,18 @@ export const pdfSizeRule: Rule = {
     severity: "error",
     weight: 4,
     optionsSchema,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "pdf-size", outcome: "problem" },
+      { name: "pdf-size-warn", outcome: "problem" },
+      {
+        name: "pdf-size",
+        outcome: "clean",
+        clears: ["pdf-size", "pdf-size-warn"],
+      },
+      { name: "pdf-size", outcome: "skipped" },
+      { name: "pdf-size-errors", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

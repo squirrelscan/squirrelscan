@@ -18,12 +18,10 @@
 
 import { Effect } from "effect";
 
+import type { FreshnessOptions, FreshnessResult } from "./incremental";
 import type { CrawlStorage, PageRecord, StorageError } from "./storage/types";
+
 import { calculateFreshness, varyMatches } from "./incremental";
-import type {
-  FreshnessOptions,
-  FreshnessResult,
-} from "./incremental";
 
 /**
  * Request headers we vary the cache on. We send a small, stable set, so this is
@@ -40,7 +38,7 @@ export interface CacheRequestContext {
  * freshness verdict, a miss never does — so consumers can't read freshness
  * without proving there's an entry, and an impl returning an entry without
  * freshness fails typecheck. Freshness: "fresh" = reuse without a request;
- * "revalidate" (SWR) = serve-now + refresh later; "stale" = conditional GET.
+ * "stale" = conditional GET (including inside stale-while-revalidate).
  */
 export type CacheLookup =
   | { entry: null; freshness?: undefined }

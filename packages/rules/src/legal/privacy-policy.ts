@@ -22,6 +22,12 @@ export const privacyPolicyRule: Rule = {
     findingScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "privacy-policy", outcome: "problem" },
+      { name: "privacy-policy", outcome: "clean", clears: ["privacy-policy"] },
+      { name: "privacy-policy", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -66,10 +72,10 @@ export const privacyPolicyRule: Rule = {
         name: "privacy-policy",
         status: regime ? "fail" : "warn",
         message: regime
-          ? `No privacy policy link found across site — required under ${regime}`
+          ? `No privacy policy link found across site, required under ${regime}`
           : "No privacy policy link found across site",
         value: regime
-          ? `Add a privacy policy — legally required for your audience (${regime})`
+          ? `Add a privacy policy, legally required for your audience (${regime})`
           : "Add a link to your privacy policy",
       });
     }

@@ -16,8 +16,14 @@ const HIGH_VOLUME_WARN_COUNT = 20;
 const MAX_ITEMS = 25;
 
 export const optionsSchema = z.object({
-  country: z.string().optional().describe("ISO country for search data (default US)"),
-  language: z.string().optional().describe("Language code for search data (default en)"),
+  country: z
+    .string()
+    .optional()
+    .describe("ISO country for search data (default US)"),
+  language: z
+    .string()
+    .optional()
+    .describe("Language code for search data (default en)"),
   competitors: z
     .array(z.string())
     .optional()
@@ -32,7 +38,7 @@ export const contentGapsRule: Rule = {
       "Finds topic clusters with search demand around the site's existing content that lack dedicated coverage",
     solution:
       "Each gap is a topic cluster with combined search volume the site doesn't cover directly. " +
-      "Plan content (guides, comparisons, FAQs) around the highest-volume clusters first — they're " +
+      "Plan content (guides, comparisons, FAQs) around the highest-volume clusters first, they're " +
       "adjacent to what you already rank for, so new pages benefit from existing topical authority.",
     category: "gaps",
     scope: "site",
@@ -43,16 +49,25 @@ export const contentGapsRule: Rule = {
     // Opt-in only: content_gaps costs 25 credits/audit. A concrete rule/category
     // enable pattern can select it, while the default enable: ["*"] cannot.
     optIn: true,
-    cloud: { service: "content-gaps", unit: "site", creditFeature: "content_gaps" },
+    cloud: {
+      service: "content-gaps",
+      unit: "site",
+      creditFeature: "content_gaps",
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
 
-    const envelope = readCloudResult<ContentGapsResponse>(ctx.cloudResults, "content-gaps");
+    const envelope = readCloudResult<ContentGapsResponse>(
+      ctx.cloudResults,
+      "content-gaps"
+    );
     if (!envelope || envelope.status === "skipped" || !envelope.data) {
       const reason =
-        envelope?.status === "skipped" ? (envelope.skipReason ?? "not-prefetched") : "not-prefetched";
+        envelope?.status === "skipped"
+          ? (envelope.skipReason ?? "not-prefetched")
+          : "not-prefetched";
       checks.push({
         name: "content-gaps",
         status: "skipped",
@@ -81,18 +96,20 @@ export const contentGapsRule: Rule = {
       value: gaps.length,
       items: gaps.slice(0, MAX_ITEMS).map((g) => ({
         id: g.topic,
-        label: g.volume != null ? `${g.topic} — vol ${g.volume}` : g.topic,
+        label: g.volume != null ? `${g.topic}, vol ${g.volume}` : g.topic,
         snippet: g.reason,
       })),
       details: { summary },
     });
 
-    const highVolume = gaps.filter((g) => (g.volume ?? 0) >= HIGH_VOLUME_THRESHOLD);
+    const highVolume = gaps.filter(
+      (g) => (g.volume ?? 0) >= HIGH_VOLUME_THRESHOLD
+    );
     if (highVolume.length > HIGH_VOLUME_WARN_COUNT) {
       checks.push({
         name: "content-gaps-high-volume",
         status: "warn",
-        message: `${highVolume.length} high-volume content gap topics (≥${HIGH_VOLUME_THRESHOLD} combined searches/mo) — significant uncovered demand`,
+        message: `${highVolume.length} high-volume content gap topics (≥${HIGH_VOLUME_THRESHOLD} combined searches/mo), significant uncovered demand`,
         value: highVolume.length,
         expected: `<= ${HIGH_VOLUME_WARN_COUNT}`,
       });

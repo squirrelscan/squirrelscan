@@ -1,0 +1,1 @@
+live-sitemap.txt: paths in https://docs.squirrelscan.com/sitemap.xml on 2026-12-11 (production, public main v0.0.195 plus). redirects.test.ts asserts each is still a page, or redirects once to a page.

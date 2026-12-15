@@ -1,7 +1,9 @@
 // a11y/landmark-one-main - Page has one main landmark
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { CLASS_SPLIT } from "@squirrelscan/parser/dom";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const landmarkOneMainRule: Rule = {
   meta: {
@@ -13,6 +15,7 @@ export const landmarkOneMainRule: Rule = {
     category: "a11y",
     wcagNone:
       "It checks that a page has exactly one main landmark, a best practice no WCAG success criterion requires; 2.4.1 Bypass Blocks can be met without landmarks.",
+    wcagRelated: [wcag("1.3.1"), wcag("2.4.1")],
     scope: "page",
     findingScope: "page",
     verdictScope: "template",
@@ -48,7 +51,10 @@ export const landmarkOneMainRule: Rule = {
       for (const main of mainElements) {
         const tagName = main.tagName.toLowerCase();
         const id = main.getAttribute("id");
-        const cls = main.getAttribute("class")?.split(CLASS_SPLIT).find(Boolean);
+        const cls = main
+          .getAttribute("class")
+          ?.split(CLASS_SPLIT)
+          .find(Boolean);
         mainIdentifiers.push(
           id ? `${tagName}#${id}` : cls ? `${tagName}.${cls}` : tagName
         );

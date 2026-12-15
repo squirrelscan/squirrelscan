@@ -1,7 +1,8 @@
 ---
-title: "report"
+title: "squirrel report command: view stored reports"
+sidebarTitle: "report"
 icon: "file-text"
-description: "View and query stored audit reports"
+description: "View and query stored audit reports from the local database with squirrel report, including formats, filters and diffs."
 ---
 
 The `report` command lets you view and query audit reports from the local database.
@@ -257,6 +258,7 @@ An issue that is gone from the current report is **not compared** when:
 | `rule-timed-out` | The rule ran past its time budget in the current audit |
 | `rule-not-run-in-baseline` | The rule judged nothing in the baseline either: the finding there was only carried from an older audit |
 | `page-not-crawled` | The issue's page (or one of an item's source pages) is not among the pages the current audit crawled. `detail` is the page |
+| `targeted-run` | The current audit was a [targeted audit](/cli/audit#targeted-audits) and the issue names no page, so no listed page speaks for it (a header a full audit read from the home page, for example). `crawl/robots-txt` findings are still compared, because every audit fetches the file |
 | `rule-skipped-on-page` | The rule skipped the issue's page in the current audit, for example a `noindex` page. `detail` is the page |
 | `sampled-report` | The current report was rebuilt from a slim JSON export (`squirrel report --input`), which keeps a sample of each check's pages and no passing rows. A finding is fixed only when the export's `rules` list says the rule ran and the check's page list is complete; an older export without `rules`, or a check whose pages were cut (`affectedPagesHasMore`), is never read as fixed |
 | `items-capped` | The rule capped its own item list in the current audit (`details.additional` is above zero), so an item missing from the list may still be failing past the cap |
@@ -371,26 +373,23 @@ Opens in browser with interactive filtering and sorting.
 
 Filter reports by these categories:
 
-- `core` - Core SEO elements
-- `content` - Content quality
-- `links` - Link analysis
-- `images` - Image optimization
-- `schema` - Structured data
-- `security` - Security headers
 - `a11y` - Accessibility
-- `i18n` - Internationalization
+- `security` - Security: HTTPS, headers, third-party scripts and trackers, outdated software
 - `perf` - Performance
-- `reliability` - Reliability (broken links, resources and forms)
-- `social` - Social media
-- `crawl` - Crawlability
-- `url` - URL structure
-- `mobile` - Mobile optimization
-- `legal` - Legal compliance
-- `local` - Local SEO
-- `video` - Video optimization
-- `analytics` - Analytics
-- `eeat` - E-E-A-T signals
-- `blocking` - Ad-blocker & privacy-filter impact (`adblock` still accepted)
+- `ax` - Agent experience (AX)
+- `onpage` - On-page SEO: titles, meta, canonicals, URLs, social tags, local SEO
+- `crawl` - Crawling and indexing: robots, sitemaps, indexability, hreflang
+- `schema` - Structured data
+- `links` - Links
+- `content` - Content
+- `trust` - Trust: authors, policies, disclosures
+- `media` - Images and media
+- `mobile` - Mobile
+- `reliability` - Reliability: failed resources, broken forms, compromise signals, content blocked by filters
+- `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
+- `domain-trust` - Domain and email trust: TLS certificate, DNS records
+
+The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ## Retired audits
 

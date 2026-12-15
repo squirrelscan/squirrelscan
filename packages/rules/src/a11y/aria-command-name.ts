@@ -1,11 +1,12 @@
 // a11y/aria-command-name - Command elements have accessible names
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
+import { elementsWithAttribute } from "../shared/attribute-lookup";
 import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 import { commandRoles } from "./aria-data";
-import { elementsWithAttribute } from "../shared/attribute-lookup";
 
 function hasAccessibleName(el: Element): boolean {
   // Check aria-label
@@ -36,6 +37,18 @@ function hasAccessibleName(el: Element): boolean {
   const svg = el.querySelector("svg title");
   if (svg?.textContent?.trim()) return true;
 
+  // pub#2223: name from content includes embedded role=img children
+  // (accname 2F), e.g. <a><svg role="img" aria-label="Logo">...</svg></a>.
+  for (const child of el.querySelectorAll('[role="img"]')) {
+    if (child.closest('[aria-hidden="true"]')) continue;
+    if (child.getAttribute("aria-label")?.trim()) return true;
+    const ids = child.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
+    for (const id of ids) {
+      if (id && el.ownerDocument?.getElementById(id)?.textContent?.trim())
+        return true;
+    }
+  }
+
   return false;
 }
 
@@ -53,6 +66,16 @@ export const ariaCommandNameRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-command-name", outcome: "problem" },
+      { name: "aria-command-name-unconfirmed", outcome: "problem" },
+      {
+        name: "aria-command-name",
+        outcome: "clean",
+        clears: ["aria-command-name", "aria-command-name-unconfirmed"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

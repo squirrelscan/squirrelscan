@@ -27,6 +27,16 @@ export const entityOrganizationMissingRule: Rule = {
     findingScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-organization-missing", outcome: "problem" },
+      {
+        name: "entity-organization-missing",
+        outcome: "clean",
+        clears: ["entity-organization-missing"],
+      },
+      { name: "entity-organization-missing", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -37,7 +47,9 @@ export const entityOrganizationMissingRule: Rule = {
     const organizations = map.nodes.filter((node) =>
       node.types.some(
         (type) =>
-          type === "Organization" || type === "Corporation" || isLocalBusinessType(type)
+          type === "Organization" ||
+          type === "Corporation" ||
+          isLocalBusinessType(type)
       )
     );
 
@@ -122,9 +134,11 @@ export const entityOrganizationMissingRule: Rule = {
         {
           name: CHECK,
           status: "info",
-          message: "This site presents as a business but declares no Organization or LocalBusiness entity",
+          message:
+            "This site presents as a business but declares no Organization or LocalBusiness entity",
           value: clipValue(signals.join(", ")),
-          expected: "one Organization or LocalBusiness with @id, name, url, logo and sameAs",
+          expected:
+            "one Organization or LocalBusiness with @id, name, url, logo and sameAs",
         },
       ],
     };

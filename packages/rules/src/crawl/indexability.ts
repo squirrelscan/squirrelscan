@@ -1,6 +1,6 @@
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import { isPageIndexable } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 export const indexabilityCheck: Rule = {
   meta: {
@@ -15,6 +15,12 @@ export const indexabilityCheck: Rule = {
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "indexability", outcome: "problem" },
+      { name: "indexability", outcome: "clean", clears: ["indexability"] },
+      { name: "indexability", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

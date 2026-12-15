@@ -1,7 +1,10 @@
 // a11y/autocomplete-tokens - Identified fields carry the right autofill token
 
-import { wcag } from "@squirrelscan/core-contracts/wcag";
 import type { CheckItem } from "@squirrelscan/core-contracts";
+
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import {
   buildLabelIndex,
@@ -13,7 +16,6 @@ import {
   parseAutocomplete,
   segmentsOf,
 } from "../shared/form-fields";
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 /** One field that carries the wrong token, or none at all. */
 interface Offender {
@@ -66,6 +68,16 @@ export const autocompleteTokensRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "autocomplete-tokens", outcome: "problem" },
+      {
+        name: "autocomplete-tokens",
+        outcome: "clean",
+        clears: ["autocomplete-tokens"],
+      },
+      { name: "autocomplete-tokens", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -85,7 +97,7 @@ export const autocompleteTokensRule: Rule = {
       let personal = formHasPersonalField.get(form);
       if (personal === undefined) {
         personal = [...form.querySelectorAll("input, select, textarea")].some(
-          (f) => isDataField(f) && isOtherPersonalField(f, labels),
+          (f) => isDataField(f) && isOtherPersonalField(f, labels)
         );
         formHasPersonalField.set(form, personal);
       }
@@ -105,7 +117,8 @@ export const autocompleteTokensRule: Rule = {
       // that is present is still validated.
       if (
         purpose.token === "country" &&
-        (raw === null || ["", "on", "off"].includes(raw.trim().toLowerCase())) &&
+        (raw === null ||
+          ["", "on", "off"].includes(raw.trim().toLowerCase())) &&
         isLoneCountry(el)
       ) {
         continue;
@@ -119,7 +132,11 @@ export const autocompleteTokensRule: Rule = {
             id: selector,
             label: `${purpose.label} field has no autocomplete token (expected "${purpose.token}")`,
             snippet,
-            meta: { reason: "missing", purpose: purpose.label, expected: purpose.token },
+            meta: {
+              reason: "missing",
+              purpose: purpose.label,
+              expected: purpose.token,
+            },
           },
         });
         continue;

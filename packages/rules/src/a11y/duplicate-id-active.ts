@@ -1,8 +1,8 @@
 // a11y/duplicate-id-active - No duplicate IDs on focusable elements
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
 import { getAttrCI } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 const NATIVE_FOCUSABLE_WITH_ID_SELECTOR = [
   "a[href][id]",
@@ -27,6 +27,15 @@ export const duplicateIdActiveRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "duplicate-id-active", outcome: "problem" },
+      {
+        name: "duplicate-id-active",
+        outcome: "clean",
+        clears: ["duplicate-id-active"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

@@ -1,7 +1,11 @@
 // video/video-accessible - Video accessibility check
 
-import { hasCaptionTrack, partitionDecorativeVideos } from "../shared/decorative-video";
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import {
+  hasCaptionTrack,
+  partitionDecorativeVideos,
+} from "../shared/decorative-video";
 
 export const videoAccessibleRule: Rule = {
   meta: {
@@ -16,6 +20,15 @@ export const videoAccessibleRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "video-accessible", outcome: "problem" },
+      {
+        name: "video-accessible",
+        outcome: "clean",
+        clears: ["video-accessible"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

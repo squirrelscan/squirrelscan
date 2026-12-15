@@ -29,7 +29,10 @@ import type {
   RenderChargeLine,
   RunPhase,
 } from "@squirrelscan/core-contracts";
-import type { RenderedRequestSink } from "@squirrelscan/core-contracts";
+import type {
+  RenderedRequestSink,
+  RenderRuntimeSink,
+} from "@squirrelscan/core-contracts";
 import type { ParsedPageCache } from "@squirrelscan/parser";
 
 import {
@@ -77,6 +80,7 @@ import {
 import { loadAllRules } from "@squirrelscan/rules";
 import {
   configuredPagePaths,
+  eeatCandidatePaths,
   createProbeBudget,
   selectDiscoveryProbes,
 } from "@squirrelscan/rules";
@@ -183,7 +187,11 @@ import {
   ErrorCodes,
 } from "@/controllers/types";
 import { createHybridDocumentFetcher } from "@/crawl/hybrid-fetcher";
-import { hostPinningNotice, pinOwnHosts } from "@/crawl/pin-own-hosts";
+import {
+  hostPinningNotice,
+  ownHostProbeEgress,
+  pinOwnHosts,
+} from "@/crawl/pin-own-hosts";
 import { resolveSeedRedirect } from "@/crawler/frontier";
 import {
   createStorage,
@@ -243,6 +251,24 @@ export interface AuditProgress {
 }
 
 export type ProgressCallback = (progress: AuditProgress) => void;
+
+/**
+ * Crawler options for a targeted run: `--url` pages (#1777) and the bounded
+ * `--compare-url` comparison set for site rules (#2096). Empty lists are
+ * omitted so a normal crawl is unchanged.
+ */
+export function targetedCrawlerOptions(
+  options: Pick<AuditOptions, "targetUrls" | "compareUrls">
+): { targetUrls?: string[]; compareUrls?: string[] } {
+  return {
+    ...(options.targetUrls && options.targetUrls.length > 0
+      ? { targetUrls: options.targetUrls }
+      : {}),
+    ...(options.compareUrls && options.compareUrls.length > 0
+      ? { compareUrls: options.compareUrls }
+      : {}),
+  };
+}
 
 export type CrawlerEventCallback = (event: CrawlerEvent) => void;
 
@@ -1025,10 +1051,10 @@ function pagesAtOnce(n: number): string {
 
 export function renderConcurrencyUpsellHint(planId: string): string {
   if (planId === "free") {
-    return ` — upgrade to Pro for ${pagesAtOnce(PLANS.starter.renderConcurrency)} rendered at once, per audit`;
+    return `, upgrade to Pro for ${pagesAtOnce(PLANS.starter.renderConcurrency)} rendered at once, per audit`;
   }
   if (planId === "starter") {
-    return ` — upgrade to Team for ${pagesAtOnce(PLANS.team.renderConcurrency)} rendered at once, per audit`;
+    return `, upgrade to Team for ${pagesAtOnce(PLANS.team.renderConcurrency)} rendered at once, per audit`;
   }
   return "";
 }
@@ -1207,8 +1233,13 @@ export async function runAudit(
     });
     // Rules that probe the site themselves (security/http-to-https, #1269) call
     // this client; without it they throw and report nothing.
+    // #2315: with the own hosts pinned, the rule probes to them (the
+    // http-to-https redirect probe here, the GraphQL probes through ctx) are
+    // vetted and connect to the checked address, like the crawl's requests.
+    const ruleProbeEgress = ownHostProbeEgress();
     installRuleRequestTool({
       ownSiteHost: options.offline ? new URL(url).hostname : undefined,
+      ...(ruleProbeEgress ? { egress: ruleProbeEgress } : {}),
     });
 
     // Check reachability
@@ -1312,6 +1343,8 @@ export async function runAudit(
     const parsedPageCache: ParsedPageCache = new Map();
     // XHR and fetch requests rendered pages issue, for endpoint discovery (repo#4188).
     const renderedRequestSink: RenderedRequestSink = new Map();
+    // What the browser recorded while each page rendered, for security/csp-violations (#425).
+    const renderRuntimeSink: RenderRuntimeSink = new Map();
 
     // The page classifier (#2307): on unless [classifier] enabled = false or --no-classifier. The
     // module is imported only here, so a command that never audits never loads it, and the model
@@ -1521,6 +1554,8 @@ export async function runAudit(
         configuredPagePaths: configuredPagePaths(
           mergedConfig.rule_options as Record<string, unknown>
         ),
+        // #2445: built-in slugs the crawl scope excludes are reported as not checked, not missing.
+        eeatCandidatePaths: eeatCandidatePaths(),
         incremental: incrementalEnabled,
         // Browser-like freshness: skip re-requesting fresh pages (max-age /
         // Expires) across audits. Honored only when incremental; --refresh
@@ -1537,9 +1572,7 @@ export async function runAudit(
         coverageMode,
         disableLinkDiscovery: isQuickMode,
         // #1777: audit exactly these URLs; no sitemap, probes or link following.
-        ...(options.targetUrls && options.targetUrls.length > 0
-          ? { targetUrls: options.targetUrls }
-          : {}),
+        ...targetedCrawlerOptions(options),
         documentFetcher,
         onTlsEvent: (event: TlsEvent) => {
           // Surface TLS/status-0 failures + standard-fetch fallbacks so they
@@ -1572,6 +1605,7 @@ export async function runAudit(
           storage,
           parsedPageCache,
           renderedRequestSink,
+          renderRuntimeSink,
           ...(classify ? { classify } : {}),
         })
       );
@@ -1739,7 +1773,7 @@ export async function runAudit(
           crawlPhaseStopped = true;
           logger.warn(
             "crawl phase timed out",
-            `stopping after ${Math.round(crawlPhaseTimeoutMs / 1000)}s — continuing with collected pages`
+            `stopping after ${Math.round(crawlPhaseTimeoutMs / 1000)}s, continuing with collected pages`
           );
           // Fire-and-forget; guard against a synchronous throw from stop()/
           // runPromise so it can never escape the timer callback.
@@ -2477,10 +2511,12 @@ export async function runAudit(
             proxyResolvesNames:
               mergedConfig.crawler.tls_proxy_resolves_names === true,
           }),
+          ...(ruleProbeEgress ? { ownHostEgress: ruleProbeEgress } : {}),
         },
         {
           batchSize: streamBatchSize,
           renderedRequests: renderedRequestSink,
+          renderRuntime: renderRuntimeSink,
           onPhase: streamPhaseHook(streamPhaseMemoryLogger(), heapSnapshot),
           // #1271: no page starts its rules after this.
           ...(durationBudget
@@ -2568,6 +2604,7 @@ export async function runAudit(
       // these requests into the surface as `render` candidates (repo#4188). Drop
       // them only now; clearing with the crawl-time DOMs left the map empty.
       renderedRequestSink.clear();
+      renderRuntimeSink.clear();
 
       // Page results already went to `rule_results` batch by batch through the
       // sink above (#2343); only the site pass is left, and it is bounded by the
@@ -2936,7 +2973,7 @@ export async function runAudit(
       // what ran even after a level's definition changes. REPORT-ONLY.
       // An --offline run records what ran, not the level's cloud defaults (#1275).
       if (options.auditLevel) {
-        // A targeted run checks no links, so it records that too (#1777).
+        // A targeted run is marked as one (#1777).
         const ran = options.offline
           ? offlineAuditSettings(options.auditLevel)
           : options.auditLevel;
@@ -3393,7 +3430,6 @@ export function mergeOptionsToConfig(
   config: Config,
   options: RunAuditOptions
 ): Config {
-  const targetedRun = (options.targetUrls?.length ?? 0) > 0;
   const nextExternalLinks = {
     ...config.external_links,
     ...(typeof options.externalLinksEnabled === "boolean"
@@ -3519,15 +3555,14 @@ export function mergeOptionsToConfig(
     },
     // --offline promises no network beyond the audited site itself, so
     // external-link probing (fetches to third-party URLs) is disabled too.
-    // A targeted run (#1777) checks no links: the link rules are site-wide and skip, so the status
-    // requests (and the cloud link credits) would be spent for nothing.
-    external_links:
-      options.offline || targetedRun
-        ? { ...nextExternalLinks, enabled: false }
-        : nextExternalLinks,
+    // A targeted run keeps both link checks (#1778): the link rules judge the links on the listed
+    // pages, and the crawl stored no other page, so only those links are status-checked.
+    external_links: options.offline
+      ? { ...nextExternalLinks, enabled: false }
+      : nextExternalLinks,
     // repo#2729: the internal link probe only requests the audited site, so
     // --offline keeps it; --no-internal-links turns it off.
-    ...(options.internalLinksEnabled === false || targetedRun
+    ...(options.internalLinksEnabled === false
       ? { internal_links: { ...config.internal_links, enabled: false } }
       : {}),
     // #2307: --no-classifier turns the page classifier off; absent keeps the config's choice.

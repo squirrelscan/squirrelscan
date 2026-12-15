@@ -1,8 +1,12 @@
 // schema/faq - FAQPage schema validation
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+import {
+  flattenJsonLdNodes,
+  indexJsonLdIds,
+  resolveJsonLdRef,
+} from "@squirrelscan/utils";
 
-import { flattenJsonLdNodes, indexJsonLdIds, resolveJsonLdRef } from "@squirrelscan/utils";
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const faqSchemaRule: Rule = {
   meta: {
@@ -17,6 +21,17 @@ export const faqSchemaRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "faq-schema", outcome: "problem" },
+      { name: "faq-mainEntity", outcome: "problem" },
+      { name: "faq-questions", outcome: "problem" },
+      {
+        name: "faq-valid",
+        outcome: "clean",
+        clears: ["faq-schema", "faq-mainEntity", "faq-questions"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -75,9 +90,9 @@ export const faqSchemaRule: Rule = {
     }
 
     const ids = indexJsonLdIds(pageNodes, ctx.page.url);
-    const questions: unknown[] = (Array.isArray(mainEntity) ? mainEntity : [mainEntity]).map(
-      (q) => resolveJsonLdRef(q, ids, ctx.page.url)
-    );
+    const questions: unknown[] = (
+      Array.isArray(mainEntity) ? mainEntity : [mainEntity]
+    ).map((q) => resolveJsonLdRef(q, ids, ctx.page.url));
 
     if (questions.length === 0) {
       checks.push({

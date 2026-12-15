@@ -10,9 +10,10 @@ import { OUTPUT_FORMATS } from "@/constants";
 import { ok, err, commandError } from "@/controllers/types";
 import { ENTITY_PROBLEMS } from "@/entities/filters";
 import { TICKET_STATUSES, TICKET_TYPES } from "@/lib/support";
-import { GROUP_CODES, RULE_CATEGORY_VALUES } from "@/rules/categories";
+import { ACCEPTED_CATEGORY_CODES, GROUP_CODES } from "@/rules/categories";
 
-const categoryValues = RULE_CATEGORY_VALUES.join(" ");
+// Display categories first, then the old names (still accepted as aliases).
+const categoryValues = ACCEPTED_CATEGORY_CODES.join(" ");
 const groupValues = GROUP_CODES.join(" ");
 const entityFormatValues = ENTITY_FORMATS.join(" ");
 const entityProblemValues = ENTITY_PROBLEMS.join(" ");
@@ -24,6 +25,135 @@ const feedbackCategoryValues = FEEDBACK_CATEGORIES.join(" ");
 const levelValues = AUDIT_LEVELS.join(" ");
 const ticketTypeValues = TICKET_TYPES.join(" ");
 const ticketStatusValues = TICKET_STATUSES.join(" ");
+
+/** audit flags for bash completion, one per line so PRs adding a flag never conflict. */
+const auditBashFlags = [
+  "--max-pages",
+  "-m",
+  "--max-depth",
+  "--concurrency",
+  "--per-host",
+  "--level",
+  "--coverage",
+  "-C",
+  "--format",
+  "-f",
+  "--output",
+  "-o",
+  "--refresh",
+  "-r",
+  "--fresh-ua",
+  "--store-scripts",
+  "--no-store-scripts",
+  "--content-store",
+  "--incremental",
+  "--no-incremental",
+  "--resume",
+  "--verbose",
+  "-v",
+  "--debug",
+  "--trace",
+  "--project-name",
+  "-n",
+  "--publish",
+  "-p",
+  "--no-publish",
+  "--ephemeral",
+  "--no-ephemeral",
+  "--visibility",
+  "--follow-redirect",
+  "--no-follow-redirect",
+  "--yes",
+  "-y",
+  "--render",
+  "--render-mode",
+  "--http",
+  "--offline",
+  "--external-links",
+  "--no-external-links",
+  "--no-internal-links",
+  "--no-classifier",
+  "--fail-on",
+  "--header",
+  "-H",
+  "--header-host",
+  "--bypass-cache",
+  "--rule-include",
+  "--rule-exclude",
+  "--wcag-level",
+  "--target-url",
+  "--compare-url",
+  "--disable-discovery-probes",
+  "--discovery-probe-path",
+  "--crawl-timeout",
+  "--probe",
+  "-P",
+  "--passive",
+  "--aggressive",
+  "--probe-budget",
+  "--pentest",
+  "--summary",
+  "--include-passed",
+  "--help",
+  "--include-info",
+  "--include-pages",
+  "--full-report",
+  "--max-duration",
+  "--no-ignore",
+  "--urls-file",
+  "--out-dir",
+  "--retry-failed",
+  "--restart",
+  "--url-timeout",
+  "--max-urls",
+  "--allow-private-hosts",
+].join(" ");
+
+/** crawl flags for bash completion, one per line so PRs adding a flag never conflict. */
+const crawlBashFlags = [
+  "--max-pages",
+  "-m",
+  "--concurrency",
+  "--per-host",
+  "--level",
+  "--coverage",
+  "-C",
+  "--refresh",
+  "-r",
+  "--fresh-ua",
+  "--resume",
+  "--disable-discovery-probes",
+  "--discovery-probe-path",
+  "--help",
+].join(" ");
+
+/** report flags for bash completion, one per line so PRs adding a flag never conflict. */
+const reportBashFlags = [
+  "--list",
+  "-l",
+  "--severity",
+  "--category",
+  "--group",
+  "--format",
+  "-f",
+  "--diff",
+  "--regression-since",
+  "--allow-cross-site",
+  "--output",
+  "-o",
+  "--input",
+  "-i",
+  "--publish",
+  "-p",
+  "--visibility",
+  "--summary",
+  "--include-passed",
+  "--include-info",
+  "--help",
+  "--include-pages",
+  "--full-report",
+  "--wcag-checklist",
+].join(" ");
 
 export type Shell = "bash" | "zsh" | "fish";
 
@@ -145,7 +275,7 @@ _squirrel_completions() {
     skills)
       case "\${prev}" in
         skills)
-          COMPREPLY=( $(compgen -W "install update status uninstall" -- "\${cur}") )
+          COMPREPLY=( $(compgen -W "list install update status uninstall" -- "\${cur}") )
           return 0
           ;;
         --agent)
@@ -155,12 +285,12 @@ _squirrel_completions() {
       esac
       case "\${COMP_WORDS[2]}" in
         install)
-          COMPREPLY=( $(compgen -W "squirrelscan audit-website --agent --project --dry-run" -- "\${cur}") )
+          COMPREPLY=( $(compgen -W "squirrelscan audit-website --all --agent --project --dry-run" -- "\${cur}") )
           ;;
         update)
-          COMPREPLY=( $(compgen -W "squirrelscan audit-website --check --force --dry-run --json" -- "\${cur}") )
+          COMPREPLY=( $(compgen -W "squirrelscan audit-website --all --check --force --dry-run --json" -- "\${cur}") )
           ;;
-        status)
+        list|status)
           COMPREPLY=( $(compgen -W "--json" -- "\${cur}") )
           ;;
         uninstall)
@@ -270,7 +400,7 @@ _squirrel_completions() {
           return 0
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--max-pages -m --max-depth --concurrency --per-host --level --coverage -C --format -f --output -o --refresh -r --fresh-ua --store-scripts --no-store-scripts --content-store --incremental --no-incremental --resume --verbose -v --debug --trace --project-name -n --publish -p --no-publish --ephemeral --no-ephemeral --visibility --follow-redirect --no-follow-redirect --yes -y --render --render-mode --http --offline --external-links --no-external-links --no-internal-links --no-classifier --fail-on --header -H --header-host --bypass-cache --rule-include --rule-exclude --wcag-level --target-url --disable-discovery-probes --discovery-probe-path --crawl-timeout --probe -P --passive --aggressive --probe-budget --pentest --summary --include-passed --help --include-info --include-pages --full-report --max-duration --no-ignore --urls-file --out-dir --retry-failed --restart --url-timeout --max-urls --allow-private-hosts" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "${auditBashFlags}" -- "\${cur}") )
       return 0
       ;;
     entities)
@@ -306,7 +436,7 @@ _squirrel_completions() {
           return 0
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--max-pages -m --concurrency --per-host --level --coverage -C --refresh -r --fresh-ua --resume --disable-discovery-probes --discovery-probe-path --help" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "${crawlBashFlags}" -- "\${cur}") )
       return 0
       ;;
     ci)
@@ -362,7 +492,7 @@ _squirrel_completions() {
           return 0
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--list -l --severity --category --group --format -f --diff --regression-since --allow-cross-site --output -o --input -i --publish -p --visibility --summary --include-passed --include-info --help --include-pages --full-report --wcag-checklist" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "${reportBashFlags}" -- "\${cur}") )
       return 0
       ;;
     feedback)
@@ -471,6 +601,7 @@ _squirrel() {
   )
 
   skills_commands=(
+    'list:List every skill in the catalog and where it is installed'
     'install:Install squirrelscan skills for coding agents'
     'update:Update the installed squirrelscan skills'
     'status:Show installed skill versions and locations'
@@ -546,6 +677,7 @@ _squirrel() {
                 '*--agent[Agent to install for]:agent:(claude agents all)' \\
                 '--project[Install into this repo]' \\
                 '--dry-run[Show what would change]' \\
+                '--all[Install every skill in the catalog]' \\
                 '*:skill:(squirrelscan audit-website)'
               ;;
             update)
@@ -553,10 +685,11 @@ _squirrel() {
                 '--check[Only report; exit 1 when an update is available]' \\
                 '--force[Also replace locally edited files]' \\
                 '--dry-run[Show what would change]' \\
+                '--all[Also install catalog skills not installed yet]' \\
                 '--json[Output JSON]' \\
                 '*:skill:(squirrelscan audit-website)'
               ;;
-            status)
+            list|status)
               _arguments '--json[Output JSON]'
               ;;
             uninstall)
@@ -707,6 +840,7 @@ _squirrel() {
             '--bypass-cache[Send Cache-Control: no-cache on page fetches]' \\
             '*--header-host[Host that also gets the custom headers on page and asset requests (repeatable)]:host' \\
             '*--target-url[Audit exactly this URL and nothing else (repeatable)]:url' \\
+            '*--compare-url[With --target-url, also fetch this URL as the comparison set (repeatable)]:url' \\
             '*--rule-include[Only run these rule categories or rules]:pattern' \\
             '*--rule-exclude[Skip these rule categories or rules]:pattern' \\
             '--wcag-level[Only run accessibility rules mapped to a WCAG criterion at or below this level]:level:(A AA AAA)' \\
@@ -937,16 +1071,18 @@ complete -c squirrel -n "__fish_seen_subcommand_from self; and not __fish_seen_s
 complete -c squirrel -n "__fish_seen_subcommand_from completion" -a "bash zsh fish" -d "Shell type"
 
 # Skills subcommands
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a install -d "Install squirrelscan skills for coding agents"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a update -d "Update the installed squirrelscan skills"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a status -d "Show installed skill versions and locations"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a uninstall -d "Remove the skills squirrelscan installed"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a list -d "List every skill in the catalog and where it is installed"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a install -d "Install squirrelscan skills for coding agents"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a update -d "Update the installed squirrelscan skills"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a status -d "Show installed skill versions and locations"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a uninstall -d "Remove the skills squirrelscan installed"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install uninstall" -l agent -d "Agent: claude, agents or all" -xa "claude agents all"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install uninstall" -l project -d "This repo's .claude/skills and .agents/skills"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install update" -l all -d "Install catalog skills: every one (install) or those not installed yet (update)"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install update" -l dry-run -d "Show what would change, write nothing"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from update" -l check -d "Only report; exit 1 when an update is available"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from update" -l force -d "Also replace locally edited files (backed up first)"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from update status" -l json -d "Output JSON"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from list update status" -l json -d "Output JSON"
 
 # Setup options
 complete -c squirrel -n "__fish_seen_subcommand_from setup" -s y -l yes -d "Accept every default without asking"
@@ -1050,6 +1186,7 @@ complete -c squirrel -n "__fish_seen_subcommand_from audit" -s H -l header -d "C
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l bypass-cache -d "Send Cache-Control: no-cache on page fetches"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l header-host -d "Host that also gets the custom headers on page and asset requests (repeatable)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l target-url -r -d "Audit exactly this URL and nothing else (repeatable)"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l compare-url -r -d "With --target-url, also fetch this URL as the comparison set (repeatable)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l rule-include -d "Only run these rule categories or rules"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l rule-exclude -d "Skip these rule categories or rules"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l wcag-level -x -a "A AA AAA" -d "Only run accessibility rules mapped to a WCAG criterion at or below this level"

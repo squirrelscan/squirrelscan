@@ -30,7 +30,8 @@ export const soft404Rule: Rule = {
   meta: {
     id: "crawl/soft-404",
     name: "Soft 404",
-    description: "Detects pages that serve 404/error content with an HTTP 200 status",
+    description:
+      "Detects pages that serve 404/error content with an HTTP 200 status",
     solution:
       "A soft 404 is a page that shows 'not found' / error content but returns a success (2xx) status instead of a real 404 or 410. Search engines waste crawl budget on these and may index them as thin or duplicate content. Return a proper 404 (or 410 for permanently removed URLs) for missing pages, or restore the real content if the URL should resolve. If the URL is valid, remove the error-shell markup and the 'page not found' title/heading.",
     category: "crawl",
@@ -40,6 +41,11 @@ export const soft404Rule: Rule = {
     severity: "warning",
     weight: 5,
     // MUST NOT set skipOnSoft404 — this rule exists to report soft-404 pages.
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "soft-404", outcome: "problem" },
+      { name: "soft-404", outcome: "clean", clears: ["soft-404"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

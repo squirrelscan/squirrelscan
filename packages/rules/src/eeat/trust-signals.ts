@@ -1,8 +1,10 @@
 // eeat/trust-signals - Trust badges and security indicators
 
+import { getPathname } from "@squirrelscan/utils";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { getPathname } from "@squirrelscan/utils";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const trustSignalsRule: Rule = {
   meta: {
@@ -16,11 +18,17 @@ export const trustSignalsRule: Rule = {
     findingScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "trust-signals", outcome: "problem" },
+      { name: "trust-signals", outcome: "clean", clears: ["trust-signals"] },
+      { name: "trust-signals", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -37,8 +45,8 @@ export const trustSignalsRule: Rule = {
 
     for (const page of pages) {
       if (
-        page.parsed.schema.types.includes("Review") ||
-        page.parsed.schema.types.includes("AggregateRating")
+        page.schemaTypes.includes("Review") ||
+        page.schemaTypes.includes("AggregateRating")
       ) {
         hasReviewSchema = true;
       }

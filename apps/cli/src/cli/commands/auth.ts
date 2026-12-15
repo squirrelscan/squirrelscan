@@ -15,7 +15,7 @@ import {
 import { safeExit } from "@/self/updater";
 
 import { version } from "../../../package.json";
-import { agentSetupLines } from "../agent-setup";
+import { agentSetupLines, dashboardHandoffLines } from "../agent-setup";
 import { fmt } from "../format";
 
 /**
@@ -27,7 +27,7 @@ function warnEnvTokenShadowing(): void {
   const envVar = activeEnvTokenVar();
   if (!envVar) return;
   console.error(
-    `${fmt.yellow("Note:")} ${envVar} is set — it takes precedence over a logged-in session for all cloud calls.`
+    `${fmt.yellow("Note:")} ${envVar} is set, it takes precedence over a logged-in session for all cloud calls.`
   );
 }
 
@@ -68,6 +68,7 @@ const authLogin = defineCommand({
     // `auth login` has no --json/--quiet mode to suppress this under; add the
     // guard here alongside the other output if one is ever introduced.
     for (const line of agentSetupLines()) console.log(line);
+    for (const line of dashboardHandoffLines()) console.log(line);
   },
 });
 
@@ -91,7 +92,7 @@ const authLogout = defineCommand({
     if (envVar) {
       console.log(
         fmt.dim(
-          `  ${envVar} is still set — cloud calls continue to use it. Unset it to fully sign out.`
+          `  ${envVar} is still set, cloud calls continue to use it. Unset it to fully sign out.`
         )
       );
     }
@@ -123,7 +124,7 @@ async function runStatusCommand(jsonOutput: boolean): Promise<void> {
         console.log(
           stale
             ? `Not signed in: ${state === "expired" ? "your login has expired" : "the server rejected your login"}. Run ${fmt.bold("squirrel auth login")} to sign in again.`
-            : `Not signed in — run ${fmt.bold("squirrel auth login")} to unlock cloud features.`
+            : `Not signed in: run ${fmt.bold("squirrel auth login")} to unlock cloud features.`
         );
         console.log(
           `${fmt.dim(`Or set ${API_TOKEN_ENV_VAR} with an org API key for headless / CI use.`)}`

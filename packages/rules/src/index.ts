@@ -2,6 +2,7 @@
 
 export * from "./types";
 export * from "./collected-signals";
+export { buildSitePageView, sitePageViews } from "./shared/site-page-view";
 export * from "./endpoint-surface";
 export * from "./categories";
 export * from "./filter";
@@ -21,11 +22,27 @@ export * from "./cloud";
 export * from "./discovery-probes";
 export * from "./link-verdict-rules";
 export {
+  planSecretSources,
+  type SecretSourceScript,
+  type SecretSourceTarget,
+} from "./security/secrets/sources";
+export {
   APPLICABILITY_MIN_CONFIDENCE,
   type ApplicabilityVerdict,
   ruleApplies,
 } from "./applicability";
-export { setRequestAsync, clearRequestAsync, hasRequestTool, setLlmCall } from "./tools";
+export {
+  setRequestAsync,
+  clearRequestAsync,
+  hasRequestTool,
+  setLlmCall,
+} from "./tools";
+// The DNS client the domain-trust/* rules use: an embedder (or a test that must not touch the network) swaps it.
+export {
+  setDomainTrustDnsClient,
+  type DnsAnswer,
+  type DnsClient,
+} from "./domain-trust/dns";
 // The anchor graph `links/anchor-mismatch` judges. audit-engine's SiteQuery builds it with the
 // SAME builder the rule's legacy path uses, so the two paths cannot diverge (#110).
 export { AnchorGraphBuilder } from "./links/anchor-mismatch";
@@ -87,14 +104,22 @@ export * as social from "./social";
 export * as crawl from "./crawl";
 export * as url from "./url";
 export * as mobile from "./mobile";
-export { colorContrastRule, stylesheetBackgroundOf, stylesheetBackgroundSelectorsOf } from "./a11y/color-contrast";
+export {
+  colorContrastRule,
+  stylesheetBackgroundOf,
+  stylesheetBackgroundSelectorsOf,
+} from "./a11y/color-contrast";
 export { reducedMotionRule, stylesheetMotionOf } from "./a11y/reduced-motion";
-export { listWebAppManifestIconUrls, WEB_APP_MANIFEST_ICON_LIMIT } from "./mobile/web-app-manifest";
+export {
+  listWebAppManifestIconUrls,
+  WEB_APP_MANIFEST_ICON_LIMIT,
+} from "./mobile/web-app-manifest";
 export * as legal from "./legal";
 export * as local from "./local";
 export * as video from "./video";
 export * as analytics from "./analytics";
 export * as eeat from "./eeat";
+export * as domainTrust from "./domain-trust";
 
 // Rule modules for iteration
 export const RULE_MODULES = [
@@ -115,5 +140,6 @@ export const RULE_MODULES = [
   "video",
   "analytics",
   "eeat",
+  "domain-trust",
 ] as const;
 export * from "./template-signature-reads";

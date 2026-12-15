@@ -234,7 +234,9 @@ export const AUDIT_RUNTIME = {
  * extra five minutes is the cheap one, so the unknown takes the most generous
  * answer rather than a default that happens to be first in the table.
  */
-export function stallWindowForPhaseMs(phase: string | null | undefined): number {
+export function stallWindowForPhaseMs(
+  phase: string | null | undefined
+): number {
   const windows = AUDIT_RUNTIME.stallWindowMsByPhase;
   return phase && Object.hasOwn(windows, phase)
     ? windows[phase as AuditLivenessPhase]
@@ -249,7 +251,7 @@ export function stallWindowForPhaseMs(phase: string | null | undefined): number 
  * window. Derived so adding a longer phase moves it.
  */
 export const MAX_STALL_WINDOW_MS = Math.max(
-  ...Object.values(AUDIT_RUNTIME.stallWindowMsByPhase),
+  ...Object.values(AUDIT_RUNTIME.stallWindowMsByPhase)
 );
 
 // ── Fix Runner ──────────────────────────────────────────────────
@@ -447,7 +449,7 @@ export const REPORT_LIMITS = {
   // publish schema rejects whole reports past this, so hitting it strands
   // every cloud/CLI publish in prod (#982: 251 rules vs old cap of 250).
   // packages/rules has a drift-guard test asserting catalog count < this.
-  maxRules: 400,
+  maxRules: 450,
   maxChecksPerRule: 500,
   maxSummaryItems: 1000,
   maxSourcePages: 5,
@@ -520,8 +522,8 @@ export const LCP_PAGE_EVIDENCE = {
  */
 export const MAX_TARGET_URLS = 1000;
 
-/** The JSON report's schema version (`meta.schemaVersion`): major.minor. 1.1 added the opt-in `pages` list (#1260); 1.2 added `meta.requestedUrl` (#1369) and `finalUrl` and `outcome` on the pages rows (#1260); 1.3 added `technologies.truncated` (#1387); 1.4 added `meta.ignored` (#1262); 1.5 added `executedRules` and, with `--include-pages`, rows with outcome `skipped` or `error` and a `reason` for URLs the crawl requested but stored no page for (#1396); 1.6 added `technologies.items[].origin` (#1406); 1.7 added `meta.resume` (#1658); 1.8 added the top-level `outcome` (#1657); 1.9 added `outcome` on `skippedChecks` and `notChecked` entries (#1661); 1.10 added `meta.storeIntegrity` (#1667); 1.11 added the top-level `render` (#1664); 1.12 added the top-level `crawlPhase` (#1639) and `details.pageEvidence` on a grouped `lcp-preload` finding (#1656); 1.13 added the top-level `lockedRules` and `cause` and `causeDetail` on `notChecked` entries (#1734); 1.14 added `meta.pageTypes` (#1744); 1.15 added `redirects` and `redirectsTotal` beside `pages` with `--include-pages` (#1762); 1.16 added `meta.targeted` on a targeted run (#1777); 1.17 added the top-level `host` with addresses, GeoIP country and connect latency (#10); 1.18 added `host.edge`, the edge provider, its matching sources and the origin, and `host.cloudRange`, a whole-cloud range match that is never an edge (#1807); 1.19 added `meta.respectRobots` and `meta.robotsBlockedPages`, whether the crawl honoured robots.txt and how many pages it kept out (#1782); 1.20 added the top-level `rules`, the status and scope of every rule (#1747); 1.21 added the top-level `cacheStats` (#1981); 1.22 added optional `observation` metadata to checks in `issues`, `infoChecks` and `notChecked` (#2302); 1.23 added the top-level `reportBody`, set when a very large crawl gets a sampled report body (squirrelscan/repo#2352); 1.24 added `meta.discovered`, the distinct URLs the crawl knew of split by sitemap and links (repo#3079). 1.25 added `meta.partialAudit` on a run narrowed by `--rule-include` or `--rule-exclude` (repo#1082). 1.26 added the top-level `cacheFreshness`, the no-cache fetch note (squirrelscan/squirrelscan#2032). 1.27 added `wcag` and `wcagLevel` on a11y issues, the top-level `wcagByLevel` and `meta.partialAudit.wcagLevel` (repo#3093). 1.28 added the top-level `javascript`, the JavaScript shipped block (repo#3397). 1.29 added the top-level `userAgentFallback`, set when the crawl ran with the honest User-Agent because the site reset browser-like clients (squirrelscan/squirrelscan#2140). */
-export const JSON_REPORT_SCHEMA_VERSION = "1.29";
+/** The JSON report's schema version (`meta.schemaVersion`): major.minor. 1.1 added the opt-in `pages` list (#1260); 1.2 added `meta.requestedUrl` (#1369) and `finalUrl` and `outcome` on the pages rows (#1260); 1.3 added `technologies.truncated` (#1387); 1.4 added `meta.ignored` (#1262); 1.5 added `executedRules` and, with `--include-pages`, rows with outcome `skipped` or `error` and a `reason` for URLs the crawl requested but stored no page for (#1396); 1.6 added `technologies.items[].origin` (#1406); 1.7 added `meta.resume` (#1658); 1.8 added the top-level `outcome` (#1657); 1.9 added `outcome` on `skippedChecks` and `notChecked` entries (#1661); 1.10 added `meta.storeIntegrity` (#1667); 1.11 added the top-level `render` (#1664); 1.12 added the top-level `crawlPhase` (#1639) and `details.pageEvidence` on a grouped `lcp-preload` finding (#1656); 1.13 added the top-level `lockedRules` and `cause` and `causeDetail` on `notChecked` entries (#1734); 1.14 added `meta.pageTypes` (#1744); 1.15 added `redirects` and `redirectsTotal` beside `pages` with `--include-pages` (#1762); 1.16 added `meta.targeted` on a targeted run (#1777); 1.17 added the top-level `host` with addresses, GeoIP country and connect latency (#10); 1.18 added `host.edge`, the edge provider, its matching sources and the origin, and `host.cloudRange`, a whole-cloud range match that is never an edge (#1807); 1.19 added `meta.respectRobots` and `meta.robotsBlockedPages`, whether the crawl honoured robots.txt and how many pages it kept out (#1782); 1.20 added the top-level `rules`, the status and scope of every rule (#1747); 1.21 added the top-level `cacheStats` (#1981); 1.22 added optional `observation` metadata to checks in `issues`, `infoChecks` and `notChecked` (#2302); 1.23 added the top-level `reportBody`, set when a very large crawl gets a sampled report body (squirrelscan/repo#2352); 1.24 added `meta.discovered`, the distinct URLs the crawl knew of split by sitemap and links (repo#3079). 1.25 added `meta.partialAudit` on a run narrowed by `--rule-include` or `--rule-exclude` (repo#1082). 1.26 added the top-level `cacheFreshness`, the no-cache fetch note (squirrelscan/squirrelscan#2032). 1.27 added `wcag` and `wcagLevel` on a11y issues, the top-level `wcagByLevel` and `meta.partialAudit.wcagLevel` (repo#3093). 1.28 added the top-level `javascript`, the JavaScript shipped block (repo#3397). 1.29 added the top-level `userAgentFallback`, set when the crawl ran with the honest User-Agent because the site reset browser-like clients (squirrelscan/squirrelscan#2140). 1.30 added `meta.coverage.requested` and `meta.coverage.findings`, the requested page set and per rule check pages held, re-checked and carried (squirrelscan/squirrelscan#2079). 1.31 added the top-level `seedTwin`, set when the seed host served a bot challenge and the crawl re-seeded from its www or apex twin (squirrelscan/squirrelscan#2257). 1.32 added `pageShare` (`share`, `label`, `crawledPages`) on every fix-once unit: `componentFixGroups`, `componentFixRollups` and `siteResourceFixGroups` (squirrelscan/repo#1885). */
+export const JSON_REPORT_SCHEMA_VERSION = "1.32";
 
 // ── LLM Report Output ──────────────────────────────────────────
 export const LLM_REPORT = {
@@ -663,10 +665,25 @@ export interface ReportCapTier {
  */
 export const REPORT_CAPS = {
   tiers: [
-    { pagesPerClass: 10, itemsPerClass: 5, sourcePagesPerItem: 1, messageChars: 500 },
-    { pagesPerClass: 3, itemsPerClass: 1, sourcePagesPerItem: 1, messageChars: 300 },
+    {
+      pagesPerClass: 10,
+      itemsPerClass: 5,
+      sourcePagesPerItem: 1,
+      messageChars: 500,
+    },
+    {
+      pagesPerClass: 3,
+      itemsPerClass: 1,
+      sourcePagesPerItem: 1,
+      messageChars: 300,
+    },
     // Counts only: no page or item samples, just the class and its true totals.
-    { pagesPerClass: 0, itemsPerClass: 0, sourcePagesPerItem: 0, messageChars: 200 },
+    {
+      pagesPerClass: 0,
+      itemsPerClass: 0,
+      sourcePagesPerItem: 0,
+      messageChars: 200,
+    },
   ] satisfies readonly ReportCapTier[],
   /**
    * Issue classes kept per rule. A rule past it keeps the classes that matter
@@ -849,8 +866,8 @@ export const SERVICE_LIMITS = {
   metadataMaxJsonLdBytes: 32_768,
   /** Max category lines accepted per editor-summary call (CLI sends the worst few). */
   editorSummaryMaxCategories: 24,
-  /** Max top issues accepted per editor-summary call (CLI pre-ranks + pre-caps). */
-  editorSummaryMaxIssues: 30,
+  /** Max flagged rules accepted per editor-summary call: every flagged rule of a real audit (about 320 rules exist), so no category is cut out of the summary. */
+  editorSummaryMaxIssues: 120,
   /** Max detected technologies sent per editor-summary call. */
   editorSummaryMaxTechnologies: 60,
   /** Max failing rule ids sent per editor-summary call (the catalog has about 320 rules). */

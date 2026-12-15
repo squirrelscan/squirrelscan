@@ -1,7 +1,14 @@
 // security/cookie-flags - Secure/HttpOnly/SameSite on Set-Cookie response headers
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
 import { platformCookie } from "./platform-cookies";
+import {
+  formatScriptHosts,
+  scriptHostDetails,
+  thirdPartyScriptHosts,
+} from "./third-party-script-hosts";
+import { isTokenKey } from "./token-storage";
 
 interface ParsedCookie {
   name: string;
@@ -39,7 +46,9 @@ function parseCookieDirective(directive: string): ParsedCookie {
 
   for (const attr of parts.slice(1)) {
     const eq = attr.indexOf("=");
-    const attrName = (eq === -1 ? attr : attr.slice(0, eq)).trim().toLowerCase();
+    const attrName = (eq === -1 ? attr : attr.slice(0, eq))
+      .trim()
+      .toLowerCase();
     const attrValue = eq === -1 ? "" : attr.slice(eq + 1).trim();
     if (attrName === "secure") secure = true;
     else if (attrName === "httponly") httpOnly = true;
@@ -49,13 +58,52 @@ function parseCookieDirective(directive: string): ParsedCookie {
   return { name, secure, httpOnly, sameSite };
 }
 
+// Session cookie names that frameworks and servers use by default.
+const SESSION_COOKIE_NAMES = new Set([
+  "phpsessid",
+  "jsessionid",
+  "asp.net_sessionid",
+  "aspsessionid",
+  "cfid",
+  "cftoken",
+  "connect.sid",
+  "sid",
+  "ssid",
+  "sessid",
+  "sessionid",
+  "session",
+  "_session",
+  "session_id",
+]);
+
+/** `laravel_session`, `_myapp_session`, `app.sid`, `__Host-session`. */
+const SESSION_SUFFIX = /(?:^|[._-])(?:session|sess|sid|sessid|sessionid)$/;
+
+/**
+ * Does the cookie name look like it holds a session or an auth token? Used only
+ * to decide which cookies without HttpOnly rate higher when third-party scripts
+ * run on the page (#2089). A default session name (`PHPSESSID`, `connect.sid`,
+ * `laravel_session`) or a credential name `security/token-storage` recognises
+ * (`auth_token`, `jwt`, `session_id`) counts. Names are compared lowercased, with
+ * a `__Host-` or `__Secure-` prefix removed.
+ */
+export function isSessionLikeCookie(name: string): boolean {
+  const lower = name.toLowerCase().replace(/^__(?:host|secure)-/, "");
+  if (!lower) return false;
+  if (SESSION_COOKIE_NAMES.has(lower)) return true;
+  if (/^aspsessionid/.test(lower)) return true;
+  if (SESSION_SUFFIX.test(lower)) return true;
+  return isTokenKey(name.replace(/^__(?:Host|Secure)-/i, ""));
+}
+
 export const cookieFlagsRule: Rule = {
   meta: {
     id: "security/cookie-flags",
     name: "Cookie Flags",
-    description: "Checks Set-Cookie response headers for Secure, HttpOnly, and SameSite attributes",
+    description:
+      "Checks Set-Cookie response headers for Secure, HttpOnly, and SameSite attributes",
     solution:
-      "Cookies set by your server should carry the flags appropriate to their purpose. Secure stops a cookie from ever being sent over plain HTTP, so it can't be intercepted on a downgraded connection. HttpOnly stops client-side JavaScript from reading it, closing off a common XSS cookie-theft path — omit it only for cookies your own frontend genuinely needs to read. SameSite=Lax or SameSite=Strict blocks the cookie from being sent on cross-site requests, mitigating CSRF; if you need SameSite=None for a legitimate cross-site use case (e.g. an embedded widget), it must be paired with Secure or browsers will reject the cookie outright.",
+      "Cookies set by your server should carry the flags appropriate to their purpose. Secure stops a cookie from ever being sent over plain HTTP, so it can't be intercepted on a downgraded connection. HttpOnly stops client-side JavaScript from reading it, closing off a common XSS cookie-theft path, omit it only for cookies your own frontend genuinely needs to read. SameSite=Lax or SameSite=Strict blocks the cookie from being sent on cross-site requests, mitigating CSRF; if you need SameSite=None for a legitimate cross-site use case (e.g. an embedded widget), it must be paired with Secure or browsers will reject the cookie outright.",
     category: "security",
     scope: "page",
     findingScope: "page",
@@ -64,6 +112,27 @@ export const cookieFlagsRule: Rule = {
     weight: 5,
     // Each check message starts with the number of cookies (#1262).
     messageCountsItems: true,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "cookie-samesite-none-insecure", outcome: "problem" },
+      { name: "cookie-secure", outcome: "problem" },
+      { name: "cookie-httponly-platform", outcome: "problem" },
+      { name: "cookie-httponly-csrf", outcome: "problem" },
+      { name: "cookie-httponly", outcome: "problem" },
+      { name: "cookie-samesite", outcome: "problem" },
+      {
+        name: "cookie-flags",
+        outcome: "clean",
+        clears: [
+          "cookie-samesite-none-insecure",
+          "cookie-secure",
+          "cookie-httponly-platform",
+          "cookie-httponly-csrf",
+          "cookie-httponly",
+          "cookie-samesite",
+        ],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -95,13 +164,13 @@ export const cookieFlagsRule: Rule = {
     // a real functional break, not just hygiene, so it's a fail regardless of
     // the other flags.
     const brokenSameSiteNone = cookies.filter(
-      (c) => c.sameSite?.toLowerCase() === "none" && !c.secure,
+      (c) => c.sameSite?.toLowerCase() === "none" && !c.secure
     );
     if (brokenSameSiteNone.length > 0) {
       checks.push({
         name: "cookie-samesite-none-insecure",
         status: "fail",
-        message: `${brokenSameSiteNone.length} cookie(s) set SameSite=None without Secure — modern browsers reject this combination`,
+        message: `${brokenSameSiteNone.length} cookie(s) set SameSite=None without Secure, modern browsers reject this combination`,
         items: brokenSameSiteNone.map((c) => ({ id: c.name })),
       });
     }
@@ -128,8 +197,12 @@ export const cookieFlagsRule: Rule = {
     const noHttpOnly = cookies.filter((c) => !c.httpOnly);
     const exempt = noHttpOnly.filter((c) => platformCookie(c.name));
     const missingHttpOnly = noHttpOnly.filter((c) => !platformCookie(c.name));
-    const platformOwned = exempt.filter((c) => platformCookie(c.name)!.kind === "platform");
-    const csrfOwned = exempt.filter((c) => platformCookie(c.name)!.kind === "csrf");
+    const platformOwned = exempt.filter(
+      (c) => platformCookie(c.name)!.kind === "platform"
+    );
+    const csrfOwned = exempt.filter(
+      (c) => platformCookie(c.name)!.kind === "csrf"
+    );
     if (platformOwned.length > 0) {
       const entries = platformOwned.map((c) => platformCookie(c.name)!);
       const platforms = [...new Set(entries.map((e) => e.platform))];
@@ -142,7 +215,9 @@ export const cookieFlagsRule: Rule = {
       });
     }
     if (csrfOwned.length > 0) {
-      const entries = [...new Set(csrfOwned.map((c) => platformCookie(c.name)!))];
+      const entries = [
+        ...new Set(csrfOwned.map((c) => platformCookie(c.name)!)),
+      ];
       checks.push({
         name: "cookie-httponly-csrf",
         status: "info",
@@ -150,12 +225,40 @@ export const cookieFlagsRule: Rule = {
         items: csrfOwned.map((c) => ({ id: c.name })),
       });
     }
-    if (missingHttpOnly.length > 0) {
+    // Any script on the page can read a cookie without HttpOnly. When the page
+    // loads scripts from other registrable domains, a session-like cookie among
+    // them fails instead of warning, and the check names those hosts (#2089).
+    // A check carries one status, so the two severities are two results under the
+    // SAME name `cookie-httponly`; each cookie keeps its own locator (its name), so
+    // the finding key is the same whichever status it has and a cookie that moves
+    // from warn to fail is one finding getting worse (#2298).
+    // With no third-party script, or no parsed document, nothing changes.
+    const scriptHosts =
+      missingHttpOnly.length > 0
+        ? thirdPartyScriptHosts(ctx.parsed?.document, ctx.page.url)
+        : [];
+    const exposed =
+      scriptHosts.length > 0
+        ? missingHttpOnly.filter((c) => isSessionLikeCookie(c.name))
+        : [];
+    const plainMissingHttpOnly = missingHttpOnly.filter(
+      (c) => !exposed.includes(c)
+    );
+    if (exposed.length > 0) {
+      checks.push({
+        name: "cookie-httponly",
+        status: "fail",
+        message: `${exposed.length} session-like cookie(s) missing the HttpOnly flag on a page that loads scripts from ${scriptHosts.length} third-party host(s): ${formatScriptHosts(scriptHosts)}. Any script on the page can read these cookies`,
+        items: exposed.map((c) => ({ id: c.name })),
+        details: scriptHostDetails(scriptHosts),
+      });
+    }
+    if (plainMissingHttpOnly.length > 0) {
       checks.push({
         name: "cookie-httponly",
         status: "warn",
-        message: `${missingHttpOnly.length} cookie(s) missing the HttpOnly flag`,
-        items: missingHttpOnly.map((c) => ({ id: c.name })),
+        message: `${plainMissingHttpOnly.length} cookie(s) missing the HttpOnly flag`,
+        items: plainMissingHttpOnly.map((c) => ({ id: c.name })),
       });
     }
 

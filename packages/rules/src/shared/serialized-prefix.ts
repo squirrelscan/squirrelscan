@@ -7,15 +7,17 @@
 // characters child by child, and can stop early or leave a script's text out.
 
 const ELEMENT_NODE = 1;
+const COMMENT_NODE = 8;
 
 export interface SerializeOptions {
   /** Stop once at least this many characters are built (the result may run past it). */
   need?: number;
   /**
-   * Text to serialise in place of an element's own text (a script's), by element. Only elements that serialise
-   * themselves (script, style, title, textarea) are looked up; they are replaced in page order.
+   * Text to serialise in place of an element's own text (a script's), by element, or of a comment's (pub#362), by
+   * comment node. Only elements that serialise themselves (script, style, title, textarea) and comments are looked
+   * up; they are replaced in page order.
    */
-  replaceText?: ReadonlyMap<Element, string>;
+  replaceText?: ReadonlyMap<Node, string>;
 }
 
 /**
@@ -33,7 +35,10 @@ export interface SerializeOptions {
  * tests/serialized-prefix.test.ts holds this to `innerHTML` and `toString()`
  * over the rule fixtures.
  */
-export function serializeChildren(parent: Node, options: SerializeOptions = {}): string {
+export function serializeChildren(
+  parent: Node,
+  options: SerializeOptions = {}
+): string {
   const need = options.need ?? Number.POSITIVE_INFINITY;
   const replaceText = options.replaceText;
   // Without a length to stop at, only the elements holding a replaced one need
@@ -41,7 +46,12 @@ export function serializeChildren(parent: Node, options: SerializeOptions = {}):
   const holders = new Set<Node>();
   if (replaceText) {
     for (const el of replaceText.keys()) {
-      for (let up = el.parentNode; up && up !== parent && !holders.has(up); up = up.parentNode) holders.add(up);
+      for (
+        let up = el.parentNode;
+        up && up !== parent && !holders.has(up);
+        up = up.parentNode
+      )
+        holders.add(up);
     }
   }
   const bounded = need !== Number.POSITIVE_INFINITY;
@@ -75,9 +85,17 @@ export function serializeChildren(parent: Node, options: SerializeOptions = {}):
           if (text !== undefined) {
             // Exactly how the element serialises itself: its childless copy
             // with the text put in at the first `><`.
-            push(String(element.cloneNode(false)).replace("><", () => `>${text}<`));
+            push(
+              String(element.cloneNode(false)).replace("><", () => `>${text}<`)
+            );
             continue;
           }
+        }
+      } else if (replaceText && child.nodeType === COMMENT_NODE) {
+        const text = replaceText.get(child);
+        if (text !== undefined) {
+          push(`<!--${text}-->`);
+          continue;
         }
       }
       push(String(child));

@@ -1,6 +1,7 @@
 // a11y/form-field-multiple-labels - Inputs don't have multiple labels
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 /** Labelable elements, as HTML defines them (a label's first one is its control). */
@@ -21,6 +22,15 @@ export const formFieldMultipleLabelsRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "form-field-multiple-labels", outcome: "problem" },
+      {
+        name: "form-field-multiple-labels",
+        outcome: "clean",
+        clears: ["form-field-multiple-labels"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -57,7 +67,11 @@ export const formFieldMultipleLabelsRule: Rule = {
       // (a `for` naming another id sends the label there) and the control is its
       // first labelable descendant (HTML's labeled control rule).
       const wrapper = input.closest("label");
-      if (wrapper && !wrapper.hasAttribute("for") && wrapper.querySelector(LABELABLE) === input) {
+      if (
+        wrapper &&
+        !wrapper.hasAttribute("for") &&
+        wrapper.querySelector(LABELABLE) === input
+      ) {
         labels.add(wrapper);
       }
 

@@ -1,6 +1,7 @@
 // ax/content-without-js - flag main content that only exists after JS (invisible to raw-HTML agents)
 
 import type { RenderResultItem } from "@squirrelscan/core-contracts";
+
 import { extractContent, parseDocument } from "@squirrelscan/parser";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
@@ -19,15 +20,25 @@ export const contentWithoutJsRule: Rule = {
     id: "ax/content-without-js",
     name: "Content Without JavaScript",
     description:
-      "Flags significant main content that only appears in the JS-rendered DOM — invisible to agents that read raw HTML",
+      "Flags significant main content that only appears in the JS-rendered DOM, invisible to agents that read raw HTML",
     solution:
-      "Many AI agents and crawlers read your raw HTML without executing JavaScript, so content injected client-side is invisible to them. Server-render or pre-render your primary content (SSR/SSG), or ship it in the initial HTML, so it's present before JS runs. This is a recommendation, not a penalty — interactive enhancements can stay client-side; only the core content an agent needs to understand the page should be in the raw HTML.",
+      "Many AI agents and crawlers read your raw HTML without executing JavaScript, so content injected client-side is invisible to them. Server-render or pre-render your primary content (SSR/SSG), or ship it in the initial HTML, so it's present before JS runs. This is a recommendation, not a penalty, interactive enhancements can stay client-side; only the core content an agent needs to understand the page should be in the raw HTML.",
     category: "ax",
     scope: "page",
     findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "content-without-js", outcome: "problem" },
+      {
+        name: "content-without-js",
+        outcome: "clean",
+        clears: ["content-without-js"],
+      },
+      { name: "content-without-js", outcome: "skipped" },
+    ],
     // On a soft-404, raw and rendered are both the error shell — the raw-vs-JS
     // content diff is meaningless, so skip (#1174).
     skipOnSoft404: true,
@@ -50,13 +61,17 @@ export const contentWithoutJsRule: Rule = {
         status: "skipped",
         message: "Raw-vs-rendered content comparison skipped",
         skipReason:
-          "The crawl browser-rendered this page, so its raw and rendered HTML are identical — run a raw (non-rendered) audit to assess JS-gated content",
+          "The crawl browser-rendered this page, so its raw and rendered HTML are identical, run a raw (non-rendered) audit to assess JS-gated content",
       });
       return { checks };
     }
 
     // Render is a cloud service — absent on CLI-only / non-rendered audits.
-    const envelope = readCloudResult<RenderResultItem>(ctx.cloudResults, "render", ctx.page.url);
+    const envelope = readCloudResult<RenderResultItem>(
+      ctx.cloudResults,
+      "render",
+      ctx.page.url
+    );
     if (!envelope || envelope.status === "skipped") {
       const reason = envelope?.skipReason ?? "not-prefetched";
       checks.push({
@@ -82,10 +97,14 @@ export const contentWithoutJsRule: Rule = {
 
     // Same extraction pipeline as ctx.parsed.content, so raw vs rendered compare like-for-like.
     const rawWords = ctx.parsed.content.wordCount;
-    const renderedWords = extractContent(parseDocument(renderedHtml), renderedHtml).wordCount;
+    const renderedWords = extractContent(
+      parseDocument(renderedHtml),
+      renderedHtml
+    ).wordCount;
     const jsOnlyWords = Math.max(0, renderedWords - rawWords);
     // Clamp coverage to [0,1]: raw can exceed rendered (e.g. noscript stripped on render).
-    const rawCoverage = renderedWords > 0 ? Math.min(1, rawWords / renderedWords) : 1;
+    const rawCoverage =
+      renderedWords > 0 ? Math.min(1, rawWords / renderedWords) : 1;
     const jsOnlyPct = Math.round((1 - rawCoverage) * 100);
     const details = { rawWords, renderedWords, jsOnlyWords, jsOnlyPct };
 
@@ -98,7 +117,7 @@ export const contentWithoutJsRule: Rule = {
       checks.push({
         name: "content-without-js",
         status: "info",
-        message: `~${jsOnlyPct}% of this page's content (${jsOnlyWords} words) appears only after JavaScript runs — agents that read raw HTML won't see it`,
+        message: `~${jsOnlyPct}% of this page's content (${jsOnlyWords} words) appears only after JavaScript runs, agents that read raw HTML won't see it`,
         value: renderedWords,
         details,
       });

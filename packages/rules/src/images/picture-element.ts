@@ -1,9 +1,9 @@
 // images/picture-element - Validates <picture> elements have required <img> fallback
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
-import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const pictureElementRule: Rule = {
   meta: {
@@ -30,6 +30,16 @@ The <img> provides fallback for:
     verdictScope: "page",
     severity: "error",
     weight: 6,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "picture-element", outcome: "problem" },
+      {
+        name: "picture-element",
+        outcome: "clean",
+        clears: ["picture-element"],
+      },
+      { name: "picture-element", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -37,7 +47,10 @@ The <img> provides fallback for:
     const checks: CheckResult[] = [];
     if (!document) return { checks: [] };
 
-    const pictureElements = querySelectorAllOutsideNoscript(document, "picture");
+    const pictureElements = querySelectorAllOutsideNoscript(
+      document,
+      "picture"
+    );
 
     if (pictureElements.length === 0) {
       checks.push({

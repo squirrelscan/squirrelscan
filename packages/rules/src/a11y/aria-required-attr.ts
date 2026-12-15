@@ -1,6 +1,7 @@
 // a11y/aria-required-attr - Required ARIA attributes present
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { requiredAttributesByRole } from "./aria-data";
@@ -20,6 +21,15 @@ export const ariaRequiredAttrRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-required-attr", outcome: "problem" },
+      {
+        name: "aria-required-attr",
+        outcome: "clean",
+        clears: ["aria-required-attr"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

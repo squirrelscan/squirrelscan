@@ -1,8 +1,13 @@
 // schema/website-search - WebSite with SearchAction schema
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+import {
+  flattenJsonLdNodes,
+  indexJsonLdIds,
+  resolveJsonLdRef,
+} from "@squirrelscan/utils";
 
-import { flattenJsonLdNodes, indexJsonLdIds, resolveJsonLdRef } from "@squirrelscan/utils";
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const websiteSearchSchemaRule: Rule = {
   meta: {
@@ -17,6 +22,19 @@ export const websiteSearchSchemaRule: Rule = {
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "website-schema", outcome: "problem" },
+      { name: "website-search", outcome: "problem" },
+      { name: "search-action", outcome: "problem" },
+      { name: "website-schema", outcome: "clean", clears: ["website-schema"] },
+      {
+        name: "search-action",
+        outcome: "clean",
+        clears: ["website-search", "search-action"],
+      },
+      { name: "website-schema", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -63,6 +81,16 @@ export const websiteSearchSchemaRule: Rule = {
           message: "No WebSite schema on homepage",
           value: "Consider adding for sitelinks searchbox",
         });
+      } else {
+        // #2350: off the home page a missing WebSite schema is expected. Say the rule ran with a neutral
+        // not-applicable row instead of nothing.
+        checks.push({
+          name: "website-schema",
+          status: "skipped",
+          skipReason: CHECK_NOT_APPLICABLE_SKIP_REASON,
+          details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON },
+          message: "No WebSite schema in scope on this page",
+        });
       }
       return { checks };
     }
@@ -88,9 +116,14 @@ export const websiteSearchSchemaRule: Rule = {
     // pub#869: an action written as a node reference (`{"@id": …}`) is read
     // from the node it names; a dangling one is judged as written.
     const ids = indexJsonLdIds(pageNodes, ctx.page.url);
-    const actions = (Array.isArray(potentialAction) ? potentialAction : [potentialAction])
+    const actions = (
+      Array.isArray(potentialAction) ? potentialAction : [potentialAction]
+    )
       .map((a: unknown) => resolveJsonLdRef(a, ids, ctx.page.url))
-      .filter((a): a is Record<string, unknown> => !!a && typeof a === "object" && !Array.isArray(a));
+      .filter(
+        (a): a is Record<string, unknown> =>
+          !!a && typeof a === "object" && !Array.isArray(a)
+      );
     const searchAction = actions.find((a) => a["@type"] === "SearchAction");
 
     if (!searchAction) {

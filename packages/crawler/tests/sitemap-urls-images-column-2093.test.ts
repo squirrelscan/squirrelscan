@@ -70,7 +70,7 @@ describe("sitemap_urls image entries round trip (pub#2093)", () => {
     await run(store.close());
   });
 
-  test("a pre-v49 row migrates and reads back with no image entries rather than throwing", async () => {
+  test("a pre-v50 row migrates and reads back with no image entries rather than throwing", async () => {
     const path = tmpDbPath();
     const old = new Database(path);
     old.exec(`

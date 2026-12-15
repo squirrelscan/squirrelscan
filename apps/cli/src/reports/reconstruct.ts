@@ -294,6 +294,10 @@ export interface SmartMergeOverride {
     pagesWithStaleCarry?: number;
     /** What became of the known pages with open findings (#1759). */
     seedVerification?: import("@squirrelscan/core-contracts/seed-verification").SeedVerification;
+    /** The page set the caller asked this run to check, and how much of it was re-observed (#2079). */
+    requested?: import("@squirrelscan/core-contracts/finding-coverage").RequestedPages;
+    /** Per rule check: pages held with an open finding vs pages re-checked and carried (#2079). */
+    findings?: import("@squirrelscan/core-contracts/finding-coverage").FindingCoverage;
   };
   carriedLastSeen: Map<string, number>;
 }
@@ -703,6 +707,9 @@ export function reconstructReport(
               scope: rule.meta.scope,
               severity: rule.meta.severity,
               weight: rule.meta.weight,
+              ...(rule.meta.findingScope !== undefined
+                ? { findingScope: rule.meta.findingScope }
+                : {}),
             },
             checks,
           }
@@ -1370,6 +1377,8 @@ export function reconstructReport(
       ...(crawl.stats?.wafBlocked && crawl.stats.wafBlocked.total > 0
         ? { wafBlocked: crawl.stats.wafBlocked }
         : {}),
+      // The seed host was challenged and the audit ran on its www/apex twin (#2257).
+      ...(crawl.stats?.seedTwin ? { seedTwin: crawl.stats.seedTwin } : {}),
       // Refusal-shaped pages with no provider marker (#1258): audited, but flagged.
       ...(crawl.stats?.wafSuspect && crawl.stats.wafSuspect.total > 0
         ? { wafSuspect: crawl.stats.wafSuspect }

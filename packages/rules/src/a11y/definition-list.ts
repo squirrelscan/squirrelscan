@@ -1,8 +1,9 @@
 // a11y/definition-list - Definition lists are properly structured
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 import { CLASS_SPLIT } from "@squirrelscan/parser/dom";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const definitionListRule: Rule = {
   meta: {
@@ -18,6 +19,15 @@ export const definitionListRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "definition-list", outcome: "problem" },
+      {
+        name: "definition-list",
+        outcome: "clean",
+        clears: ["definition-list"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

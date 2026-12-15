@@ -1,6 +1,7 @@
 // a11y/aria-allowed-attr - Check for allowed ARIA attributes on elements
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { globalAriaAttributes, validAriaAttributes } from "./aria-data";
@@ -36,6 +37,15 @@ export const ariaAllowedAttrRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-allowed-attr", outcome: "problem" },
+      {
+        name: "aria-allowed-attr",
+        outcome: "clean",
+        clears: ["aria-allowed-attr"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

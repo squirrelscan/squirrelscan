@@ -8,13 +8,25 @@ export const headingHierarchyRule: Rule = {
     name: "Heading Hierarchy",
     description: "Validates heading structure and hierarchy",
     solution:
-      "Proper heading structure (H1 → H2 → H3) helps users and search engines understand your content organization. Skipping levels (H1 → H3) creates confusion. Use headings in sequential order without skipping levels. Each section should use the next heading level down. Think of headings as an outline—they should make sense when read alone. Avoid empty headings or using headings purely for styling.",
+      "Proper heading structure (H1 → H2 → H3) helps users and search engines understand your content organization. Skipping levels (H1 → H3) creates confusion. Use headings in sequential order without skipping levels. Each section should use the next heading level down. Think of headings as an outline,they should make sense when read alone. Avoid empty headings or using headings purely for styling.",
     category: "content",
     scope: "page",
     findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "heading-hierarchy", outcome: "problem" },
+      { name: "empty-headings", outcome: "problem" },
+      { name: "long-headings", outcome: "problem" },
+      { name: "duplicate-headings", outcome: "problem" },
+      {
+        name: "heading-hierarchy",
+        outcome: "clean",
+        clears: ["heading-hierarchy"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

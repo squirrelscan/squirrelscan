@@ -1,7 +1,8 @@
 // content/mime-type - Validates Content-Type header matches file extension
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // Expected MIME types by extension
 const MIME_TYPE_MAP: Record<string, string[]> = {
@@ -53,6 +54,12 @@ export const mimeTypeRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "mime-type", outcome: "problem" },
+      { name: "mime-type", outcome: "clean", clears: ["mime-type"] },
+      { name: "mime-type", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

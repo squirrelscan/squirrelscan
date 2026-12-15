@@ -1,20 +1,5 @@
 // Rule interface definitions for SquirrelScan linter-style architecture
 
-import type { Document } from "linkedom";
-
-import { z } from "zod";
-
-import type { PageType, Soft404Confirmation, Soft404Signal } from "@squirrelscan/parser";
-import type { AuthorInfo, SchemaCollection } from "@squirrelscan/parser";
-// Import and re-export RuleCategory from categories.ts (single source of truth)
-import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
-
-import type { RuleCategory } from "./categories";
-import type { CollectedSiteSignals } from "./collected-signals";
-import type { EndpointSurface } from "./endpoint-surface";
-import type { ProbeBudget } from "./probe-budget";
-import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
-import type { CloudResultStore, RuleCloudSpec } from "./cloud";
 import type {
   BusinessCategory,
   CheckItem,
@@ -42,6 +27,7 @@ import type {
   AuditFailureDetail,
   RedirectChain,
   RefusedFetch,
+  RenderRuntimeDiagnostics,
   RobotsTxtData,
   ResourceSizeData,
   SchemaData,
@@ -53,6 +39,26 @@ import type {
   SitemapUrlStatusData,
   TwitterData,
 } from "@squirrelscan/core-contracts";
+// Import and re-export RuleCategory from categories.ts (single source of truth)
+import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
+import type {
+  PageType,
+  Soft404Confirmation,
+  Soft404Signal,
+} from "@squirrelscan/parser";
+import type { AuthorInfo, SchemaCollection } from "@squirrelscan/parser";
+import type { EgressPolicy } from "@squirrelscan/utils/public-egress";
+import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
+import type { Document } from "linkedom";
+
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
+import { z } from "zod";
+
+import type { RuleCategory } from "./categories";
+import type { CloudResultStore, RuleCloudSpec } from "./cloud";
+import type { CollectedSiteSignals } from "./collected-signals";
+import type { EndpointSurface } from "./endpoint-surface";
+import type { ProbeBudget } from "./probe-budget";
 export type { RuleCategory };
 export type { PageType };
 
@@ -251,7 +257,18 @@ export interface RuleMeta {
    * checks. Shown on the rule's docs page; `--wcag-level` leaves such a rule out.
    */
   wcagNone?: string;
+  /**
+   * Success criteria a `wcagNone` rule is related to without testing them, for readers. The docs page lists them
+   * as "Related:" links, never as tested criteria; `--wcag-level` ignores them. Only valid beside `wcagNone`.
+   */
+  wcagRelated?: WcagCriterion[];
   scope: RuleScope;
+  /**
+   * A site-scope rule whose verdict depends only on the pages the run fetched (#2096): on a targeted run with a
+   * comparison set it runs over the targets plus that set. `"listed-pages"` is the only bound; a site rule
+   * without it judges the whole site (or a probe the targeted run never sends) and skips with `targeted-run`.
+   */
+  comparisonSet?: "listed-pages";
   severity: RuleSeverity;
   weight: number; // scoring weight (1-10)
   // Zod schema for rule options - self-describing with defaults
@@ -371,7 +388,9 @@ export interface RuleMeta {
 }
 
 /** Whether findings of this rule may be collapsed across pages on their locator (repo#1885). */
-export function mayCollapseAcrossPages(meta: Pick<RuleMeta, "findingScope">): boolean {
+export function mayCollapseAcrossPages(
+  meta: Pick<RuleMeta, "findingScope">
+): boolean {
   return meta.findingScope === "resource";
 }
 
@@ -389,7 +408,7 @@ export function mayFanOutAcrossTemplate(meta: RuleMeta): boolean {
 
 // Generate docs URL for a rule
 export function getDocsUrl(ruleId: string): string {
-  return `https://docs.squirrelscan.com/rules/${ruleId}`;
+  return `https://docs.squirrelscan.com/rules/${ruleDocsPath(ruleId)}`;
 }
 
 // Page data provided to rules
@@ -412,6 +431,12 @@ export interface PageData {
    * treat as raw HTML (rule runs as today).
    */
   rendered?: boolean;
+  /**
+   * What the browser recorded while this page rendered during the crawl (page errors, failed requests,
+   * CSP violations), held in memory from the crawl (#425). Absent on a raw page, on a renderer that does
+   * not record it, and on a re-analysis of a stored crawl: rules read absence as "not recorded".
+   */
+  renderRuntime?: RenderRuntimeDiagnostics;
 }
 
 // Parsed page content - extracted by core modules
@@ -576,6 +601,27 @@ export interface StylesheetContentData {
   content?: string;
 }
 
+/** A body security/leaked-secrets reads beyond the pages and their scripts (#362). */
+export type SecretSourceKind = "source-map" | "config-endpoint";
+
+/**
+ * One same-origin source map or config endpoint a fetched script referenced, as the asset phase requested it for
+ * security/leaked-secrets (#362). `content` is the decoded body, null when it was not read (refused, failed, over
+ * the script size cap, budget spent). In-process only: never published, so the rule emits masked findings, not the body.
+ */
+export interface SecretSourceData {
+  kind: SecretSourceKind;
+  url: string;
+  /** The script that referenced it. */
+  referencedBy: string;
+  /** Pages that load a script referencing it. */
+  sourcePages: string[];
+  status: number | null;
+  error: string | null;
+  contentType: string | null;
+  content: string | null;
+}
+
 /** What a stylesheet says about the colour behind the page: only its `html`, `body` and `:root` rules are read (#1756). */
 export type StylesheetBackground =
   | { kind: "none" }
@@ -613,6 +659,12 @@ export interface StylesheetMotionData {
   hasSmoothScroll: boolean;
   /** Selectors of the rules setting `scroll-behavior: smooth` (capped like `infiniteAnimationSelectors`); counted only when one matches the page. */
   smoothScrollSelectors: string[];
+  /** Selectors of the rules inside a `prefers-reduced-motion: reduce` block that set animation, transition or scroll-behavior: the motion that block covers (a motion rule with the same selector is handled). */
+  reducedMotionSelectors?: string[];
+  /** The same selectors with their case kept, for matching against page elements (class and attribute values are case-sensitive). */
+  reducedMotionMatchers?: string[];
+  /** A `reduce` block resets motion globally (`*`, `html`, `body`, `:root`): handles the whole page. */
+  reducedMotionGlobal?: boolean;
 }
 
 export interface SiteData {
@@ -694,6 +746,14 @@ export interface SiteData {
    */
   externalLinks?: ExternalLinkCheckData[];
   /**
+   * True when this audit may request hosts other than the audited site. The
+   * engine sets it in both passes, and it is false on `--offline`, on targeted
+   * runs and with `[external_links] enabled = false`. Absent reads as false. A
+   * rule that probes or follows another host reads this, never whether
+   * `externalLinks` is defined (that field is filled late by the link check).
+   */
+  mayRequestOtherHosts?: boolean;
+  /**
    * True when the crawl did not follow links (Quick level, sitemap scope), so
    * internal link targets outside the seed and the sitemaps were never fetched
    * (repo#2729). Undefined reads as "links were followed".
@@ -714,6 +774,11 @@ export interface SiteData {
    */
   targetedRun?: boolean;
   /**
+   * True on a targeted run that also fetched a comparison set (`--compare-url`, #2096). A site-scope rule that
+   * declares `comparisonSet: "listed-pages"` then runs over the pages fetched (targets plus comparison set).
+   */
+  comparisonRun?: boolean;
+  /**
    * External link checking this audit (repo#2729): distinct external links
    * found, how many were checked, and the per-audit limit. Undefined when the
    * check did not run, or for callers that do not record it. `notRequested`:
@@ -725,12 +790,20 @@ export interface SiteData {
     checked: number;
     cap: number;
     notRequested?: number;
-    notRequestedLinks?: Array<{ href: string; sourcePages: string[]; pageCount?: number }>;
+    notRequestedLinks?: Array<{
+      href: string;
+      sourcePages: string[];
+      pageCount?: number;
+    }>;
     /** pub#770: links never requested because the egress policy refuses their address. */
     refused?: number;
     /** Of those, the ones refused on the URL alone, before any were selected under the limit. */
     refusedByUrl?: number;
-    refusedLinks?: Array<{ href: string; sourcePages: string[]; pageCount?: number }>;
+    refusedLinks?: Array<{
+      href: string;
+      sourcePages: string[];
+      pageCount?: number;
+    }>;
     /** repo#2613: of the `checked` links, the ones the check ran out of time on. */
     outOfTime?: number;
   };
@@ -790,6 +863,12 @@ export interface SiteData {
   stylesheetMotion?: StylesheetMotionData[];
   /** Same-site stylesheet bodies, in-process only (repo#1374). Absent when the asset phase did not fetch them. */
   stylesheets?: StylesheetContentData[];
+  /**
+   * Same-origin source maps and config endpoints the fetched scripts reference, requested for
+   * security/leaked-secrets (#362), at most SECRET_SOURCE_FETCH_LIMITS.MAX_FETCHES per audit. In-process only.
+   * Absent when the asset phase did not run or the rule is off.
+   */
+  secretSources?: SecretSourceData[];
   /**
    * Referenced URLs the asset fetch caps (`maxScripts`, `maxResources`) left
    * unfetched, per kind (#703). Absent or zero means nothing was dropped.
@@ -906,6 +985,14 @@ export interface RuleContext {
   // CLI). Shared packages never open a socket themselves; undefined (cloud, an
   // embedder, tests) means the rule reports "not checked". Site rules only.
   tlsProbe?: TlsProbeFn;
+
+  // Where a probe to the audited site's own hosts connects, when the runtime
+  // pins them (#2315, the CLI with own-host pinning on): the name is resolved,
+  // a link-local or metadata answer is refused, and the request connects to the
+  // address that was checked (send through `egressGuardedSend`). Undefined
+  // (pinning off, an environment proxy, cloud, tests) means send by name as
+  // before. Site rules only.
+  ownHostEgress?: EgressPolicy;
 
   // A hosted (cloud) audit. Wording only: a check that was not made says so
   // without advice about networks, proxies or --offline (#3922). Site rules only.

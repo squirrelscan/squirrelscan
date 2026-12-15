@@ -1,11 +1,16 @@
 // a11y/aria-input-field-name - Input fields have accessible names
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
+import {
+  elementsWithAttribute,
+  labelsFor,
+  type AttrReadable,
+} from "../shared/attribute-lookup";
 import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 import { inputRoles } from "./aria-data";
-import { elementsWithAttribute, labelsFor, type AttrReadable } from "../shared/attribute-lookup";
 
 function getAccessibleName(el: AttrReadable, doc: Document): string | null {
   // Check aria-label
@@ -64,6 +69,16 @@ export const ariaInputFieldNameRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-input-field-name", outcome: "problem" },
+      { name: "aria-input-field-name-unconfirmed", outcome: "problem" },
+      {
+        name: "aria-input-field-name",
+        outcome: "clean",
+        clears: ["aria-input-field-name", "aria-input-field-name-unconfirmed"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

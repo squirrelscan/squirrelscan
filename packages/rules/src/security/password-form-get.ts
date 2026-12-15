@@ -2,8 +2,11 @@
 
 import type { CheckItem } from "@squirrelscan/core-contracts";
 
-import { formSelector } from "../shared/form-fields";
+import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import { formSelector } from "../shared/form-fields";
 
 type Method = "get" | "post" | "dialog";
 
@@ -19,17 +22,18 @@ export function methodOf(raw: string | null): Method {
 }
 
 /** The controls that submit a form: a button of type submit (the default), or an input submit/image. */
-function isSubmitControl(el: Element): boolean {
+export function isSubmitControl(el: Element): boolean {
   if (el.hasAttribute("disabled")) return false;
   const tag = el.tagName.toLowerCase();
   const type = (el.getAttribute("type") ?? "").trim().toLowerCase();
-  if (tag === "button") return type !== "button" && type !== "reset" && type !== "menu";
+  if (tag === "button")
+    return type !== "button" && type !== "reset" && type !== "menu";
   if (tag === "input") return type === "submit" || type === "image";
   return false;
 }
 
 /** A control belongs to its `form` attribute's form, else to its nearest form ancestor. */
-function belongsTo(el: Element, form: Element): boolean {
+export function belongsTo(el: Element, form: Element): boolean {
   const owner = el.getAttribute("form");
   if (owner !== null) {
     const id = form.getAttribute("id");
@@ -62,7 +66,7 @@ export function submissions(form: Element, controls: Element[]): Submission[] {
   return submitters.map((el) =>
     el.hasAttribute("formmethod")
       ? { method: methodOf(el.getAttribute("formmethod")), explicit: true }
-      : formMethod,
+      : formMethod
   );
 }
 
@@ -77,13 +81,16 @@ export function submitMethods(form: Element, controls: Element[]): Method[] {
  * addEventListener are not visible in markup, so those forms are assessed on
  * their attributes.
  */
-function scriptSubmits(form: Element, controls: Element[]): boolean {
+export function scriptSubmits(form: Element, controls: Element[]): boolean {
   if (!hasNoUsableAction(form)) return false;
-  return form.hasAttribute("onsubmit") || controls.some((el) => el.hasAttribute("onclick"));
+  return (
+    form.hasAttribute("onsubmit") ||
+    controls.some((el) => el.hasAttribute("onclick"))
+  );
 }
 
 /** No `action`, an empty one, or a `javascript:` one (what React puts there for a form action function). */
-function hasNoUsableAction(form: Element): boolean {
+export function hasNoUsableAction(form: Element): boolean {
   const action = (form.getAttribute("action") ?? "").trim();
   return action === "" || /^javascript:/i.test(action);
 }
@@ -107,7 +114,7 @@ export function describeAction(form: Element): string {
  * the shared snippet helper prints every attribute whole, and the action is the one that can carry a
  * token. Same cap and whitespace handling as that helper.
  */
-function safeFormSnippet(form: Element, max: number): string {
+export function safeFormSnippet(form: Element, max: number): string {
   let out = "<form";
   for (const attr of form.attributes) {
     const value =
@@ -122,7 +129,7 @@ function safeFormSnippet(form: Element, max: number): string {
 }
 
 /** The form's selector, with an `action`-based one carrying the bare action, never its query or credentials. */
-function safeFormSelector(form: Element, index: number): string {
+export function safeFormSelector(form: Element, index: number): string {
   const selector = formSelector(form, index);
   const action = form.getAttribute("action");
   return action && selector === `form[action="${action}"]`
@@ -143,6 +150,22 @@ export const passwordFormGetRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 8,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "password-form-get", outcome: "problem" },
+      { name: "password-form-get-undetermined", outcome: "problem" },
+      { name: "password-form-get-no-method", outcome: "problem" },
+      {
+        name: "password-form-get",
+        outcome: "clean",
+        clears: [
+          "password-form-get",
+          "password-form-get-undetermined",
+          "password-form-get-no-method",
+        ],
+      },
+      { name: "password-form-get", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -162,7 +185,7 @@ export const passwordFormGetRule: Rule = {
         (el) =>
           el.tagName.toLowerCase() === "input" &&
           (el.getAttribute("type") ?? "").trim().toLowerCase() === "password" &&
-          !el.hasAttribute("disabled"),
+          !el.hasAttribute("disabled")
       );
       if (!hasPassword) return;
       assessed++;
@@ -184,8 +207,8 @@ export const passwordFormGetRule: Rule = {
         undetermined.push(
           item(
             `${position} (${action}) has a password field and no action, and a script may submit it: not determined`,
-            "script-submit",
-          ),
+            "script-submit"
+          )
         );
         return;
       }
@@ -197,16 +220,16 @@ export const passwordFormGetRule: Rule = {
         noMethod.push(
           item(
             `${position} (${action}) has a password field and no method: it falls back to GET, putting the password in the URL, if its script has not loaded or fails; method="post" removes the risk`,
-            "no-method",
-          ),
+            "no-method"
+          )
         );
         return;
       }
       failing.push(
         item(
           `${position} (${action}) sends its password field by GET, in the URL`,
-          "get-method",
-        ),
+          "get-method"
+        )
       );
     });
 
@@ -249,6 +272,15 @@ export const passwordFormGetRule: Rule = {
         status: "pass",
         message: "Every form with a password field submits by POST",
         details: { formsChecked: forms.length, passwordForms: assessed },
+      });
+    }
+    if (checks.length === 0) {
+      checks.push({
+        name: "password-form-get",
+        status: "skipped",
+        skipReason: CHECK_NOT_APPLICABLE_SKIP_REASON,
+        details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON },
+        message: "No form with a password field in scope on this page",
       });
     }
     return { checks };

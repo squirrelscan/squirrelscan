@@ -1,10 +1,14 @@
 // schema/product - Product schema validation
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { flattenJsonLdNodes } from "@squirrelscan/utils";
 
-import { fieldEvidenceCheck, readProductEvidence, type ProductField } from "./product-evidence";
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import {
+  fieldEvidenceCheck,
+  readProductEvidence,
+  type ProductField,
+} from "./product-evidence";
 
 const REQUIRED_PROPS: ProductField[] = ["name", "image"];
 
@@ -21,6 +25,30 @@ export const productSchemaRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "product-schema", outcome: "problem" },
+      { name: "product-required", outcome: "problem" },
+      { name: "product-offers", outcome: "problem" },
+      { name: "product-offer-details", outcome: "problem" },
+      { name: "product-reviews", outcome: "problem" },
+      { name: "product-field-evidence", outcome: "problem" },
+      {
+        name: "product-required",
+        outcome: "clean",
+        clears: [
+          "product-schema",
+          "product-required",
+          "product-offers",
+          "product-offer-details",
+        ],
+      },
+      {
+        name: "product-reviews",
+        outcome: "clean",
+        clears: ["product-reviews"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -49,7 +77,8 @@ export const productSchemaRule: Rule = {
         if (
           type === "Product" ||
           type === "ProductGroup" ||
-          (Array.isArray(type) && (type.includes("Product") || type.includes("ProductGroup")))
+          (Array.isArray(type) &&
+            (type.includes("Product") || type.includes("ProductGroup")))
         ) {
           productSchema = schema;
           break;
@@ -68,12 +97,17 @@ export const productSchemaRule: Rule = {
       return { checks };
     }
 
-    const statusOf = (field: ProductField) => evidence.fields.find((f) => f.field === field)?.status;
+    const statusOf = (field: ProductField) =>
+      evidence.fields.find((f) => f.field === field)?.status;
 
     // Required properties. Only a field proven absent from a complete read
     // warns; an unchecked one (truncated read, rendered-only shell) does not.
-    const missing = REQUIRED_PROPS.filter((prop) => statusOf(prop) === "absent");
-    const unchecked = REQUIRED_PROPS.filter((prop) => statusOf(prop) === "unknown");
+    const missing = REQUIRED_PROPS.filter(
+      (prop) => statusOf(prop) === "absent"
+    );
+    const unchecked = REQUIRED_PROPS.filter(
+      (prop) => statusOf(prop) === "unknown"
+    );
 
     if (missing.length > 0) {
       checks.push({
@@ -109,7 +143,10 @@ export const productSchemaRule: Rule = {
           value: "Add Offer with price and availability",
         });
       }
-    } else if (statusOf("price") === "absent" || statusOf("availability") === "absent") {
+    } else if (
+      statusOf("price") === "absent" ||
+      statusOf("availability") === "absent"
+    ) {
       checks.push({
         name: "product-offer-details",
         status: "warn",
@@ -127,6 +164,15 @@ export const productSchemaRule: Rule = {
         name: "product-reviews",
         status: "pass",
         message: "Product has review/rating data",
+      });
+    } else if (productSchema) {
+      // Only the JSON-LD node is read for reviews, so a microdata, RDFa or
+      // rendered-only Product is not proven to lack one.
+      checks.push({
+        name: "product-reviews",
+        status: "info",
+        message: "Product schema has no review or aggregateRating",
+        value: "Add review or aggregateRating for review rich results",
       });
     }
 

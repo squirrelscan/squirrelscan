@@ -1,6 +1,7 @@
 ---
-title: "security.txt: how to publish a vulnerability disclosure contact"
-description: "Without a security.txt a researcher who finds a bug has no published route to report it. squirrel checks /.well-known/security.txt against RFC 9116 and flags catch-all HTML pages."
+title: "security.txt: publish a vulnerability disclosure contact"
+sidebarTitle: "security.txt: how to publish a vulnerability disclosure contact"
+description: "Without a security.txt a researcher who finds a bug has no published route to report it. squirrel checks /.well-known/security.txt against RFC 9116."
 ---
 
 ## What security.txt is
@@ -75,13 +76,32 @@ enable = ["security/security-txt"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `security-txt` | Problem |  |
+| `security-txt-contact` | Problem |  |
+| `security-txt-expires` | Problem |  |
+| `security-txt-expires-duplicate` | Problem |  |
+| `security-txt-signed` | Problem |  |
+| `security-txt-location` | Problem |  |
+| `security-txt` | Clean | `security-txt`, `security-txt-contact`, `security-txt-expires`, `security-txt-expires-duplicate` |
+| `security-txt` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [security/version-disclosure](/rules/security/version-disclosure): the other passive check on what the server tells a scanner.
 - [security/hsts](/rules/security/hsts): the transport header that protects the same site.
 - [security/csp](/rules/security/csp): the policy that limits what an attacker can run once a bug is found.
 
-Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Security findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

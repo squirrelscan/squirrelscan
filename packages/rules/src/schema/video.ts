@@ -1,8 +1,8 @@
 // schema/video - VideoObject schema validation
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { flattenJsonLdNodes } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 const REQUIRED_PROPS = ["name", "description", "thumbnailUrl", "uploadDate"];
 const RECOMMENDED_PROPS = ["duration", "contentUrl", "embedUrl"];
@@ -20,6 +20,23 @@ export const videoSchemaRule: Rule = {
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "video-schema", outcome: "problem" },
+      { name: "video-required", outcome: "problem" },
+      { name: "video-recommended", outcome: "problem" },
+      { name: "video-duration", outcome: "problem" },
+      {
+        name: "video-required",
+        outcome: "clean",
+        clears: [
+          "video-schema",
+          "video-required",
+          "video-recommended",
+          "video-duration",
+        ],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

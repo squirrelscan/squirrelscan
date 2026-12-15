@@ -17,11 +17,10 @@
 // to ask someone to look and not enough to zero a category or to tell them
 // their site is compromised.
 
+import { getPathname } from "@squirrelscan/utils";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
-import { getPathname } from "@squirrelscan/utils";
 
 import {
   buildBaseline,
@@ -70,7 +69,7 @@ export const templateDiscontinuityRule: Rule = {
     id: "integrity/template-discontinuity",
     name: "Template Discontinuity",
     description:
-      "Detects pages whose markup diverges hard from the site's common template — a standalone page with none of the site's theme is a classic injected-page signal",
+      "Detects pages whose markup diverges hard from the site's common template, a standalone page with none of the site's theme is a classic injected-page signal",
     solution:
       "This page shares almost none of your site's theme: no stylesheets, asset hosts, nav or footer, or CSS variables in common with the rest of the crawl. That is usually deliberate: a campaign landing page, a signed-out or empty state, a checkout step, a status page. It is worth a glance only because an injected standalone page looks the same from the outside. Start by confirming the page is one you published. If it is not, and only then, treat the site as compromised: remove the page, audit recently modified files, and check server access logs.",
     category: "integrity",
@@ -78,6 +77,17 @@ export const templateDiscontinuityRule: Rule = {
     findingScope: "page",
     severity: "warning",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "template-discontinuity", outcome: "problem" },
+      { name: "template-discontinuity-review", outcome: "problem" },
+      {
+        name: "template-discontinuity",
+        outcome: "clean",
+        clears: ["template-discontinuity", "template-discontinuity-review"],
+      },
+      { name: "template-discontinuity", outcome: "skipped" },
+    ],
     // Compromise detection: an ignore could hide a compromised site (#1262).
     ignorable: false,
     optionsSchema: z.object({
@@ -147,7 +157,8 @@ export const templateDiscontinuityRule: Rule = {
     const entries: { url: string; fp: PageFingerprint }[] = [];
     if (collected) {
       for (const rec of collected.pages) {
-        if (rec.fingerprint) entries.push({ url: rec.url, fp: rec.fingerprint });
+        if (rec.fingerprint)
+          entries.push({ url: rec.url, fp: rec.fingerprint });
       }
     } else {
       for (const page of pages) {
@@ -242,7 +253,8 @@ export const templateDiscontinuityRule: Rule = {
     const pageFor = (url: string) => {
       if (!pageByUrl) {
         pageByUrl = new Map();
-        for (const p of pages) if (!pageByUrl.has(p.url)) pageByUrl.set(p.url, p);
+        for (const p of pages)
+          if (!pageByUrl.has(p.url)) pageByUrl.set(p.url, p);
       }
       return pageByUrl.get(url)!;
     };

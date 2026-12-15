@@ -1,19 +1,17 @@
 // Core crawler types - events, config, and interfaces
 
-import type { DocumentFetcher } from "@squirrelscan/fetchers";
-import type { Stream, Effect } from "effect";
-
 import type {
   CrawlerEvent,
   DiscoveryProbe,
   RedirectChain,
 } from "@squirrelscan/core-contracts";
-
 import type { AuditLevel } from "@squirrelscan/core-contracts/audit-levels";
-
-import type { CrawlStorage, StorageError } from "../storage/types";
-import type { TlsEvent } from "../fetcher";
+import type { DocumentFetcher } from "@squirrelscan/fetchers";
 import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
+import type { Stream, Effect } from "effect";
+
+import type { TlsEvent } from "../fetcher";
+import type { CrawlStorage, StorageError } from "../storage/types";
 
 // ============================================
 // CRAWLER CONFIG
@@ -130,6 +128,11 @@ export interface CrawlerConfig {
    */
   configuredPagePaths?: readonly string[];
   /**
+   * Concrete paths of the built-in About and Privacy Policy slugs (#2445). Never requested: the ones the crawl
+   * scope excludes are recorded as not requested, so the rules report them as not checked, not missing.
+   */
+  eeatCandidatePaths?: readonly string[];
+  /**
    * Per-host limits for the discovery probes when they differ from the page
    * fetches' (#409). A cloud-rendered crawl clamps per-host concurrency to the
    * plan's render concurrency (2 on free) with no delay, but the probes are
@@ -217,6 +220,13 @@ export interface CrawlerConfig {
    * it is not requested and its own redirect is not probed, so give the final host. Empty/unset = a normal crawl.
    */
   targetUrls?: string[];
+  /**
+   * Comparison set of a targeted run (#2096): extra URLs fetched, each once, next to `targetUrls` so a
+   * site-scope rule that declares `comparisonSet: "listed-pages"` can judge the targets against them. Same
+   * scope, robots and length checks as a target, and counted against `maxPages` with them. Ignored unless
+   * `targetUrls` is set.
+   */
+  compareUrls?: string[];
   /**
    * Recently-removed (404/410) page URLs (#1146). De-prioritized in the frontier
    * so dead URLs stop eating budget slots ahead of live pages. Empty/unset = no
@@ -364,7 +374,7 @@ export class CrawlerError extends Error {
   constructor(
     readonly code: CrawlerErrorCode,
     message: string,
-    readonly cause?: unknown,
+    readonly cause?: unknown
   ) {
     super(message);
     this.name = "CrawlerError";
@@ -416,12 +426,15 @@ export type CrawlerErrorCode =
 export interface Crawler {
   /** Detect and follow both HTTP and client-side redirects, returning the final URL */
   /** `budget`: no hop starts, and none waits longer than what is left, past its deadline (#1271). */
-  detectRedirects(targetUrl: string, budget?: { readonly deadlineAt: number }): Effect.Effect<string, never, never>;
+  detectRedirects(
+    targetUrl: string,
+    budget?: { readonly deadlineAt: number }
+  ): Effect.Effect<string, never, never>;
 
   /** Start a new crawl from the given base URL (runs synchronously until complete) */
   start(
     baseUrl: string,
-    originalUrl?: string,
+    originalUrl?: string
   ): Effect.Effect<string, CrawlerError | StorageError, never>;
 
   /** Pause the current crawl */
@@ -434,12 +447,14 @@ export interface Crawler {
   stop(): Effect.Effect<void, CrawlerError, never>;
 
   /** Resume a crawl from storage by ID */
-  resumeFromStorage(crawlId: string): Effect.Effect<void, CrawlerError | StorageError, never>;
+  resumeFromStorage(
+    crawlId: string
+  ): Effect.Effect<void, CrawlerError | StorageError, never>;
 
   /** Restart an existing crawl with new config (clears frontier, re-crawls) */
   restartCrawl(
     crawlId: string,
-    newConfig: Partial<CrawlerConfig>,
+    newConfig: Partial<CrawlerConfig>
   ): Effect.Effect<string, CrawlerError | StorageError, never>;
 
   /** Event stream for live updates */
@@ -510,5 +525,9 @@ export interface HostScheduler {
    * caller on a deadline gives up on time and leaves no reservation behind to
    * hold back the requests after it (#409).
    */
-  waitForDelay(host: string, delayMs: number, notAfter?: number): Effect.Effect<void, never, never>;
+  waitForDelay(
+    host: string,
+    delayMs: number,
+    notAfter?: number
+  ): Effect.Effect<void, never, never>;
 }

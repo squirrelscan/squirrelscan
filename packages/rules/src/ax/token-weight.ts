@@ -1,7 +1,8 @@
 // ax/token-weight - per-page raw-HTML token estimate + text-to-HTML ratio
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // Below this, a page is almost certainly a redirect, error stub, or otherwise
 // too small to say anything meaningful about its content-to-markup ratio.
@@ -20,15 +21,31 @@ export const tokenWeightRule: Rule = {
     id: "ax/token-weight",
     name: "Token Weight",
     description:
-      "Estimates the LLM token cost of a page's raw HTML and reports the text-to-HTML ratio — how much of that cost is actual content versus markup, scripts, and styles",
+      "Estimates the LLM token cost of a page's raw HTML and reports the text-to-HTML ratio, how much of that cost is actual content versus markup, scripts, and styles",
     solution:
-      "Strip or externalize inline <script>/<style> blocks, avoid deeply nested wrapper divs and long utility-class strings on content-bearing elements, and serve lean server-rendered markup rather than a client framework's verbose hydration output — especially on content pages. Consider Markdown content negotiation, which sidesteps the ratio problem by removing HTML markup from the response entirely.",
+      "Strip or externalize inline <script>/<style> blocks, avoid deeply nested wrapper divs and long utility-class strings on content-bearing elements, and serve lean server-rendered markup rather than a client framework's verbose hydration output, especially on content pages. Consider Markdown content negotiation, which sidesteps the ratio problem by removing HTML markup from the response entirely.",
     category: "ax",
     scope: "page",
     findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "token-weight-ratio", outcome: "problem" },
+      { name: "token-weight-budget", outcome: "problem" },
+      {
+        name: "token-weight-ratio",
+        outcome: "clean",
+        clears: ["token-weight-ratio"],
+      },
+      {
+        name: "token-weight-budget",
+        outcome: "clean",
+        clears: ["token-weight-budget"],
+      },
+      { name: "token-weight", outcome: "skipped" },
+    ],
     // A soft-404 error shell's token/ratio numbers describe the error template,
     // not a real page — skip rather than report misleading bloat (#1174).
     skipOnSoft404: true,
@@ -47,7 +64,8 @@ export const tokenWeightRule: Rule = {
       checks.push({
         name: "token-weight",
         status: "skipped",
-        message: "Page too small (or not a real content page) to assess token weight",
+        message:
+          "Page too small (or not a real content page) to assess token weight",
         skipReason: "below minimum size",
       });
       return { checks };
@@ -57,9 +75,14 @@ export const tokenWeightRule: Rule = {
       checks.push({
         name: "token-weight",
         status: "skipped",
-        message: "Page too small (or not a real content page) to assess token weight",
-        skipReason: ok ? CHECK_NOT_APPLICABLE_SKIP_REASON : "below minimum size",
-        ...(ok ? { details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON } } : {}),
+        message:
+          "Page too small (or not a real content page) to assess token weight",
+        skipReason: ok
+          ? CHECK_NOT_APPLICABLE_SKIP_REASON
+          : "below minimum size",
+        ...(ok
+          ? { details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON } }
+          : {}),
       });
       return { checks };
     }
@@ -78,7 +101,7 @@ export const tokenWeightRule: Rule = {
         name: "token-weight-ratio",
         status: "warn",
         message:
-          "Visible text is under 15% of the page HTML — agents pay token cost mostly for markup, scripts, and styles",
+          "Visible text is under 15% of the page HTML, agents pay token cost mostly for markup, scripts, and styles",
         value: ratioPct,
         expected: Math.round(MIN_TEXT_RATIO * 100),
         items: [
@@ -87,7 +110,10 @@ export const tokenWeightRule: Rule = {
             label: `~${ratioPct}% of HTML is visible text (~${estimatedTokens.toLocaleString()} est. tokens)`,
           },
         ],
-        details: { textLength: ctx.parsed.content.textLength, htmlLength: ctx.parsed.content.htmlLength },
+        details: {
+          textLength: ctx.parsed.content.textLength,
+          htmlLength: ctx.parsed.content.htmlLength,
+        },
       });
     } else {
       checks.push({
@@ -95,7 +121,10 @@ export const tokenWeightRule: Rule = {
         status: "pass",
         message: `~${ratioPct}% of this page's HTML is visible text, above the 15% floor`,
         value: ratioPct,
-        details: { textLength: ctx.parsed.content.textLength, htmlLength: ctx.parsed.content.htmlLength },
+        details: {
+          textLength: ctx.parsed.content.textLength,
+          htmlLength: ctx.parsed.content.htmlLength,
+        },
       });
     }
 
@@ -105,7 +134,7 @@ export const tokenWeightRule: Rule = {
         name: "token-weight-budget",
         status: "warn",
         message:
-          "Raw HTML exceeds a generous 100,000-token budget for a single page fetch — too heavy for an agent's context window",
+          "Raw HTML exceeds a generous 100,000-token budget for a single page fetch, too heavy for an agent's context window",
         value: estimatedTokens,
         expected: MAX_ESTIMATED_TOKENS,
         items: [

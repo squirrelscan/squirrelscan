@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./smart-audits": "./src/smart-audits.ts",
+    "./scoring": "./src/scoring.ts",
     "./publish-cap": "./src/publish-cap.ts",
     "./page-map-rows": "./src/page-map-rows.ts",
     "./published-checks": "./src/published-checks.ts",
@@ -14,7 +15,10 @@
   },
   "scripts": {
     "typecheck": "tsgo --noEmit",
-    "test:golden": "bun test tests/*golden*.test.ts tests/streaming*.test.ts tests/redirect-chains-*.test.ts tests/*deadline*.test.ts"
+    "test:golden": "bun test tests/*golden*.test.ts tests/streaming*.test.ts tests/redirect-chains-*.test.ts tests/*deadline*.test.ts",
+    "lint": "oxlint -c oxlint.config.mjs src/ tests/ scripts/",
+    "format": "oxfmt -c ../../.oxfmtrc.jsonc src/ tests/ scripts/ --write",
+    "format:check": "oxfmt -c ../../.oxfmtrc.jsonc src/ tests/ scripts/ --check"
   },
   "dependencies": {
     "@squirrelscan/cloud-client": "workspace:*",
@@ -36,7 +40,12 @@
     "@squirrelscan/synthetic-site": "workspace:*",
     "@supabase/supabase-js": "2.118.0",
     "@types/bun": "^1.4.0",
-    "@types/node": "^24.13.1"
+    "@types/node": "^24.13.1",
+    "eslint-plugin-github": "^6.0.0",
+    "eslint-plugin-sonarjs": "^4.1.0",
+    "oxfmt": "^0.21.0",
+    "oxlint": "1.73.0",
+    "ultracite": "7.9.2"
   },
   "private": true,
   "license": "MIT"

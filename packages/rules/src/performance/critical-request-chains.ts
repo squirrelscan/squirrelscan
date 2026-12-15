@@ -1,8 +1,8 @@
 // perf/critical-request-chains - Identifies chains of dependent resources delaying render
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
 import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { findCssImports } from "../shared/css-imports";
 import { scriptLoading } from "./cwv";
@@ -14,7 +14,7 @@ export const criticalRequestChainsRule: Rule = {
     description:
       "Finds static HTML hints for render-blocking resources; it does not measure browser request dependencies",
     solution:
-      "Critical request chains are sequences of dependent network requests that must complete before the page can render. Reduce chain depth by: 1) Inlining critical CSS instead of linking external files. 2) Adding async or defer to non-critical scripts. 3) Avoiding CSS @import — use <link> tags instead. 4) Using <link rel='preload'> for critical resources. 5) Reducing the number of render-blocking resources in <head>.",
+      "Critical request chains are sequences of dependent network requests that must complete before the page can render. Reduce chain depth by: 1) Inlining critical CSS instead of linking external files. 2) Adding async or defer to non-critical scripts. 3) Avoiding CSS @import, use <link> tags instead. 4) Using <link rel='preload'> for critical resources. 5) Reducing the number of render-blocking resources in <head>.",
     category: "perf",
     scope: "page",
     findingScope: "page",
@@ -46,7 +46,10 @@ export const criticalRequestChainsRule: Rule = {
     );
 
     // Find render-blocking JS (classic script without async/defer in head)
-    const blockingJs = querySelectorAllOutsideNoscript(head, "script[src]").filter(
+    const blockingJs = querySelectorAllOutsideNoscript(
+      head,
+      "script[src]"
+    ).filter(
       (script) =>
         script.getAttribute("src") && scriptLoading(script) === "blocking"
     );
@@ -60,7 +63,10 @@ export const criticalRequestChainsRule: Rule = {
     }
 
     // Check for preload hints
-    const preloads = querySelectorAllOutsideNoscript(head, 'link[rel="preload"]');
+    const preloads = querySelectorAllOutsideNoscript(
+      head,
+      'link[rel="preload"]'
+    );
 
     const chainMembers: string[] = [];
 
@@ -98,7 +104,8 @@ export const criticalRequestChainsRule: Rule = {
         observation: {
           mode: "static",
           applicability: "applicable",
-          uncertainty: "Resource dependencies and actual browser request timing were not measured.",
+          uncertainty:
+            "Resource dependencies and actual browser request timing were not measured.",
         },
       });
     } else {
@@ -110,7 +117,8 @@ export const criticalRequestChainsRule: Rule = {
         observation: {
           mode: "static",
           applicability: "applicable",
-          uncertainty: "Resource dependencies and actual browser request timing were not measured.",
+          uncertainty:
+            "Resource dependencies and actual browser request timing were not measured.",
         },
       });
     }

@@ -11,6 +11,11 @@
 // page inside the CLI.
 
 import type { NodeFeatures } from "./featurize";
+
+import { isRootPath } from "./root-path";
+
+export { isRootPath };
+
 import { SECTIONING_TAGS } from "./featurize";
 
 export type RegionLabel =
@@ -91,7 +96,7 @@ export function declaresOwnRegion(node: NodeFeatures): boolean {
 
 export function ruleRegion(
   node: NodeFeatures,
-  byId: ReadonlyMap<number, NodeFeatures>,
+  byId: ReadonlyMap<number, NodeFeatures>
 ): RegionLabel {
   const role = ROLE_REGION[node.role];
   if (role) return role;
@@ -119,7 +124,7 @@ export function ruleRegion(
 
 function hasSectioningAncestor(
   node: NodeFeatures,
-  byId: ReadonlyMap<number, NodeFeatures>,
+  byId: ReadonlyMap<number, NodeFeatures>
 ): boolean {
   let current = byId.get(node.parentCandidateId);
   let guard = 0;
@@ -168,7 +173,9 @@ const OG_TYPE_MAP: Record<string, PageTypeLabel> = {
 };
 
 interface SchemaDocument {
-  querySelector(selector: string): { getAttribute(name: string): string | null } | null;
+  querySelector(
+    selector: string
+  ): { getAttribute(name: string): string | null } | null;
   querySelectorAll(selector: string): Iterable<{
     textContent: string | null;
     getAttribute(name: string): string | null;
@@ -185,9 +192,14 @@ interface SchemaDocument {
  * best other class, or falls back to this function), so no non-root page is
  * ever labelled `homepage`, from the model or from the rules.
  */
-export function rulePageType(document: SchemaDocument, url: string): PageTypeLabel {
+export function rulePageType(
+  document: SchemaDocument,
+  url: string
+): PageTypeLabel {
   const types = new Set<string>();
-  for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+  for (const script of document.querySelectorAll(
+    'script[type="application/ld+json"]'
+  )) {
     const raw = (script.textContent ?? "").trim();
     if (!raw) continue;
     try {
@@ -209,9 +221,14 @@ export function rulePageType(document: SchemaDocument, url: string): PageTypeLab
   }
   if (classes.size === 1) return [...classes][0]!;
 
-  if (isRootPath(url) && (types.has("website") || types.has("organization"))) return "homepage";
+  if (isRootPath(url) && (types.has("website") || types.has("organization")))
+    return "homepage";
 
-  const og = (document.querySelector('meta[property="og:type"]')?.getAttribute("content") ?? "")
+  const og = (
+    document
+      .querySelector('meta[property="og:type"]')
+      ?.getAttribute("content") ?? ""
+  )
     .trim()
     .toLowerCase();
   const fromOg = OG_TYPE_MAP[og];
@@ -229,52 +246,19 @@ export function rulePageType(document: SchemaDocument, url: string): PageTypeLab
  * did not clear 0.90 (index.php 0.79, index.htm 0.52, the rest 0.0 to 0.5), so they stay
  * as they were. The match is exact and case-sensitive, like the sample.
  */
-const ROOT_DOCUMENT_PATH = "/index.html";
-
-/**
- * Query parameters that make `/?...` a different document from the home page: WordPress-style
- * permalinks and search (`/?p=123`, `/?page_id=7`, `/?s=shoes`, `/?cat=3`). Tracking parameters
- * (`utm_*`, `fbclid`, ...) are not in the list, so `/?utm_source=x` is still the home page
- * (repo#3363).
- */
-const CONTENT_QUERY_KEYS: ReadonlySet<string> = new Set([
-  "p",
-  "page_id",
-  "attachment_id",
-  "s",
-  "cat",
-  "tag",
-  "m",
-  "author",
-  "post_type",
-]);
-
-/** True for "/", an empty path and the root `/index.html` document, unless the query selects other
- *  content (see CONTENT_QUERY_KEYS). Exported because
- *  predict.ts applies the homepage rule ahead of the model, not only as a fallback. */
-export function isRootPath(url: string): boolean {
-  try {
-    // The platform parser normalizes backslashes for special schemes before
-    // exposing the path, matching how browsers interpret those URLs. The query and
-    // the fragment are not part of the path.
-    const parsed = new URL(url);
-    const path = parsed.pathname;
-    if (path !== "/" && path !== ROOT_DOCUMENT_PATH) return false;
-    for (const key of parsed.searchParams.keys()) {
-      if (CONTENT_QUERY_KEYS.has(key)) return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const NESTED_KEYS = ["@graph", "mainentity", "mainentityofpage", "about", "itemlistelement"];
+const NESTED_KEYS = [
+  "@graph",
+  "mainentity",
+  "mainentityofpage",
+  "about",
+  "itemlistelement",
+];
 
 function collectTypes(value: unknown, into: Set<string>, depth: number): void {
   if (depth > 6 || value === null || typeof value !== "object") return;
   if (Array.isArray(value)) {
-    for (const entry of value.slice(0, 50)) collectTypes(entry, into, depth + 1);
+    for (const entry of value.slice(0, 50))
+      collectTypes(entry, into, depth + 1);
     return;
   }
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
@@ -286,7 +270,8 @@ function collectTypes(value: unknown, into: Set<string>, depth: number): void {
           : Array.isArray(entry)
             ? entry.filter((v): v is string => typeof v === "string")
             : [];
-      for (const type of list) into.add((type.split(/[/#:]/).pop() ?? type).trim().toLowerCase());
+      for (const type of list)
+        into.add((type.split(/[/#:]/).pop() ?? type).trim().toLowerCase());
       continue;
     }
     if (NESTED_KEYS.includes(lower)) collectTypes(entry, into, depth + 1);

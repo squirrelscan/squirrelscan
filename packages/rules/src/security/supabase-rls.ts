@@ -28,7 +28,11 @@
 //  - Tables: only the names the site's own shipped code queries
 //    (`.from("x").select(...)`, `/rest/v1/x`). No table name is guessed. At most
 //    MAX_PROJECTS projects, MAX_TABLES_PER_PROJECT tables each and
-//    MAX_TABLE_PROBES requests in all.
+//    MAX_TABLE_PROBES requests in all. The order is fixed so the same site
+//    probes the same tables on every run (#2104): sources are read in script
+//    URL order, projects are taken in project ref order and tables in name
+//    order (code-unit order, see compareNames), so when the code names more
+//    tables than the caps allow, the first ones by name are probed.
 //
 // What is sent (the planning decision on repo#1959: no row is ever read). One
 // `HEAD /rest/v1/<table>` per table, with no query string, `Prefer: count=exact`
@@ -51,17 +55,28 @@ import {
 } from "@squirrelscan/utils/public-egress";
 
 import type { ProbeBudget } from "../probe-budget";
-import type { CheckItem, CheckResult, Rule, RuleContext, RuleResult } from "../types";
+import type {
+  CheckItem,
+  CheckResult,
+  Rule,
+  RuleContext,
+  RuleResult,
+} from "../types";
+
 import { isThrottledOrChallenged } from "./probe-http";
 
 const CHECK = "supabase-rls";
 
 /** Supabase projects probed per run. */
 export const MAX_PROJECTS = 2;
-/** Tables probed per project. */
-export const MAX_TABLES_PER_PROJECT = 8;
-/** Table requests per run, across every project. */
-export const MAX_TABLE_PROBES = 10;
+/**
+ * Tables probed per project. Raised from 8 (#2104): real apps name dozens of
+ * tables, so at 8 a site could never be reported clean. Each probe is a HEAD
+ * with no body read, and the run stops at the first throttle or challenge.
+ */
+export const MAX_TABLES_PER_PROJECT = 30;
+/** Table requests per run, across every project. Raised from 10 (#2104). */
+export const MAX_TABLE_PROBES = 40;
 /** Per-request timeout, on top of the shared probe budget's deadline. */
 export const PROBE_TIMEOUT_MS = 10_000;
 /** Characters of one script scanned. Bundles past it are read up to it. */
@@ -72,14 +87,16 @@ const MAX_SCAN_CHARS = 4 * 1024 * 1024;
 const PROJECT_URL_RE =
   /https:\/\/(?!your)(?!([a-z0-9])\1{19}\.)([a-z0-9]{20})\.supabase\.(co|in)(?![a-z0-9-])/g;
 const REF_RE = /^[a-z0-9]{20}$/;
-const JWT_RE = /\beyJ[A-Za-z0-9_-]{10,2000}\.eyJ[A-Za-z0-9_-]{10,4000}\.[A-Za-z0-9_-]{10,1000}/g;
+const JWT_RE =
+  /\beyJ[A-Za-z0-9_-]{10,2000}\.eyJ[A-Za-z0-9_-]{10,4000}\.[A-Za-z0-9_-]{10,1000}/g;
 const PUBLISHABLE_RE = /\bsb_publishable_[A-Za-z0-9_-]{20,200}/g;
 // supabase-js query chains keep their method names when minified:
 // `.from("profiles").select("*")`. Requiring the chain keeps `Array.from("abc")`
 // and `Buffer.from("...")` out.
 const FROM_CHAIN_RE =
   /\.from\(\s*(["'`])([A-Za-z_][A-Za-z0-9_]{0,62})\1\s*\)\s*\.\s*(?:select|insert|update|upsert|delete)\s*\(/g;
-const REST_PATH_RE = /\/rest\/v1\/([A-Za-z_][A-Za-z0-9_]{0,62})(?![A-Za-z0-9_])/g;
+const REST_PATH_RE =
+  /\/rest\/v1\/([A-Za-z_][A-Za-z0-9_]{0,62})(?![A-Za-z0-9_])/g;
 const TABLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 /** PostgREST paths under /rest/v1 that are not tables. */
 const NOT_TABLES = new Set(["rpc"]);
@@ -100,7 +117,7 @@ export interface SupabaseDiscovery {
   projects: SupabaseProject[];
   /** Projects past MAX_PROJECTS. */
   projectsSkipped: number;
-  /** Table names the site's code queries, in first-seen order. */
+  /** Table names the site's code queries, deduped, in name order ({@link compareNames}). */
   tables: string[];
   /** Service-role or secret keys seen and deliberately not used. */
   privilegedKeysIgnored: number;
@@ -124,7 +141,7 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 /** A Supabase key the JWT is, or null: an unexpired anon key names its project. */
 export function readSupabaseJwt(
   token: string,
-  nowSeconds: number,
+  nowSeconds: number
 ): { role: "anon"; ref: string } | { role: "privileged" } | null {
   const payload = decodeJwtPayload(token);
   if (!payload || payload.iss !== "supabase") return null;
@@ -137,12 +154,22 @@ export function readSupabaseJwt(
 }
 
 /**
+ * Code-unit order: the same on every machine and locale, unlike localeCompare.
+ * Upper case sorts before lower case, and `t10` before `t2`.
+ */
+export function compareNames(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
  * The Supabase projects, anon keys and queried table names in the given
- * sources. Pure: sends nothing.
+ * sources. Pure: sends nothing. Deterministic whatever order the sources come
+ * in (#2104): they are read in URL order, projects are returned in ref order
+ * and tables in name order.
  */
 export function discoverSupabase(
   sources: ReadonlyArray<{ url: string; content: string }>,
-  nowSeconds: number = Math.floor(Date.now() / 1000),
+  nowSeconds: number = Math.floor(Date.now() / 1000)
 ): SupabaseDiscovery {
   const projects = new Map<string, SupabaseProject>();
   const hostByRef = new Map<string, string>();
@@ -157,7 +184,8 @@ export function discoverSupabase(
     tables.push(name);
   };
 
-  for (const source of sources) {
+  const ordered = [...sources].sort((a, b) => compareNames(a.url, b.url));
+  for (const source of ordered) {
     const text =
       source.content.length > MAX_SCAN_CHARS
         ? source.content.slice(0, MAX_SCAN_CHARS)
@@ -179,7 +207,10 @@ export function discoverSupabase(
       if (!projects.has(read.ref)) {
         projects.set(read.ref, {
           ref: read.ref,
-          host: refsHere.get(read.ref) ?? hostByRef.get(read.ref) ?? `${read.ref}.supabase.co`,
+          host:
+            refsHere.get(read.ref) ??
+            hostByRef.get(read.ref) ??
+            `${read.ref}.supabase.co`,
           key: m[0],
           keyKind: "anon-jwt",
           keySource: source.url,
@@ -206,24 +237,29 @@ export function discoverSupabase(
     for (const m of text.matchAll(REST_PATH_RE)) addTable(m[1]!);
   }
 
-  const all = [...projects.values()];
+  const all = [...projects.values()].sort((a, b) => compareNames(a.ref, b.ref));
   return {
     projects: all.slice(0, MAX_PROJECTS),
     projectsSkipped: Math.max(0, all.length - MAX_PROJECTS),
-    tables,
+    tables: tables.sort(compareNames),
     privilegedKeysIgnored,
   };
 }
 
-/** The tables to try on one project: only the ones the site's own code names, capped. */
+/**
+ * The tables to try on one project: only the ones the site's own code names,
+ * the first MAX_TABLES_PER_PROJECT in name order.
+ */
 export function tableTargets(codeTables: readonly string[]): string[] {
-  return [...new Set(codeTables)].slice(0, MAX_TABLES_PER_PROJECT);
+  return [...new Set(codeTables)]
+    .sort(compareNames)
+    .slice(0, MAX_TABLES_PER_PROJECT);
 }
 
 /** The exact URL and init of one table probe. Exported so tests can pin what is sent. */
 export function buildTableProbe(
   project: SupabaseProject,
-  table: string,
+  table: string
 ): { url: string; init: RequestInit } {
   if (!REF_RE.test(project.ref) || !TABLE_NAME_RE.test(table))
     throw new Error("refused: not a project ref or table");
@@ -235,7 +271,8 @@ export function buildTableProbe(
     "User-Agent": SQUIRRELSCAN_USER_AGENT,
     apikey: project.key,
   };
-  if (project.keyKind === "anon-jwt") headers.Authorization = `Bearer ${project.key}`;
+  if (project.keyKind === "anon-jwt")
+    headers.Authorization = `Bearer ${project.key}`;
   return {
     url: `https://${host}/rest/v1/${table}`,
     init: { method: "HEAD", credentials: "omit", redirect: "manual", headers },
@@ -273,9 +310,10 @@ const CONTENT_RANGE_RE = /^\s*(?:\d+-\d+|\*)\s*\/\s*(\d{1,15}|\*)\s*$/;
 export function classifyTableResponse(
   status: number,
   contentRange: string | null,
-  headers: Headers | null = null,
+  headers: Headers | null = null
 ): TableVerdict {
-  if (isThrottledOrChallenged({ status, headers, text: "" })) return { kind: "throttled", status };
+  if (isThrottledOrChallenged({ status, headers, text: "" }))
+    return { kind: "throttled", status };
   // An HTML 401, 403 or 404 is a page from something in front of the API (a
   // WAF block page without cf-mitigated, a proxy's error page), not PostgREST's
   // answer, and a HEAD has no body to tell which. Not checked. A JSON content
@@ -301,7 +339,7 @@ async function probeTable(
   budget: ProbeBudget,
   project: SupabaseProject,
   table: string,
-  egress: EgressPolicy,
+  egress: EgressPolicy
 ): Promise<TableVerdict> {
   if (!budget.allows("loud")) return { kind: "not-sent" };
   const { url, init } = buildTableProbe(project, table);
@@ -317,8 +355,15 @@ async function probeTable(
     // Pinned to the address the egress guard vetted. Only the status and one
     // header are read; the body, if a server sends one to a HEAD, is never
     // touched, and aborting `done` below releases the connection.
-    const res = await egressGuardedSend((u, i) => fetch(u, i), egress)(url, { ...init, signal });
-    return classifyTableResponse(res.status, res.headers.get("content-range"), res.headers);
+    const res = await egressGuardedSend((u, i) => fetch(u, i), egress)(url, {
+      ...init,
+      signal,
+    });
+    return classifyTableResponse(
+      res.status,
+      res.headers.get("content-range"),
+      res.headers
+    );
   } catch {
     // A network error, a timeout, or a refusal by the egress guard (nothing was sent).
     return { kind: "errored" };
@@ -341,7 +386,8 @@ function sourcesOf(ctx: RuleContext): Array<{ url: string; content: string }> {
       const text = el.textContent ?? "";
       if (text.length > 0) inline.push(text);
     }
-    if (inline.length > 0) out.push({ url: page.url, content: inline.join("\n") });
+    if (inline.length > 0)
+      out.push({ url: page.url, content: inline.join("\n") });
   }
   return out;
 }
@@ -400,6 +446,7 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
       findingScope: "page",
       severity: "error",
       weight: 8,
+      messageCountsItems: true,
       checks: [
         { name: CHECK, outcome: "problem" },
         { name: CHECK, outcome: "clean", clears: [CHECK] },
@@ -409,7 +456,10 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
 
     async run(ctx: RuleContext): Promise<RuleResult> {
       const checks: CheckResult[] = [];
-      const discovery = discoverSupabase(sourcesOf(ctx), Math.floor(now() / 1000));
+      const discovery = discoverSupabase(
+        sourcesOf(ctx),
+        Math.floor(now() / 1000)
+      );
       const discovered = {
         projects: discovery.projects.map((p) => p.host),
         projectsSkipped: discovery.projectsSkipped,
@@ -422,7 +472,8 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
           name: CHECK,
           status: "skipped",
           skipReason: "not-applicable",
-          message: "No Supabase project with a public anon key was found in the site's scripts",
+          message:
+            "No Supabase project with a public anon key was found in the site's scripts",
           details: discovered,
         });
         return { checks };
@@ -441,13 +492,10 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
         return { checks };
       }
 
-      // The engine leaves `externalLinks` undefined only when external link
-      // checking is off for the run (`--offline`, a targeted run,
-      // `[external_links] enabled = false`); checking on with no external links
-      // is `[]`. The rule context has no other "may request other hosts" signal,
-      // so the rule is in LINK_VERDICT_RULE_IDS and runs after the link check
-      // binds this field (repo#2144).
-      if (ctx.site?.externalLinks === undefined) {
+      // `mayRequestOtherHosts` is false on `--offline`, on a targeted run and with
+      // `[external_links] enabled = false`; the engine sets it in both passes
+      // (repo-public#2109).
+      if (ctx.site?.mayRequestOtherHosts !== true) {
         checks.push({
           name: CHECK,
           status: "skipped",
@@ -508,7 +556,8 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
           }
           sentTotal++;
           result.probed++;
-          if (verdict.kind === "exposed") result.exposed.push({ table: target, rows: verdict.rows });
+          if (verdict.kind === "exposed")
+            result.exposed.push({ table: target, rows: verdict.rows });
           else if (verdict.kind === "protected") result.protectedCount++;
           else if (verdict.kind === "empty") result.empty++;
           else if (verdict.kind === "missing") result.missing++;
@@ -525,8 +574,17 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
       // Tables the run never reached: past the per-project or per-run cap,
       // after a stop, or in a project past MAX_PROJECTS. None of them got an
       // answer. discovery.tables is deduped, so it is every table the code names.
-      const planned = (discovery.projects.length + discovery.projectsSkipped) * discovery.tables.length;
+      const planned =
+        (discovery.projects.length + discovery.projectsSkipped) *
+        discovery.tables.length;
       const unanswered = planned - sentTotal;
+      // A definite answer: exposed, protected, zero rows or missing. Everything
+      // else planned (never sent, errored, not judgeable, throttled) is unchecked.
+      const tablesChecked = results.reduce(
+        (n, r) => n + r.exposed.length + r.protectedCount + r.empty + r.missing,
+        0
+      );
+      const tablesUnchecked = planned - tablesChecked;
       // Left out by a cap in the projects that were probed: past the per-run
       // cap, plus the tables past MAX_TABLES_PER_PROJECT in each project.
       // Projects past MAX_PROJECTS are reported as projectsSkipped.
@@ -537,6 +595,9 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
         ...discovered,
         tablesProbed: sentTotal,
         tablesCapped: capped,
+        tablesPlanned: planned,
+        tablesChecked,
+        tablesUnchecked,
         budgetStopped,
         throttled,
         perProject: results.map((r) => ({
@@ -552,20 +613,59 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
         })),
       };
 
+      const budgetSize =
+        budget.budgetMs % 1000 === 0
+          ? `${budget.budgetMs / 1000} s`
+          : `${budget.budgetMs} ms`;
+      const budgetCap = `the shared probe time budget of ${budgetSize} for all probing rules ran out`;
+      const errored = results.reduce((n, r) => n + r.errored, 0);
+      const notChecked = results.reduce((n, r) => n + r.notChecked, 0);
+      const why: string[] = [];
+      if (throttled)
+        why.push(
+          "the Supabase project throttled the probes (HTTP 429) or answered with a bot challenge, so no further request was sent"
+        );
+      if (budgetStopped) why.push(budgetCap);
+      if (errored > 0)
+        why.push(`${errored} probe(s) failed with a network error or timeout`);
+      if (notChecked > 0)
+        why.push(
+          `${notChecked} answer(s) had no status and row count squirrel can judge`
+        );
+      if (
+        capped + discovery.projectsSkipped * targets.length > 0 ||
+        discovery.tables.length > targets.length
+      )
+        why.push(
+          `the per-audit cap of ${MAX_TABLE_PROBES} table probes, ${MAX_TABLES_PER_PROJECT} tables per project and ${MAX_PROJECTS} projects was reached`
+        );
+      const counts = `${tablesChecked} of ${planned} table probe(s) got a definite answer and ${tablesUnchecked} were left unchecked`;
+
       for (const r of results) {
         if (r.exposed.length === 0) continue;
         const { host, keyKind } = r.project;
         const keySource = sanitizeKeySource(r.project.keySource);
+        // The label is the bare table name, so `[[ignore]] items = ["posts"]`
+        // waives that table in every project (#2103); the row count is the
+        // snippet. The message names no table and starts with the count
+        // (`messageCountsItems`), so after a waiver it neither names a waived
+        // table nor counts one: the items list the tables.
         const items: CheckItem[] = r.exposed.map(({ table, rows }) => ({
           id: `${host}/rest/v1/${table}`,
-          label: `${table} (${rows} row(s) visible to the anon key)`,
+          label: table,
+          snippet: `${rows} row(s) visible to the anon key`,
           meta: { project: host, table, rows, keyKind, keySource },
         }));
-        const names = r.exposed.map((e) => e.table).join(", ");
+        // A fail from a run that did not reach every table may not list them
+        // all: say how many went unchecked and why (#2104).
+        const incomplete =
+          tablesUnchecked > 0
+            ? `. The list may be incomplete: ${counts}${why.length > 0 ? ` (${why.join("; ")})` : ""}`
+            : "";
         checks.push({
           name: CHECK,
           status: "fail",
-          message: `${r.exposed.length} Supabase table(s) in ${host} report rows to the site's public anon key: ${names}. Row Level Security is off, or a policy lets anyone read them (counted with a HEAD request, no row read)`,
+          message: `${r.exposed.length} Supabase table(s) in ${host} report rows to the site's public anon key. Row Level Security is off, or a policy lets anyone read them (counted with a HEAD request, no row read)${incomplete}`,
           items,
           details: {
             project: host,
@@ -576,9 +676,6 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
       }
       if (checks.length > 0) return { checks };
 
-      const budgetSize =
-        budget.budgetMs % 1000 === 0 ? `${budget.budgetMs / 1000} s` : `${budget.budgetMs} ms`;
-      const budgetCap = `the shared probe time budget of ${budgetSize} for all probing rules ran out`;
       if (sentTotal === 0) {
         checks.push({
           name: CHECK,
@@ -589,8 +686,6 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
         });
         return { checks };
       }
-      const errored = results.reduce((n, r) => n + r.errored, 0);
-      const notChecked = results.reduce((n, r) => n + r.notChecked, 0);
       if (errored === sentTotal && !throttled) {
         checks.push({
           name: CHECK,
@@ -601,7 +696,11 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
         });
         return { checks };
       }
-      if (errored + notChecked === sentTotal && !throttled && unanswered === 0) {
+      if (
+        errored + notChecked === sentTotal &&
+        !throttled &&
+        unanswered === 0
+      ) {
         checks.push({
           name: CHECK,
           status: "skipped",
@@ -626,27 +725,14 @@ export function createSupabaseRlsRule(deps: SupabaseRlsDeps = {}): Rule {
       // names, in every project. Pushback, an error, an HTML error page, an
       // answer without a usable total, or a table never reached leaves the run
       // not checked (#1883 review).
-      const unverified = unanswered + errored + notChecked + (throttled ? 1 : 0);
+      const unverified = tablesUnchecked;
       if (unverified > 0) {
-        const why: string[] = [];
-        if (throttled)
-          why.push(
-            "the Supabase project throttled the probes (HTTP 429) or answered with a bot challenge, so no further request was sent",
-          );
-        if (budgetStopped) why.push(budgetCap);
-        if (errored > 0) why.push(`${errored} probe(s) failed with a network error or timeout`);
-        if (notChecked > 0)
-          why.push(`${notChecked} answer(s) had no status and row count squirrel can judge`);
-        if (capped + discovery.projectsSkipped * targets.length > 0 || discovery.tables.length > targets.length)
-          why.push(
-            `the per-audit cap of ${MAX_TABLE_PROBES} table probes, ${MAX_TABLES_PER_PROJECT} tables per project and ${MAX_PROJECTS} projects was reached`,
-          );
         checks.push({
           name: CHECK,
           status: "skipped",
           skipReason: PROBE_INCOMPLETE_SKIP_REASON,
           value: "not-checked",
-          message: `Supabase Row Level Security check incomplete: ${why.join("; ")}. ${unverified} of ${planned} table probe(s) got no definite answer, and those tables may be readable with the anon key`,
+          message: `Supabase Row Level Security check incomplete: ${why.join("; ")}. ${counts}, and the unchecked tables may be readable with the anon key`,
           details: { ...summary, unverified },
         });
         return { checks };

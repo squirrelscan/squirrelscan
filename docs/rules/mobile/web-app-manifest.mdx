@@ -1,6 +1,7 @@
 ---
-title: "Web app manifest: the file that sets the home-screen icon and name"
-description: "A linked web app manifest that is missing, broken or inconsistent gives a blank home-screen icon and a generic name. squirrel checks the manifest the pages link."
+title: "Web app manifest: home-screen icon and name checks"
+sidebarTitle: "Web app manifest: the file that sets the home-screen icon and name"
+description: "A linked web app manifest that is missing, broken or inconsistent gives a blank home-screen icon and a generic name. squirrel checks the linked manifest."
 ---
 
 ## What the web app manifest controls
@@ -33,8 +34,8 @@ Only manifests and icons on the same site (its host and subdomains) are fetched.
 
 What the rule does not report:
 
-- A missing `apple-touch-icon` or favicon. [core/favicon](/rules/core/favicon) covers those.
-- Pages whose `theme-color` differs from each other rather than from the manifest. [social/asset-divergence](/rules/social/asset-divergence) covers that.
+- A missing `apple-touch-icon` or favicon. [core/favicon](/rules/onpage/favicon) covers those.
+- Pages whose `theme-color` differs from each other rather than from the manifest. [social/asset-divergence](/rules/onpage/asset-divergence) covers that.
 - Whether the site can be installed in full. That needs a browser and a service worker, which squirrel does not run.
 
 Severity error, weight 3. A result with only warnings is reported as a warning.
@@ -92,10 +93,26 @@ enable = ["mobile/web-app-manifest"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `web-app-manifest` | Problem |  |
+| `web-app-manifest-linked` | Problem |  |
+| `web-app-manifest` | Clean | `web-app-manifest`, `web-app-manifest-linked` |
+| `web-app-manifest` | Not checked |  |
+| `web-app-manifest-unchecked` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
-- [core/favicon](/rules/core/favicon): the favicon and Apple touch icon, which the manifest does not replace.
-- [social/asset-divergence](/rules/social/asset-divergence): the theme-color that differs from page to page.
+- [core/favicon](/rules/onpage/favicon): the favicon and Apple touch icon, which the manifest does not replace.
+- [social/asset-divergence](/rules/onpage/asset-divergence): the theme-color that differs from page to page.
 - [mobile/viewport](/rules/mobile/viewport): the viewport tag that controls layout on a phone.
 
 {/* glossary:backlinks:start */}

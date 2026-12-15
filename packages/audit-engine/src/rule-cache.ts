@@ -73,13 +73,20 @@
 // same page key (see `fanReplayable` in streaming.ts); otherwise the page runs
 // fresh and takes the verdicts a fresh audit would give it.
 
-import { isSlowBlockingScript } from "@squirrelscan/utils/constants";
-import type { CheckResult, PageFeatureRow, PageRecord } from "@squirrelscan/core-contracts";
+import type {
+  CheckResult,
+  PageFeatureRow,
+  PageRecord,
+} from "@squirrelscan/core-contracts";
 import type { ParsedPage, RuleMeta, SiteData } from "@squirrelscan/rules";
+
+import { isSlowBlockingScript } from "@squirrelscan/utils/constants";
 
 /**
  * Bumped when the payload shape or the key's ingredients change; old rows then miss.
- * prc-12: `sitemaps` joins the run context (images/sitemap-missing, pub#2093): the image entries per sitemap URL.
+ * prc-13: `sitemaps` joins the run context (images/sitemap-missing, pub#2093): the image entries per sitemap URL.
+ * prc-12: `features.terminologyVariants` carries the page language (`lang.<code>`, content/terminology-consistency).
+ * A prc-11 row would replay counts without it and every page would vote in one language bucket.
  * prc-11: `features.contentSimhash` (content/near-duplicate). A prc-10 row would replay features
  * without it and the page would not be hashed, so near-duplicates would go unseen.
  * prc-10: `features.navLinkSet` (links/nav-set-divergence). A prc-9 row would replay features
@@ -98,7 +105,7 @@ import type { ParsedPage, RuleMeta, SiteData } from "@squirrelscan/rules";
  * without it, which the store reads as "no alternates" and exempts nothing, so
  * the bump is about getting the new field filled, not about safety.
  */
-export const RULE_CACHE_FORMAT = "prc-12";
+export const RULE_CACHE_FORMAT = "prc-13";
 
 /**
  * The `SiteData` keys page-scope rules read, and therefore the only ones the run
@@ -183,9 +190,15 @@ function projectEntries(
 // keeps its reuse, while a script turning slow (or fast) still invalidates the
 // pages that reference it. The cost is that a replayed message can quote the
 // previous run's milliseconds.
-function entryValue(field: string, value: unknown, record: Record<string, unknown>): unknown {
+function entryValue(
+  field: string,
+  value: unknown,
+  record: Record<string, unknown>
+): unknown {
   if (field !== "responseMs") return value;
-  return typeof value === "number" ? isSlowBlockingScript(value, record.hostFirst === true) : null;
+  return typeof value === "number"
+    ? isSlowBlockingScript(value, record.hostFirst === true)
+    : null;
 }
 
 /**
@@ -196,7 +209,9 @@ function entryValue(field: string, value: unknown, record: Record<string, unknow
  * the key would churn with it and the run would lose its reuse — conservative,
  * and never a stale verdict.
  */
-export function pageRuleSiteContext(siteData: SiteData): Record<string, unknown> {
+export function pageRuleSiteContext(
+  siteData: SiteData
+): Record<string, unknown> {
   const resourceSizes = siteData.resourceSizes;
   return {
     baseUrl: siteData.baseUrl,
@@ -206,19 +221,41 @@ export function pageRuleSiteContext(siteData: SiteData): Record<string, unknown>
     // distinct so the key says exactly what the run saw.
     siteIndexable: siteData.siteIndexable ?? null,
     // Only what the rule reads of each stylesheet: its url and the background it sets (#1756).
-    stylesheetBackgrounds: (siteData.stylesheetBackgrounds ?? []).map((s) => [s.url, s.background, s.selectors ?? null, s.selectorsTruncated === true]),
-    stylesheetMotion: (siteData.stylesheetMotion ?? []).map((s) => [s.url, s.read, s.mentionsReducedMotion, s.hasInfiniteAnimation, s.hasSmoothScroll, s.infiniteAnimationSelectors, s.smoothScrollSelectors]),
+    stylesheetBackgrounds: (siteData.stylesheetBackgrounds ?? []).map((s) => [
+      s.url,
+      s.background,
+      s.selectors ?? null,
+      s.selectorsTruncated === true,
+    ]),
+    stylesheetMotion: (siteData.stylesheetMotion ?? []).map((s) => [
+      s.url,
+      s.read,
+      s.mentionsReducedMotion,
+      s.hasInfiniteAnimation,
+      s.hasSmoothScroll,
+      s.infiniteAnimationSelectors,
+      s.smoothScrollSelectors,
+      s.reducedMotionSelectors ?? null,
+      s.reducedMotionMatchers ?? null,
+      s.reducedMotionGlobal ?? null,
+    ]),
     // Only what images/sitemap-missing reads: each sitemap URL that declares image entries (pub#2093).
     // loc, images and the truncation flag only (not lastmod): the rule also judges whether the page is listed.
     sitemaps: (siteData.sitemaps?.discovered ?? []).map((sitemap) =>
       sitemap.urls.map((u) => [u.loc, u.images ?? null, u.imagesTruncated === true])
     ),
     scripts: projectEntries(siteData.scripts, PAGE_RULE_SCRIPT_FIELDS),
-    preloadedScripts: projectEntries(siteData.preloadedScripts, PAGE_RULE_SCRIPT_FIELDS),
+    preloadedScripts: projectEntries(
+      siteData.preloadedScripts,
+      PAGE_RULE_SCRIPT_FIELDS
+    ),
     resourceSizes: resourceSizes
       ? {
           css: projectEntries(resourceSizes.css, PAGE_RULE_RESOURCE_FIELDS),
-          images: projectEntries(resourceSizes.images, PAGE_RULE_RESOURCE_FIELDS),
+          images: projectEntries(
+            resourceSizes.images,
+            PAGE_RULE_RESOURCE_FIELDS
+          ),
         }
       : null,
   };
@@ -239,7 +276,10 @@ export interface PageRuleCacheEntry {
    * of the representative whose template verdicts the page holds: its OWN key when it was the
    * representative, another page's when it inherited them, `null` when that page had no key.
    */
-  readonly fan?: { readonly cluster: string | null; readonly rep: string | null };
+  readonly fan?: {
+    readonly cluster: string | null;
+    readonly rep: string | null;
+  };
   /** What `extractPageFeatures` returned, replayed via `upsertPageFeatures`. */
   readonly features: PageFeatureRow;
   /** Per-collector snapshot: collector id -> whatever its `collect` returned. */
@@ -287,7 +327,10 @@ export async function sha256Hex(input: string): Promise<string> {
  * verdicts; the callers turn a throw into "no cache this run", which costs time
  * and never correctness.
  */
-export function canonicalJson(value: unknown, seen: Set<unknown> = new Set()): string {
+export function canonicalJson(
+  value: unknown,
+  seen: Set<unknown> = new Set()
+): string {
   if (value === undefined) return "u";
   if (value === null) return "null";
   const t = typeof value;
@@ -299,7 +342,11 @@ export function canonicalJson(value: unknown, seen: Set<unknown> = new Set()): s
     if (Number.isFinite(value as number)) {
       return Object.is(value, -0) ? "-0" : JSON.stringify(value);
     }
-    return Number.isNaN(value as number) ? "nan" : (value as number) > 0 ? "inf" : "-inf";
+    return Number.isNaN(value as number)
+      ? "nan"
+      : (value as number) > 0
+        ? "inf"
+        : "-inf";
   }
   if (t === "string" || t === "boolean") return JSON.stringify(value);
   if (t === "bigint") return `bi:${(value as bigint).toString()}`;
@@ -330,11 +377,16 @@ export function canonicalJson(value: unknown, seen: Set<unknown> = new Set()): s
     if (value instanceof Date) return `D:${value.getTime()}`;
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
-      throw new TypeError(`canonicalJson: not plain data (${proto?.constructor?.name ?? "?"})`);
+      throw new TypeError(
+        `canonicalJson: not plain data (${proto?.constructor?.name ?? "?"})`
+      );
     }
     const keys = Object.keys(value as Record<string, unknown>).sort();
     const body = keys
-      .map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k], seen)}`)
+      .map(
+        (k) =>
+          `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k], seen)}`
+      )
       .join(",");
     return `{${body}}`;
   } finally {
@@ -368,7 +420,11 @@ export interface RunContextInput {
    * it (#1262), their signature: a waiver changes the rule's verdict, so editing one must
    * miss the cache, and only for the rules it names.
    */
-  readonly pageRules: ReadonlyArray<{ id: string; options: unknown; ignore?: string }>;
+  readonly pageRules: ReadonlyArray<{
+    id: string;
+    options: unknown;
+    ignore?: string;
+  }>;
   /** The site data handed to page rules; only {@link PAGE_RULE_SITE_FIELDS} is read. */
   readonly siteData: SiteData;
   /** `RunnerScope.siteMetadata` — drives `appliesWhen` gating and `ctx.siteMetadata`. */
@@ -413,6 +469,14 @@ export interface RunContextInput {
    * answer.
    */
   readonly timeZone: string;
+  /**
+   * True when the probe level lets a page rule send a request (`active` or
+   * higher). `perf/source-maps` then drops a referenced map that answers 404,
+   * so an entry written by a probing run must never replay into one that does
+   * not probe, or the reverse. Hashed only when true, so a run that does not
+   * probe keeps the key it had before this field existed.
+   */
+  readonly probing?: boolean;
 }
 
 /**
@@ -421,8 +485,14 @@ export interface RunContextInput {
  * `pages` is excluded from the site-data projection on purpose; see the header.
  */
 /** A rule's key part: its id and options, plus its `[[ignore]]` signature when it has one (absent keeps every existing key unchanged). */
-function pageRuleKey(r: { id: string; options: unknown; ignore?: string }): unknown[] {
-  return r.ignore === undefined ? [r.id, r.options] : [r.id, r.options, r.ignore];
+function pageRuleKey(r: {
+  id: string;
+  options: unknown;
+  ignore?: string;
+}): unknown[] {
+  return r.ignore === undefined
+    ? [r.id, r.options]
+    : [r.id, r.options, r.ignore];
 }
 
 export async function computeRunContextHash(
@@ -442,6 +512,7 @@ export async function computeRunContextHash(
       input.utcYear,
       input.utcMonth,
       input.timeZone,
+      ...(input.probing ? ["probing"] : []),
     ]);
     // A cache that quietly stops hitting looks exactly like a cache that is
     // working, so the one question worth answering cheaply is "which ingredient
@@ -468,6 +539,7 @@ export async function computeRunContextHash(
         ["utcYear", input.utcYear],
         ["utcMonth", input.utcMonth],
         ["timeZone", input.timeZone],
+        ["probing", input.probing === true],
       ];
       for (const [name, value] of parts) {
         const digest = (await sha256Hex(canonicalJson(value))).slice(0, 16);
@@ -565,10 +637,14 @@ export function encodeCacheValue(value: unknown): unknown {
   if (value === undefined) return { $u: 1 } satisfies TaggedUndefined;
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map(encodeCacheValue);
-  if (value instanceof Set) return { $s: [...value].map(encodeCacheValue) } satisfies TaggedSet;
+  if (value instanceof Set)
+    return { $s: [...value].map(encodeCacheValue) } satisfies TaggedSet;
   if (value instanceof Map) {
     return {
-      $m: [...value].map(([k, v]) => [encodeCacheValue(k), encodeCacheValue(v)]),
+      $m: [...value].map(([k, v]) => [
+        encodeCacheValue(k),
+        encodeCacheValue(v),
+      ]),
     } satisfies TaggedMap;
   }
   // A Date reaches `JSON.stringify` as an ISO string on a fresh run; walked as a
@@ -581,7 +657,8 @@ export function encodeCacheValue(value: unknown): unknown {
     return { $d: Number.isNaN(time) ? null : time } satisfies TaggedDate;
   }
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) setOwn(out, k, encodeCacheValue(v));
+  for (const [k, v] of Object.entries(value))
+    setOwn(out, k, encodeCacheValue(v));
   // A plain object whose own keys start with "$" would decode as a tag; wrap it.
   return isTagged(out) ? ({ $e: out } satisfies TaggedEscape) : out;
 }
@@ -595,19 +672,25 @@ export function decodeCacheValue(value: unknown): unknown {
   if ("$s" in obj) return new Set((obj.$s as unknown[]).map(decodeCacheValue));
   if ("$m" in obj) {
     return new Map(
-      (obj.$m as Array<[unknown, unknown]>).map(([k, v]) => [decodeCacheValue(k), decodeCacheValue(v)])
+      (obj.$m as Array<[unknown, unknown]>).map(([k, v]) => [
+        decodeCacheValue(k),
+        decodeCacheValue(v),
+      ])
     );
   }
   // An escaped object's OWN keys start with "$", so its values must be decoded
   // without running the tag checks over it again — recursing into
   // decodeCacheValue here would read `{"$u": "text"}` as the undefined tag and
   // return undefined for the whole object.
-  if ("$d" in obj) return obj.$d === null ? new Date(NaN) : new Date(obj.$d as number);
+  if ("$d" in obj)
+    return obj.$d === null ? new Date(NaN) : new Date(obj.$d as number);
   if ("$e" in obj) return decodePlainObject(obj.$e as Record<string, unknown>);
   return decodePlainObject(obj);
 }
 
-function decodePlainObject(obj: Record<string, unknown>): Record<string, unknown> {
+function decodePlainObject(
+  obj: Record<string, unknown>
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) setOwn(out, k, decodeCacheValue(v));
   return out;
@@ -621,7 +704,11 @@ function decodePlainObject(obj: Record<string, unknown>): Record<string, unknown
  * one in `check.details`, and losing it would make the replayed report differ from
  * the fresh one in a way no round-trip written with `=` can see.
  */
-function setOwn(target: Record<string, unknown>, key: string, value: unknown): void {
+function setOwn(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown
+): void {
   Object.defineProperty(target, key, {
     value,
     enumerable: true,
@@ -636,10 +723,13 @@ export function encodePageRuleCacheEntry(entry: PageRuleCacheEntry): string {
 }
 
 /** Parse one stored entry, or null when it cannot be read (treated as a miss). */
-export function decodePageRuleCacheEntry(payload: string): PageRuleCacheEntry | null {
+export function decodePageRuleCacheEntry(
+  payload: string
+): PageRuleCacheEntry | null {
   try {
     const decoded = decodeCacheValue(JSON.parse(payload)) as PageRuleCacheEntry;
-    if (!decoded || !Array.isArray(decoded.ruleResults) || !decoded.features) return null;
+    if (!decoded || !Array.isArray(decoded.ruleResults) || !decoded.features)
+      return null;
     return decoded;
   } catch {
     return null;
@@ -682,7 +772,9 @@ export interface StreamRuleCache {
     soft404Confirmation: ParsedPage["soft404Confirmation"] | undefined
   ): Promise<string | null>;
   /** Entries for whichever of `keys` are cached. */
-  load(keys: readonly string[]): Promise<ReadonlyMap<string, PageRuleCacheEntry>>;
+  load(
+    keys: readonly string[]
+  ): Promise<ReadonlyMap<string, PageRuleCacheEntry>>;
   /** Persist what a freshly-run page produced, under this crawl. */
   putFresh(key: string, page: PageRecord, entry: PageRuleCacheEntry): void;
   /**
@@ -715,8 +807,15 @@ export interface RuleCacheStats {
 }
 
 /** The stats a run with no cache reports. */
-export function emptyRuleCacheStats(disabledReason?: RuleCacheDisabledReason): RuleCacheStats {
-  return { freshPages: 0, replayedPages: 0, storedEntries: 0, ...(disabledReason ? { disabledReason } : {}) };
+export function emptyRuleCacheStats(
+  disabledReason?: RuleCacheDisabledReason
+): RuleCacheStats {
+  return {
+    freshPages: 0,
+    replayedPages: 0,
+    storedEntries: 0,
+    ...(disabledReason ? { disabledReason } : {}),
+  };
 }
 
 /**
@@ -727,7 +826,10 @@ export function emptyRuleCacheStats(disabledReason?: RuleCacheDisabledReason): R
  * A payload that will not decode is treated as a MISS, not an error — a
  * half-written or older-format row costs a page's rules and never a wrong report.
  */
-export function bindRuleCache(store: RuleCacheStore, runContextHash: string): StreamRuleCache {
+export function bindRuleCache(
+  store: RuleCacheStore,
+  runContextHash: string
+): StreamRuleCache {
   // The year the run context was hashed under. A long audit can cross UTC New
   // Year while it runs, and `content/stale-copyright` reads the clock itself: a
   // page replayed after midnight would serve last year's verdict while a fresh
@@ -770,12 +872,103 @@ export function bindRuleCache(store: RuleCacheStore, runContextHash: string): St
  * the one the list gives with its full budget, and replaying it would hide the
  * timeout notice and keep the partial verdict. Loading and carrying forward are unchanged.
  */
-export function withoutStoringAfterIgnoreTimeout(cache: StreamRuleCache, timedOut: () => number): StreamRuleCache {
+export function withoutStoringAfterIgnoreTimeout(
+  cache: StreamRuleCache,
+  timedOut: () => number
+): StreamRuleCache {
   return {
     ...cache,
     putFresh(key, page, entry) {
       if (timedOut() > 0) return;
       cache.putFresh(key, page, entry);
+    },
+  };
+}
+
+/** The page rule that confirms a referenced map with a live request (#2333). */
+export const PROBING_PAGE_RULE_ID = "perf/source-maps";
+
+/**
+ * True when a stored `perf/source-maps` verdict came from, or would change
+ * with, a live answer: it reports a map (status not pass) or passes only
+ * because every map it found answered 404 (`details.unreachable`). A page with
+ * no map reference passes without either, and its verdict needs no request.
+ */
+function dependsOnProbe(entry: PageRuleCacheEntry): boolean {
+  for (const [ruleId, checks] of entry.ruleResults) {
+    if (ruleId !== PROBING_PAGE_RULE_ID) continue;
+    for (const c of checks) {
+      if (c.status !== "pass") return true;
+      const details = c.details as { unreachable?: unknown } | undefined;
+      if (details?.unreachable !== undefined) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * For a probing run: a page whose stored `perf/source-maps` verdict depends on
+ * a live answer runs fresh instead of replaying, because a map that answered
+ * 404 last time may answer 200 now and the answer is not in the key. Every
+ * other page replays as usual, so probing costs the cache only the pages that
+ * reference a source map. A run that does not probe never reads these
+ * entries, because the run-context key hashes `probing`.
+ */
+export function withoutReplayingProbedVerdicts(
+  cache: StreamRuleCache
+): StreamRuleCache {
+  return {
+    ...cache,
+    async load(keys) {
+      const loaded = await cache.load(keys);
+      const kept = new Map<string, PageRuleCacheEntry>();
+      for (const [key, entry] of loaded)
+        if (!dependsOnProbe(entry)) kept.set(key, entry);
+      return kept;
+    },
+  };
+}
+
+/**
+ * A cache bound only once its run context can be hashed (pub#2121): with late
+ * cloud results the context includes a cloud store that is final only when the
+ * prefetch settles. Until `ready()` is true every page gets a null key, so it
+ * neither replays nor stores (its rules read early results, not the store the
+ * key would hash). The first key asked for after that binds the cache through
+ * `bind` (null: no cache for the rest of the run), and every page from then on
+ * uses the bound cache, i.e. the key the serial run would use.
+ */
+export function lateBoundRuleCache(
+  ready: () => boolean,
+  bind: () => Promise<StreamRuleCache | null>
+): StreamRuleCache {
+  let binding: Promise<StreamRuleCache | null> | undefined;
+  let bound: StreamRuleCache | null = null;
+  const resolve = () =>
+    (binding ??= bind().then((cache) => {
+      bound = cache;
+      return cache;
+    }));
+  return {
+    async keyFor(page, soft404Confirmation) {
+      if (!binding && !ready()) return null;
+      const cache = await resolve();
+      return cache ? cache.keyFor(page, soft404Confirmation) : null;
+    },
+    async load(keys) {
+      // A key only exists once the cache is bound.
+      if (keys.length === 0 || !binding) return new Map();
+      const cache = await binding;
+      return cache ? cache.load(keys) : new Map();
+    },
+    putFresh(key, page, entry) {
+      bound?.putFresh(key, page, entry);
+    },
+    carryForward(key, page) {
+      bound?.carryForward(key, page);
+    },
+    async flush() {
+      await bound?.flush?.();
     },
   };
 }

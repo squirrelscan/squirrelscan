@@ -27,13 +27,20 @@ import {
 import { AUDIT_LEVEL_PRESETS } from "@squirrelscan/core-contracts/audit-levels";
 import { isAuditFailureReasonCode } from "@squirrelscan/core-contracts/failure-reason";
 import { isWcagLevel, type WcagLevel } from "@squirrelscan/core-contracts/wcag";
-import { fullScanHint } from "@squirrelscan/report";
+import {
+  creditClampLineAfter,
+  creditClampOf,
+  fullScanHint,
+} from "@squirrelscan/report";
 import {
   loadKnownRules,
   pluginNamespaces,
   type PluginRegistrySnapshot,
 } from "@squirrelscan/rules";
-import { isValidHeaderHost } from "@squirrelscan/utils/headers";
+import {
+  isValidHeaderHost,
+  mergeHeaderRecords,
+} from "@squirrelscan/utils/headers";
 import { ownHostsPinned } from "@squirrelscan/utils/public-egress";
 import { defineCommand } from "citty";
 import { existsSync } from "node:fs";
@@ -129,6 +136,7 @@ import {
   formatStoreProblems,
 } from "@/crawler/storage/store-check";
 import { formatBalance, isUnlimitedBalance } from "@/lib/balance";
+import { stampCreditClamp } from "@/lib/credit-clamp";
 import {
   cloudRenderSkippedLines,
   LOCAL_HOST_NOT_PUBLISHED_LINE,
@@ -691,7 +699,7 @@ async function promptContinueLocalOnly(
       rl.on("close", () => resolve(true));
       rl.on("error", () => resolve(true));
       rl.question(
-        `${why} — cloud features (renders, AI summary, tech detection) are unavailable.\nContinue with local-only checks? [Y/n] `,
+        `${why}, cloud features (renders, AI summary, tech detection) are unavailable.\nContinue with local-only checks? [Y/n] `,
         (answer) => {
           const a = answer.trim();
           resolve(a === "" || /^y(es)?$/i.test(a));
@@ -1430,7 +1438,12 @@ export const audit = defineCommand({
     "target-url": {
       type: "string",
       description:
-        "Audit exactly this URL and nothing else (repeatable), absolute or a path on the site, e.g. /pricing. No sitemap, probes or link following; site-wide rules skip with the reason targeted-run, and the report lists every URL not audited and why. maxPages caps the list",
+        "Audit exactly this URL and nothing else (repeatable), absolute or a path on the site, e.g. /pricing. No sitemap, probes or link following. The links on the listed pages are still status-checked; rules that need the whole site skip with the reason targeted-run, and the report lists every URL not audited and why. maxPages caps the list",
+    },
+    "compare-url": {
+      type: "string",
+      description:
+        "With --target-url: also fetch this URL (repeatable), absolute or a path on the site, as the comparison set. Site rules that judge only the pages fetched (content/duplicate-description, crawl/schema-noindex-conflict) then run over the targets plus this set; every other site rule is reported as not checked. Counts against maxPages",
     },
     "rule-include": {
       type: "string",
@@ -1677,11 +1690,18 @@ export const audit = defineCommand({
       return list.map((v) => String(v).trim()).filter((v) => v.length > 0);
     })();
 
-    // A targeted run checks no links, so a request to turn external link checks ON has no effect (#1777).
-    if (targetUrls.length > 0 && externalLinksOn) {
-      process.stderr.write(
-        "--external-links is ignored on a targeted audit (--target-url): no links are checked.\n"
+    // --compare-url (#2096): the comparison set of a targeted run, same shape as --target-url.
+    const compareUrls = (() => {
+      const raw = args["compare-url"] as string | string[] | undefined;
+      const list = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+      return list.map((v) => String(v).trim()).filter((v) => v.length > 0);
+    })();
+    if (compareUrls.length > 0 && targetUrls.length === 0) {
+      console.error(
+        "--compare-url needs --target-url: it adds a comparison set to a targeted audit. Pass the URLs under test with --target-url."
       );
+      exitWith({ early: "validation" });
+      return;
     }
 
     // Parse --rule-include/--rule-exclude early so an unknown category fails
@@ -1882,14 +1902,16 @@ export const audit = defineCommand({
       // --fail-on score:<category> against a category the --rule-include/
       // --rule-exclude filter excludes can never trip (no data that run) —
       // reject it before crawling rather than silently no-op the gate. #1066
-      if (ruleFilterActive) {
-        const resolvedRules = resolveRulesConfig(config.rules, ruleFilter);
+      // The zero-rules refusal also covers a selection that comes only from
+      // squirrel.toml (`[rules] enable` plus `wcag_level`), pub#2110.
+      const resolvedRules = resolveRulesConfig(config.rules, ruleFilter);
+      {
         // --rule-include X --rule-exclude X would crawl everything and score
         // nothing: reject the contradiction before the crawl starts. The
         // WCAG level's disables count too (repo#3093): `--rule-include
         // a11y/touch-targets --wcag-level AA` leaves no rule to run.
         const effectiveWcagLevel = wcagLevel ?? config.rules.wcag_level;
-        const zeroRules = zeroRulesError(ruleFilter.enable, resolvedRules, {
+        const zeroRules = zeroRulesError(resolvedRules.enable, resolvedRules, {
           level: effectiveWcagLevel,
           disables: wcagRuleDisables(effectiveWcagLevel),
         });
@@ -1898,6 +1920,8 @@ export const audit = defineCommand({
           exitWith({ early: "validation" });
           return;
         }
+      }
+      if (ruleFilterActive) {
         for (const c of failOn.conditions) {
           if (
             c.metric === "category-score" &&
@@ -2034,7 +2058,7 @@ export const audit = defineCommand({
       // Drives the interactive guard below. null = no outage (clean state).
       let cloudOutage: "expired" | "unreachable" | null = null;
       if (args.offline) {
-        kv("Account", fmt.dim("offline (--offline) — cloud features disabled"));
+        kv("Account", fmt.dim("offline (--offline), cloud features disabled"));
         // #3649: accepted, and a no-op: offline already saves nothing.
         if (ephemeral) {
           log(fmt.dim("--ephemeral has no effect offline: nothing is saved."));
@@ -2068,7 +2092,7 @@ export const audit = defineCommand({
             // never collects the 402 that carries the same offer.
             kv(
               "Account",
-              `${accountLabel} · ${fmt.yellow(`${balance.total.toLocaleString("en-US")} credits — below the ${MIN_AUDIT_CREDITS} a one-page audit needs, running local-only`)} · ${accountPlan === "paid" && !upgrade ? "top up" : "upgrade"}: ${fmt.cyan(upgrade?.url ?? upgradeUrl("cli-audit"))}`
+              `${accountLabel} · ${fmt.yellow(`${balance.total.toLocaleString("en-US")} credits, below the ${MIN_AUDIT_CREDITS} a one-page audit needs, running local-only`)} · ${accountPlan === "paid" && !upgrade ? "top up" : "upgrade"}: ${fmt.cyan(upgrade?.url ?? upgradeUrl("cli-audit"))}`
             );
           } else {
             signedIn = true;
@@ -2105,13 +2129,13 @@ export const audit = defineCommand({
             cloudOutage = "expired";
             kv(
               "Account",
-              `${accountLabel} · ${fmt.yellow("session expired")} — run ${fmt.bold("squirrel auth login")} to re-enable cloud`
+              `${accountLabel} · ${fmt.yellow("session expired")}, run ${fmt.bold("squirrel auth login")} to re-enable cloud`
             );
           } else {
             cloudOutage = "unreachable";
             kv(
               "Account",
-              `${accountLabel} · ${fmt.yellow("cloud unavailable")} — couldn't reach ${getApiUrl()}`
+              `${accountLabel} · ${fmt.yellow("cloud unavailable")}, couldn't reach ${getApiUrl()}`
             );
           }
         }
@@ -2119,7 +2143,7 @@ export const audit = defineCommand({
       } else {
         kv(
           "Account",
-          `not signed in — run ${fmt.bold("squirrel auth login")} to unlock cloud features`
+          `not signed in: run ${fmt.bold("squirrel auth login")} to unlock cloud features`
         );
         kv("Dashboard", fmt.cyan(DASHBOARD_URL));
       }
@@ -2346,6 +2370,10 @@ export const audit = defineCommand({
                 ) ?? config.crawler.follow_redirect === true,
               interactive: promptEligible() && !reportGoesToStdoutEarly,
               userAgent: config.crawler.user_agent || undefined,
+              customHeaders: mergeHeaderRecords(
+                config.crawler.headers,
+                customHeaders
+              ),
               // #1853: the redirect probe is inside the --max-duration budget.
               budgetDeadlineAt: createDurationBudget(
                 maxDurationSeconds ?? config.crawler.max_duration,
@@ -2446,6 +2474,9 @@ export const audit = defineCommand({
           : {}),
         ...(headerHosts.length > 0 ? { headerHosts } : {}),
         ...(targetUrls.length > 0 ? { targetUrls } : {}),
+        ...(targetUrls.length > 0 && compareUrls.length > 0
+          ? { compareUrls }
+          : {}),
         ...(ruleFilter.enable.length > 0
           ? { ruleInclude: ruleFilter.enable }
           : {}),
@@ -2588,7 +2619,7 @@ export const audit = defineCommand({
           log(
             cloudOutage === "expired"
               ? `Cancelled. Run ${fmt.bold("squirrel auth login")} to re-enable cloud features.`
-              : "Cancelled — the cloud API was unreachable."
+              : "Cancelled, the cloud API was unreachable."
           );
           await safeExit(0);
         }
@@ -3284,6 +3315,9 @@ export const audit = defineCommand({
       }
 
       const report = result.data;
+      // #2476: the cloud's recorded clamp (else the preflight's) reaches the
+      // report before anything renders, so the summary and every format name it.
+      stampCreditClamp(report, registeredRun?.creditClamp, creditClamp);
       // Pricing v10 (#391): the audit base was debited at register, outside the
       // controller's spend accounting — fold it into the disclosed spend so the
       // summary/footer match the ledger (#876).
@@ -3417,8 +3451,10 @@ export const audit = defineCommand({
       // so users on big sites know how to scan more (the capability exists; this
       // is a discoverability gap). report.pages covers all stored pages (the cap
       // basis), so == maxPages means the cap stopped the crawl. #124
+      // A credit clamp names credits instead: "raise --max-pages" would mislead (#2476).
+      const creditClamped = creditClampOf(report.scanScope) !== null;
       const limitHint = pageLimitHint(
-        report.pages.length >= maxPages,
+        !creditClamped && report.pages.length >= maxPages,
         maxPages,
         auditLevel.settings.crawlStrategy === "all"
       );
@@ -3430,6 +3466,12 @@ export const audit = defineCommand({
         const scanHint = fullScanHint(report);
         if (scanHint) log(fmt.yellow(`⚠ ${scanHint}`));
       }
+      // #2476: name credits as the cause of a lowered page limit.
+      const clampLine = creditClampLineAfter(
+        report,
+        limitHint ? null : fullScanHint(report)
+      );
+      if (clampLine) log(fmt.yellow(`⚠ ${clampLine}`));
       const storeLine = contentStoreLine(report.contentStore);
       if (storeLine) log(fmt.dim(storeLine));
       if (report.cloudSpend && report.cloudSpend.totalSpent > 0) {

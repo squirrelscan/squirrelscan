@@ -1,5 +1,6 @@
 import type { TechFingerprint } from "../types";
-import { inBundle, inBundleString } from "./helpers";
+
+import { inBundle, inBundleString, scriptSrc } from "./helpers";
 
 export const ANALYTICS_FINGERPRINTS: TechFingerprint[] = [
   {
@@ -37,6 +38,9 @@ export const ANALYTICS_FINGERPRINTS: TechFingerprint[] = [
       { type: "script-url", pattern: /us\.i\.posthog\.com/i },
       { type: "script-url", pattern: /eu\.i\.posthog\.com/i },
       { type: "script-url", pattern: /app\.posthog\.com/i },
+      ...scriptSrc(
+        String.raw`(?:https?:)?\/\/(?:us|eu)-assets\.i\.posthog\.com\/static\/`
+      ),
       { type: "html", pattern: /posthog\.init/i },
       { type: "script-content", pattern: /posthog\.init/i },
     ],
@@ -110,13 +114,17 @@ export const ANALYTICS_FINGERPRINTS: TechFingerprint[] = [
       { type: "html", pattern: /clarity\(['"]set['"]/i },
       // The API call in a script, not only in inline HTML: `window.clarity("identify", ...)` or `clarity("set", ...)`
       // from a bundled first-party file (#1996). The call needs a known Clarity command as its first string argument.
-      { type: "script-content", pattern: /\bclarity\(\s*["'](?:set|identify|consent|event|upgrade|start|stop)["']/ },
+      {
+        type: "script-content",
+        pattern:
+          /\bclarity\(\s*["'](?:set|identify|consent|event|upgrade|start|stop)["']/,
+      },
       // The standard loader bundled into a first-party script: `t.src="https://www.clarity.ms/tag/"+i`, the
       // `setAttribute("src", ...)` form or a template literal. The assignment is code, the URL after it is a string, so
       // the match starts in code and a docs string, comment or prose that only names the URL does not match (#1488).
       inBundle(
         String.raw`(?:\.src\s*=|setAttribute\s*\(\s*["']src["']\s*,)\s*["'\x60](?:https?:)?\/\/(?:www\.)?clarity\.ms\/tag\/`,
-        "clarity.ms/tag/",
+        "clarity.ms/tag/"
       ),
       // The standard snippet as the text of an inline script a framework renders: a template literal `__html:` or a
       // `children:'...'` of a `next/script` props object. The quotes of the loader may be escaped in a JSON-style
@@ -125,7 +133,7 @@ export const ANALYTICS_FINGERPRINTS: TechFingerprint[] = [
         String.raw`\.src\s*=\s*\\?["'\x60](?:https?:)?\\?\/\\?\/(?:www\.)?clarity\.ms\\?\/tag\\?\/`,
         "clarity.ms",
         // The standard snippet's own signature, or a script element created and given the loader in the same string.
-        /function\s*\(\s*c\s*,\s*l\s*,\s*a\s*,\s*r\s*,\s*i\s*,\s*t\s*,\s*y\s*\)|createElement\s*\(\s*\\?["'\x60]script\\?["'\x60]\s*\)/,
+        /function\s*\(\s*c\s*,\s*l\s*,\s*a\s*,\s*r\s*,\s*i\s*,\s*t\s*,\s*y\s*\)|createElement\s*\(\s*\\?["'\x60]script\\?["'\x60]\s*\)/
       ),
     ],
   },
@@ -151,5 +159,55 @@ export const ANALYTICS_FINGERPRINTS: TechFingerprint[] = [
       { type: "html", pattern: /_paq\.push/i },
       { type: "script-content", pattern: /_paq\.push/ },
     ],
+  },
+  {
+    id: "ahrefs-analytics",
+    name: "Ahrefs Web Analytics",
+    category: "analytics",
+    website: "https://ahrefs.com/web-analytics",
+    detectors: scriptSrc(
+      String.raw`(?:https?:)?\/\/analytics\.ahrefs\.com\/analytics\.js(?![\w.-])`
+    ),
+    confidence: "high",
+  },
+  {
+    id: "datafast",
+    name: "DataFast",
+    category: "analytics",
+    website: "https://datafa.st",
+    detectors: scriptSrc(
+      String.raw`(?:https?:)?\/\/datafa\.st\/js\/script(?:\.[\w-]{1,32})?\.js(?![\w.-])`
+    ),
+    confidence: "high",
+  },
+  {
+    id: "openpanel",
+    name: "OpenPanel",
+    category: "analytics",
+    website: "https://openpanel.dev",
+    detectors: scriptSrc(
+      String.raw`(?:https?:)?\/\/openpanel\.dev\/op1\.js(?![\w.-])`
+    ),
+    confidence: "high",
+  },
+  {
+    id: "statcounter",
+    name: "StatCounter",
+    category: "analytics",
+    website: "https://statcounter.com",
+    detectors: scriptSrc(
+      String.raw`(?:https?:)?\/\/(?:www\.)?statcounter\.com\/(?:counter\/counter(?:_xhtml)?\.js|js\/packed\/statcounter-[\w-]{1,64}\.js)(?![\w.-])`
+    ),
+    confidence: "high",
+  },
+  {
+    id: "metricool",
+    name: "Metricool",
+    category: "analytics",
+    website: "https://metricool.com",
+    detectors: scriptSrc(
+      String.raw`(?:https?:)?\/\/(?:tracker|apus)\.metricool\.com\/(?:resources\/be|js\/web)\.js(?![\w.-])`
+    ),
+    confidence: "high",
   },
 ];

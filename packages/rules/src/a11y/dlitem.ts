@@ -1,6 +1,7 @@
 // a11y/dlitem - dt/dd elements are in definition lists
 
 import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const dlitemRule: Rule = {
@@ -17,6 +18,11 @@ export const dlitemRule: Rule = {
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "dlitem", outcome: "problem" },
+      { name: "dlitem", outcome: "clean", clears: ["dlitem"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

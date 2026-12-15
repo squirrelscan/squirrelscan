@@ -1,8 +1,9 @@
 // Shared presentation helpers for the report-only "Cache" stats section (#108),
-// rendered across all output formats. Cache stats are informational — they
+// rendered across all output formats. Cache stats are informational: they
 // NEVER affect the score (mirrors site-metadata.ts / technologies.ts).
 
 import type { CacheFreshness, CacheHitReason, CacheStats } from "./types";
+
 import { formatBytes } from "./utils";
 
 /** Human label per hit reason, in the order we display them. */
@@ -27,7 +28,7 @@ const REASON_ORDER: CacheHitReason[] = [
 ];
 
 export const CACHE_STATS_NOTE =
-  "Cache reuse vs the previous crawl (informational — not part of the score).";
+  "Cache reuse vs the previous crawl (informational: not part of the score).";
 
 /** hits / total as a 0–100 integer percentage. */
 export function cacheHitRatePercent(stats: CacheStats): number {
@@ -82,7 +83,9 @@ export function cacheFreshnessLines(note: CacheFreshness): string[] {
       );
       for (const p of note.stalePages) lines.push(`  ${p.url} (${p.signal})`);
       if (note.stalePageCount > note.stalePages.length) {
-        lines.push(`  ...and ${note.stalePageCount - note.stalePages.length} more`);
+        lines.push(
+          `  ...and ${note.stalePageCount - note.stalePages.length} more`
+        );
       }
     }
   }

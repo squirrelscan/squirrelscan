@@ -20,6 +20,14 @@ export const sitemap4xxRule: Rule = {
     findingScope: "page",
     severity: "warning",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "sitemap-4xx", outcome: "problem" },
+      { name: "sitemap-4xx", outcome: "clean", clears: ["sitemap-4xx"] },
+      { name: "sitemap-4xx", outcome: "skipped" },
+      { name: "sitemap-off-site-not-checked", outcome: "skipped" },
+      { name: "sitemap-rate-limited", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -66,7 +74,7 @@ export const sitemap4xxRule: Rule = {
               name: "sitemap-4xx",
               status: "pass",
               message: "No sitemap URL checks available",
-            },
+            }
       );
       checks.push(...offSiteRow);
       return { checks };
@@ -76,7 +84,7 @@ export const sitemap4xxRule: Rule = {
     // the 4xx band but mean the host throttled US. Reported as info below
     // instead of as sitemap rot.
     const rateLimitedUrls = statuses.filter(
-      (entry) => entry.rateLimited === true || isRateLimitStatus(entry.status),
+      (entry) => entry.rateLimited === true || isRateLimitStatus(entry.status)
     );
     const rateLimitedSet = new Set(rateLimitedUrls.map((entry) => entry.url));
 
@@ -85,7 +93,7 @@ export const sitemap4xxRule: Rule = {
         entry.status !== null &&
         entry.status >= 400 &&
         entry.status < 500 &&
-        !rateLimitedSet.has(entry.url),
+        !rateLimitedSet.has(entry.url)
     );
 
     if (badUrls.length > 0) {

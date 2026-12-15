@@ -15,6 +15,11 @@ export const gtmPresentRule: Rule = {
     verdictScope: "template",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "gtm-present", outcome: "problem" },
+      { name: "gtm-present", outcome: "clean", clears: ["gtm-present"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -27,7 +32,10 @@ export const gtmPresentRule: Rule = {
 
     // Check for Google Tag Manager: a container loader or its noscript frame.
     // gtag.js is also served from googletagmanager.com but is GA4, not a container (#1600).
-    if (html.includes("googletagmanager.com/ns.html") || html.includes("gtm.js")) {
+    if (
+      html.includes("googletagmanager.com/ns.html") ||
+      html.includes("gtm.js")
+    ) {
       analyticsFound.push("GTM");
     }
 

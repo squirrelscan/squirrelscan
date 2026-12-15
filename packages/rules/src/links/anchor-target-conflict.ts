@@ -25,17 +25,26 @@
 //   * TARGETS. Only pages that answered 2xx with HTML are judged; the homepage is linked as
 //     "Home", the brand and the logo, so it is never judged for divergent anchors.
 
+import type { AnchorGraph } from "@squirrelscan/core-contracts";
+
+import { getPathname } from "@squirrelscan/utils";
+import { normalizePageUrl } from "@squirrelscan/utils/url";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-import type { AnchorGraph } from "@squirrelscan/core-contracts";
-import { getPathname } from "@squirrelscan/utils";
-import { normalizePageUrl } from "@squirrelscan/utils/url";
 
+import {
+  isConventionalLinkLabel,
+  normalizeLinkLabel,
+} from "../shared/conventional-link-labels";
 import { frontDoorTest } from "../shared/front-door";
-import { isConventionalLinkLabel, normalizeLinkLabel } from "../shared/conventional-link-labels";
 import { isGenericInPageLanguage } from "../shared/generic-link-phrases";
-import { AnchorGraphBuilder, meaningfulTokens } from "./anchor-mismatch";
+import { localeKey } from "../shared/locale-segment";
+import {
+  AnchorGraphBuilder,
+  hasForeignScript,
+  meaningfulTokens,
+} from "./anchor-mismatch";
 
 const CHECK_NAME = "anchor-target-conflict";
 
@@ -63,24 +72,62 @@ const MAX_EXAMPLES = 5;
 // per-language phrase lists.
 const GENERIC_ENGLISH: ReadonlySet<string> = new Set(
   [
-    "click here", "here", "read more", "learn more", "more", "link", "this", "this link", "go",
-    "continue", "more info", "more information", "see more", "view more", "view all", "see all",
-    "details", "view details", "see details", "find out more", "read on", "read the article",
-    "read article", "read full article", "read the full story", "get started", "next", "previous",
-    "prev", "back",
-  ].map(normalizeLinkLabel),
+    "click here",
+    "here",
+    "read more",
+    "learn more",
+    "more",
+    "link",
+    "this",
+    "this link",
+    "go",
+    "continue",
+    "more info",
+    "more information",
+    "see more",
+    "view more",
+    "view all",
+    "see all",
+    "details",
+    "view details",
+    "see details",
+    "find out more",
+    "read on",
+    "read the article",
+    "read article",
+    "read full article",
+    "read the full story",
+    "get started",
+    "next",
+    "previous",
+    "prev",
+    "back",
+  ].map(normalizeLinkLabel)
 );
-const GENERIC_LANGS = ["es", "fr", "de", "pt", "it", "nl", "ru", "ja", "zh", "ko"] as const;
+const GENERIC_LANGS = [
+  "es",
+  "fr",
+  "de",
+  "pt",
+  "it",
+  "nl",
+  "ru",
+  "ja",
+  "zh",
+  "ko",
+] as const;
 
 function isGenericAnchor(text: string): boolean {
   const folded = normalizeLinkLabel(text);
   if (folded === "" || !/\p{L}/u.test(folded)) return true;
-  if (GENERIC_ENGLISH.has(folded) || isConventionalLinkLabel(folded)) return true;
+  if (GENERIC_ENGLISH.has(folded) || isConventionalLinkLabel(folded))
+    return true;
   return GENERIC_LANGS.some((lang) => isGenericInPageLanguage(text, lang));
 }
 
 interface AnchorUse {
   text: string;
+  language: string;
   // target -> source pages (insertion order is graph order: sorted by target, then source)
   targets: Map<string, Set<string>>;
   sources: Set<string>;
@@ -101,8 +148,16 @@ interface Conflict {
 
 function isJudgeableTarget(graph: AnchorGraph, target: string): boolean {
   const page = graph.pages.get(target);
-  if (!page || page.status === null || page.status < 200 || page.status > 299) return false;
+  if (!page || page.status === null || page.status < 200 || page.status > 299)
+    return false;
   return !page.contentType || /html/i.test(page.contentType);
+}
+
+// The anchor graph carries no `<html lang>`, so the page language is the leading locale segment of
+// the source URL (`/nb-no/`, `/da/`, `/nb-no` for a locale root), reduced to its primary subtag: `da-dk` and `da-eu` are one
+// language. Pages without a locale segment share one bucket, as before.
+function sourceLanguage(source: string): string {
+  return localeKey(source).split("-")[0] ?? "";
 }
 
 function clipPath(url: string): string {
@@ -110,8 +165,34 @@ function clipPath(url: string): string {
   return path === "" ? url : path;
 }
 
+// Japanese, Chinese and Thai are written without spaces between words, so `meaningfulTokens`
+// yields no words for them and every variant of one label looked unrelated (#2481). Their words
+// come from the ICU word segmenter instead. A one-character or hiragana-only word is a particle or
+// an inflection ("の", "ため"), not a topic, so it never relates two anchors. The locale is pinned:
+// "und" or no locale falls back to the runtime default, which would let the verdict vary by machine.
+const WORD_SEGMENTER = new Intl.Segmenter("en", { granularity: "word" });
+const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
+
+function relatednessWords(text: string): string[] {
+  const words = meaningfulTokens(text);
+  if (!hasForeignScript(text)) return words;
+  const folded = text.normalize("NFKC").toLowerCase();
+  for (const { segment, isWordLike } of WORD_SEGMENTER.segment(folded)) {
+    if (
+      isWordLike &&
+      segment.length >= 2 &&
+      hasForeignScript(segment) &&
+      !HIRAGANA_ONLY.test(segment)
+    )
+      words.push(segment);
+  }
+  return words;
+}
+
 /** Group texts that share a word; returns the clusters as lists of anchor keys. */
-function clusterByWord(texts: readonly { key: string; text: string }[]): string[][] {
+function clusterByWord(
+  texts: readonly { key: string; text: string }[]
+): string[][] {
   const parent = new Map<string, string>(texts.map((t) => [t.key, t.key]));
   const find = (k: string): string => {
     let root = k;
@@ -120,7 +201,7 @@ function clusterByWord(texts: readonly { key: string; text: string }[]): string[
   };
   const byWord = new Map<string, string>();
   for (const { key, text } of texts) {
-    for (const word of meaningfulTokens(text)) {
+    for (const word of relatednessWords(text)) {
       const seen = byWord.get(word);
       if (seen === undefined) byWord.set(word, key);
       else parent.set(find(key), find(seen));
@@ -140,7 +221,7 @@ function clusterByWord(texts: readonly { key: string; text: string }[]): string[
 export function evaluateAnchorConflicts(
   graph: AnchorGraph,
   baseUrl: string,
-  entryUrls: readonly string[],
+  entryUrls: readonly string[]
 ): CheckResult {
   if (graph.pages.size < MIN_PAGES) return SKIP_CHECK;
   const isFrontDoor = frontDoorTest(baseUrl, entryUrls);
@@ -154,9 +235,20 @@ export function evaluateAnchorConflicts(
       const text = pair.texts[i]!;
       if (isGenericAnchor(text)) continue;
       const key = pair.textKeys[i]!;
-      let use = byAnchor.get(key);
+      // A word two languages share is two anchors: each language is judged on its own links.
+      const language = sourceLanguage(pair.source);
+      const anchorKey = JSON.stringify([language, key]);
+      let use = byAnchor.get(anchorKey);
       if (!use) {
-        byAnchor.set(key, (use = { text, targets: new Map(), sources: new Set() }));
+        byAnchor.set(
+          anchorKey,
+          (use = {
+            text,
+            language,
+            targets: new Map(),
+            sources: new Set(),
+          })
+        );
         judgedAnchors += 1;
       }
       let srcs = use.targets.get(pair.target);
@@ -187,16 +279,23 @@ export function evaluateAnchorConflicts(
   for (const use of byAnchor.values()) {
     if (use.targets.size < 2) continue;
     const ranked = [...use.targets.entries()].sort(
-      (a, b) => b[1].size - a[1].size || (a[0] < b[0] ? -1 : 1),
+      (a, b) => b[1].size - a[1].size || (a[0] < b[0] ? -1 : 1)
     );
     const [norm, normSources] = ranked[0]!;
     if (normSources.size / use.sources.size < NORM_SHARE) continue;
     const deviants = ranked.slice(1);
-    const examples = [...new Set(deviants.flatMap(([, s]) => [...s]))].slice(0, MAX_EXAMPLES);
+    const examples = [...new Set(deviants.flatMap(([, s]) => [...s]))].slice(
+      0,
+      MAX_EXAMPLES
+    );
     conflicts.push({
       kind: "anchor",
-      id: `anchor: ${use.text}`,
-      label: `"${use.text}" points at ${use.targets.size} URLs: ${clipPath(norm)} (${normSources.size} of ${use.sources.size} pages) but also ${deviants
+      // Ids stay `anchor: <text>` without a locale; a locale bucket adds its language so the same
+      // text conflicting in two languages stays two items in the grouped report.
+      id: use.language
+        ? `anchor: [${use.language}] ${use.text}`
+        : `anchor: ${use.text}`,
+      label: `"${use.text}"${use.language ? ` (${use.language})` : ""} points at ${use.targets.size} URLs: ${clipPath(norm)} (${normSources.size} of ${use.sources.size} pages) but also ${deviants
         .map(([t, s]) => `${clipPath(t)} (${s.size})`)
         .join(", ")}`,
       sourcePages: examples,
@@ -217,10 +316,16 @@ export function evaluateAnchorConflicts(
     const reps = clusters.map((keys) => {
       const best = keys
         .map((k) => tuse.anchors.get(k)!)
-        .sort((a, b) => b.sources.size - a.sources.size || (a.text < b.text ? -1 : 1))[0]!;
+        .sort(
+          (a, b) =>
+            b.sources.size - a.sources.size || (a.text < b.text ? -1 : 1)
+        )[0]!;
       return best;
     });
-    const examples = [...new Set(reps.flatMap((r) => [...r.sources]))].slice(0, MAX_EXAMPLES);
+    const examples = [...new Set(reps.flatMap((r) => [...r.sources]))].slice(
+      0,
+      MAX_EXAMPLES
+    );
     conflicts.push({
       kind: "target",
       id: `target: ${target}`,
@@ -245,7 +350,8 @@ export function evaluateAnchorConflicts(
     return {
       name: CHECK_NAME,
       status: "pass",
-      message: "Each anchor text points at one page and each page keeps a consistent anchor",
+      message:
+        "Each anchor text points at one page and each page keeps a consistent anchor",
       details,
     };
   }
@@ -305,7 +411,7 @@ export const anchorTargetConflictRule: Rule = {
     const builder = new AnchorGraphBuilder(
       undefined,
       undefined,
-      new Set(pages.map((page) => normalizePageUrl(page.url))),
+      new Set(pages.map((page) => normalizePageUrl(page.url)))
     );
     for (const page of pages) {
       builder.addPage(page.url, {
@@ -313,9 +419,12 @@ export const anchorTargetConflictRule: Rule = {
         h1: page.parsed.h1?.texts,
         links: page.parsed.links,
         status: page.statusCode,
-        contentType: page.headers?.["content-type"] ?? page.headers?.["Content-Type"],
+        contentType:
+          page.headers?.["content-type"] ?? page.headers?.["Content-Type"],
       });
     }
-    return { checks: [evaluateAnchorConflicts(builder.build(), baseUrl, entryUrls)] };
+    return {
+      checks: [evaluateAnchorConflicts(builder.build(), baseUrl, entryUrls)],
+    };
   },
 };
