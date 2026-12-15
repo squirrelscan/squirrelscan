@@ -217,9 +217,12 @@ describe("security/serialized-account-data", () => {
       expect(scanAccountData(rec).findings).toEqual([]);
       return performance.now() - t;
     };
+    // Best of 5 per size: one GC pause or noisy neighbour cannot fail it.
+    const best = (rec: Record<string, string>) =>
+      Math.min(...Array.from({ length: 5 }, () => time(rec)));
     time(small);
-    const tSmall = time(small);
-    const tBig = time(big);
+    const tSmall = best(small);
+    const tBig = best(big);
     // 4x the keys: linear is about 4x, quadratic about 16x.
     expect(tBig).toBeLessThan(Math.max(tSmall, 5) * 10);
     expect(tBig).toBeLessThan(1000);
