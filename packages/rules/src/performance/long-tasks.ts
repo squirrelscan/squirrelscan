@@ -24,6 +24,7 @@ export const longTasksRule: Rule = {
       "Find the scripts behind the longest tasks in a performance trace, split or defer that work, and move heavy computation off the main thread. Re-run the audit to confirm total blocking time falls.",
     category: "perf",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 3,
     checks: [
