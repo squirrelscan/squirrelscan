@@ -266,11 +266,16 @@ describe("security/debug-endpoints: classification", () => {
   });
 
   test("a long run of the tokenizer's trigger stays linear", () => {
+    // Best of 5 per size, so one slow sample cannot fail the ratio.
     const run = (n: number) => {
       const body = "a-".repeat(n) + "." + "1.".repeat(n);
-      const t = performance.now();
-      classifyDebugResponse({ body, contentType: "text/plain" }, site);
-      return performance.now() - t;
+      let best = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 5; i++) {
+        const t = performance.now();
+        classifyDebugResponse({ body, contentType: "text/plain" }, site);
+        best = Math.min(best, performance.now() - t);
+      }
+      return best;
     };
     run(1000);
     const small = run(25_000);

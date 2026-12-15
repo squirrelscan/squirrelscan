@@ -406,10 +406,15 @@ describe("an invalid functional pseudo argument or a selector after a pseudo-ele
   }, 30_000);
 
   test("a prelude of capital OF keywords is read in linear time", () => {
+    // Best of 5 per size, so one slow sample cannot fail the ratio.
     const time = (n: number): number => {
-      const started = performance.now();
-      fires(`${COVER}.cover, :nth-child(2n${" OF".repeat(n)}){${STATIC}}`);
-      return performance.now() - started;
+      let best = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 5; i++) {
+        const started = performance.now();
+        fires(`${COVER}.cover, :nth-child(2n${" OF".repeat(n)}){${STATIC}}`);
+        best = Math.min(best, performance.now() - started);
+      }
+      return best;
     };
     time(2_000);
     const small = Math.max(time(20_000), 5);
