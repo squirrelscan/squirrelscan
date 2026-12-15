@@ -59,7 +59,9 @@ export interface SiteContextPage {
  * per-page skip (#673) — keep the two in sync by sourcing both from here.
  */
 export const isRenderedFetch = (fetcherId?: string | null): boolean =>
-  fetcherId === "cloud-render" || fetcherId === "browser";
+  fetcherId === "cloud-render" ||
+  fetcherId === "browser" ||
+  fetcherId === "cdp-render";
 
 /**
  * URLs the crawl already browser-rendered — the render-prefetch per-page skip set (#673/#964). Both the CLI
