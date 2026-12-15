@@ -146,6 +146,71 @@ describe("content/truncation-artifacts", () => {
     expect(run(`<p>${text}...</p>`).status).toBe("warn");
   });
 
+  test("whole-word cut at a round description limit passes, a mid-word cut warns (#2480)", () => {
+    const stem =
+      "…Choose the right settings for the dashboard. Choose the right for your";
+    const page = "Choose the right for your language and country.";
+    const whole = `${stem}…`;
+    expect(whole.length).toBe(72);
+    // Pad to exactly 160 characters with whole words before the cut.
+    const pad = (core: string, tail: string): string =>
+      `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
+    const okDesc = pad("Choose the right for your", "…");
+    const badDesc = pad("Choose the right for your langu", "…");
+    expect(okDesc.length).toBe(160);
+    expect(badDesc.length).toBe(160);
+    const body = `<main><p>${page}</p></main>`;
+    expect(run(body, { description: okDesc }).status).toBe("pass");
+    expect(run(body, { description: badDesc }).status).not.toBe("pass");
+  });
+
+  test("a copy of the cut text with an ellipsis does not vouch for a mid-word cut (#2480)", () => {
+    const pad = (core: string, tail: string): string =>
+      `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
+    const badDesc = pad("Choose the right for your langu", "…");
+    expect(badDesc.length).toBe(160);
+    const body =
+      "<main><p>Choose the right for your language and country.</p></main>";
+    const head = `<meta property="og:description" content="${badDesc}"><meta property="og:title" content="Choose the right for your langu…">`;
+    expect(run(body, { description: badDesc, head }).status).not.toBe("pass");
+    // A duplicate excerpt in the body with the same stump does not vouch either.
+    const dup = `${body}<p>${badDesc}</p>`;
+    expect(run(dup, { description: badDesc }).status).not.toBe("pass");
+  });
+
+  test("a body excerpt cut mid-word stays flagged when another excerpt repeats the stump (#2480)", () => {
+    const lead = "Notes about the release process and how our team ships ";
+    const text = `${lead.repeat(2)}langu`.slice(0, 100);
+    const stump = `${text}…`;
+    const c = run(
+      `<p>${stump}</p><div><p>${stump}</p></div><p>The language of releases.</p>`
+    );
+    expect(c.status).not.toBe("pass");
+  });
+
+  test("whole-word body excerpt ending in an ellipsis passes (#2480)", () => {
+    const excerpt = `${"Notes ".repeat(16)}done`;
+    expect(excerpt.length).toBe(100);
+    const c = run(`<p>${excerpt} and more.</p><p>${excerpt}...</p>`);
+    expect(c.status).toBe("pass");
+  });
+
+  test("a bracketed [\u2026] or hard-cut og copy does not vouch for a mid-word cut (#2480)", () => {
+    const pad = (core: string, tail: string): string =>
+      `${"a ".repeat((160 - core.length - tail.length) / 2)}${core}${tail}`;
+    const badDesc = pad("Choose the right for your langu", "…");
+    const body =
+      "<main><p>Choose the right for your language and country.</p></main>";
+    const bracket = `<meta property="og:description" content="Choose the right for your langu[…]">`;
+    expect(run(body, { description: badDesc, head: bracket }).status).not.toBe(
+      "pass"
+    );
+    const hardCut = `<meta property="og:description" content="Choose the right for your langu"><meta property="og:title" content="Choose the right for your langu">`;
+    expect(run(body, { description: badDesc, head: hardCut }).status).not.toBe(
+      "pass"
+    );
+  });
+
   test("pass: the same cut body copy with a read more link beside it", () => {
     const text =
       `${"Notes about the release process and how our team ships fixes ".repeat(2)}to productio`.slice(

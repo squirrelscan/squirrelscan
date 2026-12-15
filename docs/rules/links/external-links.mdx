@@ -57,14 +57,27 @@ enable = ["links/external-links"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `external-links` | Problem |  |
+| `external-links` | Clean | `external-links` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [links/broken-external-links](/rules/links/broken-external-links): whether those destinations still resolve.
 - [security/new-tab](/rules/security/new-tab): the rel attributes on external links that open in a new tab.
 - [links/https-downgrade](/rules/links/https-downgrade): external links that drop back to HTTP.
-- [eeat/citations](/rules/eeat/citations): whether the page cites sources at all.
+- [eeat/citations](/rules/trust/citations): whether the page cites sources at all.
 
-Links findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

@@ -1,6 +1,7 @@
 ---
-title: "setup"
-description: "Sign in, install the agent skills and pick your defaults in one guided step"
+title: "squirrel setup command: first-run guided setup"
+sidebarTitle: "setup"
+description: "Sign in, install the agent skills and pick your defaults in one guided step with squirrel setup, then run a first audit."
 ---
 
 `squirrel setup` is the first thing to run after installing. It walks through three steps, then offers to run your first audit.
@@ -18,6 +19,8 @@ squirrel setup
 After the three steps, setup asks for a site URL and offers to audit it right away: type a URL (or a bare host like `nutshop.squirrelscan.com`) to run the audit, or press enter to skip and get the command to run later. Without an interactive terminal, with `--yes`, or with `--dry-run`, setup never asks: it prints `squirrel audit https://your-site.com` instead and exits.
 
 Setup is safe to run again at any time: every step reports what is already done instead of repeating it.
+
+When you are signed in, setup ends with a one-line pointer to the dashboard (`https://app.squirrelscan.com`) to finish onboarding. It is plain text, so `--yes` and non-interactive runs print it and never block.
 
 ## Options
 

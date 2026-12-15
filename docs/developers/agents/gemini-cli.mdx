@@ -1,9 +1,11 @@
 ---
-title: "squirrelscan for Gemini CLI"
+title: "Website audits in Gemini CLI: MCP and skills"
 sidebarTitle: "Gemini CLI"
-description: "Set up squirrelscan in Google's Gemini CLI: gemini mcp add, settings.json config, the skills, and running audits from the REPL."
+description: "Run a website audit in Gemini CLI: add the squirrelscan MCP server with gemini mcp add, install the skills, then ask Gemini to audit your site."
 icon: "gem"
 ---
+
+To run a website audit in Gemini CLI, add the squirrelscan MCP server with `gemini mcp add` and ask Gemini to audit your site. For a step-by-step walkthrough, see the [Gemini CLI guide](https://squirrelscan.com/for/gemini-cli).
 
 Gemini CLI is Google's open-source terminal agent. It speaks MCP natively, so squirrelscan's audit, report, and issue tools appear alongside Gemini's built-in tools and can be called without shelling out to the CLI each time.
 
@@ -113,7 +115,7 @@ See the [CI guide](/guides/ci) for the full pattern.
 
 ## What squirrelscan checks, and what it does not
 
-The audit covers 360+ rules, rolling up into four scores: **SEO**, **Performance**, **Security**, and **Agents** (how well AI crawlers and agents can consume the site).
+The audit covers 380+ rules, rolling up into four scores: **SEO**, **Performance**, **Security**, and **Agents** (how well AI crawlers and agents can consume the site).
 
 Some rules are [cloud rules](/cloud/rules), they use AI analysis, full filter lists, or live search data, so they need login and are skipped when you are signed out. The hosted MCP server crawls from squirrelscan's cloud and needs a publicly reachable URL; for `localhost` or private staging, point Gemini at the local CLI or [`squirrel mcp`](/cli/mcp) instead.
 
@@ -133,5 +135,8 @@ squirrelscan does not track keyword rankings, backlinks, or competitors. It repo
   </Card>
   <Card title="Rules reference" icon="list-checks" href="/rules">
     Every audit rule and how it's fixed.
+  </Card>
+  <Card title="Agent skills" icon="brain" href="/developers/skills/overview">
+    The squirrelscan skills: what each one does and how to install it.
   </Card>
 </CardGroup>

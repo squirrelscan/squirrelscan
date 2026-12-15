@@ -47,9 +47,11 @@ import type {
   Soft404Signal,
 } from "@squirrelscan/parser";
 import type { AuthorInfo, SchemaCollection } from "@squirrelscan/parser";
+import type { EgressPolicy } from "@squirrelscan/utils/public-egress";
 import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
 import type { Document } from "linkedom";
 
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import { z } from "zod";
 
 import type { RuleCategory } from "./categories";
@@ -406,7 +408,7 @@ export function mayFanOutAcrossTemplate(meta: RuleMeta): boolean {
 
 // Generate docs URL for a rule
 export function getDocsUrl(ruleId: string): string {
-  return `https://docs.squirrelscan.com/rules/${ruleId}`;
+  return `https://docs.squirrelscan.com/rules/${ruleDocsPath(ruleId)}`;
 }
 
 // Page data provided to rules
@@ -597,6 +599,27 @@ export interface FetchedTarget {
 export interface StylesheetContentData {
   url: string;
   content?: string;
+}
+
+/** A body security/leaked-secrets reads beyond the pages and their scripts (#362). */
+export type SecretSourceKind = "source-map" | "config-endpoint";
+
+/**
+ * One same-origin source map or config endpoint a fetched script referenced, as the asset phase requested it for
+ * security/leaked-secrets (#362). `content` is the decoded body, null when it was not read (refused, failed, over
+ * the script size cap, budget spent). In-process only: never published, so the rule emits masked findings, not the body.
+ */
+export interface SecretSourceData {
+  kind: SecretSourceKind;
+  url: string;
+  /** The script that referenced it. */
+  referencedBy: string;
+  /** Pages that load a script referencing it. */
+  sourcePages: string[];
+  status: number | null;
+  error: string | null;
+  contentType: string | null;
+  content: string | null;
 }
 
 /** What a stylesheet says about the colour behind the page: only its `html`, `body` and `:root` rules are read (#1756). */
@@ -841,6 +864,12 @@ export interface SiteData {
   /** Same-site stylesheet bodies, in-process only (repo#1374). Absent when the asset phase did not fetch them. */
   stylesheets?: StylesheetContentData[];
   /**
+   * Same-origin source maps and config endpoints the fetched scripts reference, requested for
+   * security/leaked-secrets (#362), at most SECRET_SOURCE_FETCH_LIMITS.MAX_FETCHES per audit. In-process only.
+   * Absent when the asset phase did not run or the rule is off.
+   */
+  secretSources?: SecretSourceData[];
+  /**
    * Referenced URLs the asset fetch caps (`maxScripts`, `maxResources`) left
    * unfetched, per kind (#703). Absent or zero means nothing was dropped.
    */
@@ -956,6 +985,14 @@ export interface RuleContext {
   // CLI). Shared packages never open a socket themselves; undefined (cloud, an
   // embedder, tests) means the rule reports "not checked". Site rules only.
   tlsProbe?: TlsProbeFn;
+
+  // Where a probe to the audited site's own hosts connects, when the runtime
+  // pins them (#2315, the CLI with own-host pinning on): the name is resolved,
+  // a link-local or metadata answer is refused, and the request connects to the
+  // address that was checked (send through `egressGuardedSend`). Undefined
+  // (pinning off, an environment proxy, cloud, tests) means send by name as
+  // before. Site rules only.
+  ownHostEgress?: EgressPolicy;
 
   // A hosted (cloud) audit. Wording only: a check that was not made says so
   // without advice about networks, proxies or --offline (#3922). Site rules only.

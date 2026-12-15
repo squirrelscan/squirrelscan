@@ -91,6 +91,14 @@ export const SCRIPT_FETCH_LIMITS = {
   MAX_RETRIES: 1,
 } as const;
 
+// security/leaked-secrets extra fetches (#362): same-origin source maps and config
+// endpoints the fetched scripts reference. One request per URL (no retry, no
+// redirect followed), on the asset phase's shared budget, at most MAX_FETCHES per
+// audit; each body under the script size cap.
+export const SECRET_SOURCE_FETCH_LIMITS = {
+  MAX_FETCHES: 10,
+} as const;
+
 // Stylesheet body fetch limits (repo#1374). Bodies are read in-process by rules
 // (ctx.site.stylesheets) and never published. Same-site only; the fetch shares the
 // script fetcher's FetchBudget, egress policy and concurrency.
@@ -492,6 +500,13 @@ export const ISSUE_PENALTY_MAX = 0.45;
 // So 200 contrast errors on one page count as this, not 200 — one page can't
 // zero a group. (#683)
 export const ISSUE_PENALTY_ITEM_CAP = 20;
+// (#2256) Most weighted issue units that findings marked as ONE shared component
+// (observed, groupable component evidence: a header logo link or footer icon
+// repeated on every page) can add to a bucket's density penalty, pooled. Equal to
+// one failing element (ISSUE_PENALTY_FAIL_WEIGHT). The cap is on the bucket's
+// pool, not per finding: one shared defect weighs the same on 2 pages as on 200,
+// and several shared defects together weigh no more than one.
+export const ISSUE_PENALTY_SHARED_CAP = 2.0;
 
 // Default exclude patterns
 export const DEFAULT_EXCLUDE_PATTERNS = [
@@ -530,15 +545,15 @@ export type OrgLogoContentType = (typeof ORG_LOGO_CONTENT_TYPES)[number];
 // Public rule/category counts for marketing and doc copy that can't read the
 // live catalog (MDX, plugin manifests, skill files, MCP tool descriptions).
 // PUBLIC_RULE_COUNT_FLOOR is the live total (`loadAllRules().size`) rounded DOWN
-// to the nearest 10, so copy says "360+" and needs a bump only when the count
+// to the nearest 10, so copy says "380+" and needs a bump only when the count
 // crosses the next multiple of 10. PUBLIC_CATEGORY_COUNT tracks exactly since
 // categories change far less often. The rule-count guards (public
 // packages/rules/tests/rule-count-docs-2139.test.ts, private
 // rule-count-consistency) derive the floor from the registry and fail when this
 // constant, or any copy, disagrees. #1019 #986 #981
-// Currently 360 enabled rules.
-export const PUBLIC_RULE_COUNT_FLOOR = 360;
-export const PUBLIC_CATEGORY_COUNT = 22;
+// Currently 382 enabled rules.
+export const PUBLIC_RULE_COUNT_FLOOR = 380;
+export const PUBLIC_CATEGORY_COUNT = 15;
 
 // Hosted MCP (#113). These appear in the well-known manifests, the /add/<agent>
 // install redirects, and every /for/<tool> setup snippet — a stale copy in a

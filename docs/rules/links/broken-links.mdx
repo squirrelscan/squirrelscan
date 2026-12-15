@@ -112,7 +112,7 @@ Fix the source, not just the page. The report lists which pages carry each broke
 | | |
 |---|---|
 | **Rule ID** | `links/broken-links` |
-| **Category** | [Reliability](/rules/reliability) |
+| **Category** | [Links](/rules/links) |
 | **Scope** | Site-wide |
 | **Severity** | error |
 | **Weight** | 7/10 |
@@ -150,6 +150,28 @@ enable = ["links/broken-links"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `broken-links` | Problem |  |
+| `broken-links-sitewide` | Problem |  |
+| `refused-links` | Problem |  |
+| `rate-limited-links` | Problem |  |
+| `broken-links` | Clean | `broken-links`, `broken-links-sitewide`, `refused-links`, `rate-limited-links` |
+| `broken-links` | Not checked |  |
+
+Retired check names:
+
+- `broken-links` is replaced by `broken-links-sitewide`.
+- `broken-links-sitewide` is replaced by `broken-links`.
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [links/broken-external-links](/rules/links/broken-external-links): the same check for links leaving your site.
@@ -157,7 +179,7 @@ enable = ["links/broken-links"]
 - [crawl/soft-404](/rules/crawl/soft-404): pages that answer 200 while showing an error.
 - [crawl/sitemap-4xx](/rules/crawl/sitemap-4xx): dead URLs you are also submitting in a sitemap.
 
-Reliability findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -172,13 +194,13 @@ Glossary: [Broken link](/glossary/broken-link), [HTTP status code](/glossary/htt
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Reliability section of the report. Every broken link is listed with its status code and the pages that link to it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Links section of the report. Every broken link is listed with its status code and the pages that link to it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Reliability section looks like on a real site.
+    What the Links section looks like on a real site.
   </Card>
 </CardGroup>

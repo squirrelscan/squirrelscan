@@ -4,6 +4,8 @@ import { getPathname } from "@squirrelscan/utils";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
+import { sitePageViews } from "../shared/site-page-view";
+
 export const authorExpertiseRule: Rule = {
   meta: {
     id: "eeat/author-expertise",
@@ -16,6 +18,16 @@ export const authorExpertiseRule: Rule = {
     findingScope: "page",
     severity: "info",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "author-expertise", outcome: "problem" },
+      {
+        name: "author-expertise",
+        outcome: "clean",
+        clears: ["author-expertise"],
+      },
+      { name: "author-expertise", outcome: "skipped" },
+    ],
     // Author credentials matter for editorial / YMYL content sites; irrelevant to
     // SaaS marketing / ecommerce / landing pages. Gate to content-publishing
     // types. Offline / no-metadata / low-confidence runs as today.
@@ -32,7 +44,7 @@ export const authorExpertiseRule: Rule = {
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -64,7 +76,7 @@ export const authorExpertiseRule: Rule = {
     // Check for Person schema
     let hasPersonSchema = false;
     for (const page of pages) {
-      if (page.parsed.schema.types.includes("Person")) {
+      if (page.schemaTypes.includes("Person")) {
         hasPersonSchema = true;
         break;
       }

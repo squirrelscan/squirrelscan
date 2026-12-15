@@ -85,14 +85,28 @@ enable = ["security/sri"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `sri` | Problem |  |
+| `sri` | Clean | `sri` |
+| `sri` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [security/csp](/rules/security/csp): restricts which origins may serve scripts at all, one layer above per-file hashes.
 - [security/mixed-content](/rules/security/mixed-content): the same third-party assets pulled over plain HTTP.
 - [security/third-party-cookies](/rules/security/third-party-cookies): an inventory of the external domains a page loads from.
-- [integrity/obfuscated-script](/rules/integrity/obfuscated-script): scripts that are already on the page and are hiding what they do.
+- [integrity/obfuscated-script](/rules/reliability/obfuscated-script): scripts that are already on the page and are hiding what they do.
 
-Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Security findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

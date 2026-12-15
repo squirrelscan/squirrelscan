@@ -40,6 +40,7 @@ import {
   scanBase64Blobs,
   type ReportedLocation,
 } from "./secrets/decode";
+import { isHtmlBody, sourceMapSources } from "./secrets/sources";
 export type { ReportedLocation, SecretLocation } from "./secrets/decode";
 
 // Secret detection patterns with service names
@@ -134,6 +135,16 @@ type ContextPattern = {
    * would otherwise read `storefrontAccessToken:"…"` as a medium leak.
    */
   publicByDesign?: boolean;
+  /**
+   * The provider issues two keys of one shape, one public and one secret
+   * (Pusher's app key and secret, Uploadcare's public and secret keys,
+   * Algolia's search-only and admin keys), and only the key the value is
+   * assigned to tells them apart (#359). Gets that key's name, or undefined
+   * when none can be read; a pattern with this set reports only when it
+   * returns true. Pusher's and Uploadcare's pairs are a predicate and its
+   * complement, so the two never both claim, nor both miss, a value.
+   */
+  keyName?: (key: string | undefined) => boolean;
 };
 
 // Fast patterns - have distinctive prefixes, safe to run on all content
@@ -339,6 +350,15 @@ export const FAST_PATTERNS: FastPattern[] = [
     name: "Stripe Publishable Key",
     pattern: /pk_live_[0-9a-zA-Z]{24,}/g,
     keywords: ["pk_live_"],
+    confidence: "medium",
+    publicByDesign: true,
+  },
+  {
+    // The test-mode publishable key: public like its live twin, and it can
+    // only create test-mode tokens (#359).
+    name: "Stripe Publishable Test Key",
+    pattern: /pk_test_[0-9a-zA-Z]{24,}/g,
+    keywords: ["pk_test_"],
     confidence: "medium",
     publicByDesign: true,
   },
@@ -727,6 +747,206 @@ export const FAST_PATTERNS: FastPattern[] = [
     accept: plausibleTwitterBearer,
   },
 
+  // Browser-exposed services with a prefix of their own (#359, parity with
+  // trufflehog's detectors for the services a website ships to its visitors).
+  {
+    // Contentful's Content Management API personal access token. The
+    // delivery token (CDA) has no prefix and stays in the context tier.
+    name: "Contentful Management Token",
+    pattern: /CFPAT-[A-Za-z0-9_-]{43}/g,
+    keywords: ["cfpat-"],
+    confidence: "high",
+  },
+  {
+    // `pat` + 14 + `.` + 64 hex. The token has no literal of four characters
+    // or more, so the prefilter could never skip it and it would read every
+    // byte of every page; like trufflehog's detector it is gated on the
+    // service's name instead, within AIRTABLE_CONTEXT_REACH of the token.
+    name: "Airtable Personal Access Token",
+    pattern: /pat[A-Za-z0-9]{14}\.[a-f0-9]{64}/g,
+    keywords: ["airtable"],
+    confidence: "high",
+    accept: (value, content, index) =>
+      AIRTABLE_CONTEXT_RE.test(
+        content.slice(
+          Math.max(0, index - AIRTABLE_CONTEXT_REACH),
+          index + value.length + AIRTABLE_CONTEXT_REACH
+        )
+      ),
+  },
+  {
+    // Notion's current integration token: `ntn_` + 11 digits + 35
+    // alphanumerics.
+    name: "Notion Integration Token",
+    pattern: /ntn_[0-9]{11}[A-Za-z0-9]{35}/g,
+    keywords: ["ntn_"],
+    confidence: "high",
+  },
+  {
+    // Notion's older integration token: `secret_` + 43 alphanumerics. The
+    // prefix is a word, so the tail carries the proof: exactly 43
+    // characters, upper case, lower case and a digit all present, and not a
+    // camelCase identifier (`secret_handleTokenRefreshForUser2Callback…`).
+    name: "Notion Integration Token (legacy)",
+    pattern:
+      /secret_(?=[A-Za-z0-9]{0,42}[A-Z])(?=[A-Za-z0-9]{0,42}[a-z])(?=[A-Za-z0-9]{0,42}[0-9])[A-Za-z0-9]{43}(?![A-Za-z0-9_])/g,
+    keywords: ["secret_"],
+    confidence: "medium",
+    accept: (value) => !CAMEL_CASE_WORDS_RE.test(value.slice(7)),
+  },
+  {
+    // The API environment variable Cloudinary prints: key and secret in one
+    // URL, `cloudinary://<api_key>:<api_secret>@<cloud_name>`.
+    name: "Cloudinary URL",
+    pattern: /cloudinary:\/\/[0-9]{6,20}:[A-Za-z0-9_-]{20,40}@[A-Za-z0-9_-]+/g,
+    keywords: ["cloudinary://"],
+    confidence: "high",
+  },
+  {
+    // OneSignal's v2 REST API keys (app and organization). The legacy
+    // 48-character key has no prefix and is in the context tier.
+    name: "OneSignal REST API Key",
+    pattern: /os_v2_(?:app|org)_[a-z0-9]{56,}/g,
+    keywords: ["os_v2_"],
+    confidence: "high",
+  },
+  {
+    // PubNub's secret key: server-side only, it signs access grants.
+    name: "PubNub Secret Key",
+    pattern: /sec-c-[A-Za-z0-9]{40,60}/g,
+    keywords: ["sec-c-"],
+    confidence: "high",
+  },
+  {
+    // The publish key lets anyone publish to the app's channels. Apps that
+    // publish from the browser ship it, so it is a review item, not high.
+    name: "PubNub Publish Key",
+    pattern:
+      /pub-c-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+    keywords: ["pub-c-"],
+    confidence: "medium",
+  },
+  {
+    // The subscribe key is what every PubNub client reads with: public.
+    name: "PubNub Subscribe Key",
+    pattern:
+      /sub-c-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+    keywords: ["sub-c-"],
+    confidence: "medium",
+    publicByDesign: true,
+  },
+  {
+    // A Zapier "Catch Hook" URL: anyone holding it can post into the Zap.
+    // Forms do post to these from the browser, so medium, not high.
+    name: "Zapier Webhook URL",
+    pattern:
+      /https:\/\/hooks\.zapier\.com\/hooks\/catch\/[0-9]+\/[A-Za-z0-9]+\/?/g,
+    keywords: ["hooks.zapier.com"],
+    confidence: "medium",
+  },
+  {
+    // A Google Cloud service-account key file: the `private_key_id` of a JSON
+    // object whose `type` is `service_account`. The quotes may be escaped
+    // (`\"`), since the file usually reaches a page as a JSON string.
+    name: "GCP Service Account Key",
+    pattern: /\\?"private_key_id\\?"\s*:\s*\\?"[a-f0-9]{40}\\?"/g,
+    keywords: ["private_key_id"],
+    confidence: "high",
+    accept: (value, content, index) =>
+      SERVICE_ACCOUNT_TYPE_RE.test(
+        content.slice(
+          Math.max(0, index - SERVICE_ACCOUNT_REACH),
+          index + value.length + SERVICE_ACCOUNT_REACH
+        )
+      ),
+  },
+  {
+    // An Azure Storage shared access signature: the query string of a SAS
+    // URL, every parameter of which starts with `s` (`sv`, `ss`, `srt`,
+    // `sp`, `se`, `st`, `spr`, `sr`, `sig`). It needs a version and an
+    // expiry beside the signature. What the signature grants decides the
+    // tier (secrets/confidence.ts): a read-only grant on one blob is the
+    // storage service's capability URL and informational, a grant that can
+    // write or delete is high.
+    name: "Azure SAS Token",
+    pattern:
+      /(?<=[?&])(?:s[a-z]{1,4}=[^&\s"'<>]{1,128}&){1,12}sig=[A-Za-z0-9%+/]{40,}(?:=|%3D){0,2}(?:&s[a-z]{1,4}=[^&\s"'<>]{1,128}){0,12}/gi,
+    keywords: ["sig="],
+    confidence: "high",
+    // The match opens on the first parameter, after the `?` or `&`: a URL's
+    // path ends on a word character, and the prefix guard would read the
+    // query string as the tail of a longer token.
+    accept: (value) => /(?:^|&)sv=/i.test(value) && /(?:^|&)se=/i.test(value),
+  },
+  {
+    // An Azure Functions key in the `code` query parameter of a function URL:
+    // the function's whole authorization. A page that calls one from the
+    // browser hands the key to every visitor.
+    name: "Azure Function Key",
+    pattern:
+      /https:\/\/[a-z0-9-]+\.azurewebsites\.net\/api\/[^\s"'<>?]*\?(?:[^\s"'<>&]*&){0,10}code=[A-Za-z0-9_-]{40,}(?:=|%3D){0,2}/gi,
+    keywords: [".azurewebsites.net/api/"],
+    confidence: "medium",
+  },
+  {
+    // The secret half of a Mux access token pair, under the name Mux's docs
+    // give it (`MUX_TOKEN_SECRET`, `muxTokenSecret`). A brand-word context
+    // pattern would need `mux`, three letters the prefilter cannot gate on
+    // and a fragment of `demux`/`remux` in every video player bundle.
+    name: "Mux Token Secret",
+    pattern:
+      /mux[_-]?token[_-]?secret(?:['"]\s*\]|['"]?)\s*(?:[:=]|\|\|=?|\?\?=?)\s*['"][A-Za-z0-9+/]{75}['"]/gi,
+    keywords: ["mux_token_secret", "mux-token-secret", "muxtokensecret"],
+    confidence: "medium",
+    keyAnchored: true,
+    generic: true,
+  },
+  {
+    // Sentry organization auth token: `sntrys_` + base64 JSON + secret.
+    name: "Sentry Organization Token",
+    pattern: /sntrys_[A-Za-z0-9_+/=-]{60,}/g,
+    keywords: ["sntrys_"],
+    confidence: "high",
+  },
+  {
+    name: "Sentry User Token",
+    pattern: /sntryu_[a-f0-9]{64}/g,
+    keywords: ["sntryu_"],
+    confidence: "high",
+  },
+  {
+    name: "Typeform Personal Access Token",
+    pattern: /tfp_[A-Za-z0-9_-]{40,70}/g,
+    keywords: ["tfp_"],
+    confidence: "high",
+  },
+  {
+    // An Intercom access token is base64 of `tok:<id>:<n>:<n>`, so it opens
+    // `dG9rO` whatever the id.
+    name: "Intercom Access Token",
+    pattern: /dG9rO[A-Za-z0-9+/]{50,}={0,2}/g,
+    keywords: ["dg9ro"],
+    confidence: "high",
+  },
+  {
+    // LaunchDarkly's server-side SDK key: full read of every flag and
+    // segment rule, never meant for a browser.
+    name: "LaunchDarkly SDK Key",
+    pattern:
+      /sdk-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+    keywords: ["sdk-"],
+    confidence: "high",
+  },
+  {
+    // The mobile key ships inside mobile apps; on a website it is a key
+    // nobody meant to publish there.
+    name: "LaunchDarkly Mobile Key",
+    pattern:
+      /mob-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+    keywords: ["mob-"],
+    confidence: "medium",
+  },
+
   // Public client keys with their own prefix or key, ahead of the generic
   // assignments so the specific pattern claims the value first (#357 r3).
   {
@@ -743,6 +963,25 @@ export const FAST_PATTERNS: FastPattern[] = [
     pattern:
       /storefrontAccessToken['"]?\s*(?:[:=]|\|\|=?|\?\?=?)\s*['"][a-f0-9]{32}['"]/g,
     keywords: ["storefrontaccesstoken"],
+    confidence: "medium",
+    publicByDesign: true,
+  },
+  {
+    // LaunchDarkly's client-side ID: 24 hex under the key its JavaScript SDK
+    // documents. Public by design: the browser SDK sends it on every request.
+    name: "LaunchDarkly Client-side ID",
+    pattern:
+      /clientSideI[Dd]['"]?\s*(?:[:=]|\|\|=?|\?\?=?)\s*['"][a-f0-9]{24}['"]/g,
+    keywords: ["clientsideid"],
+    confidence: "medium",
+    publicByDesign: true,
+  },
+  {
+    // The New Relic browser agent's license key, inlined by its loader
+    // snippet on every page it monitors: ingest-only and public by design.
+    name: "New Relic Browser Key",
+    pattern: /NRJS-[a-f0-9]{19}/g,
+    keywords: ["nrjs-"],
     confidence: "medium",
     publicByDesign: true,
   },
@@ -838,6 +1077,33 @@ export const FAST_PATTERNS: FastPattern[] = [
     keywords: ["basic"],
   },
 ];
+
+// Key names for the providers that issue a public and a secret key of one
+// shape (#359). Function declarations, so the table below can use them.
+const PRIVILEGED_KEY_NAME_RE = /secret|private|admin|master|write|server/i;
+
+/** `pusherKey`, `PUSHER_APP_KEY`, `key`: says key, and nothing privileged. */
+function isPublicKeyNamed(key: string | undefined): boolean {
+  return (
+    key !== undefined && /key/i.test(key) && !PRIVILEGED_KEY_NAME_RE.test(key)
+  );
+}
+
+/** `UPLOADCARE_PUBLIC_KEY`, `data-public-key`, `pubkey`. */
+function isUploadcarePublicKeyName(key: string | undefined): boolean {
+  return (
+    key !== undefined && /pub/i.test(key) && !PRIVILEGED_KEY_NAME_RE.test(key)
+  );
+}
+
+/** `searchKey`, `ALGOLIA_SEARCH_API_KEY`, `searchOnlyApiKey`. */
+function isAlgoliaSearchKeyName(key: string | undefined): boolean {
+  return (
+    key !== undefined &&
+    /search/i.test(key) &&
+    !PRIVILEGED_KEY_NAME_RE.test(key)
+  );
+}
 
 // Context patterns - generic patterns that need keyword presence check first
 // These previously used (?=.*keyword) lookaheads which caused O(n²) backtracking
@@ -990,6 +1256,21 @@ export const CONTEXT_PATTERNS: ContextPattern[] = [
     confidence: "medium",
   },
   {
+    // The search-only key is the one InstantSearch and every Algolia front
+    // end ship to the browser. Same shape as the admin key, so only a key
+    // that says search, and nothing privileged, is read as it (#359).
+    name: "Algolia Search-Only API Key",
+    keyword: "algolia",
+    pattern: /[a-f0-9]{32}/gi,
+    confidence: "medium",
+    publicByDesign: true,
+    keyName: isAlgoliaSearchKeyName,
+  },
+  {
+    // After the search-only pattern on purpose: that one claims a
+    // search-named key first. No key predicate here, so this one stays out
+    // of the generic assignments' claim set, and `algoliaAdminKey` keeps the
+    // generic tier's admin-named escalation.
     name: "Algolia API Key",
     keyword: "algolia",
     pattern: /[a-f0-9]{32}/gi,
@@ -1001,6 +1282,88 @@ export const CONTEXT_PATTERNS: ContextPattern[] = [
     name: "LinkedIn Client Secret",
     keyword: "linkedin",
     pattern: /[a-zA-Z0-9]{16}/gi,
+    confidence: "medium",
+  },
+  // Browser-exposed services with no prefix of their own (#359): each needs
+  // its brand word within the look-behind and a credential key, like every
+  // other bare shape here.
+  {
+    // A Storyblok access token ends in `tt`. The public token is meant for
+    // the browser and the preview token is not, and nothing in the value
+    // says which, so it is a review item.
+    name: "Storyblok Access Token",
+    keyword: "storyblok",
+    pattern: /[A-Za-z0-9]{22}tt/g,
+    confidence: "medium",
+  },
+  {
+    name: "Webflow API Token",
+    keyword: "webflow",
+    pattern: /[a-f0-9]{64}/gi,
+    confidence: "medium",
+  },
+  {
+    name: "Squarespace API Key",
+    keyword: "squarespace",
+    pattern: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+    confidence: "medium",
+  },
+  {
+    // OneSignal's legacy REST API key. The v2 keys carry `os_v2_` and are a
+    // FAST pattern; the app id beside either is a public UUID.
+    name: "OneSignal REST API Key (legacy)",
+    keyword: "onesignal",
+    pattern: /[A-Za-z0-9]{48}/g,
+    confidence: "medium",
+  },
+  {
+    // `new Pusher("<key>", {cluster})`: the app key is the browser's half.
+    name: "Pusher App Key",
+    keyword: "pusher",
+    pattern: /[a-f0-9]{20}/gi,
+    confidence: "medium",
+    publicByDesign: true,
+    keyName: isPublicKeyNamed,
+  },
+  {
+    // The same shape under any other credential key is the app secret,
+    // which signs private-channel auth on the server.
+    name: "Pusher App Secret",
+    keyword: "pusher",
+    pattern: /[a-f0-9]{20}/gi,
+    confidence: "medium",
+    keyName: (key) => !isPublicKeyNamed(key),
+  },
+  {
+    // The upload widget's public key ships in the page by design.
+    name: "Uploadcare Public Key",
+    keyword: "uploadcare",
+    pattern: /[a-f0-9]{20}/gi,
+    confidence: "medium",
+    publicByDesign: true,
+    keyName: isUploadcarePublicKeyName,
+  },
+  {
+    name: "Uploadcare Secret Key",
+    keyword: "uploadcare",
+    pattern: /[a-f0-9]{20}/gi,
+    confidence: "medium",
+    keyName: (key) => !isUploadcarePublicKeyName(key),
+  },
+  {
+    // The access key goes out as `Client-ID <key>`; Unsplash's guidelines
+    // ask that it stay private, behind a proxy.
+    name: "Unsplash Access Key",
+    keyword: "unsplash",
+    pattern: /[A-Za-z0-9_-]{43}/g,
+    confidence: "medium",
+  },
+  {
+    // The Global API Key: 37 hex, account-wide, paired with the account's
+    // email. The 40-character API token above is a different shape.
+    name: "Cloudflare Global API Key",
+    keyword: "cloudflare",
+    pattern: /[a-f0-9]{37}/gi,
     confidence: "medium",
   },
   {
@@ -1345,6 +1708,22 @@ function classifyKeyName(key: string, keyword: string): KeyContext | "unknown" {
   return "unknown";
 }
 
+/**
+ * The name of the key a value is assigned to, read off its look-behind. Inside
+ * a tag the attribute holding the value is `content` or `value`, and the name
+ * is on the tag (`<meta name="pusher-key" content="…">`): the tag's naming
+ * attributes are appended, so a predicate reads both.
+ */
+function assignedKeyName(before: string, tag?: string): string | undefined {
+  const key = (BRACKET_KEY_RE.exec(before) ??
+    PRECEDING_KEY_RE.exec(before))?.[1];
+  if (tag === undefined) return key;
+  const names: string[] = key === undefined ? [] : [key];
+  TAG_NAMING_ATTR_RE.lastIndex = 0;
+  for (const attr of tag.matchAll(TAG_NAMING_ATTR_RE)) names.push(attr[1]!);
+  return names.length === 0 ? undefined : names.join(" ");
+}
+
 /** The whole tag a value sits inside, or undefined if it sits between tags. */
 // How far a tag may extend either side of a keyword before the tag-scoped
 // exception gives up on it: attribute soup past this is not one tag's worth.
@@ -1609,6 +1988,8 @@ export interface LeakedSecret {
   /** Zero-based position of an inline script in the page's complete script list. */
   scriptIndex?: number;
   sourceUrl?: string; // URL of the script file or page
+  /** At `framework-payload`: the framework whose server-side data block carried the value (#362). */
+  framework?: FrameworkPayload;
   /** What the value's own structure decoded to (#361): account id, role… */
   extra?: FindingExtra;
   /**
@@ -1648,11 +2029,17 @@ const SERVER_ONLY_TYPES: ReadonlySet<string> = new Set([
   "DigitalOcean Token",
 ]);
 
-/** An inline or external script is shipped to every visitor's browser. */
+/**
+ * An inline or external script is shipped to every visitor's browser, and so is a framework's data payload (an inline
+ * script), a same-origin source map and a config endpoint a bundle fetches (#362): anyone can read them.
+ */
 function isBrowserServed(location: ReportedLocation): boolean {
   return (
     location.startsWith("inline-script") ||
-    location.startsWith("external-script")
+    location.startsWith("external-script") ||
+    location.startsWith("framework-payload") ||
+    location.startsWith("source-map") ||
+    location.startsWith("config-endpoint")
   );
 }
 
@@ -3206,6 +3593,16 @@ function sdkInitBrandOf(content: string, keyAt: number): string | undefined {
 const REVENUECAT_CONTEXT_RE = /purchases|revenuecat/i;
 const REVENUECAT_CONTEXT_REACH = 200;
 
+// A `private_key_id` is a service-account key file's only when the object it
+// sits in says so: `"type": "service_account"` (quotes possibly escaped).
+const SERVICE_ACCOUNT_TYPE_RE = /\\?"type\\?"\s*:\s*\\?"service_account\\?"/;
+const SERVICE_ACCOUNT_REACH = 600;
+
+// Airtable's name (`api.airtable.com`, `AIRTABLE_TOKEN`, `new Airtable(`)
+// within this many characters either side of a personal access token.
+const AIRTABLE_CONTEXT_RE = /airtable/i;
+const AIRTABLE_CONTEXT_REACH = 200;
+
 /** Characters of source text kept on each side of a match in a finding's `context`. */
 export const EVIDENCE_CONTEXT_RADIUS = 120;
 
@@ -3937,18 +4334,22 @@ function fastPatternMayFire(
 // whole value: a generic assignment yields to one of these only when its
 // keyword is in front of the value AND the value IS that shape. Proximity
 // alone would let `shopify: {password: "…"}` hide a real password.
-const PUBLIC_CONTEXT = CONTEXT_PATTERNS.filter((p) => p.publicByDesign).map(
-  (p) => ({
-    keyword: p.keyword,
-    whole: new RegExp(
-      `^(?:${p.pattern.source})$`,
-      p.pattern.flags.replace("g", "")
-    ),
-  })
-);
-const PUBLIC_KEYWORD_MAX = Math.max(
+// The pair patterns that read their key's name (#359) claim the same way: the
+// key already said which half of the pair the value is, so `PUSHER_SECRET`
+// reports as the Pusher app secret rather than as a generic secret.
+const CLAIMING_CONTEXT = CONTEXT_PATTERNS.filter(
+  (p) => p.publicByDesign || p.keyName
+).map((p) => ({
+  keyword: p.keyword,
+  keyName: p.keyName,
+  whole: new RegExp(
+    `^(?:${p.pattern.source})$`,
+    p.pattern.flags.replace("g", "")
+  ),
+}));
+const CLAIMING_KEYWORD_MAX = Math.max(
   0,
-  ...PUBLIC_CONTEXT.map((p) => p.keyword.length)
+  ...CLAIMING_CONTEXT.map((p) => p.keyword.length)
 );
 
 /**
@@ -3956,8 +4357,10 @@ const PUBLIC_KEYWORD_MAX = Math.max(
  * that is public by design. A generic assignment under one of these — the
  * brand as the parent key (`raygun:{apiKey:"…"}`), as the tag name
  * (`<builder-component api-key="…">`) or within the look-behind — reports at
- * the public tier under the brand's name (#357 r3). Deliberately short; the
- * rest of the brands are pub#359's job.
+ * the public tier under the brand's name (#357 r3). Deliberately short:
+ * the public keys pub#359 added carry a shape of their own (`sub-c-`,
+ * `NRJS-`, `pk_test_`) or a key-name rule in CONTEXT_PATTERNS (Pusher,
+ * Uploadcare, Algolia search-only), which a brand word alone cannot give.
  */
 const PUBLIC_BRANDS: ReadonlyArray<readonly [brand: string, type: string]> = [
   ["raygun", "Raygun API Key"],
@@ -4775,6 +5178,8 @@ interface ScanSource {
    * each one lost, in page order, so offsets are reported as they are in the fully blanked page.
    */
   blankCut?: readonly number[];
+  /** The body is this framework's server-side data payload (#362): every finding in it says so. */
+  framework?: FrameworkPayload;
 }
 
 /**
@@ -4794,6 +5199,24 @@ export function scanContentBounded(
 ): { secrets: LeakedSecret[]; omitted: number; omittedSerious: boolean } {
   const sink = createFindingSink();
   scanInto(sink, content, location, sourceUrl, depth, source);
+  return {
+    secrets: sink.result(),
+    omitted: sink.omitted(),
+    omittedSerious: sink.omittedSerious(),
+  };
+}
+
+/**
+ * The findings of several texts read as one body's (#362): a source map's original sources, which share ONE cap of
+ * {@link PAGE_FINDINGS_CAP} distinct values like a page's scripts do. Offsets are into each text.
+ */
+export function scanTextsBounded(
+  texts: readonly string[],
+  location: ReportedLocation,
+  sourceUrl?: string
+): { secrets: LeakedSecret[]; omitted: number; omittedSerious: boolean } {
+  const sink = createFindingSink();
+  for (const text of texts) scanInto(sink, text, location, sourceUrl, 0, {});
   return {
     secrets: sink.result(),
     omitted: sink.omitted(),
@@ -4885,6 +5308,7 @@ function scanInto(
         ? { scriptIndex: source.scriptIndex }
         : {}),
       sourceUrl,
+      ...(source.framework ? { framework: source.framework } : {}),
       ...(context !== undefined ? { context } : {}),
       ...(extra ? { extra } : {}),
     };
@@ -4947,7 +5371,7 @@ function scanInto(
         // The same rule the context pass applies: the keyword has to sit in
         // a NAMING attribute (`id="shopify-features"`), not in a `src`.
         const tagText = open[0];
-        const named = PUBLIC_CONTEXT.filter((p) =>
+        const named = CLAIMING_CONTEXT.filter((p) =>
           tagNamesKeyword(tagText, p.keyword)
         ).map((p) => p.keyword);
         if (named.length === 0) continue;
@@ -4962,20 +5386,26 @@ function scanInto(
     return scriptBlocks;
   };
 
-  const publicContextClaims = (valueAt: number, body: string): boolean => {
-    if (PUBLIC_CONTEXT.length === 0) return false;
+  const publicContextClaims = (
+    valueAt: number,
+    body: string,
+    key: string
+  ): boolean => {
+    if (CLAIMING_CONTEXT.length === 0) return false;
     if (
       keywordFilter &&
-      !PUBLIC_CONTEXT.some((p) => mayContain(keywordFilter, p.keyword))
+      !CLAIMING_CONTEXT.some((p) => mayContain(keywordFilter, p.keyword))
     )
       return false;
     const from = Math.max(
       0,
-      valueAt - CONTEXT_KEYWORD_GAP - PUBLIC_KEYWORD_MAX
+      valueAt - CONTEXT_KEYWORD_GAP - CLAIMING_KEYWORD_MAX
     );
     const window = content.slice(from, valueAt).toLowerCase();
-    return PUBLIC_CONTEXT.some(({ keyword, whole }) => {
+    return CLAIMING_CONTEXT.some(({ keyword, whole, keyName }) => {
       if (!whole.test(body)) return false;
+      // `algoliaAdminKey` is not the search-only key's, whatever its shape.
+      if (keyName && !keyName(key)) return false;
       const at = window.lastIndexOf(keyword);
       if (
         at !== -1 &&
@@ -5285,7 +5715,13 @@ function scanInto(
         // A value the public tier claims under a brand keyword in front of
         // it (`storefrontAccessToken:"…"` after `shopify`) is that tier's:
         // the context pass reports it as informational, not as a leak.
-        if (publicContextClaims(match.index + value.lastIndexOf(body), body))
+        if (
+          publicContextClaims(
+            match.index + value.lastIndexOf(body),
+            body,
+            completeKeyOf(content, match.index, value)
+          )
+        )
           continue;
         // A Bearer whose value is a JWT that a JWT pattern already claimed
         // belongs to that pattern: the three-segment token is one credential,
@@ -5536,35 +5972,56 @@ function scanInto(
   // The lowercase copy is built the first time a keyword survives the index:
   // on a page where none does, the pass costs nothing and the megabyte-sized
   // allocation never happens.
+  const keywordRegions = new Map<
+    string,
+    Array<{ from: number; limit: number }>
+  >();
   for (const {
     name,
     keyword,
     pattern,
     confidence,
     publicByDesign,
+    keyName,
   } of CONTEXT_PATTERNS) {
     if (keywordFilter && !mayContain(keywordFilter, keyword)) continue;
     contentLower ??= content.toLowerCase();
 
-    let pos = 0;
-    while ((pos = contentLower.indexOf(keyword, pos)) !== -1) {
-      const keywordAt = pos;
-      pos = keywordAt + keyword.length;
+    // Where each occurrence of the keyword lets a value start. Several
+    // patterns share a keyword (`algolia`, `cloudflare`, `pusher`), and
+    // finding the tag around every occurrence is most of this pass's cost, so
+    // the regions are worked out once per keyword per body (#359).
+    let regions = keywordRegions.get(keyword);
+    if (regions === undefined) {
+      regions = [];
+      let pos = 0;
+      while ((pos = contentLower.indexOf(keyword, pos)) !== -1) {
+        const keywordAt = pos;
+        pos = keywordAt + keyword.length;
 
-      // The region the value may START in: the keyword gap after the
-      // keyword, or, when the keyword is a naming attribute of a tag, the
-      // whole tag in either direction.
-      let from = pos;
-      let limit = CONTEXT_KEYWORD_GAP;
-      const tag = tagBoundsAround(content, keywordAt);
-      if (tag && tagNamesKeyword(content.slice(tag.start, tag.end), keyword)) {
-        from = tag.start;
-        limit = tag.end - tag.start;
-        // `<script id="shopify-features">`: the tag names its whole block.
-        if (/^<script\b/i.test(content.slice(tag.start, tag.start + 8))) {
-          limit = scriptBlockEnd(content, tag.end) - tag.start;
+        // The region the value may START in: the keyword gap after the
+        // keyword, or, when the keyword is a naming attribute of a tag, the
+        // whole tag in either direction.
+        let from = pos;
+        let limit = CONTEXT_KEYWORD_GAP;
+        const tag = tagBoundsAround(content, keywordAt);
+        if (
+          tag &&
+          tagNamesKeyword(content.slice(tag.start, tag.end), keyword)
+        ) {
+          from = tag.start;
+          limit = tag.end - tag.start;
+          // `<script id="shopify-features">`: the tag names its whole block.
+          if (/^<script\b/i.test(content.slice(tag.start, tag.start + 8))) {
+            limit = scriptBlockEnd(content, tag.end) - tag.start;
+          }
         }
+        regions.push({ from, limit });
       }
+      keywordRegions.set(keyword, regions);
+    }
+
+    for (const { from, limit } of regions) {
       const region = content.slice(
         from,
         from + Math.max(CONTEXT_SCAN_SPAN, limit)
@@ -5631,6 +6088,14 @@ function scanInto(
           continue;
         }
 
+        // A provider with a public and a secret key of this one shape: the
+        // key's name says which this is.
+        if (
+          keyName &&
+          !keyName(assignedKeyName(back.before, enclosingTag(local, localAt)))
+        )
+          continue;
+
         // Skip values that look like code identifiers (function/variable
         // names): `apiKey: getSegmentKey` assigns a call, not a key. A QUOTED
         // string under a key that says credential is a literal and reads as
@@ -5694,8 +6159,86 @@ function scanInto(
       ...(source.scriptIndex !== undefined
         ? { scriptIndex: source.scriptIndex }
         : {}),
+      ...(source.framework ? { framework: source.framework } : {}),
     });
   }
+}
+
+// ── Framework data payloads (#362) ──────────────────────────────────────────
+
+/** The frameworks whose server-side data block an inline script can be. */
+export type FrameworkPayload = "next" | "nuxt" | "remix" | "sveltekit";
+
+/** How a report names each framework's payload and the loader that filled it, so the fix starts in the right file. */
+export const FRAMEWORK_PAYLOADS: Readonly<
+  Record<FrameworkPayload, { name: string; payload: string; loader: string }>
+> = {
+  next: {
+    name: "Next.js",
+    payload: "__NEXT_DATA__",
+    loader: "getServerSideProps, getStaticProps or getInitialProps",
+  },
+  nuxt: {
+    name: "Nuxt",
+    payload: "__NUXT__",
+    loader: "useAsyncData, useFetch, asyncData or runtimeConfig.public",
+  },
+  remix: {
+    name: "Remix",
+    payload: "__remixContext",
+    loader: "a route loader",
+  },
+  sveltekit: {
+    name: "SvelteKit",
+    payload: "__sveltekit_*",
+    loader: "a load function",
+  },
+};
+
+/** How much of a script's start is read to recognise a payload: each one opens with its global. */
+const PAYLOAD_HEAD = 512;
+const NUXT_HEAD_RE = /(?:^|[;\s(])(?:window\.)?__NUXT__\s*=/;
+const REMIX_HEAD_RE = /\bwindow\.__remixContext\s*=/;
+const SVELTEKIT_HEAD_RE = /\b__sveltekit_[A-Za-z0-9]+\s*=/;
+
+/**
+ * The framework whose server-side data `script` carries, or undefined for any other inline script: Next.js's
+ * `<script id="__NEXT_DATA__">`, Nuxt's `window.__NUXT__ =` (Nuxt 2) and `<script id="__NUXT_DATA__">` (Nuxt 3),
+ * Remix's `window.__remixContext =`, and SvelteKit's `__sveltekit_<hash> =` boot script and its
+ * `<script data-sveltekit-fetched>` blocks. These are props a server loader returned, serialised verbatim.
+ */
+export function frameworkPayloadOf(
+  script: Element,
+  text: string
+): FrameworkPayload | undefined {
+  const id = script.getAttribute("id");
+  if (id === "__NEXT_DATA__") return "next";
+  if (id === "__NUXT_DATA__") return "nuxt";
+  if (script.hasAttribute("data-sveltekit-fetched")) return "sveltekit";
+  const head = text.slice(0, PAYLOAD_HEAD);
+  if (NUXT_HEAD_RE.test(head)) return "nuxt";
+  if (REMIX_HEAD_RE.test(head)) return "remix";
+  if (SVELTEKIT_HEAD_RE.test(head)) return "sveltekit";
+  return undefined;
+}
+
+// ── HTML comments (#362) ────────────────────────────────────────────────────
+
+const COMMENT_NODE = 8;
+const ELEMENT_NODE_TYPE = 1;
+
+/** Every comment node under `root`, in document order. Script and style bodies are text, never walked. */
+function commentsOf(root: Node): Comment[] {
+  const out: Comment[] = [];
+  const stack: Node[] = [];
+  for (let c = root.lastChild; c; c = c.previousSibling) stack.push(c);
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.nodeType === COMMENT_NODE) out.push(node as Comment);
+    else if (node.nodeType === ELEMENT_NODE_TYPE)
+      for (let c = node.lastChild; c; c = c.previousSibling) stack.push(c);
+  }
+  return out;
 }
 
 /**
@@ -5785,21 +6328,36 @@ function scanPageInto(
   // script moves, or comes any nearer anything else), and the one page-level fact a script value was judged by in the
   // HTML pass, whether the page loads from the Shopify CDN, is handed to the inline pass. The page is serialised up
   // front but still scanned last, so a scan stopped at the budget has read the scripts first, as before.
-  const inline: Array<{ script: Element; text: string; scriptIndex: number }> =
-    [];
+  const inline: Array<{
+    script: Element;
+    text: string;
+    scriptIndex: number;
+    framework: FrameworkPayload | undefined;
+  }> = [];
   for (const [scriptIndex, script] of Array.from(
     doc.querySelectorAll("script")
   ).entries()) {
     if (script.hasAttribute("src")) continue;
     const text = script.textContent || "";
-    if (text.trim()) inline.push({ script, text, scriptIndex });
+    if (text.trim())
+      inline.push({
+        script,
+        text,
+        scriptIndex,
+        framework: frameworkPayloadOf(script, text),
+      });
   }
+  // Comments are read on their own as `html-comment` (#362) and blanked in the HTML pass like the scripts, each to
+  // exactly as many spaces as its text (never cut, so no offset after one moves).
+  const comments = commentsOf(doc).filter((c) => c.data.trim().length > 0);
 
   // A long body keeps BLANK_KEEP spaces and loses the rest (see BLANK_KEEP); `cut` records what each lost, in page order.
   const keep = " ".repeat(BLANK_KEEP);
   const serializeBlanked = (keepsText: (text: string) => boolean) => {
     const cut: number[] = [];
-    const blanks = new Map<Element, string>();
+    const blanks = new Map<Node, string>();
+    for (const comment of comments)
+      blanks.set(comment, " ".repeat(comment.data.length));
     for (const { script, text } of inline) {
       // The inline pass decodes JS and percent escapes only; the HTML pass also decodes HTML entities. A script whose
       // text an entity decode would change keeps its text in the HTML pass, so a value visible only after that decode is
@@ -5841,7 +6399,7 @@ function scanPageInto(
         )));
 
   sink.phase(1);
-  for (const { script, text, scriptIndex } of inline) {
+  for (const { script, text, scriptIndex, framework } of inline) {
     // The script's own open tag goes in front of its text, so the inline
     // pass classifies `<script id="shopify-features">{"accessToken":…}`
     // exactly as the whole-document pass does: the naming attribute is
@@ -5849,13 +6407,24 @@ function scanPageInto(
     // that the rule's dedup then has to reconcile. Attributes carry no
     // findings of their own that the document pass has not already made.
     const openTag = openTagOf(script);
-    scanInto(sink, `${openTag}${text}`, "inline-script", pageUrl, 0, {
-      offsetBase: -openTag.length,
-      scriptIndex,
-      pageLoadsShopify: { read: readPageShopify, replacesOwn: false },
-    });
+    scanInto(
+      sink,
+      `${openTag}${text}`,
+      framework ? "framework-payload" : "inline-script",
+      pageUrl,
+      0,
+      {
+        offsetBase: -openTag.length,
+        scriptIndex,
+        pageLoadsShopify: { read: readPageShopify, replacesOwn: false },
+        ...(framework ? { framework } : {}),
+      }
+    );
   }
   sink.phase(0);
+  // Offsets in a comment are into the comment's text.
+  for (const comment of comments)
+    scanInto(sink, comment.data, "html-comment", pageUrl, 0, {});
   if (html) {
     scanInto(sink, html, "html", pageUrl, 0, {
       pageLoadsShopify: { read: readPageShopify, replacesOwn: true },
@@ -5906,7 +6475,10 @@ interface ValueOrigins {
   pages: Set<string>;
   /** More pages than {@link ORIGIN_PAGES_CAP} carried the value: `pages` is the first ones. */
   pagesTruncated: boolean;
-  /** One entry per distinct place: the page for html and inline-script, the script URL for external-script. */
+  /**
+   * One entry per distinct place: the page for html and inline-script, the body's URL for external-script, source-map
+   * and config-endpoint.
+   */
   occurrences: Map<
     string,
     { location: string; page?: string; script?: string; loadedBy?: number }
@@ -5935,7 +6507,8 @@ function noteOrigin(
     if (entry.pages.size >= ORIGIN_PAGES_CAP) entry.pagesTruncated = true;
     else entry.pages.add(page);
   };
-  const external = finding.location.startsWith("external-script");
+  // A body other pages load (a script, a source map, a config endpoint) counts the pages that load it.
+  const external = loadedBy !== undefined;
   if (external) for (const page of loadedBy ?? []) addPage(page);
   else addPage(source);
   const key = `${finding.location}\u0000${source}`;
@@ -5956,17 +6529,133 @@ function noteOrigin(
   );
 }
 
+/** What a framework-payload finding's label adds (#362): whose payload, and which loader to fix. */
+function frameworkNote(s: LeakedSecret): string {
+  if (!s.framework) return "";
+  const f = FRAMEWORK_PAYLOADS[s.framework];
+  return `: the ${f.name} ${f.payload} payload, which serialises what ${f.loader} returned on the server`;
+}
+
 /** The `meta` for an item's places. Only URLs and counts, never the value. */
 function occurrencesMeta(
-  entry: ValueOrigins | undefined
+  entry: ValueOrigins | undefined,
+  redact: (url: string) => string
 ): Record<string, unknown> {
   if (!entry || entry.occurrences.size === 0) return {};
   return {
-    occurrences: [...entry.occurrences.values()],
+    occurrences: [...entry.occurrences.values()].map((o) => ({
+      ...o,
+      ...(o.page !== undefined ? { page: redact(o.page) } : {}),
+      ...(o.script !== undefined ? { script: redact(o.script) } : {}),
+    })),
     ...(entry.occurrencesTruncated || entry.pagesTruncated
       ? { occurrencesTruncated: true }
       : {}),
   };
+}
+
+/**
+ * A secret found in a URL, shown with only a short prefix and suffix around an ellipsis (#2270): `sk_liv…tU7x`. It keeps
+ * no more of the value than the item id's mask (see maskSecret) does.
+ */
+export function maskUrlSecret(value: string): string {
+  if (value.length <= 12)
+    return `${value.slice(0, Math.min(4, value.length - 1))}…`;
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
+}
+
+// `scheme://user:` and the password up to the `@` that ends the authority.
+const USERINFO_PASSWORD_RE = /^([a-z][a-z0-9+.-]*:\/\/[^/?#@:]*:)([^/?#@]*)@/i;
+
+/**
+ * Percent-decoded, or the text as it was when it is not valid percent-encoding. `plusIsSpace` reads `+` the way a form
+ * query does; without it a literal `+` stays, as it does in a base64 secret.
+ */
+function decodeUrlPart(part: string, plusIsSpace = true): string {
+  try {
+    return decodeURIComponent(plusIsSpace ? part.replace(/\+/g, " ") : part);
+  } catch {
+    return part;
+  }
+}
+
+/** The secret each finding in `text` points at: the matched value without the key or quotes a generic match carries. */
+function secretsIn(text: string, into: Set<string>): void {
+  if (text.length === 0) return;
+  for (const s of scanContent(text, "external-script")) {
+    const at = text.slice(s.offset, s.offset + s.length);
+    const secret =
+      at.length === s.length && at.length > 0 ? at : quotedBodyOf(s.value);
+    if (secret.length > 0) into.add(secret);
+  }
+}
+
+/** `k=v` pairs as the scanner reads an assignment: the value quoted, so the generic key patterns apply. */
+function scanPairs(raw: string, into: Set<string>): void {
+  for (const pair of raw.split(/[&;]/)) {
+    if (pair.length === 0) continue;
+    const eq = pair.indexOf("=");
+    const rawKey = eq < 0 ? "" : pair.slice(0, eq);
+    const rawValue = eq < 0 ? pair : pair.slice(eq + 1);
+    // A `+` is a space in a form query but a literal character in a base64 secret (an AWS secret key often has one),
+    // so the value is read both ways and a secret either reading finds is masked (#2270).
+    const values = new Set([
+      decodeUrlPart(rawValue),
+      decodeUrlPart(rawValue, false),
+    ]);
+    const key = decodeUrlPart(rawKey);
+    for (const value of values) {
+      secretsIn(value, into);
+      if (key.length > 0 && !/["'\s]/.test(key))
+        secretsIn(`${key}="${value.replace(/"/g, "")}"`, into);
+    }
+  }
+}
+
+/**
+ * `url` with every secret in it masked (#2270): a query or fragment value, a path segment or the password of its
+ * credentials that the rule's own detector patterns call a secret becomes `prefix…suffix`. A URL with no secret in it
+ * comes back unchanged, character for character. Text that is not a URL is scanned whole.
+ */
+export function redactSecretsInUrl(url: string): string {
+  const secrets = new Set<string>();
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = null;
+  }
+  if (parsed) {
+    secretsIn(decodeUrlPart(parsed.username), secrets);
+    for (const segment of parsed.pathname.split("/"))
+      secretsIn(decodeUrlPart(segment), secrets);
+    if (parsed.search.length > 1) scanPairs(parsed.search.slice(1), secrets);
+    if (parsed.hash.length > 1) scanPairs(parsed.hash.slice(1), secrets);
+  } else {
+    secretsIn(decodeUrlPart(url), secrets);
+  }
+  // A login's password is a credential whatever its shape, and may be short, so it is masked where it sits, never by
+  // matching its text elsewhere in the URL.
+  let out = parsed?.password
+    ? url.replace(
+        USERINFO_PASSWORD_RE,
+        (_whole, head: string, password: string) =>
+          `${head}${maskUrlSecret(decodeUrlPart(password))}@`
+      )
+    : url;
+  if (secrets.size === 0) return out;
+  // Longest first, so a secret that contains another is masked whole.
+  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
+    const mask = maskUrlSecret(secret);
+    const forms = new Set([
+      secret,
+      encodeURIComponent(secret),
+      encodeURI(secret),
+      encodeURIComponent(secret).replace(/%20/g, "+"),
+    ]);
+    for (const form of forms) out = out.split(form).join(mask);
+  }
+  return out;
 }
 
 export const leakedSecretsRule: Rule = {
@@ -5974,7 +6663,7 @@ export const leakedSecretsRule: Rule = {
     id: "security/leaked-secrets",
     name: "Leaked Secrets and API Keys",
     description:
-      "Checks for exposed API keys, secrets, and credentials in HTML/JS",
+      "Checks for exposed API keys, secrets, and credentials in HTML, comments, scripts, framework data payloads, same-origin source maps and config endpoints",
     solution:
       "API keys and secrets exposed in client-side code can be harvested by attackers to access your services, " +
       "incur charges, or steal data. Move sensitive credentials to server-side code and use environment variables " +
@@ -6024,6 +6713,17 @@ export const leakedSecretsRule: Rule = {
     // Where each value was seen (#1755): the dedupe below keeps one record per value, so the pages and scripts it sat on are
     // collected here, bounded, and read back by `item`. Pages a script loads count as pages of the finding in that script.
     const origins = new Map<string, ValueOrigins>();
+    // Every URL the result shows goes through this (#2270): a secret in a page or script URL is masked there too, not
+    // repeated in plain text next to the finding that warns about it. One scan per distinct URL.
+    const redactedUrls = new Map<string, string>();
+    const redact = (url: string): string => {
+      let shown = redactedUrls.get(url);
+      if (shown === undefined) {
+        shown = redactSecretsInUrl(url);
+        redactedUrls.set(url, shown);
+      }
+      return shown;
+    };
     const append = (
       found: readonly LeakedSecret[],
       page: string,
@@ -6119,6 +6819,33 @@ export const leakedSecretsRule: Rule = {
         }
       }
     }
+    // The bodies those scripts point at that a repository scanner never sees (#362): a same-origin source map's
+    // original sources and a same-origin config endpoint a bundle fetches. The engine requested at most
+    // SECRET_SOURCE_FETCH_LIMITS.MAX_FETCHES of them on the asset budget; a body it could not read is simply not
+    // scanned (it is a derived source: the script that names it was scanned, and is reported if it was not).
+    for (const source of ctx.site?.secretSources ?? []) {
+      if (source.content === null || source.content === "") continue;
+      let scanned: ReturnType<typeof scanTextsBounded> | null = null;
+      if (source.kind === "source-map") {
+        const sources = sourceMapSources(source.content);
+        if (sources && sources.length > 0)
+          scanned = scanTextsBounded(sources, "source-map", source.url);
+      } else if (!isHtmlBody(source.contentType, source.content)) {
+        scanned = scanContentBounded(
+          source.content,
+          "config-endpoint",
+          source.url
+        );
+      }
+      if (!scanned) continue;
+      const kept = admitted(
+        scanned.secrets,
+        scanned.omitted,
+        scanned.omittedSerious
+      );
+      append(kept.secrets, source.url, source.sourcePages);
+      noteOmitted(source.url, kept.omitted, kept.serious);
+    }
     // Scripts the asset fetch caps never requested: counted, not named (the crawl dropped them before they had a record).
     const capDropped = ctx.site?.assetCapDropped?.scripts ?? 0;
     // Scripts a `store_scripts` run fetched for storage but the script rule limit kept from this rule (#1757).
@@ -6193,14 +6920,17 @@ export const leakedSecretsRule: Rule = {
     // `meta`, which the JSON, LLM and XML renderers carry through verbatim.
     const item = (s: LeakedSecret): CheckItem => ({
       id: `${s.type}: ${maskSecret(s.value)}`,
-      label: `Found in ${s.location}${s.sourceUrl ? ` (${s.sourceUrl})` : ""}`,
+      label: `Found in ${s.location}${s.sourceUrl ? ` (${redact(s.sourceUrl)})` : ""}${frameworkNote(s)}`,
       // Each page the value sat on, whether in its HTML or inline script or through a script it loads.
       ...(origins.get(s.value)?.pages.size
-        ? { sourcePages: [...origins.get(s.value)!.pages] }
+        ? { sourcePages: [...origins.get(s.value)!.pages].map(redact) }
         : {}),
       meta: {
         ...(s.extra ?? {}),
-        ...occurrencesMeta(origins.get(s.value)),
+        ...(s.framework
+          ? { framework: FRAMEWORK_PAYLOADS[s.framework].name }
+          : {}),
+        ...occurrencesMeta(origins.get(s.value), redact),
         length: s.length,
         offset: s.offset,
         ...(s.context !== undefined ? { context: s.context } : {}),
@@ -6297,7 +7027,7 @@ export const leakedSecretsRule: Rule = {
           atLeast: true,
         },
         items: omittedPages.slice(0, 20).map((p) => ({
-          id: p.url,
+          id: redact(p.url),
           label: `${p.omitted} finding(s) not kept`,
         })),
       });
@@ -6326,7 +7056,7 @@ export const leakedSecretsRule: Rule = {
         message: `${unscanned.length} page(s) were not fully scanned for secrets because the scan exceeded its time budget (what was found before it stopped is kept), so no finding on them is not a clean result`,
         items: unscanned
           .slice(0, 20)
-          .map((p) => ({ id: p.url, label: "Not fully scanned" })),
+          .map((p) => ({ id: redact(p.url), label: "Not fully scanned" })),
       });
     }
 
@@ -6344,9 +7074,12 @@ export const leakedSecretsRule: Rule = {
         message: `${parts.join(" and ")}, so a secret in them would not be found: no finding there is not a clean result`,
         details: { unfetched: named, capDropped },
         items: [
-          ...unfetchedScripts.map((u) => ({ id: u.url, label: u.reason })),
+          ...unfetchedScripts.map((u) => ({
+            id: redact(u.url),
+            label: u.reason,
+          })),
           ...heldBackUrls.map((url) => ({
-            id: url,
+            id: redact(url),
             label: "not scanned (script limit)",
           })),
         ].slice(0, 20),

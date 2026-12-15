@@ -6,10 +6,13 @@
 // pinned inside it) and an explicit PATH. Nothing here may touch the real
 // profile files of whoever runs the suite.
 
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// Tests that spawn bash get 30 s, not bun's 5 s default, which a loaded CI host can exhaust (#2436).
+setDefaultTimeout(30_000);
 
 const shellInstaller = await Bun.file(new URL("../install.sh", import.meta.url)).text();
 const powershellInstaller = await Bun.file(new URL("../install.ps1", import.meta.url)).text();

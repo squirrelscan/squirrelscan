@@ -34,7 +34,7 @@ Nominate the sections that must stay indexable, then treat any failure as a rele
 | | |
 |---|---|
 | **Rule ID** | `crawl/all-noindex-pages` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | info |
 | **Weight** | 2/10 |
@@ -63,7 +63,7 @@ errorOnPatterns = ["/products/"]
 disable = ["crawl/all-noindex-pages"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -79,6 +79,22 @@ enable = ["crawl/all-noindex-pages"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `critical-noindex` | Problem |  |
+| `important-noindex` | Problem |  |
+| `all-noindex` | Problem |  |
+| `all-noindex` | Clean | `critical-noindex`, `important-noindex`, `all-noindex` |
+| `all-noindex` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [crawl/indexability](/rules/crawl/indexability): the per-page version, with the directive named.
@@ -87,7 +103,7 @@ enable = ["crawl/all-noindex-pages"]
 - [crawl/robots-txt](/rules/crawl/robots-txt): the file that produces the `robots.txt:disallowed` reason.
 - [Pages kept out of search](/rules#pages-kept-out-of-search): the title, description, H1, duplicate and orphan rules that skip the `meta:noindex` and `header:noindex` pages listed here. A page blocked only by robots.txt is not skipped.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -102,13 +118,13 @@ Glossary: [Indexability](/glossary/indexability), [noindex](/glossary/noindex).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability section of the report. Every blocked page is listed by path with the reason it is blocked. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. Every blocked page is listed by path with the reason it is blocked. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

@@ -9,6 +9,7 @@ import type { CheckResult } from "../src/types";
 
 import {
   credentialClass,
+  isBulkIndividualPii,
   isBulkPii,
   jsonSensitiveFieldsRule,
   luhnValid,
@@ -439,5 +440,93 @@ describe("security/json-sensitive-fields: what is not read", () => {
       expect(item.snippet).not.toContain("Abc123");
       expect(item.snippet).not.toContain("\u0000");
     }
+  });
+});
+
+describe("credentialClass: public-by-design keys are exact", () => {
+  test("vendor public keys are not credentials", () => {
+    for (const k of [
+      "clientToken",
+      "searchOnlyApiKey",
+      "publishableKey",
+      "googleBrowserKey",
+    ])
+      expect(credentialClass(k)).toBeNull();
+  });
+  test("search engine and other server keys still are", () => {
+    for (const k of [
+      "elasticsearchApiKey",
+      "opensearchApiKey",
+      "meilisearchMasterKey",
+      "meilisearchAdminApiKey",
+      "adminSearchApiKey",
+    ])
+      expect(credentialClass(k)).not.toBeNull();
+  });
+});
+
+describe("bulk personal data shapes", () => {
+  const bulk = (v: unknown) =>
+    isBulkIndividualPii(
+      scanJsonResponse(
+        {
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(v),
+          truncated: false,
+        },
+        USERS
+      )!.pii
+    );
+  const rows = (f: (i: number) => unknown) =>
+    Array.from({ length: 8 }, (_, i) => f(i));
+  test("ordinary user lists are bulk", () => {
+    expect(
+      bulk(rows((i) => ({ id: i, name: "N", email: `a${i}@example.org` })))
+    ).toBe(true);
+    expect(
+      bulk(rows((i) => ({ username: `u${i}`, email: `a${i}@example.org` })))
+    ).toBe(true);
+    expect(
+      bulk(
+        rows((i) => ({
+          name: "N",
+          email: `a${i}@example.org`,
+          phone: `415555010${i}`,
+        }))
+      )
+    ).toBe(true);
+    expect(
+      bulk(
+        rows((i) => ({
+          displayName: "N",
+          email: `a${i}@example.org`,
+          phoneNumber: `415555010${i}`,
+        }))
+      )
+    ).toBe(true);
+    expect(bulk(rows((i) => `a${i}@example.org`))).toBe(true);
+  });
+  test("business listings are not", () => {
+    expect(
+      bulk(
+        rows((i) => ({
+          name: `S${i}`,
+          category: "shop",
+          address: "1 Main St",
+          email: `i${i}@shop.example.com`,
+          phone: `415555010${i}`,
+        }))
+      )
+    ).toBe(false);
+    expect(
+      bulk(
+        rows((i) => ({
+          type: "Listing",
+          name: `S${i}`,
+          email: `i${i}@shop.example.com`,
+        }))
+      )
+    ).toBe(false);
   });
 });

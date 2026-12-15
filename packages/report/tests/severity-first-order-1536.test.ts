@@ -95,7 +95,7 @@ describe("flattenIssuesBySeverity (#1536)", () => {
     const errors = flat.filter((r) => r.severity === "error");
     expect(errors.map((r) => r.id)).toEqual(["core/err", "perf/err"]);
     // Category context survives the flattening — renderers label each rule with it.
-    expect(errors[0].categoryName).toBe("Core SEO");
+    expect(errors[0].categoryName).toBe("On-page SEO");
     expect(errors[0].group).toBe("seo");
   });
 

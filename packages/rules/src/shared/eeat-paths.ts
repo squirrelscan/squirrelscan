@@ -10,11 +10,17 @@
 import type { WellKnownProbeData } from "@squirrelscan/core-contracts";
 
 import {
+  CRAWL_STOPPED_SKIP_REASON,
+  EXCLUDED_BY_CONFIG_SKIP_REASON,
+} from "@squirrelscan/core-contracts";
+import {
   excludePatternError,
   getPathname,
   matchesExcludePattern,
 } from "@squirrelscan/utils";
 import { z } from "zod";
+
+import type { CheckResult } from "../types";
 
 /** The `paths` option, identical on the three rules. */
 export const eeatPathsSchema = z
@@ -150,4 +156,45 @@ export function probedNote(probes: readonly ProbedConfiguredPage[]): string {
   if (probes.length > NOTE_PATHS)
     parts.push(`and ${probes.length - NOTE_PATHS} more`);
   return `(probed ${parts.join(", ")})`;
+}
+
+/**
+ * The first candidate path for this rule that the audit never requested (#2445): excluded by `[crawler] exclude`
+ * or `include`, or past a stopped crawl. `isCandidate` is the rule's own page test (configured paths, then
+ * built-in slugs). A found page never gets here: the rules read this only after every other source came up empty.
+ */
+export function notRequestedCandidate(
+  site: { wellKnown?: WellKnownProbeData | null } | undefined,
+  isCandidate: (url: string) => boolean
+): { path: string; reason: "excluded-by-config" | "crawl-stopped" } | null {
+  const probes = (site?.wellKnown?.probes ?? []).filter(
+    (p) => p.configuredPage && p.notRequested && isCandidate(p.url)
+  );
+  // An exclusion is the more specific cause, so it is reported ahead of a stop.
+  const hit =
+    probes.find((p) => p.notRequested === "excluded-by-config") ?? probes[0];
+  return hit?.notRequested
+    ? { path: hit.path, reason: hit.notRequested }
+    : null;
+}
+
+/** The check a presence rule emits for a candidate path that was never requested: not checked, with a typed reason. */
+export function notRequestedCheck(
+  name: string,
+  label: string,
+  candidate: { path: string; reason: "excluded-by-config" | "crawl-stopped" }
+): CheckResult {
+  const excluded = candidate.reason === "excluded-by-config";
+  return {
+    name,
+    status: "skipped",
+    skipReason: excluded
+      ? EXCLUDED_BY_CONFIG_SKIP_REASON
+      : CRAWL_STOPPED_SKIP_REASON,
+    message: excluded
+      ? `${label} not checked: ${candidate.path} is excluded by the crawl scope, so it was not requested`
+      : `${label} not checked: the crawl was stopped before ${candidate.path} was requested`,
+    value: candidate.path,
+    details: { path: candidate.path, reason: candidate.reason },
+  };
 }

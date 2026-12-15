@@ -6,7 +6,7 @@
 // The static `a11y/zoom-disabled` rule stays as the offline check.
 
 import type {
-  RenderLayoutElement,
+  RenderLayoutProbeElement,
   RenderLayoutProbeResult,
   RenderResultItem,
 } from "@squirrelscan/core-contracts";
@@ -29,7 +29,7 @@ const MAX_NAMED = 5;
 /** Longest selector a finding carries. */
 const MAX_SELECTOR = 200;
 
-function selectorOf(el: RenderLayoutElement): string {
+function selectorOf(el: RenderLayoutProbeElement): string {
   const s = String(el.selector ?? "");
   return s.length > MAX_SELECTOR ? `${s.slice(0, MAX_SELECTOR - 1)}…` : s;
 }
@@ -50,7 +50,7 @@ function usable(
 }
 
 function describe(
-  el: RenderLayoutElement,
+  el: RenderLayoutProbeElement,
   measure: "width" | "clipped"
 ): string {
   const selector = selectorOf(el);
@@ -67,7 +67,7 @@ function describe(
 }
 
 function named(
-  elements: RenderLayoutElement[],
+  elements: RenderLayoutProbeElement[],
   measure: "width" | "clipped"
 ): string {
   const shown = elements.slice(0, MAX_NAMED).map((el) => describe(el, measure));
@@ -182,7 +182,7 @@ export const renderedLayoutRule: Rule = {
         "Rendered layout checks skipped: they need a cloud audit"
       );
     }
-    const layout = envelope.data?.layout;
+    const layout = envelope.data?.layoutProbe;
     if (!layout) {
       return skipped(
         "The render service returned no layout measurements for this page",

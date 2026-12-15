@@ -34,7 +34,7 @@ Keep the title, meta description, headings and main body near the top of the fil
 | | |
 |---|---|
 | **Rule ID** | `crawl/html-size` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Per-page |
 | **Severity** | error |
 | **Weight** | 5/10 |
@@ -63,7 +63,7 @@ error_bytes = 1048576
 disable = ["crawl/html-size"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -79,6 +79,20 @@ enable = ["crawl/html-size"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `html-size` | Problem |  |
+| `html-parse` | Problem |  |
+| `html-size` | Clean | `html-size` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [crawl/pdf-size](/rules/crawl/pdf-size): the same measurement applied to linked PDF documents.
@@ -86,7 +100,7 @@ enable = ["crawl/html-size"]
 - [crawl/soft-404](/rules/crawl/soft-404): pages whose body is an error shell rather than content.
 - [perf/dom-size](/rules/perf/dom-size): the parsed cost of the same document.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -109,13 +123,13 @@ The parser splits an HTML element's `class` value on tab, line feed, form feed, 
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability section of the report. Every oversized page is listed with its exact byte count. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. Every oversized page is listed with its exact byte count. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

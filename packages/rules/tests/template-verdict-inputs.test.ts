@@ -69,6 +69,7 @@ const CWV_HINTS: Reviewed = {
     "helper:findLcpCandidates",
     "helper:get",
     "helper:getCWVHints",
+    "helper:hasBackgroundHeroPreload",
     "helper:set",
     "iframe",
     "img",

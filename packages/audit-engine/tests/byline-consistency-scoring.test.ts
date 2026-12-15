@@ -30,9 +30,9 @@ function passing(): Map<string, RuleRunResult> {
 
 function eeatScore(results: Map<string, RuleRunResult>): number {
   const category = calculateHealthScore({ results }).categories.find(
-    (c) => c.category === "eeat"
+    (c) => c.category === "trust"
   );
-  if (!category) throw new Error("no eeat category score");
+  if (!category) throw new Error("no trust category score");
   return category.score;
 }
 

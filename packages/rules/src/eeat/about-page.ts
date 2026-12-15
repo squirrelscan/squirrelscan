@@ -9,6 +9,8 @@ import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 import {
   eeatPathsSchema,
   matchesConfiguredPaths,
+  notRequestedCandidate,
+  notRequestedCheck,
   probedConfiguredPages,
   probedNote,
 } from "../shared/eeat-paths";
@@ -22,6 +24,7 @@ import {
   findLinkedUncrawledPage,
   linkedUncrawledCheck,
 } from "../shared/linked-uncrawled-page";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const optionsSchema = z.object({ paths: eeatPathsSchema });
 
@@ -43,13 +46,19 @@ export const aboutPageRule: Rule = {
     discoveryProbes: ["configured-pages"],
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "about-page", outcome: "problem" },
+      { name: "about-page", outcome: "clean", clears: ["about-page"] },
+      { name: "about-page", outcome: "skipped" },
+    ],
     optionsSchema,
   },
 
   run(ctx: RuleContext): RuleResult {
     const { paths } = optionsSchema.parse(ctx.options);
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -69,10 +78,10 @@ export const aboutPageRule: Rule = {
 
     for (const page of pages) {
       const matchesUrl = isAboutPath(page.url, paths);
-      const matchesSchema = page.parsed.schemas.hasType("AboutPage");
+      const matchesSchema = page.aboutSchema;
       if (matchesUrl || matchesSchema) {
         aboutPage = page.url;
-        aboutPageWordCount = page.parsed.content.wordCount;
+        aboutPageWordCount = page.wordCount;
         break;
       }
     }
@@ -124,9 +133,12 @@ export const aboutPageRule: Rule = {
       const probed = probedConfiguredPages(ctx.site, paths);
       const probedFound = probed.find((p) => p.outcome === "found");
       const linked = ctx.site
-        ? findLinkedUncrawledPage(ctx.site, {
-            href: (url) => isAboutPath(url, paths),
-          })
+        ? findLinkedUncrawledPage(
+            { ...ctx.site, pages },
+            {
+              href: (url) => isAboutPath(url, paths),
+            }
+          )
         : null;
       if (probedFound) {
         // #1428: the crawl did not reach it, the probe did.
@@ -157,26 +169,32 @@ export const aboutPageRule: Rule = {
               }
         );
       } else {
+        // #2445: a candidate path the audit never requested (excluded, or past a stopped crawl) may exist.
+        const unrequested = linked
+          ? null
+          : notRequestedCandidate(ctx.site, (url) => isAboutPath(url, paths));
         checks.push(
           linked
             ? linkedUncrawledCheck("about-page", "About page", linked)
-            : {
-                name: "about-page",
-                status: "warn",
-                message:
-                  probed.length > 0
-                    ? `No About page found ${probedNote(probed)}`
-                    : "No About page found",
-                value: "Create /about or /about-us page",
-                ...(probed.length > 0
-                  ? {
-                      details: {
-                        probed: true,
-                        paths: probed.map((p) => p.path),
-                      },
-                    }
-                  : {}),
-              }
+            : unrequested
+              ? notRequestedCheck("about-page", "About page", unrequested)
+              : {
+                  name: "about-page",
+                  status: "warn",
+                  message:
+                    probed.length > 0
+                      ? `No About page found ${probedNote(probed)}`
+                      : "No About page found",
+                  value: "Create /about or /about-us page",
+                  ...(probed.length > 0
+                    ? {
+                        details: {
+                          probed: true,
+                          paths: probed.map((p) => p.path),
+                        },
+                      }
+                    : {}),
+                }
         );
       }
     }

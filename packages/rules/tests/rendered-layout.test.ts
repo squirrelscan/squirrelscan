@@ -30,7 +30,7 @@ async function runWith(
 
 const ok = (layout?: RenderLayoutProbe): CloudResultEnvelope => ({
   status: "ok",
-  data: { url: URL_, status: 200, ...(layout ? { layout } : {}) },
+  data: { url: URL_, status: 200, ...(layout ? { layoutProbe: layout } : {}) },
 });
 
 const clean: RenderLayoutProbe = {

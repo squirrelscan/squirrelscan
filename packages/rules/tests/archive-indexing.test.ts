@@ -117,4 +117,75 @@ describe("ax/archive-indexing", () => {
     );
     expect(byName(checks, "common-crawl-indexed").status).toBe("warn");
   });
+
+  test("reports Wayback and says Common Crawl could not be checked when CC is unknown", async () => {
+    const checks = await run(
+      makeCtx({
+        status: "ok",
+        data: data({ commonCrawl: { indexed: false, unknown: true } }),
+      })
+    );
+    expect(byName(checks, "wayback-archived").status).toBe("pass");
+    const cc = byName(checks, "common-crawl-indexed");
+    expect(cc.status).toBe("skipped");
+    expect(cc.message).toContain("Common Crawl could not be checked");
+    expect(cc.message).not.toContain("not in the Common Crawl");
+    expect(cc.value).toBeUndefined();
+  });
+
+  test("reports a Wayback absence next to an unknown Common Crawl", async () => {
+    const checks = await run(
+      makeCtx({
+        status: "ok",
+        data: data({
+          wayback: { indexed: false },
+          commonCrawl: { indexed: false, unknown: true },
+        }),
+      })
+    );
+    expect(byName(checks, "wayback-archived").status).toBe("warn");
+    expect(byName(checks, "common-crawl-indexed").status).toBe("skipped");
+  });
+
+  test("an unknown Wayback side is not claimed as absent", async () => {
+    const checks = await run(
+      makeCtx({
+        status: "ok",
+        data: data({ wayback: { indexed: false, unknown: true } }),
+      })
+    );
+    expect(byName(checks, "common-crawl-indexed").status).toBe("pass");
+    const wb = byName(checks, "wayback-archived");
+    expect(wb.status).toBe("skipped");
+    expect(wb.message).not.toContain("no Wayback Machine snapshot");
+  });
+
+  test("both sides unknown is the provider-error skip", async () => {
+    const checks = await run(
+      makeCtx({
+        status: "ok",
+        data: data({
+          wayback: { indexed: false, unknown: true },
+          commonCrawl: { indexed: false, unknown: true },
+        }),
+      })
+    );
+    const provider = await run(
+      makeCtx({ status: "skipped", skipReason: "service-unavailable" })
+    );
+    expect(checks).toHaveLength(1);
+    expect(checks[0]?.name).toBe("archive-indexing");
+    expect(checks[0]?.status).toBe("skipped");
+    expect(checks[0]?.skipReason).toBe(provider[0]?.skipReason);
+  });
+
+  test("a payload without `unknown` still reads as indexed or absent", async () => {
+    const checks = await run(
+      makeCtx({
+        status: "ok",
+        data: data({ commonCrawl: { indexed: false } }),
+      })
+    );
+    expect(byName(checks, "common-crawl-indexed").status).toBe("warn");
+  });
 });
