@@ -112,3 +112,24 @@ describe("perf/lazy-above-fold false-positive fixes (#699)", () => {
     expect(checks[0].items?.some((i) => i.id === "/hero.jpg")).toBe(true);
   });
 });
+
+describe("perf/lazy-above-fold header logos (#2479)", () => {
+  test("a lazy image inside header or nav is not flagged", async () => {
+    const html = `<html><body>
+      <header><img src="/logo.svg" loading="lazy"></header>
+      <nav><img src="/menu.svg" loading="lazy"></nav>
+      <p>text</p>
+    </body></html>`;
+    const { checks } = await lazyAboveFoldRule.run(ctx(html));
+    expect(checks[0].status).toBe("pass");
+  });
+
+  test("header images still use the DOM-order window, so flags never exceed the old set", async () => {
+    const html = `<html><body>
+      <header><img src="/a.svg"><img src="/b.svg"></header>
+      <img src="/1.jpg" loading="lazy"><img src="/2.jpg" loading="lazy">
+    </body></html>`;
+    const { checks } = await lazyAboveFoldRule.run(ctx(html));
+    expect(checks[0].items?.map((i) => i.id)).toEqual(["/1.jpg"]);
+  });
+});
