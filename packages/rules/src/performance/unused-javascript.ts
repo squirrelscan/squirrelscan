@@ -60,6 +60,7 @@ export const unusedJavascriptRule: Rule = {
       "Split the largest first-party bundles by route, load rarely used code with dynamic import(), and drop dependencies the page does not call. Re-run the audit to confirm the unused bytes fall.",
     category: "perf",
     scope: "site",
+    findingScope: "resource",
     severity: "warning",
     weight: 3,
     checks: [
