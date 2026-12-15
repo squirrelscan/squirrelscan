@@ -255,6 +255,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "a11y/object-alt",
     "a11y/paste-inputs",
     "a11y/reduced-motion",
+    "a11y/rendered-layout",
     "a11y/select-name",
     "a11y/skip-link",
     "a11y/svg-img-alt",
