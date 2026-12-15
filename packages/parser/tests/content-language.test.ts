@@ -140,10 +140,7 @@ describe("franc detector confidence and language list", () => {
     for (const text of [EN, DE, FR, ES]) {
       const ranked = francAll(text, { minLength: 1, only });
       const result = createFrancDetector({ only }).detectLanguage(text);
-      const expected = Math.min(
-        1,
-        ((1 - ranked[1][1]) * text.length) / 100
-      );
+      const expected = Math.min(1, ((1 - ranked[1][1]) * text.length) / 100);
       expect(result?.confidence).toBeCloseTo(expected, 10);
     }
   });
