@@ -402,7 +402,7 @@ jobs:
               echo "::error::make is missing and there is no apt-get or apk"; exit 1
             fi
           fi
-          make --version | head -1
+          echo "make: $(command -v make)"
       - run: make build-ci
       - name: Verify compiled rules version
         run: |
