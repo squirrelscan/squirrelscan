@@ -36,6 +36,7 @@ export interface EntityMapPageRecord {
   };
   parsed: {
     schemas?: { raw: string | null } | null;
+    htmlLang?: string;
   } | null;
 }
 
@@ -65,7 +66,8 @@ export function createEntityMapCollector(): EntityMapCollector {
         // JSON-LD fill in for an earlier one that had none.
         builder.addPage(
           page.finalUrl || page.url,
-          parsed?.schemas?.raw ?? null
+          parsed?.schemas?.raw ?? null,
+          parsed?.htmlLang
         );
       }
     },

@@ -129,6 +129,9 @@ export const FRANC_ISO6391: Readonly<Record<string, string>> = {
 export const FRANC_WEB_LANGUAGES: readonly string[] =
   Object.keys(FRANC_ISO6391);
 
+/** Text length at which the length-scaled confidence equals franc's raw margin. */
+const FRANC_CONFIDENCE_REFERENCE_CHARS = 100;
+
 export interface FrancDetectorOptions {
   /** Restrict franc to these ISO 639-3 codes. Omit to let it choose from all 187. */
   only?: readonly string[];
@@ -138,7 +141,8 @@ export interface FrancDetectorOptions {
 
 /**
  * A franc-backed detector. Confidence is the margin between the best and the
- * second-best language's normalised scores (1 - second), so a clear winner
+ * second-best language's normalised scores (1 - second), rescaled by text
+ * length because franc's scores flatten on long text, so a clear winner
  * scores high and a near tie (Danish vs Norwegian Bokmål) scores near zero. A
  * script with a single franc language (Thai, Greek, Korean) scores 1.
  */
@@ -158,7 +162,14 @@ export function createFrancDetector(
       const top = ranked[0];
       if (!top || top[0] === "und") return null;
       const second = ranked[1]?.[1] ?? 0;
-      const confidence = Math.min(1, Math.max(0, 1 - second));
+      // franc divides the score gap by roughly 300 * text length, so the raw
+      // gap shrinks as text grows. gap * length is about length-invariant;
+      // scale it so a 100-char text keeps the raw 1 - second value.
+      const gap = Math.max(0, 1 - second);
+      const confidence = Math.min(
+        1,
+        (gap * text.length) / FRANC_CONFIDENCE_REFERENCE_CHARS
+      );
       return { lang: FRANC_ISO6391[top[0]] ?? top[0], confidence };
     },
   };

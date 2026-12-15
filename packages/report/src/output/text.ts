@@ -6,7 +6,7 @@ import {
 } from "@squirrelscan/core-contracts";
 import { isAuditFailed } from "@squirrelscan/core-contracts";
 import { stripControlChars } from "@squirrelscan/core-contracts/control-chars";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
 import type { AuditReport, CheckResult } from "../types";
@@ -22,7 +22,7 @@ import {
   cacheReasonsLabel,
   cacheStatsSummaryLine,
 } from "../cache-stats";
-import { getGroupName, getSubcategoryName, severityLabel } from "../categories";
+import { getSubcategoryName, severityLabel } from "../categories";
 import {
   fixRollupLine,
   fixUnits,
@@ -39,6 +39,7 @@ import {
   fetchFallbacksLine,
   userAgentFallbackLine,
   fullScanHint,
+  creditClampLineAfter,
   scanScopeLine,
   publishedReportNote,
   auditLevelLine,
@@ -89,6 +90,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedDetailLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
@@ -167,26 +169,6 @@ function formatHealthScoreText(report: AuditReport): string {
   lines.push("");
   const adjustmentNote = scoreAdjustmentNoteFor(score);
   if (adjustmentNote) lines.push(adjustmentNote, "");
-  // Group Breakdown (#626): the 4 top-level groups, above the finer categories.
-  const groups = score.groups ?? [];
-  if (groups.length > 0) {
-    lines.push("Group Breakdown:");
-    lines.push("-".repeat(50));
-    for (const g of groups) {
-      const bar =
-        "█".repeat(Math.floor(g.score / 10)) +
-        "░".repeat(10 - Math.floor(g.score / 10));
-      // Name derives from the group CODE (not the stored name) so renames
-      // apply to already-stored reports.
-      lines.push(`${getGroupName(g.group).padEnd(20)} ${bar} ${g.score}%`);
-      lines.push(
-        `  Passed: ${g.passed} | Warnings: ${g.warnings} | Failed: ${g.failed}`
-      );
-      if (g.group === "ai")
-        for (const l of agentSignalLines(report)) lines.push(`  ${l}`);
-    }
-    lines.push("");
-  }
   if (score.categories.length > 0) {
     lines.push("Category Breakdown:");
     lines.push("-".repeat(50));
@@ -198,9 +180,15 @@ function formatHealthScoreText(report: AuditReport): string {
       lines.push(
         `  Passed: ${cat.passed} | Warnings: ${cat.warnings} | Failed: ${cat.failed}`
       );
+      if (cat.category === "ax")
+        for (const l of agentSignalLines(report)) lines.push(`  ${l}`);
     }
     lines.push("");
   }
+  for (const na of score.notApplicable ?? []) {
+    lines.push(`${na.name}: Not applicable. ${na.reason}.`);
+  }
+  if ((score.notApplicable ?? []).length > 0) lines.push("");
   lines.push(
     `Total: ${score.passedCount} passed, ${score.warningCount} warnings, ${score.errorCount} errors`
   );
@@ -267,6 +255,9 @@ function scanDetailLines(report: AuditReport): string[] {
   if (privateTarget) out.push(privateTarget);
   const hint = fullScanHint(report);
   if (hint) out.push(hint);
+  // #2476: a credit clamp is named even when no partial-scan hint fires.
+  const clampLine = creditClampLineAfter(report, hint);
+  if (clampLine) out.push(clampLine);
   const fallbacks = fetchFallbacksLine(report);
   if (fallbacks) out.push(fallbacks);
   const uaFallback = userAgentFallbackLine(report);
@@ -435,7 +426,7 @@ export function renderText(
       // that class. `unknown` keeps the pre-#1822 paragraph.
       const code = reportFailureReasonCode(report);
       if (report.statusReason) write(report.statusReason);
-      write(AUDIT_FAILURE_NEXT_STEP[code]);
+      write(auditFailureNextStep(code, "second", report.statusReason));
     }
     // Name what was refused, so a missing robots.txt or sitemap reads as
     // "the site would not say" and never as "the site has none".
@@ -533,11 +524,6 @@ export function renderText(
   write(`Passed: ${report.passed}`);
   write(`Warnings: ${report.warnings}`);
   write(`Failed: ${report.failed}`);
-  // Per-group scores (#626) so agent-experience standing (and the other 3
-  // groups) is visible right in the summary, not just down in category detail.
-  for (const g of report.healthScore?.groups ?? []) {
-    write(`${getGroupName(g.group)}: ${g.score}/100`);
-  }
   write("");
   // repo#3397: the script weight the audit measured. Report-only, not scored.
   const javascript = javascriptShippedLine(report);
@@ -562,7 +548,9 @@ export function renderText(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
   // Severity → category → weight (#1536): one global order, so everything you
   // must fix sits above everything you might. Categories are labeled per rule
@@ -614,14 +602,18 @@ export function renderText(
         rule
       );
       for (const group of siteResources.groups) {
-        write(`    ${siteResourceFixLine(group, 5, pathOnly)}`);
+        write(
+          `    ${siteResourceFixLine(group, 5, pathOnly)}${pageShareSuffix(group.pageShare)}`
+        );
       }
       for (const rollup of fixUnits(
         coverage.groups,
         options?.componentRollup !== false
       )) {
         // One actionable line per REPAIR, not per faulty element in a block.
-        write(`    ${fixRollupLine(rollup, 5, pathOnly)}`);
+        write(
+          `    ${fixRollupLine(rollup, 5, pathOnly)}${pageShareSuffix(rollup.pageShare)}`
+        );
       }
       write("");
 
@@ -637,6 +629,11 @@ export function renderText(
         if (check.componentEvidence?.state === "omitted") {
           write(
             `        Component fix evidence unavailable for ${check.componentEvidence.occurrenceCount} occurrence(s): ${componentEvidenceReason(check.componentEvidence.reason)}`
+          );
+        }
+        if (check.siteResourceEvidence?.state === "omitted") {
+          write(
+            `        Resource evidence unavailable for ${check.siteResourceEvidence.occurrenceCount} occurrence(s): ${componentEvidenceReason(check.siteResourceEvidence.reason)}`
           );
         }
 

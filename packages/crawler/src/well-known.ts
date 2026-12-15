@@ -322,6 +322,25 @@ export function probeWellKnown(
   });
 }
 
+/** A candidate path that was never requested (#2445): an exclusion or a stop, not an answer from the site. */
+export function notRequestedProbe(
+  baseUrl: string,
+  path: string,
+  reason: NonNullable<WellKnownProbe["notRequested"]>
+): WellKnownProbe {
+  return {
+    ...unreachableProbe(
+      path,
+      new URL(path, baseUrl).toString(),
+      reason === "excluded-by-config"
+        ? "excluded by the crawl scope, not requested"
+        : "the crawl was stopped, not requested"
+    ),
+    configuredPage: true as const,
+    notRequested: reason,
+  };
+}
+
 /**
  * A page a rule is configured with, requested once after the crawl because the crawl did not reach it
  * (#1428). The answer is a probe record with the word count of an HTML page, never a crawled page. A path

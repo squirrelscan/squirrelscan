@@ -11,13 +11,16 @@ import {
   suiteRoot,
   suitesRunBy,
   testFilesIn,
+  workflowProblems,
 } from "./test-suites.ts";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** A ci.yml stand-in that runs exactly the named suites. */
 function workflowRunning(names: string[]): string {
-  return names.map((n) => `      - run: bun run scripts/test-suites.ts --run ${n}\n`).join("");
+  return names
+    .map((n) => `      - run: bun run scripts/test-suites.ts --run ${n} --affected "$BASE"\n`)
+    .join("");
 }
 
 /** One test file per suite, so the default fixture is a valid partition. */
@@ -106,7 +109,7 @@ describe("suitesRunBy", () => {
   });
 
   test("ignores a commented-out step, which runs nothing", () => {
-    const yaml = `${workflowRunning(["cli"])}      # - run: bun run scripts/test-suites.ts --run rest\n`;
+    const yaml = `${workflowRunning(["cli"])}      # - run: bun run scripts/test-suites.ts --run rest --affected x\n`;
     expect(suitesRunBy(yaml)).toEqual(["cli"]);
   });
 });
@@ -127,6 +130,17 @@ describe("checkCoverage", () => {
     expect(checkCoverage(files, workflowRunning([...suiteNames(), "rules"]))).toContain(
       'ci.yml runs suite "rules" 2 times',
     );
+  });
+
+  test("fails when a ci.yml step runs a whole suite instead of the affected files", () => {
+    const yaml = `${workflowRunning(suiteNames().filter((n) => n !== "rest"))}      - run: bun run scripts/test-suites.ts --run rest\n`;
+    expect(checkCoverage(files, yaml)).toContain('ci.yml runs suite "rest" without --affected');
+  });
+
+  test("tolerates a step without --affected only while a staged ci.yml is pending", () => {
+    const yaml = suiteNames().map((n) => `      - run: bun run scripts/test-suites.ts --run ${n}\n`).join("");
+    expect(checkCoverage(files, yaml, { requireAffected: false })).toEqual([]);
+    expect(checkCoverage(files, yaml)).toHaveLength(suiteNames().length);
   });
 
   test("fails on a suite name ci.yml invents", () => {
@@ -177,11 +191,10 @@ describe("checkCoverage", () => {
 
 describe("the real repository", () => {
   test("ci.yml runs every suite, and every test file has exactly one", async () => {
-    const workflow = await Bun.file(join(repoRoot, ".github/workflows/ci.yml")).text();
     const tracked = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: repoRoot });
     const tree = testFilesIn(tracked.stdout.toString().split("\0"));
 
     expect(tree.length).toBeGreaterThan(300);
-    expect(checkCoverage(tree, workflow)).toEqual([]);
+    expect(await workflowProblems(tree)).toEqual([]);
   });
 });

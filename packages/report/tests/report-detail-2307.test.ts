@@ -243,14 +243,15 @@ describe("html", () => {
       html.indexOf('<section id="findings">')
     );
     expect(html.slice(structureAt)).toContain("Page structure");
-    // The notices keep the page's own dismissible lines at the top: no Report detail wrapper.
+    // No Report detail wrapper.
     expect(html).not.toContain("<h2>Report detail</h2>");
   });
 
-  test("the not-checked notice is one of the page's own notices, with its lead-in", () => {
-    expect(html).toContain(
+  test("the not-checked notice is no longer an in-page notice", () => {
+    expect(html).not.toContain(
       `Not checked: Broken External Links. ${NOT_CHECKED}`
     );
+    expect(html).not.toContain('role="note"');
   });
 });
 

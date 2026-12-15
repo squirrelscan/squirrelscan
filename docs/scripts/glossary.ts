@@ -621,7 +621,9 @@ function termLink(model: Model, term: Term): string {
 
 function ruleLink(model: Model, id: string): string {
   const rule = model.rules.get(id);
-  return `[${cell(rule?.title ?? id)}](/rules/${id})`;
+  // The page's own route: rule pages live under their category (`rules/<category>/<slug>.mdx`).
+  const route = rule ? rule.file.replace(/\.mdx$/, "") : `rules/${id}`;
+  return `[${cell(rule?.title ?? id)}](/${route})`;
 }
 
 function bySortKey(a: Term, b: Term): number {
@@ -1105,8 +1107,9 @@ function rulesLinkedFrom(source: string, code: string): Set<string> {
     } catch {
       continue;
     }
-    const id = /^\/rules\/([a-z0-9-]+\/[a-z0-9-]+)$/.exec(route)?.[1];
-    if (id) linked.add(id);
+    // The page's route (`rules/<category>/<slug>`), the same string as a rule page's file without `.mdx`.
+    const page = /^\/(rules\/[a-z0-9-]+\/[a-z0-9-]+)$/.exec(route)?.[1];
+    if (page) linked.add(page);
   }
   return linked;
 }
@@ -1390,7 +1393,7 @@ function plan(root: string): Plan {
       const code = /^rules\/([^/]+)\//.exec(page.file)![1]!;
       const linked = rulesLinkedFrom(page.source, code);
       for (const rule of rulesOfHub(model, code))
-        if (!linked.has(rule.id))
+        if (!linked.has(rule.file.replace(/\.mdx$/, "")))
           problems.push({
             file: page.file,
             line: 1,

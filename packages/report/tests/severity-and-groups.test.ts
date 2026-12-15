@@ -118,18 +118,18 @@ describe("groupIssuesByCategory severity-first ordering (#4)", () => {
 
 describe("groupIssuesByCategory categories are severity-ordered (#1017)", () => {
   test("a category with an error outranks a warning-only category, even at lower topic priority", () => {
-    // "gaps" (priority 15) has an error; "content" (priority 80) has only a
+    // "mobile" (priority 15) has an error; "content" (priority 80) has only a
     // warning. Severity must win over the topic-priority table.
     const results: Record<string, ReportRuleResult> = {
       "content/warn-rule": rule("content/warn-rule", "content", "warning", [
         warn("thin"),
       ]),
-      "gaps/err-rule": rule("gaps/err-rule", "gaps", "error", [
+      "mobile/err-rule": rule("mobile/err-rule", "mobile", "error", [
         fail("missing"),
       ]),
     };
     const grouped = groupIssuesByCategory(results);
-    expect(grouped.map((c) => c.code)).toEqual(["gaps", "content"]);
+    expect(grouped.map((c) => c.code)).toEqual(["mobile", "content"]);
   });
 
   test("a recommendation-only (info) category outranks a warning-only category", () => {
@@ -138,19 +138,19 @@ describe("groupIssuesByCategory categories are severity-ordered (#1017)", () => 
       "content/warn-rule": rule("content/warn-rule", "content", "warning", [
         warn("thin"),
       ]),
-      "gaps/info-rule": rule("gaps/info-rule", "gaps", "info", [
+      "mobile/info-rule": rule("mobile/info-rule", "mobile", "info", [
         warn("could improve"),
       ]),
     };
     const grouped = groupIssuesByCategory(results);
-    expect(grouped.map((c) => c.code)).toEqual(["gaps", "content"]);
+    expect(grouped.map((c) => c.code)).toEqual(["mobile", "content"]);
   });
 
   test("categories tied on severity still fall back to the topic-priority table", () => {
-    // Both categories have an error present; "core" (95) must still lead
-    // "gaps" (15) since severity is tied.
+    // Both categories have an error present; "core" (on-page, 95) must still lead
+    // "mobile" (15) since severity is tied.
     const results: Record<string, ReportRuleResult> = {
-      "gaps/err-rule": rule("gaps/err-rule", "gaps", "error", [
+      "mobile/err-rule": rule("mobile/err-rule", "mobile", "error", [
         fail("missing"),
       ]),
       "core/err-rule": rule("core/err-rule", "core", "error", [
@@ -158,7 +158,7 @@ describe("groupIssuesByCategory categories are severity-ordered (#1017)", () => 
       ]),
     };
     const grouped = groupIssuesByCategory(results);
-    expect(grouped.map((c) => c.code)).toEqual(["core", "gaps"]);
+    expect(grouped.map((c) => c.code)).toEqual(["onpage", "mobile"]);
   });
 });
 
@@ -281,42 +281,47 @@ describe("Recommendation label for info severity — human renderers only (#4)",
   });
 });
 
-describe("SUMMARY surfaces all 4 group scores incl. Agent Experience (#4, #626)", () => {
-  test("text: SUMMARY block lists every group's score", () => {
+describe("SUMMARY presents categories, not groups (#626)", () => {
+  test("text: SUMMARY block has no per-group score lines", () => {
     const out = renderText(reportAcrossSeverities());
     const summaryBlock = out.split("SUMMARY")[1].split("ISSUES")[0];
-    expect(summaryBlock).toContain("SEO: 55/100");
-    expect(summaryBlock).toContain("Performance: 80/100");
-    expect(summaryBlock).toContain("Security: 90/100");
-    // Name derives from the group CODE ("ai" → "Agents"), not the stored name.
-    expect(summaryBlock).toContain("Agents: 40/100");
-    expect(summaryBlock).not.toContain("AI Readiness");
+    expect(summaryBlock).not.toContain("SEO: 55/100");
+    expect(summaryBlock).not.toContain("Agents: 40/100");
   });
 
-  test("markdown: Summary section lists every group's score", () => {
+  test("markdown: Summary section has no per-group score lines", () => {
     const md = renderMarkdown(reportAcrossSeverities());
     const summaryBlock = md.split("## Summary")[1].split("## Issues")[0];
-    expect(summaryBlock).toContain("**SEO:** 55/100");
-    expect(summaryBlock).toContain("**Performance:** 80/100");
-    expect(summaryBlock).toContain("**Security:** 90/100");
-    expect(summaryBlock).toContain("**Agents:** 40/100");
-    expect(summaryBlock).not.toContain("AI Readiness");
+    expect(summaryBlock).not.toContain("**SEO:** 55/100");
+    expect(summaryBlock).not.toContain("**Agents:** 40/100");
   });
 
-  test("text: omits group lines entirely when healthScore has no groups (back-compat)", () => {
+  test("text: the score block lists display categories by name, no group block", () => {
     const r = reportAcrossSeverities();
-    delete (r.healthScore as { groups?: unknown }).groups;
+    (r.healthScore as { categories: unknown }).categories = [
+      {
+        category: "a11y",
+        name: "Accessibility",
+        score: 61,
+        passed: 4,
+        warnings: 2,
+        failed: 1,
+        total: 7,
+      },
+      {
+        category: "onpage",
+        name: "On-page SEO",
+        score: 80,
+        passed: 9,
+        warnings: 1,
+        failed: 0,
+        total: 10,
+      },
+    ];
     const out = renderText(r);
-    const summaryBlock = out.split("SUMMARY")[1].split("ISSUES")[0];
-    expect(summaryBlock).not.toContain("/100");
-  });
-
-  test("html: the group-scores summary already renders all 4 groups incl. Agent Experience", () => {
-    const html = renderHtml(reportAcrossSeverities());
-    expect((html.match(/data-group-score="/g) || []).length).toBe(4);
-    // Short label from the group CODE ("ai" → "Agents"); full title on hover.
-    expect(html).toContain('title="Agent Experience">Agents</span>');
-    expect(html).toContain('title="Agent Experience"');
-    expect(html).not.toContain("AI Readiness");
+    expect(out).toContain("Category Breakdown:");
+    expect(out).toContain("Accessibility");
+    expect(out).toContain("On-page SEO");
+    expect(out).not.toContain("Group Breakdown");
   });
 });

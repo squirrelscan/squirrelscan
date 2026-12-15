@@ -22,7 +22,7 @@ A shift moves the paragraph someone is reading or the button they are about to t
 
 squirrelscan does not measure CLS. It reads the markup that lets the browser reserve space before content arrives.
 
-[perf/cls-hints](/rules/perf/cls-hints) lists images with no declared size and iframes missing a width or height. For an image, one `width` or `height` attribute, or an inline style naming both, clears it. [images/dimensions](/rules/images/dimensions) is stricter and wants both attributes on every image, since one alone gives no aspect ratio. [perf/font-loading](/rules/perf/font-loading) reads `@font-face` blocks in the page HTML for a `font-display` descriptor, and checks that a page using Google Fonts preconnects to it.
+[perf/cls-hints](/rules/perf/cls-hints) lists images with no declared size and iframes missing a width or height. For an image, one `width` or `height` attribute, or an inline style naming both, clears it. [images/dimensions](/rules/media/dimensions) is stricter and wants both attributes on every image, since one alone gives no aspect ratio. [perf/font-loading](/rules/perf/font-loading) reads `@font-face` blocks in the page HTML for a `font-display` descriptor, and checks that a page using Google Fonts preconnects to it.
 
 None of the three reads external stylesheets. An image sized by `aspect-ratio` in a linked stylesheet is stable in the browser and still reported, and `@font-face` blocks in a linked stylesheet are not checked.
 
@@ -31,7 +31,7 @@ None of the three reads external stylesheets. An image sized by `aspect-ratio` i
 | Rule | What it flags | Severity |
 |---|---|---|
 | [Images without width and height: the CLS risk squirrel finds](/rules/perf/cls-hints) | Images and iframes with no dimensions, so the browser cannot reserve space before they load. squirrel lists every one by page. | warning |
-| [Image width and height attributes: preventing layout shift](/rules/images/dimensions) | An image with no width and height reserves no space, so the page jumps when it loads. squirrel checks both attributes on every image. | warning |
+| [Image width and height attributes: preventing layout shift](/rules/media/dimensions) | An image with no width and height reserves no space, so the page jumps when it loads. squirrel checks both attributes on every image. | warning |
 | [font-display swap: the @font-face rule squirrel looks for](/rules/perf/font-loading) | An @font-face block with no font-display, or Google Fonts loaded without a preconnect. squirrel reads the inline CSS on every page. | warning |
 
 {/* glossary:rules:end */}
@@ -44,7 +44,7 @@ Put the intrinsic size in the attributes and let CSS scale the image:
 <img src="/photo.jpg" width="1200" height="630" style="width:100%;height:auto" alt="" />
 ```
 
-The attributes carry the ratio and `height: auto` keeps it ([the dimensions fix](/rules/images/dimensions#how-to-fix-it)). For an ad slot or embed whose size is only known at runtime, reserve the box in CSS with `min-height` or `aspect-ratio` ([the CLS hint fix](/rules/perf/cls-hints#how-to-fix-it)). For fonts, `font-display: swap` keeps text visible, but the text reflows when the web font arrives unless the fallback's metrics match it. `optional` never swaps late ([the font fix](/rules/perf/font-loading#how-to-fix-it)).
+The attributes carry the ratio and `height: auto` keeps it ([the dimensions fix](/rules/media/dimensions#how-to-fix-it)). For an ad slot or embed whose size is only known at runtime, reserve the box in CSS with `min-height` or `aspect-ratio` ([the CLS hint fix](/rules/perf/cls-hints#how-to-fix-it)). For fonts, `font-display: swap` keeps text visible, but the text reflows when the web font arrives unless the fallback's metrics match it. `optional` never swaps late ([the font fix](/rules/perf/font-loading#how-to-fix-it)).
 
 ## Run the check
 

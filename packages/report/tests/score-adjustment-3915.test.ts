@@ -154,8 +154,8 @@ describe("scoreAdjustment", () => {
 describe("every format carries the sentence, and only when there is one", () => {
   test("html, markdown, text and llm", () => {
     const r = report(score());
-    expect(renderHtml(r)).toContain(NOTE);
-    expect(renderHtml(r)).toContain("data-score-adjustment");
+    // The HTML page no longer shows the line (the overall score circle stays in its header).
+    expect(renderHtml(r)).not.toContain("data-score-adjustment");
     expect(renderMarkdown(r)).toContain(`_${NOTE}_`);
     expect(renderText(r)).toContain(NOTE);
     expect(

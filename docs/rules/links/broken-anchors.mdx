@@ -1,6 +1,6 @@
 ---
 title: "Broken anchor links: #fragments that point at nothing"
-description: "A link to #pricing whose target id is gone still loads, and the reader lands at the top of the page. squirrel checks every in-page anchor against the element it names."
+description: "A link to #pricing whose target id is gone still loads, and the reader lands at the top. squirrel checks each in-page anchor against its target."
 ---
 
 ## What a broken anchor link is
@@ -54,7 +54,7 @@ Fix the source, not just the page. The report lists which pages carry each link,
 | | |
 |---|---|
 | **Rule ID** | `links/broken-anchors` |
-| **Category** | [Reliability](/rules/reliability) |
+| **Category** | [Links](/rules/links) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 4/10 |
@@ -113,7 +113,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [a11y/skip-link](/rules/a11y/skip-link): whether the page offers a way past repeated navigation at all.
 - [links/redirect-chains](/rules/links/redirect-chains): internal links that resolve, but through a redirect.
 
-Reliability findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -128,7 +128,7 @@ Glossary: [Broken link](/glossary/broken-link), [Fragment link](/glossary#anchor
 
 ## Check your website
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Reliability section of the report. Each broken anchor is listed with the link and the pages that carry it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Links section of the report. Each broken anchor is listed with the link and the pages that carry it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

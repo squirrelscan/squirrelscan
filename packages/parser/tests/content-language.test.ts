@@ -135,13 +135,30 @@ describe("franc detector", () => {
 });
 
 describe("franc detector confidence and language list", () => {
-  test("confidence is the margin over the runner-up: 1 - second-best score", () => {
+  test("confidence is the margin over the runner-up (1 - second-best score), scaled by length", () => {
     const only = [...FRANC_WEB_LANGUAGES];
     for (const text of [EN, DE, FR, ES]) {
       const ranked = francAll(text, { minLength: 1, only });
       const result = createFrancDetector({ only }).detectLanguage(text);
-      expect(result?.confidence).toBe(1 - ranked[1][1]);
+      const expected = Math.min(
+        1,
+        ((1 - ranked[1][1]) * text.length) / 100
+      );
+      expect(result?.confidence).toBeCloseTo(expected, 10);
     }
+  });
+
+  test("long single-language text keeps its confidence instead of abstaining", () => {
+    const para =
+      "The farmers were discussing the weather and the price of wheat at the local market this morning, while the children played near the old stone bridge. ";
+    const detector = createFrancDetector({ only: FRANC_WEB_LANGUAGES });
+    const short = detector.detectLanguage(para.repeat(1).slice(0, 120));
+    const long = detector.detectLanguage(para.repeat(40).slice(0, 4000));
+    expect(short?.lang).toBe("en");
+    expect(long?.lang).toBe("en");
+    expect(long!.confidence).toBeGreaterThanOrEqual(0.02);
+    // The raw franc margin shrinks ~30x from 120 to 4000 chars; the scaled one must not.
+    expect(long!.confidence).toBeGreaterThan(short!.confidence / 10);
   });
 
   test("a near tie between two listed languages scores lower than a clear winner", () => {
