@@ -1188,7 +1188,9 @@ function fetchWithDocumentFetcher(
     // Cloud-rendered fetches measure submit + queue + browser render, not
     // server response time — leaving ttfb/downloadTime unset makes the perf
     // rules skip instead of reporting a false "very slow server" signal.
-    const isCloudRender = response.fetcherMethod === "cloud-render";
+    const isCloudRender =
+      response.fetcherMethod === "cloud-render" ||
+      response.fetcherMethod === "cdp-render";
     const ttfb = response.timing.responseAt - response.timing.startedAt;
     const loadTime = Math.max(
       0,

@@ -27,6 +27,7 @@ import {
 import { AUDIT_LEVEL_PRESETS } from "@squirrelscan/core-contracts/audit-levels";
 import { isAuditFailureReasonCode } from "@squirrelscan/core-contracts/failure-reason";
 import { isWcagLevel, type WcagLevel } from "@squirrelscan/core-contracts/wcag";
+import { isLoopbackCdpHost } from "@squirrelscan/fetchers";
 import {
   creditClampLineAfter,
   creditClampOf,
@@ -1050,6 +1051,25 @@ export function probeBannerLines(probe: {
   };
 }
 
+/** Why `value` cannot be a Chrome DevTools Protocol endpoint, or null when it can (#2306). */
+export function invalidCdpEndpoint(
+  value: string,
+  allowRemote = false
+): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return `'${value}' is not a URL (expected ws://host:port/... or http://host:port)`;
+  }
+  if (!/^(wss?|https?):$/.test(url.protocol))
+    return `'${value}' must start with ws://, wss://, http:// or https://`;
+  // A DevTools port is full control of that browser, and it sees every page the audit opens.
+  if (!allowRemote && !isLoopbackCdpHost(url.hostname))
+    return `'${url.protocol}//${url.host}' is not a loopback address; use localhost or 127.0.0.1, or pass --render-cdp-allow-remote to use a remote browser`;
+  return null;
+}
+
 /**
  * Validate mutually-exclusive audit flags. Returns a human-readable error to
  * print (then exit 1), or null when the combination is valid.
@@ -1062,6 +1082,12 @@ export function validateAuditFlags(args: {
   noEphemeral?: boolean;
   render?: boolean;
   http?: boolean;
+  /** `--render-cdp` as given (#2306). */
+  renderCdp?: string;
+  /** `--render-cdp-allow-remote` as given. */
+  renderCdpAllowRemote?: boolean;
+  /** `--render-mode` as given. */
+  renderMode?: string;
   externalLinks?: boolean;
   noExternalLinks?: boolean;
 }): string | null {
@@ -1088,6 +1114,19 @@ export function validateAuditFlags(args: {
   // rather than silently picking one.
   if (args.render && args.http) {
     return "--render and --http cannot be combined";
+  }
+  // #2306: --render-cdp renders in your own Chrome; each of these says no browser or the cloud one.
+  if (args.renderCdp !== undefined) {
+    if (args.http) return "--render-cdp and --http cannot be combined";
+    if (args.render)
+      return "--render-cdp and --render cannot be combined (--render uses the cloud browser)";
+    if (args.renderMode === "off")
+      return "--render-cdp and --render-mode off cannot be combined";
+    const invalid = invalidCdpEndpoint(
+      args.renderCdp,
+      args.renderCdpAllowRemote
+    );
+    if (invalid) return `--render-cdp ${invalid}`;
   }
   return null;
 }
@@ -1374,6 +1413,16 @@ export const audit = defineCommand({
       description:
         "Render strategy: off (HTTP only) | auto (render only client-rendered pages) | all (render every page). Only rendering runs in the cloud: your machine still fetches the site. Overrides [cloud].render.",
     },
+    "render-cdp": {
+      type: "string",
+      description:
+        "Render pages in a Chrome you run, over the DevTools Protocol (ws://host:port/... or http://host:port). Works signed out and sends nothing to the squirrelscan cloud. Pair with --render-mode auto|all. Overrides [render] cdp_url",
+    },
+    "render-cdp-allow-remote": {
+      type: "boolean",
+      description:
+        "Allow --render-cdp (or [render] cdp_url) to name a browser that is not on this machine. Refused by default: a remote browser sees every page the audit opens",
+    },
     http: {
       type: "boolean",
       description:
@@ -1626,6 +1675,13 @@ export const audit = defineCommand({
       noEphemeral: hasNegatedFlag(rawArgs, "ephemeral"),
       externalLinks: externalLinksOn,
       noExternalLinks: externalLinksOff,
+      renderCdp:
+        typeof args["render-cdp"] === "string" ? args["render-cdp"] : undefined,
+      renderCdpAllowRemote: args["render-cdp-allow-remote"] === true,
+      renderMode:
+        typeof args["render-mode"] === "string"
+          ? args["render-mode"]
+          : undefined,
     });
     if (flagError) {
       console.error(flagError);
@@ -2225,10 +2281,34 @@ export const audit = defineCommand({
       // rendering), or undefined for the level's own. Resolved here, not at
       // the consent step below, because the banner has to say when it changes
       // the level.
-      const requestedRenderMode = resolveExplicitRenderMode(
+      // #2306: the Chrome to render in. The flag always counts; `[render] cdp_url` yields to a
+      // one-run --http, --render or --render-mode off, like any config setting.
+      const renderCdpUrl =
+        typeof args["render-cdp"] === "string"
+          ? args["render-cdp"]
+          : args.http || args.render || renderModeArg === "off"
+            ? undefined
+            : config.render?.cdp_url;
+      const renderCdpAllowRemote =
+        args["render-cdp-allow-remote"] === true ||
+        config.render?.cdp_allow_remote === true;
+      if (renderCdpUrl) {
+        const invalid = invalidCdpEndpoint(renderCdpUrl, renderCdpAllowRemote);
+        if (invalid) {
+          console.error(`${fmt.red("Error:")} render-cdp ${invalid}`);
+          exitWith({ early: "validation" });
+          return;
+        }
+      }
+      // With a Chrome to render in, a config's "off" for the cloud browser is not a choice about it.
+      const resolvedRenderMode = resolveExplicitRenderMode(
         { http: args.http, render: args.render, renderMode: renderModeArg },
         config
       );
+      const requestedRenderMode =
+        renderCdpUrl && resolvedRenderMode === "off"
+          ? undefined
+          : resolvedRenderMode;
 
       // CLI --max-pages > config max_pages (if non-default) > the level's page
       // budget. The config's settings over the level, read once.
@@ -2747,13 +2827,16 @@ export const audit = defineCommand({
       // failure. Announce it only when the user actually asked for rendering —
       // the default (unset) mode is resolved in the controller and never
       // reached the cloud for a local host anyway.
-      const explicitRenderMode = nonPublicHost ? "off" : requestedRenderMode;
+      // A Chrome on your side (#2306) can reach what the cloud cannot, so it does not turn rendering off.
+      const explicitRenderMode =
+        nonPublicHost && !renderCdpUrl ? "off" : requestedRenderMode;
       // Only when rendering was actually going to happen: the user asked for it
       // AND this run could have reached the cloud at all. Signed out or
       // --offline, cloud rendering was already off for other reasons, and
       // blaming the host there is a notice about nothing.
       if (
         nonPublicHost &&
+        !renderCdpUrl &&
         signedIn &&
         !args.offline &&
         (requestedRenderMode === "auto" || requestedRenderMode === "all")
@@ -2785,11 +2868,14 @@ export const audit = defineCommand({
         // --render-mode and [cloud].render route through the unchanged path.
         args: {
           ...args,
-          http: explicitRenderMode === "off",
-          render: explicitRenderMode === "auto" || explicitRenderMode === "all",
+          // The cloud browser is never used with a local Chrome (#2306): it counts as plain HTTP here.
+          http: explicitRenderMode === "off" || !!renderCdpUrl,
+          render:
+            !renderCdpUrl &&
+            (explicitRenderMode === "auto" || explicitRenderMode === "all"),
         },
         configRendering:
-          explicitRenderMode === "off"
+          explicitRenderMode === "off" || renderCdpUrl
             ? "http"
             : explicitRenderMode
               ? "browser"
@@ -3095,6 +3181,7 @@ export const audit = defineCommand({
           // Render strategy when rendering is on: auto = HTTP-first hybrid,
           // all = render every page. The level's setting unless overridden.
           renderStrategy,
+          ...(renderCdpUrl ? { renderCdpUrl, renderCdpAllowRemote } : {}),
           // The level's external link checks unless a flag or [external_links]
           // enabled in the config file says otherwise (--offline still turns
           // them off).

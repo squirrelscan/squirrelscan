@@ -67,6 +67,35 @@ render = "auto"   # off | auto | all
 
 Setting `render` explicitly overrides the level's default, so every signed-in audit of this project renders the same way. (The older `rendering = "http" | "browser"` still works: `http` = `off`, `browser` = `all`, but `render` is preferred.)
 
+## Render in your own Chrome
+
+Already run a headless Chrome (agent-browser, Playwright, browserless, a CI image)? Point squirrelscan at it with `--render-cdp`. Pages render in your browser instead of the cloud, so it works signed out, needs no credits for rendering, and reaches pages the cloud browser cannot, such as staging hosts on a private network.
+
+```bash
+# Start Chrome with a debugging port (any Chrome that speaks the DevTools Protocol works)
+chrome --headless=new --remote-debugging-port=9222
+
+squirrel audit https://staging.example.com --render-cdp http://127.0.0.1:9222 --render-mode all
+```
+
+The endpoint is a Chrome DevTools Protocol URL: `http://host:port` (squirrelscan reads the browser's WebSocket address from `/json/version`) or a `ws://` browser endpoint. To pin it for a project:
+
+```toml squirrel.toml
+[render]
+cdp_url = "http://127.0.0.1:9222"
+# cdp_allow_remote = true  # only for a browser on another machine
+```
+
+How it behaves:
+
+- **Strategies.** `--render-mode all` opens every crawled HTML page in the browser. `--render-mode auto` fetches over plain HTTP first and opens only the pages that look like client-rendered shells. Without a flag, the audit level decides, as for cloud rendering.
+- **What the browser opens.** Only pages the crawler chose to fetch. `robots.txt`, the page limit, scope and `--max-pages` apply exactly as with plain HTTP, and `robots.txt`, sitemaps, scripts and other assets are still fetched by squirrelscan itself. An HTTP redirect to a link-local or cloud metadata address off the site is not followed (a redirect the page itself triggers in script is not checked).
+- **No saved session.** Pages open in a new, isolated browser context, so the browser's saved cookies, logins and storage are never sent to the audited site, and nothing the site sets outlives the audit. Pages that need a login or custom `[crawler] headers` are not reachable this way: only the User-Agent is passed to the browser. The tab is closed after the page is read.
+- **Loopback only by default.** The endpoint must be `localhost`, `127.0.0.1` or `::1`: a DevTools port gives full control of the browser, and a remote browser sees every page the audit opens. Pass `--render-cdp-allow-remote` (or set `cdp_allow_remote = true` under `[render]`) to use a browser on another machine.
+- **Nothing goes to the squirrelscan cloud for rendering.** The cloud browser is not used, whatever your sign-in state. Signed in, the audit is still billed as with `--http`, and `--offline` turns the other cloud features off.
+- **Fallback.** A page the browser cannot render (error, timeout, bot wall, not HTML, or a browser that stops answering) is fetched over plain HTTP. If the endpoint cannot be reached, the whole audit runs on plain HTTP and the report's `render.fallbackReason` says why, for example `Chrome endpoint unreachable (connection refused)`.
+- **Flags.** `--render-cdp` cannot be combined with `--http`, `--render` (the cloud browser) or `--render-mode off`. A `[render] cdp_url` in `squirrel.toml` gives way to those flags for one run.
+
 ## Watch your page count
 
 Every audited page costs 2 credits on top of the audit's 50-credit base, rendered or not, so page count is the part of an audit that scales. Two settings to keep in mind:
