@@ -106,6 +106,8 @@ describe("runStreamingRules — canonical 518-page v1↔v2 merge gate", () => {
     // score, so the number does not move and only that rule's total (500) does.
     // 59 stays (#2338): security/url-sensitive-params passes on all 500 pages (no synthetic URL carries a token or
     // email in its query string); the overall is pinned below.
+    // security/card-fields-third-party adds an info row on each of the 500 pages (no page has a card
+    // number field) and does not move it.
     expect(v1.healthScore.overall).toBe(59);
     // Per-rule finding totals live in golden/canonical-rule-totals.json, one
     // sorted line per rule, so two new-rule PRs touch different lines and

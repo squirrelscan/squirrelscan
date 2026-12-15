@@ -288,6 +288,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "perf/js-libraries",
     "security/auth-endpoint-disclosure",
     "security/client-side-authz",
+    "security/card-fields-third-party",
     "security/cookie-flags",
     "security/csp",
     "security/csp-blocks-own-resources",

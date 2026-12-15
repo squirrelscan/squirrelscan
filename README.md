@@ -46,7 +46,7 @@ The same 15 categories appear in reports, the CLI and the docs. Four score group
 | Category | Rules | What it covers |
 |----------|-------|----------------|
 | Accessibility | 64 | WCAG coverage: ARIA roles and names, form labels and autocomplete tokens, colour contrast, heading order, landmarks, tables and lists, focus visibility, touch targets, captions |
-| Security | 45 | Transport and header hygiene: HTTPS and HSTS, CSP, cookie flags, mixed content, subresource integrity, leaked secrets, tokens in web storage, exposed files, open redirects, third-party cookies, and outdated JavaScript libraries with known vulnerabilities |
+| Security | 46 | Transport and header hygiene: HTTPS and HSTS, CSP, cookie flags, mixed content, subresource integrity, leaked secrets, tokens in web storage, exposed files, open redirects, third-party cookies, and outdated JavaScript libraries with known vulnerabilities |
 | Performance | 31 | Core Web Vitals and delivery: LCP, CLS and INP hints, TTFB, compression, caching, render-blocking resources, DOM size, font delivery, legacy and unminified JS/CSS |
 | Agent experience (AX) | 19 | How ready you are for AI agents to read, discover and act on the site: whether GPTBot and Claude-User get the same content a browser does, AGENTS.md, llms.txt, Markdown responses, content signals, agent manifests |
 | On-page SEO | 32 | The per-page fundamentals: title, meta description, H1, canonical, charset, doctype, robots meta, URL shape and slugs, Open Graph and Twitter cards, social profiles, and local business signals such as NAP consistency |
