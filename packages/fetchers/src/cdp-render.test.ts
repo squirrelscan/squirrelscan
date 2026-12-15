@@ -9,6 +9,7 @@ import {
   CDP_REASON_PREFIX,
   CDP_RENDER_FETCHER_ID,
   createCdpRenderFetcher,
+  isLoopbackCdpHost,
   resolveCdpWebSocketUrl,
 } from "./cdp-render";
 
@@ -28,6 +29,8 @@ interface FakePage {
 let server: ReturnType<typeof Bun.serve> | undefined;
 let opened: string[] = [];
 let closedTargets = 0;
+let disposedContexts: string[] = [];
+let targetContexts: string[] = [];
 let userAgents: string[] = [];
 let fetchDecisions: string[] = [];
 
@@ -44,6 +47,8 @@ function startBrowser(pages: (url: string) => FakePage): {
   server?.stop(true);
   opened = [];
   closedTargets = 0;
+  disposedContexts = [];
+  targetContexts = [];
   userAgents = [];
   fetchDecisions = [];
   server = Bun.serve({
@@ -83,7 +88,13 @@ function startBrowser(pages: (url: string) => FakePage): {
       const event = (method: string, params: Record<string, unknown>) =>
         ws.send(JSON.stringify({ method, params, sessionId: msg.sessionId }));
       switch (msg.method) {
+        case "Target.createBrowserContext":
+          return reply({ browserContextId: "CTX1" });
+        case "Target.disposeBrowserContext":
+          disposedContexts.push(String(msg.params.browserContextId));
+          return reply({});
         case "Target.createTarget":
+          targetContexts.push(String(msg.params.browserContextId));
           return reply({ targetId: "T1" });
         case "Target.attachToTarget":
           return reply({ sessionId: "S1" });
@@ -256,7 +267,32 @@ describe("cdp-render fetcher (#2306)", () => {
     });
     const res = await fetcher.fetch({ url: "https://example.com/" });
     expect(res.fetcherMethod).toBe(CDP_RENDER_FETCHER_ID);
+    // Tabs open in an isolated context, never the browser's default profile, and it is disposed.
+    expect(targetContexts).toEqual(["CTX1"]);
     await fetcher.close();
+    expect(disposedContexts).toEqual(["CTX1"]);
+  });
+
+  it("refuses a non-loopback endpoint unless allowed, without sending anything to it", async () => {
+    targetContexts = [];
+    const reasons: string[] = [];
+    const http = fakeHttp();
+    const fetcher = createCdpRenderFetcher({
+      endpoint: "ws://browser.example.com:9222/devtools/browser/abc",
+      fallback: http,
+      onFallback: (r) => reasons.push(r),
+      ...fast,
+    });
+    const res = await fetcher.fetch({ url: "https://example.com/" });
+    expect(res.fetcherMethod).toBe("fetch");
+    expect(reasons[0]).toContain("not a loopback address");
+    expect(targetContexts).toEqual([]);
+    await expect(
+      resolveCdpWebSocketUrl("http://10.0.0.5:9222")
+    ).rejects.toThrow("loopback");
+    expect(isLoopbackCdpHost("localhost")).toBe(true);
+    expect(isLoopbackCdpHost("[::1]")).toBe(true);
+    expect(isLoopbackCdpHost("127.0.0.1.example.com")).toBe(false);
   });
 
   it("goes to plain HTTP for the whole run, once and with the reason, when the endpoint is unreachable", async () => {

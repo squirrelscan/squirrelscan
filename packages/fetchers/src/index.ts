@@ -727,6 +727,7 @@ export {
   CDP_REASON_PREFIX,
   CDP_RENDER_FETCHER_ID,
   createCdpRenderFetcher,
+  isLoopbackCdpHost,
   resolveCdpWebSocketUrl,
 } from "./cdp-render";
 export type { CdpRenderFetcher, CdpRenderFetcherOptions } from "./cdp-render";

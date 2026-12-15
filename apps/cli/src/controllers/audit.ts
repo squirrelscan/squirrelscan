@@ -373,6 +373,8 @@ export interface RunAuditOptions extends AuditOptions {
    * flags. Set: the crawl uses the `cdp-render` fetcher, never the cloud one.
    */
   renderCdpUrl?: string;
+  /** The user allowed a `renderCdpUrl` that is not a loopback address. */
+  renderCdpAllowRemote?: boolean;
   /**
    * Whether cloud is usable this run — resolved ONCE by the CLI layer (token
    * present AND a balance call succeeded). `false` means the session is expired
@@ -423,6 +425,7 @@ function resolveCdpDocumentFetcher(
   const httpFetcher = createFetchDocumentFetcher();
   const renderFetcher = createCdpRenderFetcher({
     endpoint,
+    allowRemote: options.renderCdpAllowRemote === true,
     fallback: httpFetcher,
     onFallback: (reason) => {
       logger.warn(`${reason}; continuing with plain HTTP fetch`);

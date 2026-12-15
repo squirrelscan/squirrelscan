@@ -415,6 +415,11 @@ export const RenderConfigSchema = z.object({
       message: "must be a ws://, wss://, http:// or https:// URL",
     })
     .optional(),
+  /**
+   * Allow a `cdp_url` that is not a loopback address. Off by default: a remote browser sees every
+   * page the audit opens, and its DevTools port gives full control of it.
+   */
+  cdp_allow_remote: z.boolean().optional(),
 });
 
 export const CloudConfigSchema = z.object({

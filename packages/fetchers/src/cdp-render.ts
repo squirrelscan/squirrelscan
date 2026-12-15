@@ -1,8 +1,8 @@
 // Local-browser render fetcher over the Chrome DevTools Protocol (#2306).
 //
 // `--render-cdp <url>` points the audit at a Chrome the user already runs (agent-browser, Playwright,
-// browserless, a CI image). Each HTML page the CRAWLER chose to fetch is opened in a new tab of that
-// browser's default profile, so its saved cookies and storage apply, and the rendered DOM comes back
+// browserless, a CI image). Each HTML page the CRAWLER chose to fetch is opened in a new tab of an
+// isolated browser context (no saved cookies or storage), and the rendered DOM comes back
 // with the main document's status, headers and redirect chain. Nothing goes to the squirrelscan cloud.
 //
 // The crawler decides which URLs are fetched (robots.txt, page limits, scope) and calls the fetcher
@@ -42,8 +42,24 @@ export interface CdpRenderFetcherOptions {
   onFallback?: (reason: string) => void;
   /** Called for a page the browser did not render and the plain fetch served. */
   onPageFallback?: (url: string, reason: string) => void;
+  /**
+   * Allow a non-loopback endpoint. Off by default: a remote browser sees every page the audit
+   * opens, and the DevTools port gives full control of that browser.
+   */
+  allowRemote?: boolean;
   connectTimeoutMs?: number;
   settleMs?: number;
+}
+
+/** Hosts a DevTools endpoint may name without the user allowing a remote browser. */
+export function isLoopbackCdpHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    h === "localhost" ||
+    h.endsWith(".localhost") ||
+    h === "::1" ||
+    /^127(?:\.\d{1,3}){3}$/.test(h)
+  );
 }
 
 interface CdpMessage {
@@ -175,7 +191,8 @@ class CdpConnection {
  */
 export async function resolveCdpWebSocketUrl(
   endpoint: string,
-  timeoutMs = DEFAULT_CONNECT_TIMEOUT_MS
+  timeoutMs = DEFAULT_CONNECT_TIMEOUT_MS,
+  allowRemote = false
 ): Promise<string> {
   let url: URL;
   try {
@@ -184,6 +201,10 @@ export async function resolveCdpWebSocketUrl(
     // The raw endpoint may carry user:pass; the message lands in the report and the log.
     throw new Error("the endpoint is not a URL");
   }
+  if (!allowRemote && !isLoopbackCdpHost(url.hostname))
+    throw new Error(
+      "the endpoint is not a loopback address (pass --render-cdp-allow-remote to use a remote browser)"
+    );
   if (url.protocol === "ws:" || url.protocol === "wss:") return endpoint;
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw new Error("expected a ws:// or http:// endpoint");
@@ -238,6 +259,9 @@ export function createCdpRenderFetcher(
 ): CdpRenderFetcher {
   const settleMs = opts.settleMs ?? DEFAULT_SETTLE_MS;
   let connection: Promise<CdpConnection> | undefined;
+  // An isolated browser context: the audit never sees the browser's saved cookies or storage, so
+  // nothing the user did not configure reaches the audited site, and nothing it sets persists.
+  let contextId: string | undefined;
   let fallbackActive = false;
 
   function activateFallback(reason: string): void {
@@ -250,12 +274,22 @@ export function createCdpRenderFetcher(
     connection ??= (async () => {
       const wsUrl = await resolveCdpWebSocketUrl(
         opts.endpoint,
-        opts.connectTimeoutMs
+        opts.connectTimeoutMs,
+        opts.allowRemote
       );
       const conn = await CdpConnection.connect(
         wsUrl,
         opts.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
       );
+      try {
+        const ctx = (await conn.send("Target.createBrowserContext", {
+          disposeOnDetach: true,
+        })) as { browserContextId: string };
+        contextId = ctx.browserContextId;
+      } catch (err) {
+        conn.close();
+        throw err;
+      }
       conn.onClose(() => {
         activateFallback(`${CDP_REASON_PREFIX} connection lost`);
       });
@@ -272,6 +306,7 @@ export function createCdpRenderFetcher(
     const startedAt = Date.now();
     const { targetId } = (await conn.send("Target.createTarget", {
       url: "about:blank",
+      browserContextId: contextId,
     })) as { targetId: string };
     let sessionId: string | undefined;
     const offs: Array<() => void> = [];
@@ -495,7 +530,15 @@ export function createCdpRenderFetcher(
       const pending = connection;
       connection = undefined;
       fallbackActive = true;
-      if (pending) (await pending.catch(() => undefined))?.close();
+      const conn = pending ? await pending.catch(() => undefined) : undefined;
+      if (conn && contextId)
+        await conn
+          .send("Target.disposeBrowserContext", {
+            browserContextId: contextId,
+          })
+          .catch(() => {});
+      contextId = undefined;
+      conn?.close();
     },
     async fetch(req: FetchRequest): Promise<FetchResponse> {
       const plain = (reason?: string) =>

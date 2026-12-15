@@ -27,6 +27,7 @@ import {
 import { AUDIT_LEVEL_PRESETS } from "@squirrelscan/core-contracts/audit-levels";
 import { isAuditFailureReasonCode } from "@squirrelscan/core-contracts/failure-reason";
 import { isWcagLevel, type WcagLevel } from "@squirrelscan/core-contracts/wcag";
+import { isLoopbackCdpHost } from "@squirrelscan/fetchers";
 import {
   creditClampLineAfter,
   creditClampOf,
@@ -1051,7 +1052,10 @@ export function probeBannerLines(probe: {
 }
 
 /** Why `value` cannot be a Chrome DevTools Protocol endpoint, or null when it can (#2306). */
-export function invalidCdpEndpoint(value: string): string | null {
+export function invalidCdpEndpoint(
+  value: string,
+  allowRemote = false
+): string | null {
   let url: URL;
   try {
     url = new URL(value);
@@ -1060,6 +1064,9 @@ export function invalidCdpEndpoint(value: string): string | null {
   }
   if (!/^(wss?|https?):$/.test(url.protocol))
     return `'${value}' must start with ws://, wss://, http:// or https://`;
+  // A DevTools port is full control of that browser, and it sees every page the audit opens.
+  if (!allowRemote && !isLoopbackCdpHost(url.hostname))
+    return `'${url.protocol}//${url.host}' is not a loopback address; use localhost or 127.0.0.1, or pass --render-cdp-allow-remote to use a remote browser`;
   return null;
 }
 
@@ -1077,6 +1084,8 @@ export function validateAuditFlags(args: {
   http?: boolean;
   /** `--render-cdp` as given (#2306). */
   renderCdp?: string;
+  /** `--render-cdp-allow-remote` as given. */
+  renderCdpAllowRemote?: boolean;
   /** `--render-mode` as given. */
   renderMode?: string;
   externalLinks?: boolean;
@@ -1113,7 +1122,10 @@ export function validateAuditFlags(args: {
       return "--render-cdp and --render cannot be combined (--render uses the cloud browser)";
     if (args.renderMode === "off")
       return "--render-cdp and --render-mode off cannot be combined";
-    const invalid = invalidCdpEndpoint(args.renderCdp);
+    const invalid = invalidCdpEndpoint(
+      args.renderCdp,
+      args.renderCdpAllowRemote
+    );
     if (invalid) return `--render-cdp ${invalid}`;
   }
   return null;
@@ -1406,6 +1418,11 @@ export const audit = defineCommand({
       description:
         "Render pages in a Chrome you run, over the DevTools Protocol (ws://host:port/... or http://host:port). Works signed out and sends nothing to the squirrelscan cloud. Pair with --render-mode auto|all. Overrides [render] cdp_url",
     },
+    "render-cdp-allow-remote": {
+      type: "boolean",
+      description:
+        "Allow --render-cdp (or [render] cdp_url) to name a browser that is not on this machine. Refused by default: a remote browser sees every page the audit opens",
+    },
     http: {
       type: "boolean",
       description:
@@ -1660,6 +1677,7 @@ export const audit = defineCommand({
       noExternalLinks: externalLinksOff,
       renderCdp:
         typeof args["render-cdp"] === "string" ? args["render-cdp"] : undefined,
+      renderCdpAllowRemote: args["render-cdp-allow-remote"] === true,
       renderMode:
         typeof args["render-mode"] === "string"
           ? args["render-mode"]
@@ -2271,6 +2289,17 @@ export const audit = defineCommand({
           : args.http || args.render || renderModeArg === "off"
             ? undefined
             : config.render?.cdp_url;
+      const renderCdpAllowRemote =
+        args["render-cdp-allow-remote"] === true ||
+        config.render?.cdp_allow_remote === true;
+      if (renderCdpUrl) {
+        const invalid = invalidCdpEndpoint(renderCdpUrl, renderCdpAllowRemote);
+        if (invalid) {
+          console.error(`${fmt.red("Error:")} render-cdp ${invalid}`);
+          exitWith({ early: "validation" });
+          return;
+        }
+      }
       // With a Chrome to render in, a config's "off" for the cloud browser is not a choice about it.
       const resolvedRenderMode = resolveExplicitRenderMode(
         { http: args.http, render: args.render, renderMode: renderModeArg },
@@ -3152,7 +3181,7 @@ export const audit = defineCommand({
           // Render strategy when rendering is on: auto = HTTP-first hybrid,
           // all = render every page. The level's setting unless overridden.
           renderStrategy,
-          ...(renderCdpUrl ? { renderCdpUrl } : {}),
+          ...(renderCdpUrl ? { renderCdpUrl, renderCdpAllowRemote } : {}),
           // The level's external link checks unless a flag or [external_links]
           // enabled in the config file says otherwise (--offline still turns
           // them off).

@@ -135,8 +135,21 @@ describe("validateAuditFlags with --render-cdp", () => {
       "must start with"
     );
     expect(invalidCdpEndpoint("http://127.0.0.1:9222")).toBeNull();
+    expect(invalidCdpEndpoint("ws://[::1]:9222/devtools/browser/1")).toBeNull();
+  });
+
+  test("a non-loopback endpoint is refused unless the user allows it", () => {
+    const remote = "wss://browser.example.com/devtools/browser/1";
+    expect(invalidCdpEndpoint(remote)).toContain("not a loopback address");
+    expect(validateAuditFlags({ renderCdp: remote })).toContain(
+      "--render-cdp-allow-remote"
+    );
     expect(
-      invalidCdpEndpoint("wss://browser.example.com/devtools/browser/1")
+      invalidCdpEndpoint("http://127.0.0.1.example.com:9222")
+    ).not.toBeNull();
+    expect(invalidCdpEndpoint(remote, true)).toBeNull();
+    expect(
+      validateAuditFlags({ renderCdp: remote, renderCdpAllowRemote: true })
     ).toBeNull();
   });
 });
