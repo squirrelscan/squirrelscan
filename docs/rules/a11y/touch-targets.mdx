@@ -65,6 +65,18 @@ enable = ["a11y/touch-targets"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 2.5.5 Target Size (Enhanced) | AAA | WCAG 2.1 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [mobile/tap-targets](/rules/mobile/tap-targets): the same defect from the mobile usability side.
@@ -72,7 +84,7 @@ enable = ["a11y/touch-targets"]
 - [a11y/zoom-disabled](/rules/a11y/zoom-disabled): a viewport that stops users enlarging a target they cannot hit.
 - [mobile/font-size](/rules/mobile/font-size): text too small to read on the same screens.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

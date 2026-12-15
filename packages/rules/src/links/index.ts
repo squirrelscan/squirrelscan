@@ -3,6 +3,7 @@
 import type { Rule } from "../types";
 
 import { anchorMismatchRule } from "./anchor-mismatch";
+import { anchorTargetConflictRule } from "./anchor-target-conflict";
 import { anchorTextRule } from "./anchor-text";
 import { brokenAnchorsRule } from "./broken-anchors";
 import { brokenExternalLinksRule } from "./broken-external-links";
@@ -11,9 +12,11 @@ import { clickDepthRule } from "./click-depth";
 import { deadEndPages } from "./dead-end-pages";
 import { deadLinksRule } from "./dead-links";
 import { externalLinksRule } from "./external-links";
+import { genericAnchorDensityRule } from "./generic-anchor-density";
 import { httpsDowngradeRule } from "./https-downgrade";
 import { internalLinksRule } from "./internal-links";
 import { invalidLinksRule } from "./invalid-links";
+import { navSetDivergenceRule } from "./nav-set-divergence";
 import { noContextualInboundRule } from "./no-contextual-inbound";
 import { nofollowInternalRule } from "./nofollow-internal";
 import { orphanPagesRule } from "./orphan-pages";
@@ -40,11 +43,15 @@ export const rules: Rule[] = [
   deadEndPages,
   anchorTextRule,
   anchorMismatchRule,
+  anchorTargetConflictRule,
+  genericAnchorDensityRule,
   httpsDowngradeRule,
   telMailtoRule,
+  navSetDivergenceRule,
 ];
 
 export {
+  anchorTargetConflictRule,
   anchorTextRule,
   anchorMismatchRule,
   brokenAnchorsRule,
@@ -54,9 +61,11 @@ export {
   deadEndPages,
   deadLinksRule,
   externalLinksRule,
+  genericAnchorDensityRule,
   httpsDowngradeRule,
   internalLinksRule,
   invalidLinksRule,
+  navSetDivergenceRule,
   noContextualInboundRule,
   nofollowInternalRule,
   orphanPagesRule,

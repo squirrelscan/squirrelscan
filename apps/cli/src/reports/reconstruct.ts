@@ -16,10 +16,17 @@ import {
   detachFromPage,
   foldChecksToCanonical,
   foldRuleResultIntoTallies,
+  isCarriedContinuation,
   isRedirectSourcePage,
   type RuleTally,
 } from "@squirrelscan/audit-engine";
-import { buildCacheStats, isScoreless } from "@squirrelscan/core-contracts";
+import {
+  buildCacheFreshness,
+  buildCacheStats,
+  isScoreless,
+  staleCacheSignal,
+  type StaleCachePage,
+} from "@squirrelscan/core-contracts";
 import {
   crawlTimeoutReason,
   maxDurationReason,
@@ -57,6 +64,7 @@ import type {
 } from "@/types";
 
 import { hasAuditableHtmlBody, parsePageRecord } from "@/audit/adapter";
+import { storedPagesRender } from "@/audit/render-summary";
 import {
   calculateHealthScore,
   deriveAuditStatusFromPages,
@@ -286,8 +294,38 @@ export interface SmartMergeOverride {
     pagesWithStaleCarry?: number;
     /** What became of the known pages with open findings (#1759). */
     seedVerification?: import("@squirrelscan/core-contracts/seed-verification").SeedVerification;
+    /** The page set the caller asked this run to check, and how much of it was re-observed (#2079). */
+    requested?: import("@squirrelscan/core-contracts/finding-coverage").RequestedPages;
+    /** Per rule check: pages held with an open finding vs pages re-checked and carried (#2079). */
+    findings?: import("@squirrelscan/core-contracts/finding-coverage").FindingCoverage;
   };
   carriedLastSeen: Map<string, number>;
+}
+
+/**
+ * (pub#2097) passed/warnings/failed over a smart re-audit's union checks. A
+ * carried item row past the first is no extra check (the engine's totals and
+ * the scorer's tallies skip it too) and a clean carried page counts its passes
+ * (`syntheticPassCount`), so a re-audit counts in the full audit's units.
+ */
+export function countUnionTotals(
+  results: Iterable<{
+    checks: readonly CheckResult[];
+    syntheticPassCount?: number;
+  }>
+): { passed: number; warnings: number; failed: number } {
+  const totals = { passed: 0, warnings: 0, failed: 0 };
+  for (const result of results) {
+    // Clean carried pages are passes the full audit counts as real checks.
+    totals.passed += result.syntheticPassCount ?? 0;
+    for (const c of result.checks) {
+      if (isCarriedContinuation(c)) continue;
+      if (c.status === "pass") totals.passed++;
+      else if (c.status === "warn") totals.warnings++;
+      else if (c.status === "fail") totals.failed++;
+    }
+  }
+  return totals;
 }
 
 /**
@@ -453,6 +491,11 @@ export interface ReconstructOptions {
    * is "not in the registry".
    */
   additionalNamespaces?: RuleNamespace[];
+  /**
+   * The caller rendered pages fresh, without the render cache (#2032): the report then says so.
+   * The CLI never sets it; a cloud runner that bypassed its render cache does.
+   */
+  freshRender?: boolean;
 }
 
 /**
@@ -660,9 +703,13 @@ export function reconstructReport(
               solution: rule.meta.solution,
               category: rule.meta.category,
               subcategory: rule.meta.subcategory,
+              ...(rule.meta.wcag ? { wcag: rule.meta.wcag } : {}),
               scope: rule.meta.scope,
               severity: rule.meta.severity,
               weight: rule.meta.weight,
+              ...(rule.meta.findingScope !== undefined
+                ? { findingScope: rule.meta.findingScope }
+                : {}),
             },
             checks,
           }
@@ -782,6 +829,9 @@ export function reconstructReport(
       statusCode: number;
     }> = [];
     const pageStatuses: Array<{ status: number }> = [];
+    // #2032: on a `no-cache` crawl, pages whose response still looked cached.
+    const noCacheCrawl = crawl.config.noCache === true;
+    const staleCachePages: StaleCachePage[] = [];
 
     // #2343: every scalar this walk wants off a parsed page was already computed
     // while the DOM was live, and now lands in `page_features`, so the second
@@ -880,6 +930,10 @@ export function reconstructReport(
           statusCode: page.status,
         });
         pageStatuses.push({ status: page.status });
+        if (noCacheCrawl) {
+          const signal = staleCacheSignal(page.headers);
+          if (signal) staleCachePages.push({ url: page.normalizedUrl, signal });
+        }
         // A variant is not a page of its own in the report (#858): it is counted with its canonical.
         if (isVariant) {
           variantPages += 1;
@@ -1191,16 +1245,11 @@ export function reconstructReport(
     let unionWarnings = warnings;
     let unionFailed = failed;
     if (smartMerge) {
-      unionPassed = 0;
-      unionWarnings = 0;
-      unionFailed = 0;
-      for (const result of Object.values(ruleResults)) {
-        for (const c of result.checks) {
-          if (c.status === "pass") unionPassed++;
-          else if (c.status === "warn") unionWarnings++;
-          else if (c.status === "fail") unionFailed++;
-        }
-      }
+      ({
+        passed: unionPassed,
+        warnings: unionWarnings,
+        failed: unionFailed,
+      } = countUnionTotals(scoringResults.values()));
     }
 
     // Aggregate cache stats (#108) — pages (crawl.stats) + sub-resources.
@@ -1208,6 +1257,11 @@ export function reconstructReport(
     // is something to report.
     const cacheStats =
       buildCacheStats(crawl.stats, resourceSizeRecords) ?? undefined;
+    const cacheFreshness =
+      buildCacheFreshness(
+        { noCache: noCacheCrawl, freshRender: options?.freshRender === true },
+        staleCachePages
+      ) ?? undefined;
 
     // Audit validity (#489): a down/403/0-page crawl must not publish "A/100%".
     // Shared with the cloud/live report builder (generateReportFromStorage) so
@@ -1266,6 +1320,12 @@ export function reconstructReport(
       (p) => p.fallbackReason === "render-block"
     ).length;
 
+    // repo#3094: the `render` block the audit saved in the scan scope, exactly. Only a crawl stored
+    // before it was saved has none; for that one the block is guessed from each stored page's fetcher,
+    // so its mode and counts are approximate and the fallback reason is absent.
+    const { render: savedRender, ...reportScanScope } = crawl.scanScope ?? {};
+    const render = savedRender ?? storedPagesRender(pages);
+
     const requestedUrl = requestedDeepUrl(crawl);
     const report: AuditReport = {
       crawlId,
@@ -1317,6 +1377,8 @@ export function reconstructReport(
       ...(crawl.stats?.wafBlocked && crawl.stats.wafBlocked.total > 0
         ? { wafBlocked: crawl.stats.wafBlocked }
         : {}),
+      // The seed host was challenged and the audit ran on its www/apex twin (#2257).
+      ...(crawl.stats?.seedTwin ? { seedTwin: crawl.stats.seedTwin } : {}),
       // Refusal-shaped pages with no provider marker (#1258): audited, but flagged.
       ...(crawl.stats?.wafSuspect && crawl.stats.wafSuspect.total > 0
         ? { wafSuspect: crawl.stats.wafSuspect }
@@ -1334,7 +1396,9 @@ export function reconstructReport(
       // The original audit stamps this after reconstruction and persists it on
       // the crawl (#1050). A later database report restores that exact scope;
       // old crawl rows have no stamp and deliberately gain no inferred one.
-      ...(crawl.scanScope ? { scanScope: crawl.scanScope } : {}),
+      ...(crawl.scanScope
+        ? { scanScope: reportScanScope as typeof crawl.scanScope }
+        : {}),
       ...(durationCut ? { maxDuration: durationCut } : {}),
       ...(phaseCut ? { crawlPhase: phaseCut } : {}),
       ...(ignored ? { ignored } : {}),
@@ -1358,6 +1422,8 @@ export function reconstructReport(
               .map(([page, canonical]) => ({ page, canonical })),
           }
         : {}),
+      // Stamped on the crawl by the rules phase (repo#3397); absent before it.
+      ...(crawl.javascript ? { javascript: crawl.javascript } : {}),
       ...(cacheStats ? { cacheStats } : {}),
       // What the sampled body left out, stated rather than silently absent.
       ...(sampled
@@ -1372,9 +1438,11 @@ export function reconstructReport(
             },
           }
         : {}),
+      ...(cacheFreshness ? { cacheFreshness } : {}),
       ...(renderBlockRecovered > 0
         ? { fetchFallbacks: { recovered: renderBlockRecovered } }
         : {}),
+      ...(render ? { render } : {}),
     };
 
     return report;

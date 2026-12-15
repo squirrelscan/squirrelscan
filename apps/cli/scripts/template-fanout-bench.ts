@@ -21,6 +21,11 @@
 // fan-out key and reports how many would inherit a verdict, with the signature as
 // it is today (`current`, the default) or derived from every selector and attribute
 // the declared rules read (`derived`). Run both and compare. Parse only, no rules.
+// The pass streams: it reads pages until a batch holds `--batch-bytes` of HTML
+// (default 256 MB, UTF-8 bytes) or `--batch` pages (the ceiling, default 200),
+// whichever comes first, feeds the accumulator and drops the HTML. A page bigger
+// than the byte cap is its own batch. Storage is read 25 pages at a time. On a
+// 1.7 MB/page site, a fixed 200-page batch peaked near 6.6 GB RSS, 25 pages 1.2-1.8 GB.
 // On an authored or synthetic corpus the number is a CEILING, not an estimate.
 //
 // It measures the STREAMED PAGE-RULE PASS only (`streamPageRules`) — the phase
@@ -63,20 +68,27 @@
 import type { CheckResult } from "@squirrelscan/core-contracts";
 import type { SiteData } from "@squirrelscan/rules";
 
+import { byteBatches, DEFAULT_BATCH_BYTES, htmlBytes } from "./byte-batches";
+
 import {
   bindRuleCache,
-  measureSignatureCoverage,
+  createCoverageAccumulator,
   streamPageRules,
 } from "@squirrelscan/audit-engine";
 import { SQLiteStorage } from "@squirrelscan/crawler";
 import { createRunner } from "@squirrelscan/rules";
-import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createProjectRuleCacheStore } from "@/audit/rule-cache-store";
+import {
+  armCacheStore,
+  armEnv,
+  parseRuleCacheArm,
+  prepareArmCache,
+  type RuleCacheArm,
+} from "./lib/rule-cache-arm";
 import { getGlobalContentStore } from "@/crawler/storage/content-store";
 
 function run<A>(eff: Effect.Effect<A, unknown, never>): Promise<A> {
@@ -92,7 +104,7 @@ const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 const DB = arg("db", "");
 if (!DB) {
   console.error(
-    "usage: bun run scripts/template-fanout-bench.ts --db <project.db> [--repeat 3] [--verify] [--profile] [--batch 200]"
+    "usage: bun run scripts/template-fanout-bench.ts --db <project.db> [--repeat 3] [--verify] [--profile] [--batch 200] [--batch-bytes 268435456]"
   );
   process.exit(1);
 }
@@ -100,9 +112,9 @@ if (!DB) {
 // into 1, both of which pass an is-integer check afterwards. A non-positive batch
 // makes storage omit its LIMIT and never advance the offset (see the invariance
 // script's note) — an infinite read of the whole crawl.
-function positiveInt(name: string, fallback: string): number {
+function positiveInt(name: string, fallback: string, maxDigits = 7): number {
   const raw = arg(name, fallback);
-  if (!/^[1-9][0-9]{0,6}$/.test(raw)) {
+  if (!new RegExp(`^[1-9][0-9]{0,${maxDigits - 1}}$`).test(raw)) {
     console.error(
       `--${name} must be a positive integer, got ${JSON.stringify(raw)}`
     );
@@ -115,23 +127,15 @@ if (SIGNATURE !== "current" && SIGNATURE !== "derived") {
   console.error(`--signature must be "current" or "derived", got ${JSON.stringify(SIGNATURE)}`);
   process.exit(1);
 }
-const RULE_CACHE = arg("rule-cache", "");
-if (RULE_CACHE !== "" && !["off", "cold", "warm"].includes(RULE_CACHE)) {
-  console.error(`--rule-cache must be "off", "cold" or "warm", got ${JSON.stringify(RULE_CACHE)}`);
+const RULE_CACHE_RAW = arg("rule-cache", "");
+const RULE_CACHE_ARM: RuleCacheArm | null = parseRuleCacheArm(RULE_CACHE_RAW);
+if (RULE_CACHE_RAW !== "" && !RULE_CACHE_ARM) {
+  console.error(`--rule-cache must be "off", "cold" or "warm", got ${JSON.stringify(RULE_CACHE_RAW)}`);
   process.exit(1);
 }
+const RULE_CACHE: RuleCacheArm | "" = RULE_CACHE_ARM ?? "";
 /** Constant: the bench needs the same key on every run, and the engine's real context hash needs a full audit context. */
 const BENCH_CONTEXT_HASH = "template-fanout-bench";
-
-/** Empty the cache table of a disposable copy. Done by the child, before its timer starts. */
-function truncateRuleCache(db: string): void {
-  const conn = new Database(db);
-  try {
-    conn.run("DELETE FROM page_rule_cache");
-  } finally {
-    conn.close();
-  }
-}
 
 /** The median of the paired (a - b) differences, in the order given. */
 function pairedMedian(a: number[], b: number[]): number {
@@ -142,6 +146,7 @@ function pairedMedian(a: number[], b: number[]): number {
 }
 const REPEATS = positiveInt("repeat", "3");
 const BATCH = positiveInt("batch", "200");
+const BATCH_BYTES = positiveInt("batch-bytes", String(DEFAULT_BATCH_BYTES), 12);
 
 /**
  * Open a DISPOSABLE COPY. `SQLiteStorage.init()` opens the file writable,
@@ -198,14 +203,12 @@ async function openCrawl(db: string) {
 if (flag("child")) {
   const fanout = RULE_CACHE !== "" || arg("arm", "on") === "on";
   // Before the open and the timer: truncating is setup, not the thing measured.
-  if (RULE_CACHE === "cold") truncateRuleCache(DB);
+  if (RULE_CACHE_ARM) await prepareArmCache(RULE_CACHE_ARM, DB, async () => {});
   // The parent hands the child the disposable COPY as --db, so the child never
   // opens the corpus it was pointed at.
   const { storage, crawlId, siteData } = await openCrawl(DB);
-  const cacheStore =
-    RULE_CACHE === "cold" || RULE_CACHE === "warm"
-      ? createProjectRuleCacheStore(storage, crawlId)
-      : undefined;
+  // Through the real kill switch: `off` arrives with SQUIRREL_RULE_CACHE=off.
+  const cacheStore = RULE_CACHE_ARM ? armCacheStore(RULE_CACHE_ARM, storage, crawlId) : undefined;
   const started = performance.now();
   const cpuStart = process.cpuUsage();
   const result = await run(
@@ -227,6 +230,7 @@ if (flag("child")) {
   await run(storage.close());
   console.log(
     `CHILD ${JSON.stringify({
+      arm: RULE_CACHE_ARM,
       ms,
       cpuMs,
       pages: result.pageUrls.length,
@@ -269,32 +273,36 @@ try {
 
   // `warm` needs a populated cache before the first timed run. One untimed run
   // with the cache on fills it; the timed `warm` children then replay it.
-  if (RULE_CACHE === "warm") {
-    const fill = await openCrawl(corpus.db);
-    await run(
-      streamPageRules(fill.storage, fill.crawlId, createRunner(CONFIG), fill.siteData, {
-        batchSize: BATCH,
-        templateFanout: true,
-        ruleCache: bindRuleCache(
-          createProjectRuleCacheStore(fill.storage, fill.crawlId),
-          BENCH_CONTEXT_HASH
-        ),
-      })
-    );
-    await run(fill.storage.close());
+  if (RULE_CACHE_ARM === "warm") {
+    await prepareArmCache("warm", corpus.db, async () => {
+      const fill = await openCrawl(corpus.db);
+      const store = armCacheStore("warm", fill.storage, fill.crawlId);
+      await run(
+        streamPageRules(fill.storage, fill.crawlId, createRunner(CONFIG), fill.siteData, {
+          batchSize: BATCH,
+          templateFanout: true,
+          ...(store ? { ruleCache: bindRuleCache(store, BENCH_CONTEXT_HASH) } : {}),
+        })
+      );
+      await run(fill.storage.close());
+    });
   }
 
   if (flag("coverage")) {
     const { storage, crawlId } = await openCrawl(corpus.db);
-    const pages: Array<{ url: string; html: string }> = [];
-    for (let offset = 0; ; offset += BATCH) {
-      const batch = await run(storage.getPages(crawlId, { limit: BATCH, offset }));
-      if (batch.length === 0) break;
-      for (const p of batch) if (p.html) pages.push({ url: p.url, html: p.html });
+    // Streamed: each batch is keyed and dropped, so memory is one batch of HTML.
+    const acc = createCoverageAccumulator(SIGNATURE);
+    for await (const batch of byteBatches(
+      (offset, limit) => run(storage.getPages(crawlId, { limit, offset })),
+      (p) => htmlBytes(p.html),
+      BATCH_BYTES,
+      BATCH
+    )) {
+      for (const p of batch) if (p.html) acc.add({ url: p.url, html: p.html });
     }
     await run(storage.close());
     console.log(`db          ${DB}`);
-    const c = measureSignatureCoverage(pages, SIGNATURE);
+    const c = acc.result();
     console.log(`signature   ${c.mode}`);
     console.log(`pages       ${c.pages} (${c.keyed} keyed)`);
     console.log(`clusters    ${c.clusters} (${c.singletons} singletons)`);
@@ -366,13 +374,14 @@ try {
   } else if (RULE_CACHE !== "") {
     // ── rule-cache timing (#1971) ──────────────────────────────────────────────
     interface CacheSample {
+      arm: RuleCacheArm;
       ms: number;
       cpuMs: number;
       pages: number;
       replayedPages: number;
       freshPages: number;
     }
-    const runChild = (mode: string): CacheSample | null => {
+    const runChild = (mode: RuleCacheArm): CacheSample | null => {
       const proc = Bun.spawnSync({
         cmd: [
           process.execPath,
@@ -387,6 +396,7 @@ try {
           String(BATCH),
           ...(arg("crawl", "") ? ["--crawl", arg("crawl", "")] : []),
         ],
+        env: armEnv(mode),
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -407,7 +417,7 @@ try {
     };
     // The arm under test is `off` against whichever of cold|warm was asked for.
     // `--rule-cache off` alone compares off against itself: a noise floor.
-    const armB = RULE_CACHE;
+    const armB: RuleCacheArm = RULE_CACHE_ARM!;
     const offRuns: CacheSample[] = [];
     const armRuns: CacheSample[] = [];
     for (let i = 0; i < REPEATS; i++) {
@@ -418,7 +428,14 @@ try {
         offRuns.push(a);
         armRuns.push(b);
       }
-      process.stderr.write(`\r  repeat ${i + 1}/${REPEATS}   `);
+      // One self-describing row per run, with the arm that produced it.
+      if (a && b) {
+        for (const r of [a, b]) {
+          console.log(
+            `run ${i + 1} arm=${r.arm} cpuMs=${r.cpuMs.toFixed(0)} wallMs=${r.ms.toFixed(0)} replayed=${r.replayedPages} fresh=${r.freshPages}`
+          );
+        }
+      }
     }
     process.stderr.write("\n");
     if (offRuns.length === 0) {
@@ -436,6 +453,7 @@ try {
     const pct = (diff / med(off)) * 100;
     const fmt = (xs: number[]) => xs.map((x) => x.toFixed(0)).join(", ");
     console.log(`db            ${DB}`);
+    console.log(`rule-cache    off vs ${armB}`);
     console.log(`pages         ${offRuns[0]!.pages}`);
     console.log(`pairs         ${offRuns.length} of ${REPEATS} interleaved (off, then ${armB})`);
     console.log(`load average  ${loadavg().map((x) => x.toFixed(2)).join(" ")} (should be under 4)`);

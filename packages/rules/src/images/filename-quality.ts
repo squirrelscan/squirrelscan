@@ -1,8 +1,8 @@
 // images/filename-quality - Image filename quality check
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const filenameQualityRule: Rule = {
   meta: {
@@ -13,9 +13,20 @@ export const filenameQualityRule: Rule = {
       "Use descriptive, keyword-rich filenames for images instead of generic names like IMG_001.jpg or DSC1234.png. Good: 'red-running-shoes-nike.jpg'. Bad: 'IMG_20231015.jpg'. Filenames contribute to image SEO and help search engines understand image content. Use hyphens to separate words.",
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "filename-quality", outcome: "problem" },
+      {
+        name: "filename-quality",
+        outcome: "clean",
+        clears: ["filename-quality"],
+      },
+      { name: "filename-quality", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

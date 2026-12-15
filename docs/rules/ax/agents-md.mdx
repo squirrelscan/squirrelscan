@@ -9,12 +9,14 @@ description: "No AGENTS.md at the repository root or any conventional path, or a
 
 It is aimed at a repository rather than at a website, so it matters for a site that has a public codebase behind it and not for a site that does not. Absence is never a defect here.
 
+A broader look at how AI systems read a site is in the [GEO checker guide](https://squirrelscan.com/learn/geo-checker).
+
 ## What squirrel checks
 
 The rule runs once per crawl against four probed paths, in this order: `/AGENTS.md`, `/agents.md`, `/.well-known/agents.md` and `/docs/AGENTS.md`. It emits one check:
 
 - `agents-md`: reports as a skipped check (reason `discovery-probe-not-sent`, listed under `notChecked` as a coverage gap) with the message `AGENTS.md not checked: the discovery probe was not sent` and the value `not-checked` when no well-known probe ran.
-- `agents-md-present`: reports at info status with `AGENTS.md found at <path> (N bytes)` when a probe returned 200 with a body that did not sniff as HTML and read as Markdown. With no such hit anywhere, but a probe that returned 200 with an HTML body, it reports at info status with `<path> responded 200 but returned an HTML page (SPA fallback) — not a real AGENTS.md`. With no hit and at least one of the four paths never requested or unanswered, it is a skipped check with `AGENTS.md not checked: <reason>`, where the reason is `the discovery probe was not sent`, `the discovery probe got no answer` or `path not approved ([crawler] discovery_probe_paths)`, and the value `not-checked`, listing those paths in `details.notChecked`. Its `skipReason` is `discovery-probe-not-sent`, `discovery-probe-no-answer` or `discovery-probe-not-approved`, and the rule is listed under `notChecked` with outcome `coverage_gap`, so a finding of it stays open. Variants left out of `[crawler] discovery_probe_paths` do not count as unrequested: when an approved path was requested and answered (a 404 included) and none of the others was sent or unanswered, the result is absent, with the left-out paths in `details.notChecked`. With no hit at all, the result depends on the rest of the site: a site that publishes `/llms.txt` gets a warning with `No AGENTS.md found — this site publishes llms.txt, so consider an AGENTS.md for coding agents too`, and every other site gets an info result with `No AGENTS.md found — consider adding one if this site has an associated codebase`.
+- `agents-md-present`: reports at info status with `AGENTS.md found at <path> (N bytes)` when a probe returned 200 with a body that did not sniff as HTML and read as Markdown. With no such hit anywhere, but a probe that returned 200 with an HTML body, it reports at info status with `<path> responded 200 but returned an HTML page (SPA fallback): not a real AGENTS.md`. With no hit and at least one of the four paths never requested or unanswered, it is a skipped check with `AGENTS.md not checked: <reason>`, where the reason is `the discovery probe was not sent`, `the discovery probe got no answer` or `path not approved ([crawler] discovery_probe_paths)`, and the value `not-checked`, listing those paths in `details.notChecked`. Its `skipReason` is `discovery-probe-not-sent`, `discovery-probe-no-answer` or `discovery-probe-not-approved`, and the rule is listed under `notChecked` with outcome `coverage_gap`, so a finding of it stays open. Variants left out of `[crawler] discovery_probe_paths` do not count as unrequested: when an approved path was requested and answered (a 404 included) and none of the others was sent or unanswered, the result is absent, with the left-out paths in `details.notChecked`. With no hit at all, the result depends on the rest of the site: a site that publishes `/llms.txt` gets a warning with `No AGENTS.md found: this site publishes llms.txt, so consider an AGENTS.md for coding agents too`, and every other site gets an info result with `No AGENTS.md found: consider adding one if this site has an associated codebase`.
 
 That last condition is the whole design. Recommending `AGENTS.md` to every site would be noise on a restaurant's website, so the recommendation only fires where the site has already shown it is developer-facing by publishing `llms.txt`. The rule's severity is info, so even the warning is a recommendation and does not move the score.
 
@@ -42,7 +44,7 @@ The common false positive is a single-page application whose server returns `ind
 | | |
 |---|---|
 | **Rule ID** | `ax/agents-md` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Site-wide |
 | **Severity** | info |
 | **Weight** | 1/10 |
@@ -56,7 +58,7 @@ The common false positive is a single-page application whose server returns `ind
 disable = ["ax/agents-md"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -72,6 +74,21 @@ enable = ["ax/agents-md"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `agents-md-present` | Problem |  |
+| `agents-md-present` | Clean | `agents-md-present` |
+| `agents-md-present` | Not checked |  |
+| `agents-md` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/llms-txt](/rules/ax/llms-txt): the site-facing equivalent, and the signal that turns this rule's note into a recommendation.
@@ -79,7 +96,7 @@ enable = ["ax/agents-md"]
 - [ax/api-discovery](/rules/ax/api-discovery): OpenAPI and OAuth documents an agent needs before it can call anything.
 - [ax/markdown-response](/rules/ax/markdown-response): serving Markdown for the site's own pages.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [llms.txt](https://squirrelscan.com/learn/llms-txt) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [llms.txt](https://squirrelscan.com/learn/llms-txt) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -94,13 +111,13 @@ Glossary: [Agent experience (AX)](/glossary/agent-experience), [AGENTS.md](/glos
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experience section of the report. The path and file size are listed when one is found. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. The path and file size are listed when one is found. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

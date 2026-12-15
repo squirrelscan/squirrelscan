@@ -84,6 +84,18 @@ enable = ["a11y/skip-link"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 2.4.1 Bypass Blocks | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/landmark-one-main](/rules/a11y/landmark-one-main): whether the page has exactly one `<main>`, which clears this rule only alongside a `<nav>` landmark or an early heading.
@@ -91,7 +103,7 @@ enable = ["a11y/skip-link"]
 - [a11y/focus-visible](/rules/a11y/focus-visible): `outline: none` with no `:focus-visible` replacement, which is what would hide the skip link.
 - [a11y/tabindex](/rules/a11y/tabindex): positive values that would move the skip link out of first position.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

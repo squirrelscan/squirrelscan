@@ -1,8 +1,11 @@
 // a11y/aria-toggle-field-name - Toggle fields have accessible names
 
-import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
 import { elementsWithAttribute, labelsFor } from "../shared/attribute-lookup";
+import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 
 function hasAccessibleName(el: Element, doc: Document): boolean {
   // Check aria-label
@@ -46,10 +49,25 @@ export const ariaToggleFieldNameRule: Rule = {
     solution:
       "Toggle fields need accessible names to describe what they control. Use <label for='id'>, aria-label, aria-labelledby, or wrap in <label>. Example: <label><input type='checkbox'> Subscribe to newsletter</label> An element hidden by the hidden attribute, aria-hidden, a closed dialog or an inline style='display:none' is out of the accessibility tree and is not reported, but it needs a name before it is shown. A <style> rule squirrel can decide counts too. A toggle field carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. One a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so an element hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("4.1.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-toggle-field-name", outcome: "problem" },
+      { name: "aria-toggle-field-name-unconfirmed", outcome: "problem" },
+      {
+        name: "aria-toggle-field-name",
+        outcome: "clean",
+        clears: [
+          "aria-toggle-field-name",
+          "aria-toggle-field-name-unconfirmed",
+        ],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -107,12 +125,19 @@ export const ariaToggleFieldNameRule: Rule = {
         status: "fail",
         message: `${missingNames.length} toggle field(s) without accessible names`,
         items: missingNames.slice(0, 10).map((id) => ({ id })),
-        details: missingNames.length > 10 ? { additional: missingNames.length - 10 } : undefined,
+        details:
+          missingNames.length > 10
+            ? { additional: missingNames.length - 10 }
+            : undefined,
       });
     }
     if (unnamed.unconfirmed.length > 0) {
       checks.push(
-        unconfirmedRow("aria-toggle-field-name", "toggle field(s) without accessible names", unnamed.unconfirmed),
+        unconfirmedRow(
+          "aria-toggle-field-name",
+          "toggle field(s) without accessible names",
+          unnamed.unconfirmed
+        )
       );
     }
     if (missingNames.length === 0 && unnamed.unconfirmed.length === 0) {
@@ -123,7 +148,9 @@ export const ariaToggleFieldNameRule: Rule = {
           unnamed.hidden > 0
             ? "All toggle fields in the accessibility tree have accessible names"
             : "All toggle fields have accessible names",
-        ...(unnamed.hidden > 0 ? { details: { hiddenWithoutName: unnamed.hidden } } : {}),
+        ...(unnamed.hidden > 0
+          ? { details: { hiddenWithoutName: unnamed.hidden } }
+          : {}),
       });
     }
 

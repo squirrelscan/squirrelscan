@@ -3,11 +3,17 @@ title: "Common Crawl and Wayback: is your site in the archives"
 description: "A site missing from the Common Crawl index or the Wayback Machine, or archived only with a capture over a year old. squirrel checks both."
 ---
 
+{/* cloud-note:start */}
+<Note>**Requires cloud.** This rule reads the `archive-indexing` cloud service (per site; included in the audit base charge). An offline or signed-out audit skips it and lists it under Not checked. See [Cloud rules](/cloud/rules#what-offline-audits-skip) for the skip reasons and how to run it.</Note>
+{/* cloud-note:end */}
+
 ## What archive indexing is
 
 Two archives sit upstream of most AI training data. Common Crawl runs its own crawler, `CCBot`, and publishes a monthly corpus that the major labs build training sets from. The Internet Archive's Wayback Machine captures pages through `ia_archiver` and also ingests Common Crawl's crawls.
 
 They are not the same thing and neither implies the other. A site can have Wayback snapshots and no Common Crawl presence, because the ingest goes one way. Common Crawl has no submission form: inclusion follows from being crawlable and linked, and the next crawl is monthly.
+
+Archive coverage is one part of getting cited by AI systems, and the [GEO checker guide](https://squirrelscan.com/learn/geo-checker) puts it in context.
 
 ## What squirrel checks
 
@@ -16,6 +22,12 @@ The rule runs once per crawl and looks the domain up in both archives. The looku
 - `archive-indexing`, skipped with the message `Archive indexing check skipped` when the lookup did not run or returned nothing, with the reason naming why.
 - `common-crawl-indexed`: passes with the message `Site is in the Common Crawl index`, adding ` (<source>)` when the record names the crawl it came from. It warns with `Site is in the Common Crawl index but the latest capture is over a year old — recent content is missing from CC-derived AI training data` when the newest capture is more than 365 days before the lookup. With no record it warns with `Site is not in the Common Crawl index — Common Crawl feeds the training corpora of the major AI labs, so the site is invisible to models trained on it`.
 - `wayback-archived`: passes with the message `Site is archived in the Wayback Machine`. It warns with `Site is in the Wayback Machine but the latest snapshot is over a year old` past the same 365-day threshold, and with `Site has no Wayback Machine snapshot — the Internet Archive has never captured it, a strong signal the archive crawlers can't reach or discover it` when there is no snapshot at all.
+
+### When an archive lookup fails
+
+Each archive is looked up independently, and a lookup can fail (a 5xx or a timeout from the archive). A failed lookup is unknown, which is not the same as not indexed, so the rule never reports a missing capture for it. The side that answered is reported as usual, and the side that failed emits a `skipped` check under its own name (`common-crawl-indexed` or `wayback-archived`) with the message `Common Crawl could not be checked` or `The Wayback Machine could not be checked`, and a skip reason that says the lookup failed. A skipped check lists the archive under Not checked and does not clear an earlier finding for it.
+
+When both lookups fail, the rule emits the single `archive-indexing` skipped check, the same result as when the cloud service is unavailable.
 
 The staleness threshold is 365 days, measured from the time the lookup was captured. When that timestamp is missing or unparseable the rule falls back to the current time, and a capture with no date is never called stale.
 
@@ -38,7 +50,7 @@ The common false positive is a site that launched recently. Common Crawl runs mo
 | | |
 |---|---|
 | **Rule ID** | `ax/archive-indexing` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 1/10 |
@@ -52,7 +64,7 @@ The common false positive is a site that launched recently. Common Crawl runs mo
 disable = ["ax/archive-indexing"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -68,6 +80,24 @@ enable = ["ax/archive-indexing"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `common-crawl-indexed` | Problem |  |
+| `wayback-archived` | Problem |  |
+| `common-crawl-indexed` | Clean | `common-crawl-indexed` |
+| `wayback-archived` | Clean | `wayback-archived` |
+| `common-crawl-indexed` | Not checked |  |
+| `wayback-archived` | Not checked |  |
+| `archive-indexing` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/ai-crawlers](/rules/ax/ai-crawlers): whether robots.txt blocks `CCBot` or `ia_archiver` in the first place.
@@ -75,7 +105,7 @@ enable = ["ax/archive-indexing"]
 - [crawl/robots-txt](/rules/crawl/robots-txt): whether robots.txt exists and parses at all.
 - [crawl/indexability](/rules/crawl/indexability): the directives that keep pages out of any index.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -91,13 +121,13 @@ Glossary: [AI crawler](/glossary/ai-crawler).
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experience section of the report. Each archive shows its latest capture date. Cloud audits run the lookup.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. Each archive shows its latest capture date. Cloud audits run the lookup.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

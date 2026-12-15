@@ -12,9 +12,18 @@ export const newTabRule: Rule = {
       'Modern browsers treat target="_blank" as rel="noopener" unless rel="opener" is set, and noreferrer implies noopener. Remove rel="opener" or add rel="noopener" so the opened page cannot reach window.opener. Add rel="noreferrer" as well if you do not want to send the referrer URL to the destination site (a privacy choice, not a security flaw).',
     category: "security",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "noopener", outcome: "problem" },
+      { name: "noreferrer", outcome: "problem" },
+      { name: "noopener", outcome: "clean", clears: ["noopener"] },
+      { name: "noreferrer", outcome: "clean", clears: ["noreferrer"] },
+      { name: "new-tab-security", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -42,12 +51,16 @@ export const newTabRule: Rule = {
 
         // rel is a case-insensitive, whitespace-separated token list.
         const tokens = new Set(
-          (link.getAttribute("rel") || "").toLowerCase().split(/\s+/).filter(Boolean),
+          (link.getAttribute("rel") || "")
+            .toLowerCase()
+            .split(/\s+/)
+            .filter(Boolean)
         );
         const hasNoreferrer = tokens.has("noreferrer");
         // target=_blank implies noopener unless rel=opener is set, and
         // noreferrer implies noopener (HTML Standard, link types).
-        const isolated = hasNoreferrer || tokens.has("noopener") || !tokens.has("opener");
+        const isolated =
+          hasNoreferrer || tokens.has("noopener") || !tokens.has("opener");
 
         if (!isolated) {
           exposedOpener.push(href);

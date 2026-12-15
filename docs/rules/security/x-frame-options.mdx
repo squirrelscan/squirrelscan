@@ -20,6 +20,8 @@ The rule reads the response headers of the first crawled page and emits one chec
 - `x-frame-options-csp-frame-ancestors`: Pass when there is no valid `X-Frame-Options` header but the `Content-Security-Policy` header has a `frame-ancestors` directive. The directive is matched by name: each policy is split on `;`, and the first token of a directive must be `frame-ancestors`, case-insensitively. Text that merely contains it, such as a source URL, does not count. Message: `Clickjacking protection via CSP frame-ancestors`.
 - `x-frame-options-missing`: Warn when neither is present. Message: `No clickjacking protection`, with `Add X-Frame-Options: DENY or CSP frame-ancestors` as the value.
 
+On a [targeted audit](/cli/audit#targeted-audits) (`--target-url`) the rule reads each listed page that answered with a status under 400 instead, and each check names the pages it speaks for in `pages` (one row for the pages with the same result).
+
 The names are distinct so a report, an agent or the cloud can tell no protection (`x-frame-options-missing`) from a header that is present but unusable (`x-frame-options-invalid`, `x-frame-options-allow-from`), and from protection that comes from CSP rather than the header (`x-frame-options-csp-frame-ancestors`). Earlier versions named every outcome `x-frame-options`; findings from that name are re-keyed once on the next audit, and the passing outcome for a valid header keeps the name `x-frame-options`.
 
 ## How to fix it
@@ -86,9 +88,9 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [security/csp](/rules/security/csp): where `frame-ancestors` lives and what else the policy should say.
 - [security/x-content-type](/rules/security/x-content-type): the other one-line response header worth setting at the same time.
 - [security/permissions-policy](/rules/security/permissions-policy): what an embedded frame is allowed to access.
-- [integrity/fake-auth-overlay](/rules/integrity/fake-auth-overlay): overlays served from your own pages rather than framed from outside.
+- [integrity/fake-auth-overlay](/rules/reliability/fake-auth-overlay): overlays served from your own pages rather than framed from outside.
 
-Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Security findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

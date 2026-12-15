@@ -1,19 +1,29 @@
 // schema/breadcrumb - BreadcrumbList schema validation
 
+import {
+  flattenJsonLdNodes,
+  indexJsonLdIds,
+  resolveJsonLdRef,
+} from "@squirrelscan/utils";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { flattenJsonLdNodes, indexJsonLdIds, resolveJsonLdRef } from "@squirrelscan/utils";
-
-import { UNREADABLE_MESSAGE, jsonLdTypes, microdataAndRdfaTypes, typeNames } from "./markup-types";
+import {
+  UNREADABLE_MESSAGE,
+  jsonLdTypes,
+  microdataAndRdfaTypes,
+  typeNames,
+} from "./markup-types";
 
 /**
- * Anchors the classifier must place in the breadcrumbs section before a missing
- * schema is a finding. One, not two: the current page is plain text in a trail, so
- * a short trail is a single link (`Docs / Security`). Measured on a small SaaS
- * site, every one of its 14 docs pages with a trail has exactly one such link, and
- * none has two.
+ * Markup-derived anchors in the breadcrumbs section (an ancestor whose aria-label,
+ * class or id says breadcrumb) before a missing schema is a
+ * finding. Two, not one: a single link is what one mislabelled anchor looks like,
+ * and a real trail (`Home / Docs / Security`) has at least a root link and a parent.
+ * Anchors the page classifier's model placed in the section (`sectionSource` of
+ * "model") never count: one model guess is not proof the page shows a trail (repo#3365).
  */
-const MIN_TRAIL_LINKS = 1;
+const MIN_TRAIL_LINKS = 2;
 
 export const breadcrumbSchemaRule: Rule = {
   meta: {
@@ -24,9 +34,21 @@ export const breadcrumbSchemaRule: Rule = {
       "BreadcrumbList schema shows navigation path in search results. Structure: BreadcrumbList with itemListElement array of ListItem. Each ListItem needs position (1, 2, 3...), name, and item (URL). The last item (current page) doesn't need a URL. Breadcrumbs help users understand site structure and improve click-through rates.",
     category: "schema",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "breadcrumb-schema", outcome: "problem" },
+      { name: "breadcrumb-items", outcome: "problem" },
+      { name: "breadcrumb-order", outcome: "problem" },
+      {
+        name: "breadcrumb-valid",
+        outcome: "clean",
+        clears: ["breadcrumb-schema", "breadcrumb-items", "breadcrumb-order"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -67,7 +89,11 @@ export const breadcrumbSchemaRule: Rule = {
         allNodes.push(schema);
         // Bare names: `https://schema.org/BreadcrumbList` is the same type, as a
         // string or inside an array.
-        if (typeNames(schema["@type"]).some((name) => name.toLowerCase() === "breadcrumblist")) {
+        if (
+          typeNames(schema["@type"]).some(
+            (name) => name.toLowerCase() === "breadcrumblist"
+          )
+        ) {
           breadcrumbSchema = schema;
           break;
         }
@@ -75,20 +101,26 @@ export const breadcrumbSchemaRule: Rule = {
     }
 
     if (!breadcrumbSchema) {
-      // The classifier's section head labels an anchor "breadcrumbs" only when it
-      // sits in a trail (a high-precision class, and never a markup-rules answer),
-      // so the page shows a trail that no structured data describes (#2307). With
-      // the classifier off no link carries a section and this stays the info check.
-      const trailLinks = (ctx.parsed.links ?? []).filter((link) => link.section === "breadcrumbs").length;
+      // Anchors in the breadcrumbs section show a trail that no structured data
+      // describes (#2307). The markup names it (an ancestor whose aria-label, class
+      // or id says breadcrumb); a model-only placement is not counted (repo#3365).
+      const trailLinks = (ctx.parsed.links ?? []).filter(
+        (link) =>
+          link.section === "breadcrumbs" && link.sectionSource !== "model"
+      ).length;
       if (trailLinks >= MIN_TRAIL_LINKS) {
         // A trail declared nested in another node (`WebPage.breadcrumb`), or marked
         // up as microdata or RDFa (older themes), is described, just not as a
         // top-level JSON-LD node, so it is not this finding. Scanned only here: a
         // page with no trail link never pays for the walk.
-        const isBreadcrumb = (name: string): boolean => name.toLowerCase() === "breadcrumblist";
+        const isBreadcrumb = (name: string): boolean =>
+          name.toLowerCase() === "breadcrumblist";
         const nested = jsonLdTypes(allNodes);
         const markup = microdataAndRdfaTypes(doc);
-        if (!nested.types.some(isBreadcrumb) && !markup.types.some(isBreadcrumb)) {
+        if (
+          !nested.types.some(isBreadcrumb) &&
+          !markup.types.some(isBreadcrumb)
+        ) {
           // A scan that hit a bound proves nothing about what is absent.
           if (!nested.complete || !markup.complete) {
             checks.push({
@@ -102,7 +134,8 @@ export const breadcrumbSchemaRule: Rule = {
           checks.push({
             name: "breadcrumb-schema",
             status: "fail",
-            message: "A breadcrumb trail on the page has no BreadcrumbList schema",
+            message:
+              "A breadcrumb trail on the page has no BreadcrumbList schema",
             value: "Add BreadcrumbList JSON-LD that mirrors the trail",
             details: { trailLinks },
           });

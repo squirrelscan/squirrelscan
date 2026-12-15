@@ -18,7 +18,10 @@
 // count instead of being absorbed into a claim about 87 pages.
 
 import type { SiteResourceOccurrence } from "@squirrelscan/core-contracts";
+
 import type { GroupedCheck, GroupedRule } from "./grouping";
+
+import { type UnitPageShare, unitPageShare } from "./page-share";
 
 /**
  * A set of shared resources that every one of `affectedPages` references, and
@@ -37,6 +40,8 @@ export interface SiteResourceFixGroup {
   /** Pages referencing exactly this key set, sorted. Never sampled. */
   affectedPages: string[];
   affectedPageCount: number;
+  /** Share of the crawl this unit covers (repo#1885); absent when the crawl size is unknown. */
+  pageShare?: UnitPageShare;
 }
 
 /** Codepoint order, so two machines serialize one report identically. */
@@ -55,6 +60,7 @@ function groupsForCheck(
   ruleId: string,
   check: GroupedCheck,
   occurrences: readonly SiteResourceOccurrence[],
+  crawledPages: number | undefined
 ): SiteResourceFixGroup[] {
   // (origin, kind) -> key -> pages. The page set is what decides the grouping,
   // so it is built first and completely; nothing is emitted until every
@@ -78,7 +84,10 @@ function groupsForCheck(
   // between two runs of the same site churns every diff (#150).
   for (const scope of [...pagesByResource.keys()].sort(byCodepoint)) {
     const byKey = pagesByResource.get(scope)!;
-    const [siteOrigin, kind] = scope.split("\u0000") as [string, SiteResourceOccurrence["kind"]];
+    const [siteOrigin, kind] = scope.split("\u0000") as [
+      string,
+      SiteResourceOccurrence["kind"],
+    ];
     // Page-set signature -> the resource keys sharing it.
     const buckets = new Map<string, { pages: string[]; keys: string[] }>();
     for (const key of [...byKey.keys()].sort(byCodepoint)) {
@@ -93,9 +102,10 @@ function groupsForCheck(
     // Ties break on the signature so the order is total, never insertion-order.
     const ordered = [...buckets.entries()].sort(
       ([leftSig, left], [rightSig, right]) =>
-        right.pages.length - left.pages.length || byCodepoint(leftSig, rightSig),
+        right.pages.length - left.pages.length || byCodepoint(leftSig, rightSig)
     );
     for (const [, bucket] of ordered) {
+      const share = unitPageShare(bucket.pages.length, crawledPages);
       groups.push({
         id: `${ruleId}\u0000${check.name}\u0000${siteOrigin}\u0000${bucket.keys.join(",")}`,
         ruleId,
@@ -106,6 +116,7 @@ function groupsForCheck(
         resourceKeys: bucket.keys,
         affectedPages: bucket.pages,
         affectedPageCount: bucket.pages.length,
+        ...(share ? { pageShare: share } : {}),
       });
     }
   }
@@ -119,13 +130,19 @@ function groupsForCheck(
  * the presentation layer's job (`isRenderableSiteResourceGroup`), and JSON keeps
  * the rest as evidence — the same split `component-fix-groups` draws.
  */
-export function siteResourceFixGroups(rule: GroupedRule): SiteResourceFixGroup[] {
+export function siteResourceFixGroups(
+  rule: GroupedRule
+): SiteResourceFixGroup[] {
   const groups: SiteResourceFixGroup[] = [];
+  if (rule.findingScope === "page") return groups;
   for (const check of rule.checks) {
-    const occurrences = (check as { siteResourceOccurrences?: SiteResourceOccurrence[] })
-      .siteResourceOccurrences;
+    const occurrences = (
+      check as { siteResourceOccurrences?: SiteResourceOccurrence[] }
+    ).siteResourceOccurrences;
     if (!occurrences?.length) continue;
-    groups.push(...groupsForCheck(rule.id, check, occurrences));
+    groups.push(
+      ...groupsForCheck(rule.id, check, occurrences, rule.crawledPages)
+    );
   }
   return groups;
 }

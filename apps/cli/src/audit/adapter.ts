@@ -7,6 +7,11 @@
 // linkRecordToSiteLink, imageRecordToSiteImage: the engine has no legacy
 // `@/infra/context` shapes), and the crawler event subscription.
 
+import type {
+  RenderedRequest,
+  RenderRuntimeDiagnostics,
+} from "@squirrelscan/core-contracts";
+
 import {
   fetchResourceAssets as fetchResourceAssetsCore,
   generateReportFromStorage as generateReportFromStorageCore,
@@ -75,6 +80,7 @@ import type { ParsedPage, RuleRunResult } from "@/rules/types";
 import type {
   AuditReport,
   CheckResult,
+  JavascriptShipped,
   ResourceSizeData,
   SitemapUrlStatusData,
 } from "@/types";
@@ -270,6 +276,8 @@ export interface RuleExecutionResult {
     images: ResourceSizeData[];
   };
   sitemapUrlStatuses: SitemapUrlStatusData[];
+  /** squirrelscan/repo#3397: from the measured scripts; absent when none was. */
+  javascript?: JavascriptShipped;
 }
 
 // The asset phase lives once in @squirrelscan/audit-engine: the same fetchers,
@@ -302,6 +310,10 @@ export function runStreamingRules(
   scope?: RunnerScope,
   opts?: {
     batchSize?: number;
+    /** Requests rendered pages issued, for endpoint discovery (repo#4188). */
+    renderedRequests?: ReadonlyMap<string, readonly RenderedRequest[]>;
+    /** What the browser recorded while each page rendered (#425), for the page rules. */
+    renderRuntime?: ReadonlyMap<string, RenderRuntimeDiagnostics>;
     onPhase?: (phase: StreamingRulePhase, boundary: "start" | "end") => void;
     /** Per-page rule-result cache (#1990); omitted → every page runs. */
     ruleCache?: {

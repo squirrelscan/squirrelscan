@@ -1,8 +1,10 @@
 // eeat/author-expertise - Author credentials and expertise signals
 
+import { getPathname } from "@squirrelscan/utils";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { getPathname } from "@squirrelscan/utils";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const authorExpertiseRule: Rule = {
   meta: {
@@ -13,17 +15,36 @@ export const authorExpertiseRule: Rule = {
       "Author expertise is key for E-E-A-T, especially for YMYL content. Include: professional credentials (MD, JD, CPA), work experience, education, relevant certifications, and author bio pages. Link authors to LinkedIn or professional profiles. For health content, show medical reviewer credentials.",
     category: "eeat",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "author-expertise", outcome: "problem" },
+      {
+        name: "author-expertise",
+        outcome: "clean",
+        clears: ["author-expertise"],
+      },
+      { name: "author-expertise", outcome: "skipped" },
+    ],
     // Author credentials matter for editorial / YMYL content sites; irrelevant to
     // SaaS marketing / ecommerce / landing pages. Gate to content-publishing
     // types. Offline / no-metadata / low-confidence runs as today.
-    appliesWhen: { siteTypes: ["blog", "news", "healthcare_provider", "education", "nonprofit"] },
+    appliesWhen: {
+      siteTypes: [
+        "blog",
+        "news",
+        "healthcare_provider",
+        "education",
+        "nonprofit",
+      ],
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -55,7 +76,7 @@ export const authorExpertiseRule: Rule = {
     // Check for Person schema
     let hasPersonSchema = false;
     for (const page of pages) {
-      if (page.parsed.schema.types.includes("Person")) {
+      if (page.schemaTypes.includes("Person")) {
         hasPersonSchema = true;
         break;
       }

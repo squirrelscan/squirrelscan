@@ -62,14 +62,30 @@ enable = ["security/new-tab"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `noopener` | Problem |  |
+| `noreferrer` | Problem |  |
+| `noopener` | Clean | `noopener` |
+| `noreferrer` | Clean | `noreferrer` |
+| `new-tab-security` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [security/referrer-policy](/rules/security/referrer-policy): the site-wide version of what `noreferrer` does per link.
 - [links/external-links](/rules/links/external-links): how many external links a page carries and where they go.
 - [links/broken-external-links](/rules/links/broken-external-links): whether those destinations still resolve.
-- [integrity/known-malicious-url](/rules/integrity/known-malicious-url): outbound links to hosts that should not be there at all.
+- [integrity/known-malicious-url](/rules/reliability/known-malicious-url): outbound links to hosts that should not be there at all.
 
-Security findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Security findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

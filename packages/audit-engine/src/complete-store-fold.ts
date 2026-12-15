@@ -42,10 +42,21 @@
 // with the touched pages in cursor order. {@link aggregateUntouchedCarried} is the
 // reference the store's twin is measured against.
 
-import type { CheckResult, CheckTallies, PageFindingRecord } from "@squirrelscan/core-contracts";
-import { REPORT_LIMITS } from "@squirrelscan/core-contracts/limits";
-import { DEFAULT_FOLD_LIMITS, foldGroupKey, foldOverflowChecks } from "@squirrelscan/rules/fold";
+import type {
+  CheckResult,
+  CheckTallies,
+  PageFindingRecord,
+} from "@squirrelscan/core-contracts";
 import type { RuleRunResult } from "@squirrelscan/rules/types";
+
+import { REPORT_LIMITS } from "@squirrelscan/core-contracts/limits";
+import {
+  DEFAULT_FOLD_LIMITS,
+  foldGroupKey,
+  foldOverflowChecks,
+} from "@squirrelscan/rules/fold";
+
+import type { SkippedPassCounts } from "./stream-findings";
 
 import { isRunLocalRuleErrorFinding } from "./merge-core";
 import { reconstructPageRuleChecks } from "./reconstruct";
@@ -54,13 +65,13 @@ import {
   addTally,
   carriedFindingToCheck,
   emptyTally,
+  markCarriedContinuations,
   type CarriedFinding,
   type CarriedUnionSource,
   type IssueTally,
   type PageUrlSet,
   type RuleTally,
 } from "./scoring";
-import type { SkippedPassCounts } from "./stream-findings";
 
 /**
  * This audit's complete findings, delivered a page at a time. A yielded array may
@@ -78,7 +89,10 @@ export interface CompleteStoreTallyInput {
    * scored verbatim; findings never carry them). Page-scope rules' checks are
    * ignored here: they are superseded by the complete findings.
    */
-  ruleResults: Record<string, { meta: RuleRunResult["meta"]; checks: CheckResult[] }>;
+  ruleResults: Record<
+    string,
+    { meta: RuleRunResult["meta"]; checks: CheckResult[] }
+  >;
   /** Complete per-(page,rule,check,locator) findings, page at a time. */
   findingPages: FindingPageSource;
   /**
@@ -123,6 +137,12 @@ export interface CompleteStoreTallyInput {
   carriedPageUrls: PageUrlSet;
   /** ruleId -> meta for rules absent from `ruleResults` (carried-only rules). */
   ruleMetaIndex: Map<string, RuleRunResult["meta"]>;
+  /**
+   * (pub#2099) Per rule, the recorded not-evaluated checks of the carried pages
+   * (`countCarriedNotEvaluated` over the stored page rows): taken off the carried
+   * passes as the materialized path takes them (`MergedScoringInput.carriedNotEvaluated`).
+   */
+  carriedNotEvaluated?: ReadonlyMap<string, number>;
 }
 
 /** Everything {@link createCompleteStoreTallyFold} needs; the findings themselves
@@ -204,8 +224,22 @@ export interface UntouchedRuleTotals {
   warnings: number;
   /** Distinct (checkName, page) holding a warn row. */
   warnUnits: number;
+  /**
+   * (#2301) Of `warnUnits` / `failUnits`, the units from findings that repeat as one
+   * shared component, as `addChecksToTally` fills `CheckTally.sharedWarnUnits` /
+   * `sharedFailUnits`. Optional, zero omitted: a store twin that does not count them
+   * reads as none.
+   */
+  sharedWarnUnits?: number;
+  sharedFailUnits?: number;
   /** Untouched pages whose `site_pages` row is ACTIVE and that hold a row for the rule. */
   activePages: number;
+  /**
+   * (repo#3360) Of those active pages, the distinct check names holding a row,
+   * summed per page: how many of the rule's per-page checks the rows account for.
+   * Optional: a store twin that does not count it is read as one check per page.
+   */
+  activeChecks?: number;
 }
 
 /**
@@ -287,7 +321,10 @@ export interface CompleteStoreTallyFold {
    * through {@link addUntouched}. It only claims the rule's tally slot and report
    * class in the position the page would have, so map order matches the full fold.
    */
-  retainUntouchedSample(normalizedUrl: string, carried: readonly CarriedFinding[]): void;
+  retainUntouchedSample(
+    normalizedUrl: string,
+    carried: readonly CarriedFinding[]
+  ): void;
   /**
    * (pub#497) The untouched pages' contribution, computed by the store. Call ONCE,
    * after the last page and sample, before {@link foldShellRules}.
@@ -342,6 +379,7 @@ export function createCompleteStoreTallyFold(
     removedUrls,
     retainCarriedChecks,
     requireAggregatableCarried,
+    carriedNotEvaluated,
   } = input;
   // (#3413) A clipped signal lists only part of the crawl; its count sizes the rest.
   // The count rides in from a publish: an untrusted number, so it is bounded by the
@@ -350,7 +388,9 @@ export function createCompleteStoreTallyFold(
   const crawledTotal = (): number =>
     Math.max(
       crawledUrls.size,
-      Number.isSafeInteger(crawledCount) ? Math.min(Math.max(crawledCount!, 0), REPORT_LIMITS.maxPages) : 0,
+      Number.isSafeInteger(crawledCount)
+        ? Math.min(Math.max(crawledCount!, 0), REPORT_LIMITS.maxPages)
+        : 0
     );
 
   const tallies = new Map<string, RuleTally>();
@@ -364,11 +404,13 @@ export function createCompleteStoreTallyFold(
     }
     return entry;
   };
-  const advisory = (meta: RuleRunResult["meta"]): boolean => meta.severity === "info";
+  const advisory = (meta: RuleRunResult["meta"]): boolean =>
+    meta.severity === "info";
   // (repo#3348) The shell's rules first, in the shell's order, as the sampled
   // path's tallies walk them: the scorer sums in map order.
   if (freshTallies) {
-    for (const [ruleId, r] of Object.entries(ruleResults)) entryFor(ruleId, r.meta);
+    for (const [ruleId, r] of Object.entries(ruleResults))
+      entryFor(ruleId, r.meta);
   }
 
   // Pages this run has a finding on, per rule — the fresh-clean denominator's
@@ -387,16 +429,45 @@ export function createCompleteStoreTallyFold(
   //    folded exactly once. O(rules).
   const carriedRuleIds = new Set<string>();
   const carriedDirtyPagesByRule = new Map<string, number>();
+  // (repo#3360) A rule with several checks per page: its checks per page, and the
+  // carried dirty pages' passes beyond the clean ones (each owes the checks it
+  // holds no row for). Unclamped per page, so the streamed pages and the store's
+  // subtotal add to the same figure; the rule's total is clamped once.
+  const perPageMemo = new Map<string, number>();
+  const checksPerPage = (ruleId: string): number => {
+    let k = perPageMemo.get(ruleId);
+    if (k === undefined) {
+      k = carriedChecksPerPageFor(
+        {
+          completeStore: true,
+          completeTallies: freshTallies,
+          perPageTallies: {},
+        },
+        ruleId
+      );
+      perPageMemo.set(ruleId, k);
+    }
+    return k;
+  };
+  const carriedDirtyPassesByRule = new Map<string, number>();
 
   // (#1876) The report's carried sample, taken from the SAME replayed checks the
   // tally consumes — building it here rather than in a second pass is what stops a
   // carried finding's stored payload being JSON-parsed twice.
-  const carriedReport = retainCarriedChecks ? new Map<string, CarriedRuleReport>() : undefined;
+  const carriedReport = retainCarriedChecks
+    ? new Map<string, CarriedRuleReport>()
+    : undefined;
 
-  const foldPage: CompleteStoreTallyFold["foldPage"] = (normalizedUrl, fresh, carried) => {
+  const foldPage: CompleteStoreTallyFold["foldPage"] = (
+    normalizedUrl,
+    fresh,
+    carried
+  ) => {
     // (repo#3348) With the tallies, this run's findings are already counted there.
     const freshByRule =
-      !freshTallies && fresh.length > 0 ? reconstructPageRuleChecks(fresh) : undefined;
+      !freshTallies && fresh.length > 0
+        ? reconstructPageRuleChecks(fresh)
+        : undefined;
     // Carried findings for this page, grouped per rule. Bounded by ONE page.
     let carriedByRule: Map<string, CarriedFinding[]> | undefined;
     for (const f of carried) {
@@ -413,7 +484,20 @@ export function createCompleteStoreTallyFold(
       for (const ruleId of carriedByRule.keys()) {
         carriedRuleIds.add(ruleId);
         if (isCarriedPage) {
-          carriedDirtyPagesByRule.set(ruleId, (carriedDirtyPagesByRule.get(ruleId) ?? 0) + 1);
+          carriedDirtyPagesByRule.set(
+            ruleId,
+            (carriedDirtyPagesByRule.get(ruleId) ?? 0) + 1
+          );
+          const k = checksPerPage(ruleId);
+          if (k > 1) {
+            const names = new Set(
+              carriedByRule.get(ruleId)!.map((f) => f.checkName)
+            ).size;
+            carriedDirtyPassesByRule.set(
+              ruleId,
+              (carriedDirtyPassesByRule.get(ruleId) ?? 0) + k - names
+            );
+          }
         }
       }
     }
@@ -427,7 +511,8 @@ export function createCompleteStoreTallyFold(
     const isRemoved = removedUrls?.has(normalizedUrl) ?? false;
 
     const ruleIds = new Set<string>(freshByRule?.keys() ?? []);
-    if (carriedByRule) for (const ruleId of carriedByRule.keys()) ruleIds.add(ruleId);
+    if (carriedByRule)
+      for (const ruleId of carriedByRule.keys()) ruleIds.add(ruleId);
 
     for (const ruleId of ruleIds) {
       const meta = metaOf(ruleId);
@@ -437,11 +522,17 @@ export function createCompleteStoreTallyFold(
       if (meta?.scope !== "page") continue;
       const freshChecks = isRemoved ? undefined : freshByRule?.get(ruleId);
       const carriedForRule = carriedByRule?.get(ruleId);
-      const carriedChecks = carriedForRule?.map((f) => carriedFindingToCheck(f, normalizedUrl));
+      const carriedChecks = carriedForRule?.map((f) =>
+        carriedFindingToCheck(f, normalizedUrl)
+      );
+      if (carriedChecks) markCarriedContinuations(carriedChecks);
       if (requireAggregatableCarried && carriedChecks && carriedForRule) {
-        carriedForRule.forEach((f, i) => assertAggregatable(f.payload, carriedChecks[i]!, normalizedUrl));
+        carriedForRule.forEach((f, i) =>
+          assertAggregatable(f.payload, carriedChecks[i]!, normalizedUrl)
+        );
       }
-      if (carriedReport && carriedChecks) retainCarried(carriedReport, ruleId, carriedChecks);
+      if (carriedReport && carriedChecks)
+        retainCarried(carriedReport, ruleId, carriedChecks);
       // (repo#3348) With the tallies, a carry on a crawled page is one its check
       // did not evaluate there (the caller leaves out the ones the tallies count),
       // so it scores beside them.
@@ -456,30 +547,32 @@ export function createCompleteStoreTallyFold(
     }
   };
 
-  const retainUntouchedSample: CompleteStoreTallyFold["retainUntouchedSample"] = (
-    normalizedUrl,
-    carried
-  ) => {
-    // The same rule filter and grouping as `foldPage`, so the rules the page
-    // claims, and the order it claims them in, are the ones a full fold of the
-    // page would have.
-    const byRule = new Map<string, CarriedFinding[]>();
-    for (const f of carried) {
-      if (metaOf(f.ruleId)?.scope !== "page") continue;
-      const list = byRule.get(f.ruleId);
-      if (list) list.push(f);
-      else byRule.set(f.ruleId, [f]);
-    }
-    for (const [ruleId, findings] of byRule) {
-      carriedRuleIds.add(ruleId);
-      // Claims the tally's slot where the page's first carried check would have:
-      // the tally map's order is the order the scorer walks it in.
-      entryFor(ruleId, metaOf(ruleId)!);
-      const checks = findings.map((f) => carriedFindingToCheck(f, normalizedUrl));
-      findings.forEach((f, i) => assertAggregatable(f.payload, checks[i]!, normalizedUrl));
-      if (carriedReport) retainCarried(carriedReport, ruleId, checks, false);
-    }
-  };
+  const retainUntouchedSample: CompleteStoreTallyFold["retainUntouchedSample"] =
+    (normalizedUrl, carried) => {
+      // The same rule filter and grouping as `foldPage`, so the rules the page
+      // claims, and the order it claims them in, are the ones a full fold of the
+      // page would have.
+      const byRule = new Map<string, CarriedFinding[]>();
+      for (const f of carried) {
+        if (metaOf(f.ruleId)?.scope !== "page") continue;
+        const list = byRule.get(f.ruleId);
+        if (list) list.push(f);
+        else byRule.set(f.ruleId, [f]);
+      }
+      for (const [ruleId, findings] of byRule) {
+        carriedRuleIds.add(ruleId);
+        // Claims the tally's slot where the page's first carried check would have:
+        // the tally map's order is the order the scorer walks it in.
+        entryFor(ruleId, metaOf(ruleId)!);
+        const checks = findings.map((f) =>
+          carriedFindingToCheck(f, normalizedUrl)
+        );
+        findings.forEach((f, i) =>
+          assertAggregatable(f.payload, checks[i]!, normalizedUrl)
+        );
+        if (carriedReport) retainCarried(carriedReport, ruleId, checks, false);
+      }
+    };
 
   const addUntouched: CompleteStoreTallyFold["addUntouched"] = (aggregate) => {
     for (const r of aggregate.rules) {
@@ -492,12 +585,27 @@ export function createCompleteStoreTallyFold(
       if (!advisory(meta)) {
         tally.warnings += r.warnings;
         tally.warnUnits += r.warnUnits;
+        if (r.sharedWarnUnits)
+          tally.sharedWarnUnits =
+            (tally.sharedWarnUnits ?? 0) + r.sharedWarnUnits;
       }
+      if (r.sharedFailUnits)
+        tally.sharedFailUnits =
+          (tally.sharedFailUnits ?? 0) + r.sharedFailUnits;
       if (r.activePages > 0) {
         carriedDirtyPagesByRule.set(
           r.ruleId,
           (carriedDirtyPagesByRule.get(r.ruleId) ?? 0) + r.activePages
         );
+        const k = checksPerPage(r.ruleId);
+        if (k > 1) {
+          carriedDirtyPassesByRule.set(
+            r.ruleId,
+            (carriedDirtyPassesByRule.get(r.ruleId) ?? 0) +
+              k * r.activePages -
+              (r.activeChecks ?? r.activePages)
+          );
+        }
       }
     }
     if (!carriedReport) return;
@@ -523,7 +631,9 @@ export function createCompleteStoreTallyFold(
       // exactly while the total stays safe. Past that they need not, and nine
       // million rows of one class would be the only way there.
       if (counts.total + c.occurrences > Number.MAX_SAFE_INTEGER) {
-        throw new Error(`untouched carried class ${c.ruleId} ${c.checkName} totals past the safe integer range`);
+        throw new Error(
+          `untouched carried class ${c.ruleId} ${c.checkName} totals past the safe integer range`
+        );
       }
       counts.total += c.occurrences;
       counts.members += c.members;
@@ -540,7 +650,9 @@ export function createCompleteStoreTallyFold(
     for (const [ruleId, entry] of carriedReport) {
       for (const counts of entry.classes.values()) {
         if (counts.members < counts.retainedMembers) {
-          throw new Error(`untouched carried totals for ${ruleId} miss rows the sample holds`);
+          throw new Error(
+            `untouched carried totals for ${ruleId} miss rows the sample holds`
+          );
         }
       }
     }
@@ -550,8 +662,17 @@ export function createCompleteStoreTallyFold(
    *  pass-ratio denominator (#918). Folded to a count, never to synthetic "pass"
    *  CheckResults, so a partial re-audit of a large site cannot materialize
    *  (page-scope rules × carried pages) objects. */
-  const cleanCarriedPasses = (ruleId: string): number =>
-    carriedPageUrls.size - (carriedDirtyPagesByRule.get(ruleId) ?? 0);
+  const cleanCarriedPasses = (ruleId: string): number => {
+    const clean =
+      carriedPageUrls.size - (carriedDirtyPagesByRule.get(ruleId) ?? 0);
+    const k = checksPerPage(ruleId);
+    const passes =
+      k <= 1 ? clean : k * clean + (carriedDirtyPassesByRule.get(ruleId) ?? 0);
+    // (pub#2099) No pass for a check a carried page's last crawl did not evaluate.
+    // The record never names a check the page holds a row for, so it comes off
+    // whole, the page's rows unread (an untouched page is only an aggregate here).
+    return Math.max(0, passes - (carriedNotEvaluated?.get(ruleId) ?? 0));
+  };
 
   const foldShellRules: CompleteStoreTallyFold["foldShellRules"] = () => {
     if (freshTallies) {
@@ -562,7 +683,12 @@ export function createCompleteStoreTallyFold(
         const { tally } = entryFor(ruleId, r.meta);
         addTally(tally, freshTally(freshTallies[ruleId]));
         if (r.meta.scope === "page") {
-          addChecksToTally(tally, [], advisory(r.meta), cleanCarriedPasses(ruleId));
+          addChecksToTally(
+            tally,
+            [],
+            advisory(r.meta),
+            cleanCarriedPasses(ruleId)
+          );
         }
       }
       return;
@@ -572,7 +698,12 @@ export function createCompleteStoreTallyFold(
         // Site-scope rule: findings never carry these (flattenChecks skips
         // no-pageUrl checks), so it is scored from the shell's checks verbatim —
         // the same ones reconstructCompleteResults passes through.
-        addChecksToTally(entryFor(ruleId, r.meta).tally, r.checks, advisory(r.meta), 0);
+        addChecksToTally(
+          entryFor(ruleId, r.meta).tally,
+          r.checks,
+          advisory(r.meta),
+          0
+        );
         continue;
       }
       const entry = entryFor(ruleId, r.meta);
@@ -608,7 +739,12 @@ export function createCompleteStoreTallyFold(
       if (ruleResults[ruleId]) continue; // already handled by foldShellRules
       const meta = metaOf(ruleId);
       if (meta?.scope !== "page") continue;
-      addChecksToTally(entryFor(ruleId, meta).tally, [], advisory(meta), cleanCarriedPasses(ruleId));
+      addChecksToTally(
+        entryFor(ruleId, meta).tally,
+        [],
+        advisory(meta),
+        cleanCarriedPasses(ruleId)
+      );
     }
     return tallies;
   };
@@ -618,16 +754,25 @@ export function createCompleteStoreTallyFold(
   let collapsed: Map<string, readonly CheckResult[]> | undefined;
   const carriedUnion: CompleteStoreTallyFold["carriedUnion"] = () => {
     const checksByRule = (collapsed ??= collapseCarriedReport(
-      carriedReport ?? new Map<string, CarriedRuleReport>(),
+      carriedReport ?? new Map<string, CarriedRuleReport>()
     ));
     return {
       ruleIds: () => carriedRuleIds,
       checksFor: (ruleId) => checksByRule.get(ruleId) ?? EMPTY_CHECKS,
-      dirtyCarriedPageCount: (ruleId) => carriedDirtyPagesByRule.get(ruleId) ?? 0,
+      dirtyCarriedPageCount: (ruleId) =>
+        carriedDirtyPagesByRule.get(ruleId) ?? 0,
+      carriedPasses: cleanCarriedPasses,
     };
   };
 
-  return { foldPage, retainUntouchedSample, addUntouched, foldShellRules, finish, carriedUnion };
+  return {
+    foldPage,
+    retainUntouchedSample,
+    addUntouched,
+    foldShellRules,
+    finish,
+    carriedUnion,
+  };
 }
 
 const EMPTY_CHECKS: readonly CheckResult[] = [];
@@ -703,7 +848,9 @@ interface CarriedClassCounts {
 /** What a check contributes to an occurrence total: its own count, or itself. */
 function occurrencesOf(check: CheckResult): number {
   const own = check.details?.occurrences;
-  return typeof own === "number" && Number.isFinite(own) && own > 0 ? Math.floor(own) : 1;
+  return typeof own === "number" && Number.isFinite(own) && own > 0
+    ? Math.floor(own)
+    : 1;
 }
 
 interface CarriedRuleReport {
@@ -735,7 +882,11 @@ function countClassMember(
   counts.members += 1;
   if (firstOnPage) counts.pages += 1;
   const ownFloor = check.details?.pagesTruncated;
-  if (typeof ownFloor === "number" && Number.isFinite(ownFloor) && ownFloor > counts.pagesFloor) {
+  if (
+    typeof ownFloor === "number" &&
+    Number.isFinite(ownFloor) &&
+    ownFloor > counts.pagesFloor
+  ) {
     counts.pagesFloor = Math.floor(ownFloor);
   }
   if (check.provenance !== "carried") counts.allCarried = false;
@@ -786,7 +937,10 @@ function retainCarried(
     // the whole class would vanish from the report while its findings stayed open
     // in the store. The bound becomes max(budget, distinct issue classes), and the
     // classes of one rule are its distinct check names.
-    if (counts.retainedMembers > 0 && entry.checks.length >= CARRIED_REPORT_SAMPLE_PER_RULE) {
+    if (
+      counts.retainedMembers > 0 &&
+      entry.checks.length >= CARRIED_REPORT_SAMPLE_PER_RULE
+    ) {
       continue;
     }
     entry.checks.push(check);
@@ -820,7 +974,7 @@ function retainCarried(
  *     over the pre-warm budget.
  */
 function collapseCarriedReport(
-  report: Map<string, CarriedRuleReport>,
+  report: Map<string, CarriedRuleReport>
 ): Map<string, readonly CheckResult[]> {
   const out = new Map<string, readonly CheckResult[]>();
   for (const [ruleId, entry] of report) {
@@ -858,7 +1012,8 @@ function collapseCarriedReport(
       ...DEFAULT_FOLD_LIMITS,
       maxChecks: entry.classes.size,
     });
-    for (const aggregate of folded) reconcileCarriedAggregate(aggregate, entry.classes);
+    for (const aggregate of folded)
+      reconcileCarriedAggregate(aggregate, entry.classes);
     out.set(ruleId, folded);
   }
   return out;
@@ -902,10 +1057,11 @@ function reconcileCarriedAggregate(
     aggregate.details = { ...(aggregate.details ?? {}), aggregated: true };
     const occurrences = occurrencesOf(aggregate);
     if (occurrences > 1) {
-      aggregate.message = `${aggregate.message} (+${occurrences - 1} more pages)`.slice(
-        0,
-        REPORT_LIMITS.maxMediumString
-      );
+      aggregate.message =
+        `${aggregate.message} (+${occurrences - 1} more pages)`.slice(
+          0,
+          REPORT_LIMITS.maxMediumString
+        );
     }
   }
 
@@ -916,7 +1072,8 @@ function reconcileCarriedAggregate(
   }
   if (counts.allCarried) {
     aggregate.provenance = "carried";
-    if (counts.lastSeenAt !== undefined) aggregate.lastSeenAt = counts.lastSeenAt;
+    if (counts.lastSeenAt !== undefined)
+      aggregate.lastSeenAt = counts.lastSeenAt;
     return;
   }
   delete aggregate.provenance;
@@ -989,7 +1146,9 @@ const EMPTY_ROWS: readonly PageFindingRecord[] = [];
  * one name on a page. Each count is held to the safe integer range only so that
  * no sum of them can reach Infinity and turn the score into NaN.
  */
-export function freshTally(byName: CheckTallies[string] | undefined): IssueTally {
+export function freshTally(
+  byName: CheckTallies[string] | undefined
+): IssueTally {
   const tally = emptyTally();
   if (!byName) return tally;
   const count = (n: unknown): number =>
@@ -1002,8 +1161,59 @@ export function freshTally(byName: CheckTallies[string] | undefined): IssueTally
     tally.failed += count(t?.failed);
     tally.warnUnits += count(t?.warnUnits);
     tally.failUnits += count(t?.failUnits);
+    const sharedWarn = count(t?.sharedWarnUnits);
+    const sharedFail = count(t?.sharedFailUnits);
+    if (sharedWarn > 0)
+      tally.sharedWarnUnits = (tally.sharedWarnUnits ?? 0) + sharedWarn;
+    if (sharedFail > 0)
+      tally.sharedFailUnits = (tally.sharedFailUnits ?? 0) + sharedFail;
   }
   return tally;
+}
+
+/**
+ * (repo#3360) The checks a page-scope rule evaluates on one page, read off this
+ * run's tallies: every scored check the rule counted, over the checks of its
+ * busiest check name (the one that ran on the most pages). A rule that runs two
+ * check names on every page reads 2; names that fire on only some pages round the
+ * figure to the nearest whole check. Never below 1, which is what a carried page
+ * was credited before. No page count goes in: a body's own list of crawled pages
+ * can be clipped, the tallies cannot.
+ */
+export function checksPerPageFromTallies(
+  byName: CheckTallies[string] | undefined
+): number {
+  if (!byName) return 1;
+  let total = 0;
+  let busiest = 0;
+  for (const name of Object.values(byName)) {
+    const t = freshTally({ x: name });
+    const evaluated = t.passed + t.warnings + t.failed;
+    total += evaluated;
+    if (evaluated > busiest) busiest = evaluated;
+  }
+  return busiest > 0 ? Math.max(1, Math.round(total / busiest)) : 1;
+}
+
+/**
+ * (repo#3360) The ONE checks-per-page rule, for the fold and the sampled-store
+ * estimator alike so they cannot drift. On the chunked complete-store path it is
+ * the complete tallies' figure (1 when there are none); otherwise the per-page
+ * tallies' figure.
+ */
+export function carriedChecksPerPageFor(
+  tallies: {
+    completeStore: boolean;
+    completeTallies: CheckTallies | undefined;
+    perPageTallies: CheckTallies;
+  },
+  ruleId: string
+): number {
+  if (!tallies.completeStore)
+    return checksPerPageFromTallies(tallies.perPageTallies[ruleId]);
+  return tallies.completeTallies
+    ? checksPerPageFromTallies(tallies.completeTallies[ruleId])
+    : 1;
 }
 
 /** Split a batch of findings into per-page groups, preserving arrival order. */
@@ -1063,10 +1273,16 @@ function payloadItemsAggregatable(payload: string | null | undefined): boolean {
 
 function aggregatableCheck(check: CheckResult): boolean {
   const occurrences = check.details?.occurrences;
-  return !(typeof occurrences === "number" && occurrences >= UNTOUCHED_MAX_OCCURRENCES);
+  return !(
+    typeof occurrences === "number" && occurrences >= UNTOUCHED_MAX_OCCURRENCES
+  );
 }
 
-function assertAggregatable(payload: string | null | undefined, check: CheckResult, normalizedUrl: string): void {
+function assertAggregatable(
+  payload: string | null | undefined,
+  check: CheckResult,
+  normalizedUrl: string
+): void {
   if (!payloadItemsAggregatable(payload) || !aggregatableCheck(check)) {
     throw new Error(
       `carried finding on ${normalizedUrl} is outside the untouched aggregate's exact domain; the store must stream every page`
@@ -1132,7 +1348,13 @@ export function aggregateUntouchedCarried(
   const rules = new Map<string, UntouchedRuleTotals>();
   const classes = new Map<
     string,
-    { totals: Omit<UntouchedClassTotals, "occurrences" | "members" | "pages" | "pagesFloor" | "lastSeenAt">; counts: CarriedClassCounts }
+    {
+      totals: Omit<
+        UntouchedClassTotals,
+        "occurrences" | "members" | "pages" | "pagesFloor" | "lastSeenAt"
+      >;
+      counts: CarriedClassCounts;
+    }
   >();
   /** Rows seen per rule so far: the sample takes the first CAP of them. */
   const seenPerRule = new Map<string, number>();
@@ -1161,22 +1383,47 @@ export function aggregateUntouchedCarried(
 
     const sampled = new Set<number>();
     for (const [ruleId, indices] of byRule) {
-      const findings = indices.map((i) => untouchedCarriedFinding(rows[i]!, neverRendered));
-      const checks = findings.map((f) => carriedFindingToCheck(f, page.normalizedUrl));
-      findings.forEach((f, i) => assertAggregatable(f.payload, checks[i]!, page.normalizedUrl));
+      const findings = indices.map((i) =>
+        untouchedCarriedFinding(rows[i]!, neverRendered)
+      );
+      const checks = findings.map((f) =>
+        carriedFindingToCheck(f, page.normalizedUrl)
+      );
+      markCarriedContinuations(checks);
+      findings.forEach((f, i) =>
+        assertAggregatable(f.payload, checks[i]!, page.normalizedUrl)
+      );
 
       const tally = emptyTally();
       addChecksToTally(tally, checks, false, 0);
       let totals = rules.get(ruleId);
       if (!totals) {
-        totals = { ruleId, failed: 0, failUnits: 0, warnings: 0, warnUnits: 0, activePages: 0 };
+        totals = {
+          ruleId,
+          failed: 0,
+          failUnits: 0,
+          warnings: 0,
+          warnUnits: 0,
+          activePages: 0,
+          activeChecks: 0,
+        };
         rules.set(ruleId, totals);
       }
       totals.failed += tally.failed;
       totals.failUnits += tally.failUnits;
       totals.warnings += tally.warnings;
       totals.warnUnits += tally.warnUnits;
-      if (page.active) totals.activePages += 1;
+      if (tally.sharedWarnUnits)
+        totals.sharedWarnUnits =
+          (totals.sharedWarnUnits ?? 0) + tally.sharedWarnUnits;
+      if (tally.sharedFailUnits)
+        totals.sharedFailUnits =
+          (totals.sharedFailUnits ?? 0) + tally.sharedFailUnits;
+      if (page.active) {
+        totals.activePages += 1;
+        totals.activeChecks =
+          (totals.activeChecks ?? 0) + new Set(checks.map((c) => c.name)).size;
+      }
 
       const pageClasses = new Set<string>();
       for (let k = 0; k < checks.length; k++) {
@@ -1191,7 +1438,8 @@ export function aggregateUntouchedCarried(
               ruleId,
               checkName: check.name,
               status: check.status === "fail" ? "fail" : "warn",
-              provenance: check.provenance === "unrendered" ? "unrendered" : "carried",
+              provenance:
+                check.provenance === "unrendered" ? "unrendered" : "carried",
               foldKey: typeof foldKey === "string" ? foldKey : "",
             },
             counts: emptyClassCounts(),
@@ -1203,7 +1451,8 @@ export function aggregateUntouchedCarried(
 
         const seen = seenPerRule.get(ruleId) ?? 0;
         seenPerRule.set(ruleId, seen + 1);
-        if (seen < CARRIED_REPORT_SAMPLE_PER_RULE || firstOfClass) sampled.add(indices[k]!);
+        if (seen < CARRIED_REPORT_SAMPLE_PER_RULE || firstOfClass)
+          sampled.add(indices[k]!);
       }
     }
 
@@ -1227,7 +1476,9 @@ export function aggregateUntouchedCarried(
         members: counts.members,
         pages: counts.pages,
         pagesFloor: counts.pagesFloor,
-        ...(counts.lastSeenAt !== undefined ? { lastSeenAt: counts.lastSeenAt } : {}),
+        ...(counts.lastSeenAt !== undefined
+          ? { lastSeenAt: counts.lastSeenAt }
+          : {}),
       })),
     },
     sample,

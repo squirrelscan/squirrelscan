@@ -11,9 +11,21 @@ export const figureFigcaptionRule: Rule = {
       "Use <figure> and <figcaption> for images with captions. This provides semantic meaning and accessibility benefits. Screen readers announce figcaption as the image caption. Good for SEO as captions often contain keywords. Example: <figure><img src='...' alt='...'><figcaption>Description</figcaption></figure>.",
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "figure-figcaption", outcome: "problem" },
+      { name: "figure-usage", outcome: "problem" },
+      {
+        name: "figure-figcaption",
+        outcome: "clean",
+        clears: ["figure-figcaption"],
+      },
+      { name: "figure-figcaption", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

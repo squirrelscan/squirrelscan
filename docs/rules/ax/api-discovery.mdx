@@ -13,6 +13,8 @@ An agent that wants to call an API needs three things it can fetch rather than r
 
 Without the last one, an agent can find the authorization server and then stop, because a human still has to create a client by hand.
 
+API discovery is one input to how a site performs in AI answers, and the [GEO checker](https://squirrelscan.com/learn/geo-checker) covers the rest.
+
 ## What squirrel checks
 
 The rule runs once per crawl against probed well-known paths. An OAuth or OpenAPI probe counts as a hit when it returned 200, the body parsed as JSON, and it did not sniff as HTML; the api-catalog is validated as described below. It emits one or two checks:
@@ -44,7 +46,7 @@ The common false positive is an API documented under a path this rule does not p
 | | |
 |---|---|
 | **Rule ID** | `ax/api-discovery` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Site-wide |
 | **Severity** | info |
 | **Weight** | 1/10 |
@@ -58,7 +60,7 @@ The common false positive is an API documented under a path this rule does not p
 disable = ["ax/api-discovery"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -74,6 +76,23 @@ enable = ["ax/api-discovery"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `api-discovery` | Problem |  |
+| `api-discovery-oauth` | Problem |  |
+| `api-discovery` | Clean | `api-discovery` |
+| `api-discovery-oauth` | Clean | `api-discovery-oauth` |
+| `api-discovery` | Not checked |  |
+| `api-discovery-oauth` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/well-known-agent](/rules/ax/well-known-agent): MCP and A2A manifests, the other machine-readable descriptors under `.well-known`.
@@ -81,7 +100,7 @@ enable = ["ax/api-discovery"]
 - [ax/llms-txt](/rules/ax/llms-txt): the curated index that can link to the API docs.
 - [security/https](/rules/security/https): the transport requirement every OAuth flow depends on.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [llms.txt](https://squirrelscan.com/learn/llms-txt) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [llms.txt](https://squirrelscan.com/learn/llms-txt) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -97,13 +116,13 @@ Glossary: [Agent experience (AX)](/glossary/agent-experience), [Well-known URIs]
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent Experience section of the report. Each document found is listed with its path. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. Each document found is listed with its path. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

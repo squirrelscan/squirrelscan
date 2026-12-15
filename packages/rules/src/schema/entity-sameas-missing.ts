@@ -1,8 +1,8 @@
 // schema/entity-sameas-missing — an organization with no sameAs profiles.
 
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import { sameAsProfiles } from "@squirrelscan/core-contracts/entity-map-findings";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 import {
   ENTITY_FIX_DOCS,
@@ -25,8 +25,19 @@ export const entitySameAsMissingRule: Rule = {
     solution: `sameAs is how you tell a search engine that the organization on this site is the same one as the LinkedIn company page, the Wikipedia article, the Crunchbase entry and the X account. Without it the entity on your site is unconnected to everything that corroborates it, which is the evidence a knowledge panel is assembled from. Add a sameAs array to the organization listing every profile you control, using the canonical URL of each rather than a redirect. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "resource",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-sameas-missing", outcome: "problem" },
+      {
+        name: "entity-sameas-missing",
+        outcome: "clean",
+        clears: ["entity-sameas-missing"],
+      },
+      { name: "entity-sameas-missing", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -70,7 +81,9 @@ export const entitySameAsMissingRule: Rule = {
           name: CHECK,
           status: "info",
           message: `${entityLabel(primary)} has no sameAs profiles`,
-          value: clipValue(`declared on ${pageTotal(primary)} ${pageTotal(primary) === 1 ? "page" : "pages"}`),
+          value: clipValue(
+            `declared on ${pageTotal(primary)} ${pageTotal(primary) === 1 ? "page" : "pages"}`
+          ),
           expected: "sameAs listing every profile the organization controls",
           items: [
             {

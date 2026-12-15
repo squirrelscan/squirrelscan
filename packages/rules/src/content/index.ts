@@ -5,7 +5,9 @@ import type { Rule } from "../types";
 import { articleLinksRule } from "./article-links";
 import { authorInfoRule } from "./author-info";
 import { brokenHtmlRule } from "./broken-html";
+import { colorSprawlRule } from "./color-sprawl";
 import { commonMisspellingsRule } from "./common-misspellings";
+import { conversionPathRule } from "./conversion-path";
 import { dateAgreementRule } from "./date-agreement";
 import { devLeakageRule } from "./dev-leakage";
 import { duplicateContentRule } from "./duplicate-content";
@@ -18,8 +20,9 @@ import { headingHierarchyRule } from "./heading-hierarchy";
 import { hiddenTextRule } from "./hidden-text";
 import { keywordStuffingRule } from "./keyword-stuffing";
 import { metaInBodyRule } from "./meta-in-body";
-import { mojibakeRule } from "./mojibake";
 import { mimeTypeRule } from "./mime-type";
+import { mojibakeRule } from "./mojibake";
+import { nearDuplicateRule } from "./near-duplicate";
 import { placeholderContactRule } from "./placeholder-contact";
 import { placeholderMediaRule } from "./placeholder-media";
 import { placeholderTextRule } from "./placeholder-text";
@@ -30,10 +33,12 @@ import { staleDatedCopyRule } from "./stale-dated-copy";
 import { terminologyConsistencyRule } from "./terminology-consistency";
 import { thinVsSiteNormRule } from "./thin-vs-site-norm";
 import { titlePatternOutlierRule } from "./title-pattern-outlier";
+import { truncationArtifactsRule } from "./truncation-artifacts";
+import { typographyRule } from "./typography";
 import { unrenderedMarkupRule } from "./unrendered-markup";
-import { crossPageContradictionsRule } from "./cross-page-contradictions";
 import { voiceConsistencyRule } from "./voice-consistency";
 import { wordCountRule } from "./word-count";
+import { crossPageContradictionsRule } from "./cross-page-contradictions";
 
 export const rules: Rule[] = [
   articleLinksRule,
@@ -56,6 +61,7 @@ export const rules: Rule[] = [
   staleDatedCopyRule,
   thinVsSiteNormRule,
   titlePatternOutlierRule,
+  truncationArtifactsRule,
   dateAgreementRule,
   placeholderTextRule,
   placeholderMediaRule,
@@ -67,6 +73,10 @@ export const rules: Rule[] = [
   voiceConsistencyRule,
   terminologyConsistencyRule,
   fontConsistencyRule,
+  colorSprawlRule,
+  typographyRule,
+  nearDuplicateRule,
+  conversionPathRule,
   crossPageContradictionsRule,
 ];
 
@@ -76,6 +86,8 @@ export {
   brokenHtmlRule,
   commonMisspellingsRule,
   contentQualityRule,
+  conversionPathRule,
+  crossPageContradictionsRule,
   dateAgreementRule,
   devLeakageRule,
   duplicateDescriptionRule,
@@ -97,9 +109,12 @@ export {
   terminologyConsistencyRule,
   thinVsSiteNormRule,
   titlePatternOutlierRule,
+  truncationArtifactsRule,
+  typographyRule,
   unrenderedMarkupRule,
+  nearDuplicateRule,
   voiceConsistencyRule,
-  crossPageContradictionsRule,
   wordCountRule,
   fontConsistencyRule,
+  colorSprawlRule,
 };

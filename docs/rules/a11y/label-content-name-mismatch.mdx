@@ -64,6 +64,18 @@ enable = ["a11y/label-content-name-mismatch"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 2.5.3 Label in Name | A | WCAG 2.1 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/button-name](/rules/a11y/button-name): controls with no accessible name at all.
@@ -71,7 +83,7 @@ enable = ["a11y/label-content-name-mismatch"]
 - [a11y/aria-labels](/rules/a11y/aria-labels): where `aria-label` is the right answer rather than the problem.
 - [a11y/form-field-multiple-labels](/rules/a11y/form-field-multiple-labels): two labels competing to name one control.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

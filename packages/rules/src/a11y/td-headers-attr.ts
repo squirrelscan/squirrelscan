@@ -1,5 +1,7 @@
 // a11y/td-headers-attr - Table cells reference valid headers
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { ownTableCells } from "../shared/own-table-cells";
@@ -12,7 +14,9 @@ export const tdHeadersAttrRule: Rule = {
     solution:
       "When using the headers attribute on <td> elements to associate cells with headers, ensure each id in the headers attribute matches an existing <th> element's id in the same table.",
     category: "a11y",
+    wcag: [wcag("1.3.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 6,
@@ -36,7 +40,9 @@ export const tdHeadersAttrRule: Rule = {
       const cells = own.get(table)?.cells ?? [];
       // Get all th ids in this table
       const validIds = new Set(
-        cells.filter((cell) => isThWithId.has(cell)).map((th) => th.getAttribute("id"))
+        cells
+          .filter((cell) => isThWithId.has(cell))
+          .map((th) => th.getAttribute("id"))
       );
 
       // Check all td elements with headers attribute

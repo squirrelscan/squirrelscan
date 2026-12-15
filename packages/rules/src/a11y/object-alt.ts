@@ -1,7 +1,10 @@
 // a11y/object-alt - Object elements have alternative text
 
-import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
+import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 
 export const objectAltRule: Rule = {
   meta: {
@@ -11,7 +14,9 @@ export const objectAltRule: Rule = {
     solution:
       "Object elements need alternative content for when the embedded content can't be displayed or for assistive technology. Add content between <object> tags as fallback, or use aria-label/aria-labelledby. An element hidden by the hidden attribute, aria-hidden, a closed dialog or an inline style='display:none' is out of the accessibility tree and is not reported, but it needs a name before it is shown. A <style> rule squirrel can decide counts too. An object element carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. One a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so an element hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("1.1.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 6,
@@ -65,7 +70,11 @@ export const objectAltRule: Rule = {
     }
     if (unnamed.unconfirmed.length > 0) {
       checks.push(
-        unconfirmedRow("object-alt", "object element(s) without alternative content", unnamed.unconfirmed),
+        unconfirmedRow(
+          "object-alt",
+          "object element(s) without alternative content",
+          unnamed.unconfirmed
+        )
       );
     }
     if (missingAlt.length === 0 && unnamed.unconfirmed.length === 0) {
@@ -77,7 +86,9 @@ export const objectAltRule: Rule = {
             unnamed.hidden > 0
               ? "All object elements in the accessibility tree have alternative content"
               : `${objects.length} object element(s) have alternative content`,
-          ...(unnamed.hidden > 0 ? { details: { hiddenWithoutName: unnamed.hidden } } : {}),
+          ...(unnamed.hidden > 0
+            ? { details: { hiddenWithoutName: unnamed.hidden } }
+            : {}),
         });
       } else {
         checks.push({

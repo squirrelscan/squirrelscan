@@ -1,5 +1,7 @@
 // Generic report command - interface-agnostic
 
+import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
+
 import { Effect } from "effect";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +13,7 @@ import type {
 } from "@/crawler/storage/types";
 import type {
   AuditReport,
+  PartialAudit,
   AuditStatus,
   AuditStatusReasonCode,
   CheckResult,
@@ -18,6 +21,8 @@ import type {
   ReportRuleResult,
   SiteResourceOccurrence,
 } from "@/types";
+
+import { readCreditClamp } from "@/lib/credit-clamp";
 
 // Extended crawl metadata with optional published info
 export interface CrawlMetadataWithPublished extends CrawlMetadata {
@@ -27,6 +32,7 @@ export interface CrawlMetadataWithPublished extends CrawlMetadata {
 import { parseResolvedAuditSettings } from "@squirrelscan/core-contracts/audit-levels";
 import { unpackComponentOccurrences } from "@squirrelscan/core-contracts/component-evidence";
 import { unpackSiteResourceOccurrences } from "@squirrelscan/core-contracts/site-resource-evidence";
+import { isWcagLevel } from "@squirrelscan/core-contracts/wcag";
 import {
   parseSkippedChecks,
   restoreSkippedChecks,
@@ -48,6 +54,7 @@ import {
 import { retiredAuditReason } from "@/reports/retired";
 import {
   CATEGORIES,
+  type RuleCategory,
   isValidCategory,
   normalizeCategoryCode,
 } from "@/rules/categories";
@@ -153,6 +160,8 @@ interface SlimJsonReport {
     maxPages?: number;
     /** Requested cap, present only when it was clamped (#1909). */
     requestedMaxPages?: number;
+    /** Why credits lowered the cap (#2476). Untrusted; `readCreditClamp` validates it. */
+    creditClamp?: unknown;
     /** URLs left queued, never fetched; absent when none were. Untrusted. */
     unfetched?: unknown;
     /** Distinct URLs the crawl knew of, by sitemap and links (repo#3079). Untrusted. */
@@ -164,6 +173,8 @@ interface SlimJsonReport {
     coverage?: { auditedPages?: unknown };
     /** The audit level snapshot; absent in slim JSON written before audit levels. Untrusted. */
     auditLevel?: unknown;
+    /** The rule-filter marker (repo#1082). Untrusted; `slimPartialAudit` validates it. */
+    partialAudit?: unknown;
   };
   // Audit validity (#801): absent in slim JSON written before #801 ⇒ completed.
   status?: AuditStatus;
@@ -203,6 +214,7 @@ interface SlimJsonReport {
     /** The category's display name ("Reliability"); absent in hand-built slim JSON. */
     category?: string;
     subcategory?: string;
+    wcag?: WcagCriterion[];
     severity: "error" | "warning" | "info";
     checks: Array<{
       name: string;
@@ -271,6 +283,48 @@ const CATEGORY_BY_NAME = new Map(
   Object.values(CATEGORIES).map((c) => [c.name.toLowerCase(), c.code as string])
 );
 
+/** Most entries kept per `partialAudit` list, and the longest entry kept. */
+const PARTIAL_AUDIT_MAX_ENTRIES = 50;
+const PARTIAL_AUDIT_MAX_ENTRY_LENGTH = 100;
+
+/** A `partialAudit` list off user-supplied JSON: short non-empty strings, bounded count. */
+function partialAuditList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (x): x is string =>
+        typeof x === "string" &&
+        x.length > 0 &&
+        x.length <= PARTIAL_AUDIT_MAX_ENTRY_LENGTH
+    )
+    .slice(0, PARTIAL_AUDIT_MAX_ENTRIES);
+}
+
+/**
+ * The export's `meta.partialAudit` (repo#1082, pub#2102), validated: the file is
+ * user-supplied, so only bounded arrays of short strings and a valid WCAG level
+ * survive. Undefined when the field is absent or carries no filter at all, so a
+ * file without it yields no marker.
+ */
+function slimPartialAudit(value: unknown): PartialAudit | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const raw = value as Record<string, unknown>;
+  const include = partialAuditList(raw.include);
+  const exclude = partialAuditList(raw.exclude);
+  const wcagLevel = isWcagLevel(raw.wcagLevel) ? raw.wcagLevel : undefined;
+  if (include.length === 0 && exclude.length === 0 && !wcagLevel) {
+    return undefined;
+  }
+  return {
+    include,
+    exclude,
+    includedCategories: partialAuditList(raw.includedCategories),
+    ...(wcagLevel ? { wcagLevel } : {}),
+  };
+}
+
 export function convertSlimReport(report: SlimJsonReport): AuditReport {
   const ruleResults: Record<string, ReportRuleResult> = {};
   const truncatedChecks: string[] = [];
@@ -286,9 +340,9 @@ export function convertSlimReport(report: SlimJsonReport): AuditReport {
         : undefined;
     const categoryCandidate =
       byName ?? normalizeCategoryCode(issue.ruleId.split("/")[0] ?? "other");
-    const category = isValidCategory(categoryCandidate)
-      ? categoryCandidate
-      : "other";
+    const category = (
+      isValidCategory(categoryCandidate) ? categoryCandidate : "other"
+    ) as RuleCategory;
 
     const checks: CheckResult[] = [];
 
@@ -393,6 +447,7 @@ export function convertSlimReport(report: SlimJsonReport): AuditReport {
         solution: issue.solution,
         category,
         ...(issue.subcategory ? { subcategory: issue.subcategory } : {}),
+        ...(issue.wcag ? { wcag: issue.wcag } : {}),
         scope: "page",
         severity: issue.severity,
         weight: 1,
@@ -453,8 +508,11 @@ export function convertSlimReport(report: SlimJsonReport): AuditReport {
       : undefined;
   const robotsBlockedPages = wholeCount(report.meta.robotsBlockedPages);
 
+  const partialAudit = slimPartialAudit(report.meta.partialAudit);
+
   return {
     baseUrl: report.meta.baseUrl,
+    ...(partialAudit ? { partialAudit } : {}),
     // #1418: carry a refused off-site seed redirect back through the round
     // trip. Dropping it here would mean exporting JSON and re-rendering it
     // silently turns a report about a redirected seed back into what looks like
@@ -498,6 +556,9 @@ export function convertSlimReport(report: SlimJsonReport): AuditReport {
             maxPages: report.meta.maxPages,
             ...(report.meta.requestedMaxPages !== undefined
               ? { requestedMaxPages: report.meta.requestedMaxPages }
+              : {}),
+            ...(readCreditClamp(report.meta.creditClamp)
+              ? { creditClamp: readCreditClamp(report.meta.creditClamp) }
               : {}),
             pagesCrawled: crawled,
             capped: crawled >= report.meta.maxPages,

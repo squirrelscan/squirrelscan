@@ -1,8 +1,10 @@
 // a11y/aria-labels - Interactive elements need accessible names
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
+import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { hasAttrCI } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import {
   createStaticVisibility,
@@ -18,10 +20,24 @@ export const ariaLabelsRule: Rule = {
     solution:
       "All interactive elements (buttons, links, inputs) need accessible names for screen readers. Use: visible text content, aria-label for icon-only buttons, aria-labelledby to reference existing text, or the title attribute as a fallback. Icon buttons especially need aria-label: <button aria-label='Close'>×</button>. Test with a screen reader or browser accessibility inspector. A button hidden by the hidden attribute, aria-hidden, a closed dialog or an inline style='display:none' is out of the accessibility tree and is not reported, but it needs a name before it is shown. A <style> rule squirrel can decide (a plain selector, no media query) counts too. Vendor-prefixed display values (-webkit-box, -webkit-flex, -ms-flexbox) are read as shown, including the old fallback chain that ends in display: flex. An attribute selector with an operator ([id$=x], [href^=x], [data-a*=x], [class~=x], [lang|=en]) reaches only elements that have the attribute and a value that could satisfy it. A control carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. A button a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so a button hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("4.1.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-buttons", outcome: "problem" },
+      { name: "aria-buttons-unconfirmed", outcome: "problem" },
+      { name: "aria-svg", outcome: "problem" },
+      { name: "aria-buttons", outcome: "skipped" },
+      {
+        name: "aria-buttons",
+        outcome: "clean",
+        clears: ["aria-buttons", "aria-buttons-unconfirmed"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -118,6 +134,18 @@ export const ariaLabelsRule: Rule = {
         name: "aria-svg",
         status: "warn",
         message: `${unlabeledSvgs} interactive SVG(s) without accessible names`,
+      });
+    }
+
+    // #2350: every button yields a row above, so an empty list means the page has no button and no unnamed
+    // interactive svg. Say the rule ran with a neutral not-applicable row instead of nothing.
+    if (checks.length === 0) {
+      checks.push({
+        name: "aria-buttons",
+        status: "skipped",
+        skipReason: CHECK_NOT_APPLICABLE_SKIP_REASON,
+        details: { foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON },
+        message: "No button in scope on this page",
       });
     }
 

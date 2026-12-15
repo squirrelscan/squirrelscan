@@ -11,9 +11,19 @@ export const termsOfServiceRule: Rule = {
       "Terms of Service (ToS) protect your business by defining user rights and limitations. Link to ToS from your footer on every page. Essential for: e-commerce sites, SaaS products, user-generated content platforms, and membership sites. Include sections on: usage rules, liability limits, dispute resolution, and termination.",
     category: "legal",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "terms-of-service", outcome: "problem" },
+      {
+        name: "terms-of-service",
+        outcome: "clean",
+        clears: ["terms-of-service"],
+      },
+    ],
     // A soft-404 error page has no footer/links — don't report a missing ToS
     // link on a broken URL (#1174).
     skipOnSoft404: true,

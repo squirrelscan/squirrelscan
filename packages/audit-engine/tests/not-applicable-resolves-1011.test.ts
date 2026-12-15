@@ -7,8 +7,6 @@
 // resolution signal and the merge read as evaluated and clean, while a gap
 // (`no_data`, `scan-truncated`) still carries.
 
-import { describe, expect, test } from "bun:test";
-
 import type {
   CheckResult,
   FindingState,
@@ -16,9 +14,13 @@ import type {
   ResolutionSignal,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
+
+import { REPORT_LIMITS } from "@squirrelscan/core-contracts/limits";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+import { capChecksForPublish } from "@squirrelscan/rules/fold";
 import { buildResolutionSignal } from "@squirrelscan/rules/resolution";
 import { normalizePageUrl } from "@squirrelscan/utils/url";
+import { describe, expect, test } from "bun:test";
 
 import {
   computeMerge,
@@ -26,7 +28,10 @@ import {
   findingKey,
   type FlatFinding,
 } from "../src/merge-core";
-import { runCloudSmartAudits, type SmartAuditStore } from "../src/merge-promise";
+import {
+  runCloudSmartAudits,
+  type SmartAuditStore,
+} from "../src/merge-promise";
 import { describeSitePagesContract } from "./helpers/site-pages-contract";
 
 const SITE = "web_1011";
@@ -39,7 +44,10 @@ const C = "https://www.acme-shop.com/c";
 class MemStore implements SmartAuditStore {
   findings = new Map<string, PageFindingRecord>();
   pages = new Map<string, SitePageRecord>();
-  async getFindings(_siteKey: string, states?: FindingState[]): Promise<PageFindingRecord[]> {
+  async getFindings(
+    _siteKey: string,
+    states?: FindingState[]
+  ): Promise<PageFindingRecord[]> {
     const all = [...this.findings.values()];
     return states ? all.filter((f) => states.includes(f.state)) : all;
   }
@@ -48,7 +56,10 @@ class MemStore implements SmartAuditStore {
   }
   async upsertFindings(findings: PageFindingRecord[]): Promise<void> {
     for (const f of findings) {
-      this.findings.set(findingKey(f.normalizedUrl, f.ruleId, f.checkName, f.locator), { ...f });
+      this.findings.set(
+        findingKey(f.normalizedUrl, f.ruleId, f.checkName, f.locator),
+        { ...f }
+      );
     }
   }
   async upsertSitePages(pages: SitePageRecord[]): Promise<void> {
@@ -81,13 +92,25 @@ const skip = (url: string, skipReason = "no_data"): CheckResult => ({
   pageUrl: url,
 });
 
-const meta = { id: RULE, name: "TTFB", category: "performance", severity: "warning" };
+const meta = {
+  id: RULE,
+  name: "TTFB",
+  category: "performance",
+  severity: "warning",
+};
 
-type SignalOf = (crawled: string[], ruleResults: never) => ResolutionSignal | undefined;
+type SignalOf = (
+  crawled: string[],
+  ruleResults: never
+) => ResolutionSignal | undefined;
 
-const healthy: SignalOf = (crawled, ruleResults) => buildResolutionSignal(ruleResults, crawled);
+const healthy: SignalOf = (crawled, ruleResults) =>
+  buildResolutionSignal(ruleResults, crawled);
 /** The check's key dropped past the key cap: the signal never heard of it. */
-const keyDropped: SignalOf = (crawled) => ({ crawledUrls: crawled, failing: {} });
+const keyDropped: SignalOf = (crawled) => ({
+  crawledUrls: crawled,
+  failing: {},
+});
 /** The key's not-evaluated complement was over budget: listed truncated, no page set. */
 const keyTruncated: SignalOf = (crawled) => ({
   crawledUrls: crawled,
@@ -98,7 +121,11 @@ const keyTruncated: SignalOf = (crawled) => ({
 /** Run 1 fails TTFB on A; run 2 is `checks`. Returns A's row. */
 async function priorAfterRerun(checks: CheckResult[], signal: SignalOf) {
   const store = new MemStore();
-  const publish = async (crawlId: string, list: CheckResult[], sig: SignalOf) => {
+  const publish = async (
+    crawlId: string,
+    list: CheckResult[],
+    sig: SignalOf
+  ) => {
     const ruleResults = { [RULE]: { meta, checks: list } } as never;
     const crawled = [...new Set(list.map((c) => c.pageUrl!))];
     await runCloudSmartAudits({
@@ -113,7 +140,7 @@ async function priorAfterRerun(checks: CheckResult[], signal: SignalOf) {
   await publish("audit_1", [fail(A), pass(B)], healthy);
   await publish("audit_2", checks, signal);
   return [...store.findings.values()].find(
-    (f) => f.normalizedUrl === normalizePageUrl(A) && f.ruleId === RULE,
+    (f) => f.normalizedUrl === normalizePageUrl(A) && f.ruleId === RULE
   )!;
 }
 
@@ -165,8 +192,12 @@ describe("sampled publish merge, folded rows (#1011)", () => {
 
   test("an aggregate that carries the fold key resolves the pages it lists", async () => {
     const row = await priorAfterRerun(
-      [other(A), folded({ foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON }), pass(C)],
-      healthy,
+      [
+        other(A),
+        folded({ foldKey: CHECK_NOT_APPLICABLE_SKIP_REASON }),
+        pass(C),
+      ],
+      healthy
     );
     expect(row.state).toBe("resolved");
   });
@@ -229,15 +260,64 @@ describe("local merge, no signal (#1011)", () => {
 
 describe("the signal reads a not-applicable page as evaluated and clean (#1011)", () => {
   test("it is evaluated, not failing, and not listed as not evaluated", () => {
-    const signal = buildResolutionSignal({ [RULE]: { checks: [na(A), pass(B)] } }, [A, B])!;
+    const signal = buildResolutionSignal(
+      { [RULE]: { checks: [na(A), pass(B)] } },
+      [A, B]
+    )!;
     expect(signal.failing[`${RULE}|${CHECK}`]).toEqual([]);
     expect(signal.notEvaluated).toBeUndefined();
   });
 
   test("a gap is still listed as not evaluated", () => {
-    const signal = buildResolutionSignal({ [RULE]: { checks: [skip(A), pass(B)] } }, [A, B])!;
+    const signal = buildResolutionSignal(
+      { [RULE]: { checks: [skip(A), pass(B)] } },
+      [A, B]
+    )!;
     expect(signal.notEvaluated?.[`${RULE}|${CHECK}`]).toHaveLength(1);
   });
 });
 
-describeSitePagesContract("not-applicable-resolves-1011.test.ts MemStore", () => new MemStore());
+describe("over-cap not-applicable checks fold and still resolve (#2350)", () => {
+  const total = REPORT_LIMITS.maxChecksPerRule + 20;
+  const urls = Array.from({ length: total }, (_, i) =>
+    i === 0 ? A : `https://www.acme-shop.com/p${i}`
+  );
+  const folded = capChecksForPublish(
+    urls.map(na),
+    REPORT_LIMITS.maxChecksPerRule
+  );
+
+  test("the fold collapses them into one aggregate carrying the fold key", () => {
+    expect(folded.length).toBeLessThan(total);
+    expect(
+      folded.every(
+        (c) =>
+          c.skipReason === CHECK_NOT_APPLICABLE_SKIP_REASON &&
+          c.details?.foldKey === CHECK_NOT_APPLICABLE_SKIP_REASON
+      )
+    ).toBe(true);
+  });
+
+  test("the signal reads the aggregate as not applicable: no page is not evaluated", () => {
+    const signal = buildResolutionSignal({ [RULE]: { checks: folded } }, urls)!;
+    expect(signal.notEvaluated).toBeUndefined();
+    expect(signal.failing[`${RULE}|${CHECK}`]).toEqual([]);
+  });
+
+  test("a prior finding on a folded page resolves", async () => {
+    const row = await priorAfterRerun(
+      [
+        { name: "other", status: "pass", message: "ok", pageUrl: A },
+        ...folded,
+        pass(B),
+      ],
+      healthy
+    );
+    expect(row.state).toBe("resolved");
+  });
+});
+
+describeSitePagesContract(
+  "not-applicable-resolves-1011.test.ts MemStore",
+  () => new MemStore()
+);

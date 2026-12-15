@@ -1,20 +1,30 @@
 // eeat/about-page - About/company page presence
 
+import { getPathname } from "@squirrelscan/utils";
+import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
-import { getPathname } from "@squirrelscan/utils";
-
+import {
+  eeatPathsSchema,
+  matchesConfiguredPaths,
+  notRequestedCandidate,
+  notRequestedCheck,
+  probedConfiguredPages,
+  probedNote,
+} from "../shared/eeat-paths";
 import {
   INPAGE_SECTIONS_UNMEASURED_MESSAGE,
   describeSectionPage,
   findInPageSection,
   inPageSectionsUnmeasured,
 } from "../shared/inpage-section";
-import { eeatPathsSchema, matchesConfiguredPaths, probedConfiguredPages, probedNote } from "../shared/eeat-paths";
-import { findLinkedUncrawledPage, linkedUncrawledCheck } from "../shared/linked-uncrawled-page";
+import {
+  findLinkedUncrawledPage,
+  linkedUncrawledCheck,
+} from "../shared/linked-uncrawled-page";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const optionsSchema = z.object({ paths: eeatPathsSchema });
 
@@ -32,16 +42,23 @@ export const aboutPageRule: Rule = {
       "An About page establishes credibility and trust. Include company history, mission, team overview, and credentials. Link from main navigation or footer. For E-E-A-T, explain your expertise and why visitors should trust you. Include contact information and physical location if applicable. A concrete path in `paths` that the crawl did not reach is requested once after the crawl (robots.txt and the per-host limits apply), so an About page nothing links to is found; the finding says which paths were probed. An About page your pages link to but the crawl did not fetch (an excluded path, or past the page limit) is reported as linked but not crawled rather than missing. On a single-page site, an About section (an element whose id is about, about-us or a localised slug, linked from the page as #about) counts as the About page; add enough content to it (200 words or more).",
     category: "eeat",
     scope: "site",
+    findingScope: "page",
     discoveryProbes: ["configured-pages"],
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "about-page", outcome: "problem" },
+      { name: "about-page", outcome: "clean", clears: ["about-page"] },
+      { name: "about-page", outcome: "skipped" },
+    ],
     optionsSchema,
   },
 
   run(ctx: RuleContext): RuleResult {
     const { paths } = optionsSchema.parse(ctx.options);
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({
@@ -61,10 +78,10 @@ export const aboutPageRule: Rule = {
 
     for (const page of pages) {
       const matchesUrl = isAboutPath(page.url, paths);
-      const matchesSchema = page.parsed.schemas.hasType("AboutPage");
+      const matchesSchema = page.aboutSchema;
       if (matchesUrl || matchesSchema) {
         aboutPage = page.url;
-        aboutPageWordCount = page.parsed.content.wordCount;
+        aboutPageWordCount = page.wordCount;
         break;
       }
     }
@@ -101,7 +118,7 @@ export const aboutPageRule: Rule = {
               status: "info",
               message: `About section exists on ${where} but has limited content`,
               value: `${section.wordCount} words - consider expanding`,
-            },
+            }
       );
     } else if (pages.length === 1 && inPageSectionsUnmeasured(ctx)) {
       // A one-page site's About may be a section, and this cached snapshot never recorded them.
@@ -115,7 +132,14 @@ export const aboutPageRule: Rule = {
       // (an excluded path, or past the page budget) is unverified, not missing.
       const probed = probedConfiguredPages(ctx.site, paths);
       const probedFound = probed.find((p) => p.outcome === "found");
-      const linked = ctx.site ? findLinkedUncrawledPage(ctx.site, { href: (url) => isAboutPath(url, paths) }) : null;
+      const linked = ctx.site
+        ? findLinkedUncrawledPage(
+            { ...ctx.site, pages },
+            {
+              href: (url) => isAboutPath(url, paths),
+            }
+          )
+        : null;
       if (probedFound) {
         // #1428: the crawl did not reach it, the probe did.
         const words = probedFound.wordCount;
@@ -126,27 +150,51 @@ export const aboutPageRule: Rule = {
                 status: "info",
                 message: `About page exists but has limited content (found by probing ${probedFound.path}, not reached by the crawl)`,
                 value: `${words} words - consider expanding`,
-                details: { probed: true, path: probedFound.path, status: probedFound.status },
+                details: {
+                  probed: true,
+                  path: probedFound.path,
+                  status: probedFound.status,
+                },
               }
             : {
                 name: "about-page",
                 status: "pass",
                 message: `About page exists (found by probing ${probedFound.path}, not reached by the crawl)`,
                 value: probedFound.url,
-                details: { probed: true, path: probedFound.path, status: probedFound.status },
-              },
+                details: {
+                  probed: true,
+                  path: probedFound.path,
+                  status: probedFound.status,
+                },
+              }
         );
       } else {
+        // #2445: a candidate path the audit never requested (excluded, or past a stopped crawl) may exist.
+        const unrequested = linked
+          ? null
+          : notRequestedCandidate(ctx.site, (url) => isAboutPath(url, paths));
         checks.push(
           linked
             ? linkedUncrawledCheck("about-page", "About page", linked)
-            : {
-                name: "about-page",
-                status: "warn",
-                message: probed.length > 0 ? `No About page found ${probedNote(probed)}` : "No About page found",
-                value: "Create /about or /about-us page",
-                ...(probed.length > 0 ? { details: { probed: true, paths: probed.map((p) => p.path) } } : {}),
-              },
+            : unrequested
+              ? notRequestedCheck("about-page", "About page", unrequested)
+              : {
+                  name: "about-page",
+                  status: "warn",
+                  message:
+                    probed.length > 0
+                      ? `No About page found ${probedNote(probed)}`
+                      : "No About page found",
+                  value: "Create /about or /about-us page",
+                  ...(probed.length > 0
+                    ? {
+                        details: {
+                          probed: true,
+                          paths: probed.map((p) => p.path),
+                        },
+                      }
+                    : {}),
+                }
         );
       }
     }

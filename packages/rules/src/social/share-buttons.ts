@@ -25,9 +25,15 @@ export const shareButtonsRule: Rule = {
       "Social share buttons encourage content sharing and can drive traffic. Place them prominently on blog posts, articles, and shareable content. Include major platforms: Facebook, Twitter/X, LinkedIn. Consider sticky share bars for long content. Avoid too many buttons - 3-4 is optimal.",
     category: "social",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "share-buttons", outcome: "problem" },
+      { name: "share-buttons", outcome: "clean", clears: ["share-buttons"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

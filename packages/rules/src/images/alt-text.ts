@@ -1,6 +1,8 @@
 // images/alt-text - Reports images with no alt attribute. alt="" is decorative
 // markup (HTML spec, WCAG H67), not a missing attribute (#143).
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const altTextRule: Rule = {
@@ -13,9 +15,17 @@ export const altTextRule: Rule = {
       'Alt text describes images for screen readers and displays when images fail to load. It is essential for accessibility and helps with image search SEO. Add descriptive alt text to every image that carries information, keeping it concise (under 125 characters) and free of keyword stuffing. An image that is purely decorative should carry an empty alt attribute (alt="") instead: that is the correct markup for "skip me" and this rule accepts it. Only an image with no alt attribute at all is reported here.',
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "alt-text-missing", outcome: "problem" },
+      { name: "alt-text", outcome: "clean", clears: ["alt-text-missing"] },
+    ],
+    // 1.1.1 Non-text Content: an image with no alt attribute has no text alternative (repo#3094).
+    wcag: [wcag("1.1.1")],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -49,7 +59,9 @@ export const altTextRule: Rule = {
     }
 
     // Whitespace-only alt is a sloppy spelling of alt="", not a description.
-    const decorative = images.filter((img) => img.alt !== null && img.alt.trim() === "");
+    const decorative = images.filter(
+      (img) => img.alt !== null && img.alt.trim() === ""
+    );
     const describedCount = images.length - decorative.length;
 
     if (decorative.length === 0) {

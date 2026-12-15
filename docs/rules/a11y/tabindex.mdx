@@ -1,6 +1,6 @@
 ---
 title: "Positive tabindex and why it breaks the tab order"
-description: "tabindex=1 pulls an element to the front of the tab order for the entire page. squirrel flags every positive value on every page."
+description: "A tabindex=1 pulls an element to the front of the tab order for the entire page. squirrel flags every positive value on every page."
 ---
 
 ## What tabindex does
@@ -61,6 +61,18 @@ enable = ["a11y/tabindex"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 2.4.3 Focus Order | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/focus-visible](/rules/a11y/focus-visible): focus-indicator styles, scanned for `outline: none` without a `:focus-visible` fallback.
@@ -68,7 +80,7 @@ enable = ["a11y/tabindex"]
 - [a11y/skip-link](/rules/a11y/skip-link): the bypass mechanism a positive `tabindex` can push out of first place.
 - [a11y/duplicate-id-active](/rules/a11y/duplicate-id-active): the other attribute problem specific to focusable elements.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

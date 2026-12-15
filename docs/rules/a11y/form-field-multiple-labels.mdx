@@ -64,6 +64,31 @@ enable = ["a11y/form-field-multiple-labels"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 3.3.2 Labels or Instructions | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `form-field-multiple-labels` | Problem |  |
+| `form-field-multiple-labels` | Clean | `form-field-multiple-labels` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [a11y/form-labels](/rules/a11y/form-labels): controls with no label at all.
@@ -71,7 +96,7 @@ enable = ["a11y/form-field-multiple-labels"]
 - [a11y/label-content-name-mismatch](/rules/a11y/label-content-name-mismatch): a label that disagrees with the visible text.
 - [a11y/aria-input-field-name](/rules/a11y/aria-input-field-name): the resolved name once the labels are sorted out.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

@@ -1,9 +1,11 @@
 ---
-title: "squirrelscan for Claude Code"
+title: "Website audits in Claude Code: plugin and MCP"
 sidebarTitle: "Claude Code"
-description: "Set up squirrelscan in Claude Code: install the plugin (skills + MCP), connect the hosted MCP server, and run audits with /audit-website."
+description: "Run a website audit in Claude Code: install the squirrelscan plugin (skills plus MCP server), then use /audit-website to audit and fix issues."
 icon: "terminal"
 ---
+
+To run a website audit in Claude Code, install the squirrelscan plugin and run `/audit-website`. For a step-by-step walkthrough, see the [Claude Code guide](https://squirrelscan.com/for/claude-code).
 
 squirrelscan plugs straight into Claude Code. The plugin bundles both skills and the hosted MCP server, so Claude can run audits, read findings as tools, and fix them in your repo, all from one install.
 
@@ -32,20 +34,37 @@ Local audits run entirely on your machine. Signed out, they need no account and 
   <Tab title="Plugin (recommended)">
     The plugin bundles both skills plus the hosted MCP server:
 
+    <div class="sq-install">
+
     ```text
     /plugin marketplace add squirrelscan/skills
+    ```
+
+    ```text
     /plugin install squirrelscan@squirrelscan
     ```
+
+    </div>
 
     That's it, skills and MCP tools are both available. Authenticate the MCP server for cloud features (below).
 
     Added the older `squirrelscan/squirrelscan` marketplace before? It now points the plugin at squirrelscan/skills, so it keeps working: run `/plugin marketplace update squirrelscan` then `/plugin update squirrelscan@squirrelscan`. To switch marketplaces instead, remove the old one first (Claude Code won't add a second marketplace named `squirrelscan`, and removing it uninstalls the plugin):
 
+    <div class="sq-install">
+
     ```text
     /plugin marketplace remove squirrelscan
+    ```
+
+    ```text
     /plugin marketplace add squirrelscan/skills
+    ```
+
+    ```text
     /plugin install squirrelscan@squirrelscan
     ```
+
+    </div>
   </Tab>
   <Tab title="MCP only">
     Add just the hosted server (dynamic client registration, no client id needed):
@@ -131,5 +150,8 @@ accessibility, SEO meta tags, and performance.
   </Card>
   <Card title="Rules reference" icon="list-checks" href="/rules">
     Every audit rule and how it's fixed.
+  </Card>
+  <Card title="Agent skills" icon="brain" href="/developers/skills/overview">
+    The squirrelscan skills: what each one does and how to install it.
   </Card>
 </CardGroup>

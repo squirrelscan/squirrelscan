@@ -1,8 +1,8 @@
 // images/optimized - Image compression analysis
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
 import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // Known image CDN domains that typically serve optimized images
 const imageCdnDomains = [
@@ -45,9 +45,31 @@ export const optimizedRule: Rule = {
       "Optimize images to reduce file sizes without visible quality loss. Use tools like Squoosh, ImageOptim, or TinyPNG. Consider using an image CDN (Cloudinary, Imgix, Cloudflare Images) for automatic optimization and responsive delivery. Modern formats (WebP, AVIF) offer 25-50% better compression.",
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 4,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "legacy-image-formats", outcome: "problem" },
+      { name: "image-optimization-needed", outcome: "problem" },
+      {
+        name: "image-cdn",
+        outcome: "clean",
+        clears: ["legacy-image-formats", "image-optimization-needed"],
+      },
+      {
+        name: "modern-image-formats",
+        outcome: "clean",
+        clears: ["legacy-image-formats", "image-optimization-needed"],
+      },
+      {
+        name: "picture-elements",
+        outcome: "clean",
+        clears: ["legacy-image-formats", "image-optimization-needed"],
+      },
+      { name: "image-optimization", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

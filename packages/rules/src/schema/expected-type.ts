@@ -18,23 +18,34 @@
 // model reads as a post, but which declares Blog or CollectionPage, is a listing
 // and must not be asked for Article markup.
 
+import { CLASSIFIER_OFF_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
 import { LOCAL_BUSINESS_TYPES } from "@squirrelscan/utils/constants";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { UNREADABLE_MESSAGE, bareTypeName, jsonLdTypes, microdataAndRdfaTypes } from "./markup-types";
+import {
+  UNREADABLE_MESSAGE,
+  bareTypeName,
+  jsonLdTypes,
+  microdataAndRdfaTypes,
+} from "./markup-types";
+
+/** The classifier confidence floor; core/og-tags reuses it so both rules trust the same labels. */
+export const DEFAULT_MIN_CONFIDENCE = 0.9;
 
 export const optionsSchema = z.object({
   min_confidence: z
     .number()
     .min(0)
     .max(1)
-    .default(0.9)
-    .describe("Minimum classifier confidence (0 to 1) before a page type is trusted"),
+    .default(DEFAULT_MIN_CONFIDENCE)
+    .describe(
+      "Minimum classifier confidence (0 to 1) before a page type is trusted"
+    ),
 });
 
-type PageTypeFamily = {
+export type PageTypeFamily = {
   /** The page reads as `a <noun>` / `an <noun>`; the pass message capitalises it. */
   readonly noun: string;
   /** The schema.org types, in plain words, that the fail message asks for. */
@@ -53,7 +64,8 @@ const ARTICLE_TYPES = new Set([
   "discussionforumposting",
 ]);
 // Not `endsWith("posting")`: that would take JobPosting for an article.
-const isArticleType = (name: string): boolean => name.endsWith("article") || ARTICLE_TYPES.has(name);
+export const isArticleType = (name: string): boolean =>
+  name.endsWith("article") || ARTICLE_TYPES.has(name);
 
 const PRODUCT_TYPES = new Set([
   "product",
@@ -69,10 +81,21 @@ const PRODUCT_TYPES = new Set([
   "webapplication",
 ]);
 
-const LISTING_TYPES = new Set(["collectionpage", "itemlist", "searchresultspage", "blog", "offercatalog"]);
+const LISTING_TYPES = new Set([
+  "collectionpage",
+  "itemlist",
+  "searchresultspage",
+  "blog",
+  "offercatalog",
+]);
 // The subset that says "this page is an index", used for the veto. OfferCatalog is
 // a valid listing answer for product_listing but does not prove a post is an index.
-const VETO_TYPES = new Set(["collectionpage", "itemlist", "searchresultspage", "blog"]);
+export const VETO_TYPES = new Set([
+  "collectionpage",
+  "itemlist",
+  "searchresultspage",
+  "blog",
+]);
 
 const DOCS_TYPES = new Set(["apireference", "howto", "faqpage", "qapage"]);
 
@@ -91,12 +114,14 @@ const ORGANIZATION_TYPES = new Set(
     "SportsOrganization",
     "PerformingGroup",
     ...LOCAL_BUSINESS_TYPES,
-  ].map((t) => t.toLowerCase()),
+  ].map((t) => t.toLowerCase())
 );
 const isOrganizationType = (name: string): boolean =>
-  ORGANIZATION_TYPES.has(name) || name.endsWith("business") || name.endsWith("organization");
+  ORGANIZATION_TYPES.has(name) ||
+  name.endsWith("business") ||
+  name.endsWith("organization");
 
-const FAMILIES: Readonly<Record<string, PageTypeFamily>> = {
+export const FAMILIES: Readonly<Record<string, PageTypeFamily>> = {
   article: {
     noun: "article",
     wanted: "Article",
@@ -143,12 +168,15 @@ const FAMILIES: Readonly<Record<string, PageTypeFamily>> = {
     noun: "about page",
     wanted: "AboutPage, ProfilePage, Person or Organization",
     matches: (name) =>
-      name === "aboutpage" || name === "profilepage" || name === "person" || isOrganizationType(name),
+      name === "aboutpage" ||
+      name === "profilepage" ||
+      name === "person" ||
+      isOrganizationType(name),
     detail: false,
   },
 };
 
-interface DeclaredTypes {
+export interface DeclaredTypes {
   /** Every type the page declares, nested JSON-LD, microdata and RDFa included: lowercase key to spelling. */
   readonly all: Map<string, string>;
   /** Only the JSON-LD top-level and `@graph` node types: what the listing veto reads. */
@@ -157,12 +185,13 @@ interface DeclaredTypes {
   readonly complete: boolean;
 }
 
-function declaredTypes(ctx: RuleContext): DeclaredTypes {
+export function declaredTypes(ctx: RuleContext): DeclaredTypes {
   const all = new Map<string, string>();
   const topLevel = new Map<string, string>();
   const put = (into: Map<string, string>, raw: string): void => {
     const bare = bareTypeName(raw);
-    if (bare && !into.has(bare.toLowerCase())) into.set(bare.toLowerCase(), bare);
+    if (bare && !into.has(bare.toLowerCase()))
+      into.set(bare.toLowerCase(), bare);
   };
 
   // The parser's list is the top-level and @graph node types only. The veto reads
@@ -182,7 +211,10 @@ function declaredTypes(ctx: RuleContext): DeclaredTypes {
   return { all, topLevel, complete: nested.complete && markup.complete };
 }
 
-function firstMatch(declared: Map<string, string>, test: (name: string) => boolean): string | null {
+function firstMatch(
+  declared: Map<string, string>,
+  test: (name: string) => boolean
+): string | null {
   for (const [key, spelling] of declared) {
     if (test(key)) return spelling;
   }
@@ -207,29 +239,57 @@ export const expectedTypeSchemaRule: Rule = {
       "Add JSON-LD that matches what the page is. Product pages need Product (name, image, offers) for product rich results. Articles and blog posts need Article or BlogPosting (headline, author, datePublished) for article rich results. Listing and collection pages should declare CollectionPage or ItemList, and BreadcrumbList helps too. Documentation pages can use TechArticle, HowTo or FAQPage. Contact and about pages should declare ContactPage or AboutPage, and an Organization or LocalBusiness with name, url and contact details, so search engines and agents can tie the page to the business behind it. If the classifier misread the page, raise min_confidence or disable the rule for that section.",
     category: "schema",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     // A soft-404 page is an error template, so what it looks like says nothing about
     // what the site meant it to be.
     skipOnSoft404: true,
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "expected-type", outcome: "problem" },
+      { name: "expected-type", outcome: "clean", clears: ["expected-type"] },
+      { name: "expected-type", outcome: "skipped" },
+    ],
     optionsSchema,
   },
 
   run(ctx: RuleContext): RuleResult {
     const opts = optionsSchema.parse(ctx.options ?? {});
-    const pageType = ctx.parsed.classification?.pageType;
+    // No classification at all means no classifier ran: the CLI with `--no-classifier` or
+    // `classifier.enabled = false`, a host that supplies no classifier hook (the cloud), or a
+    // parse stored before it existed. The message names no CLI flag, since the reader may not
+    // be on the CLI. It is a not-checked line, never an info finding on every page.
+    if (!ctx.parsed.classification) {
+      return {
+        checks: [
+          {
+            name: "expected-type",
+            status: "skipped",
+            skipReason: CLASSIFIER_OFF_SKIP_REASON,
+            message: "Not checked: no page classifier ran on this page",
+          },
+        ],
+      };
+    }
+    const pageType = ctx.parsed.classification.pageType;
 
     // Model answers only: a rules label is read from the schema (circular) or is a
     // low-confidence default.
     // `!(x >= y)`, not `x < y`: a missing or NaN confidence must read as not confident.
-    if (!pageType || pageType.source !== "model" || !(pageType.confidence >= opts.min_confidence)) {
+    if (
+      !pageType ||
+      pageType.source !== "model" ||
+      !(pageType.confidence >= opts.min_confidence)
+    ) {
       return {
         checks: [
           {
             name: "expected-type",
             status: "info",
-            message: "Page type not classified with enough confidence to expect structured data",
+            message:
+              "Page type not classified with enough confidence to expect structured data",
             details: { inconclusive: true },
           },
         ],
@@ -280,7 +340,9 @@ export const expectedTypeSchemaRule: Rule = {
     }
 
     if (family.detail) {
-      const listing = firstMatch(declared.topLevel, (name) => VETO_TYPES.has(name));
+      const listing = firstMatch(declared.topLevel, (name) =>
+        VETO_TYPES.has(name)
+      );
       if (listing) {
         checks.push({
           name: "expected-type",

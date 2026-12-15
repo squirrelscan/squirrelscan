@@ -1,8 +1,8 @@
 // images/modern-format - Modern image format check
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const modernFormatRule: Rule = {
   meta: {
@@ -13,9 +13,16 @@ export const modernFormatRule: Rule = {
       "Modern formats (WebP, AVIF) offer 25-50% better compression than JPEG/PNG with similar quality. Use <picture> with WebP/AVIF sources and fallbacks. Most browsers support WebP (97%+). AVIF offers even better compression but lower support (~92%). Convert images with tools like cwebp, squoosh, or sharp.",
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "modern-format", outcome: "problem" },
+      { name: "modern-format", outcome: "clean", clears: ["modern-format"] },
+      { name: "modern-format", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

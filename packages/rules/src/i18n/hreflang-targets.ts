@@ -6,17 +6,24 @@
 // fetched, from the records it holds. It makes no request of its own, and a
 // target the crawl did not fetch is counted as not checked, never passed or failed.
 
-import type { CheckItem, CheckResult, Rule, RuleContext, RuleResult, SiteData } from "../types";
+import type { SitePageView } from "@squirrelscan/core-contracts";
 
 import { normalizePageUrl } from "@squirrelscan/utils/url";
 
-import { buildHreflangSignal, type HreflangPageSignal } from "./hreflang-signal";
-import { didRedirect, documentUrl } from "../shared/redirect-evidence";
+import type {
+  CheckItem,
+  CheckResult,
+  Rule,
+  RuleContext,
+  RuleResult,
+} from "../types";
+import type { HreflangPageSignal } from "./hreflang-signal";
+
+import { primaryLanguage } from "../shared/region-variants";
+import { sitePageViews } from "../shared/site-page-view";
 
 /** Items kept per check; the count in `value` is always the full total. */
 const MAX_ITEMS = 200;
-
-type SitePage = NonNullable<SiteData["pages"]>[number];
 
 interface Finding {
   source: string;
@@ -26,12 +33,15 @@ interface Finding {
 
 /** What the crawl knows about one target URL. */
 type Target =
-  | { kind: "page"; page: SitePage; signal: HreflangPageSignal }
+  | { kind: "page"; page: SitePageView; signal: HreflangPageSignal }
   | { kind: "fetched"; status: number }
   | { kind: "unchecked" };
 
-function pageIdentities(page: SitePage): Set<string> {
-  const ids = new Set<string>([normalizePageUrl(page.url), normalizePageUrl(documentUrl(page))]);
+function pageIdentities(page: SitePageView): Set<string> {
+  const ids = new Set<string>([
+    normalizePageUrl(page.url),
+    normalizePageUrl(page.documentUrl),
+  ]);
   if (page.finalUrl) ids.add(normalizePageUrl(page.finalUrl));
   return ids;
 }
@@ -51,10 +61,16 @@ function issueCheck(
   noun: string,
   findings: Finding[],
   passMessage: string,
-  checkedTargets: number,
+  checkedTargets: number
 ): CheckResult {
   if (findings.length === 0) {
-    return { name, status: "pass", message: passMessage, value: 0, details: { checkedTargets } };
+    return {
+      name,
+      status: "pass",
+      message: passMessage,
+      value: 0,
+      details: { checkedTargets },
+    };
   }
   const { items, omitted } = cap(findings);
   return {
@@ -63,7 +79,10 @@ function issueCheck(
     message: `${findings.length} hreflang link(s) ${noun}`,
     value: findings.length,
     items,
-    details: { checkedTargets, ...(omitted > 0 ? { omittedItems: omitted } : {}) },
+    details: {
+      checkedTargets,
+      ...(omitted > 0 ? { omittedItems: omitted } : {}),
+    },
   };
 }
 
@@ -77,22 +96,53 @@ export const hreflangTargetsRule: Rule = {
       "Search engines ignore an hreflang link whose target redirects, returns an error, is noindex, declares another canonical, or does not link back to the page that named it. Point each hreflang link at the final, canonical, indexable URL of that language version, and make every version list every other version including itself. Generate the set from one source so the pairs cannot drift apart.",
     category: "i18n",
     scope: "site",
+    findingScope: "resource",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "hreflang-to-redirect", outcome: "problem" },
+      { name: "hreflang-to-broken", outcome: "problem" },
+      { name: "hreflang-to-non-indexable", outcome: "problem" },
+      { name: "hreflang-no-return-link", outcome: "problem" },
+      {
+        name: "hreflang-to-redirect",
+        outcome: "clean",
+        clears: ["hreflang-to-redirect"],
+      },
+      {
+        name: "hreflang-to-broken",
+        outcome: "clean",
+        clears: ["hreflang-to-broken"],
+      },
+      {
+        name: "hreflang-to-non-indexable",
+        outcome: "clean",
+        clears: ["hreflang-to-non-indexable"],
+      },
+      {
+        name: "hreflang-no-return-link",
+        outcome: "clean",
+        clears: ["hreflang-no-return-link"],
+      },
+      { name: "hreflang-targets", outcome: "skipped" },
+      { name: "hreflang-not-checked", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
-    const pages = ctx.site?.pages ?? [];
-    const collected = new Map((ctx.collectedSignals?.pages ?? []).map((r) => [r.url, r.hreflang]));
-    const signalOf = (page: SitePage): HreflangPageSignal =>
-      collected.get(page.url) ?? buildHreflangSignal(page.parsed, page.headers, page.url);
+    const pages = sitePageViews(ctx, { redirectAware: true }) ?? [];
+    // The view carries the page's hreflang signal, built from its parse and headers.
+    const signalOf = (page: SitePageView): HreflangPageSignal => page.hreflang;
 
     // Every page the crawl holds, by the URL the crawl requested. Sorted so the
     // first claimant of an identity does not depend on crawl order.
-    const sorted = [...pages].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
+    const sorted = [...pages].sort((a, b) =>
+      a.url < b.url ? -1 : a.url > b.url ? 1 : 0
+    );
     const byIdentity = new Map<string, Target>();
     for (const page of sorted) {
-      const target: Target = page.parsed
+      const target: Target = page.hasParsed
         ? { kind: "page", page, signal: signalOf(page) }
         : { kind: "unchecked" };
       const own = normalizePageUrl(page.url);
@@ -108,7 +158,7 @@ export const hreflangTargetsRule: Rule = {
         id,
         fetched.rateLimited || fetched.wafChallenge
           ? { kind: "unchecked" }
-          : { kind: "fetched", status: fetched.status },
+          : { kind: "fetched", status: fetched.status }
       );
     }
 
@@ -122,10 +172,17 @@ export const hreflangTargetsRule: Rule = {
     let linkCount = 0;
 
     for (const source of sorted) {
-      if (!source.parsed || source.statusCode >= 400) continue;
+      if (!source.hasParsed || source.status >= 400) continue;
       const alternates = signalOf(source).alternates;
       if (alternates.length === 0) continue;
       const sourceIds = pageIdentities(source);
+      const ownLanguages = new Set<string>();
+      for (const own of alternates) {
+        const lang = primaryLanguage(own.hreflang);
+        if (lang && sourceIds.has(normalizePageUrl(own.href))) {
+          ownLanguages.add(lang);
+        }
+      }
       const seenPairs = new Set<string>();
 
       for (const alt of alternates) {
@@ -135,7 +192,8 @@ export const hreflangTargetsRule: Rule = {
         seenPairs.add(targetId);
         linkCount++;
 
-        const target = byIdentity.get(targetId) ?? ({ kind: "unchecked" } as Target);
+        const target =
+          byIdentity.get(targetId) ?? ({ kind: "unchecked" } as Target);
 
         if (target.kind === "unchecked") {
           notChecked.add(alt.href);
@@ -158,16 +216,16 @@ export const hreflangTargetsRule: Rule = {
 
         const { page, signal } = target;
         checked.add(alt.href);
-        if (page.statusCode >= 400) {
+        if (page.status >= 400) {
           broken.push({
             source: source.url,
             target: alt.href,
-            label: `${source.url} links ${alt.href} (${alt.hreflang}), which returns ${page.statusCode}`,
+            label: `${source.url} links ${alt.href} (${alt.hreflang}), which returns ${page.status}`,
           });
           continue;
         }
-        if (page.statusCode >= 300 || didRedirect(page.url, page.finalUrl, page.redirectChain)) {
-          const finalUrl = page.redirectChain?.finalUrl ?? page.finalUrl;
+        if (page.status >= 300 || page.redirected) {
+          const finalUrl = page.redirectFinalUrl ?? undefined;
           redirects.push({
             source: source.url,
             target: alt.href,
@@ -179,7 +237,10 @@ export const hreflangTargetsRule: Rule = {
         // Why a search engine would drop this target from the index.
         const reasons: string[] = [];
         if (signal.noindex) reasons.push(`noindex (${signal.noindex})`);
-        if (signal.canonical && !pageIdentities(page).has(normalizePageUrl(signal.canonical))) {
+        if (
+          signal.canonical &&
+          !pageIdentities(page).has(normalizePageUrl(signal.canonical))
+        ) {
           reasons.push(`canonical is ${signal.canonical}`);
         }
         if (reasons.length > 0) {
@@ -191,9 +252,16 @@ export const hreflangTargetsRule: Rule = {
         }
 
         // The target names other versions but not this page.
-        if (signal.alternates.length > 0) {
+        // A target with no hreflang is reported only when the link is same-language (the source
+        // gives itself that language too): the duplicate rules join such pages and leave this
+        // finding as the only report of the missing return link (#2460).
+        const sameLanguageLink =
+          signal.alternates.length === 0 &&
+          !reasons.some((r) => r.startsWith("canonical")) &&
+          ownLanguages.has(primaryLanguage(alt.hreflang) ?? "");
+        if (signal.alternates.length > 0 || sameLanguageLink) {
           const returns = signal.alternates.some((back) =>
-            sourceIds.has(normalizePageUrl(back.href)),
+            sourceIds.has(normalizePageUrl(back.href))
           );
           if (!returns) {
             noReturn.push({
@@ -226,7 +294,7 @@ export const hreflangTargetsRule: Rule = {
         "point at a URL that redirects",
         redirects,
         "No hreflang link points at a redirect",
-        checked.size,
+        checked.size
       ),
       issueCheck(
         "hreflang-to-broken",
@@ -234,7 +302,7 @@ export const hreflangTargetsRule: Rule = {
         "point at a URL that returns an error",
         broken,
         "No hreflang link points at a 4xx or 5xx page",
-        checked.size,
+        checked.size
       ),
       issueCheck(
         "hreflang-to-non-indexable",
@@ -242,7 +310,7 @@ export const hreflangTargetsRule: Rule = {
         "point at a page search engines will not index",
         nonIndexable,
         "Every checked hreflang target is indexable and canonical to itself",
-        checked.size,
+        checked.size
       ),
       issueCheck(
         "hreflang-no-return-link",
@@ -250,7 +318,7 @@ export const hreflangTargetsRule: Rule = {
         "have no return link from the target",
         noReturn,
         "Every checked hreflang target links back",
-        checked.size,
+        checked.size
       ),
     ];
 
@@ -262,7 +330,9 @@ export const hreflangTargetsRule: Rule = {
         message: `${list.length} hreflang target(s) were not checked: the crawl did not fetch them, or they have no page markup to judge`,
         value: list.length,
         items: list.slice(0, MAX_ITEMS).map((url) => ({ id: url })),
-        ...(list.length > MAX_ITEMS ? { details: { omittedItems: list.length - MAX_ITEMS } } : {}),
+        ...(list.length > MAX_ITEMS
+          ? { details: { omittedItems: list.length - MAX_ITEMS } }
+          : {}),
       });
     }
 

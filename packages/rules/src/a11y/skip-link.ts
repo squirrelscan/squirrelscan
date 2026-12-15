@@ -1,7 +1,11 @@
 // a11y/skip-link - Skip-to-content link for keyboard navigation
 // Based on WCAG 2.4.1 Bypass Blocks (Level A)
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import { serializedPrefix } from "../shared/serialized-prefix";
 
 // How far into the body a heading still counts as "early" — enough for a nav,
 // not enough for real content.
@@ -21,7 +25,11 @@ export const SKIP_LINK_SELECTOR =
  */
 export function hasSkipLinkText(text: string): boolean {
   const lower = text.toLowerCase();
-  return lower.includes("skip") || lower.includes("jump to content") || lower.includes("go to main");
+  return (
+    lower.includes("skip") ||
+    lower.includes("jump to content") ||
+    lower.includes("go to main")
+  );
 }
 
 export const skipLinkRule: Rule = {
@@ -32,7 +40,9 @@ export const skipLinkRule: Rule = {
     solution:
       "Skip links allow keyboard users to bypass repetitive navigation and jump directly to main content. Add a hidden link at the very beginning of your page: <a href='#main-content' class='skip-link'>Skip to main content</a>. Style it to become visible on focus. Ensure the target (#main-content) has tabindex='-1' if it's not naturally focusable. Alternative: use landmark roles like <main> which screen readers can navigate to directly.",
     category: "a11y",
+    wcag: [wcag("2.4.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
@@ -73,19 +83,25 @@ export const skipLinkRule: Rule = {
     // Look for h1 within first ~500 chars of body
     const body = doc.querySelector("body");
     if (body) {
-      const headings = body.querySelectorAll("h1, h2");
-      // `body.innerHTML` serialises the whole page, so building it INSIDE the
-      // loop cost one full serialisation per heading — 12 ms on a 1 MB page with
-      // eleven of them (#1864). It does not change between iterations.
-      const html = headings.length > 0 ? body.innerHTML || "" : "";
-      for (const h of headings) {
+      const headings = Array.from(body.querySelectorAll("h1, h2"));
+      const outers = headings.map((h) => (h as Element).outerHTML || "");
+      // Only the first 2000 characters of the body can satisfy the test below,
+      // plus the heading's own length, which keeps a heading that STARTS at
+      // 1999 and ends past 2000. A match starting before 2000 lies entirely
+      // inside that prefix, and any match found only outside it is at or past
+      // 2000 either way, so the answer to `position >= 0 && position < 2000` is
+      // unchanged.
+      //
+      // So only that prefix of `body.innerHTML` is built (#1864): serialising
+      // the whole body read every inline script on the page, most of a
+      // script-heavy page's megabyte, to look at its first two kilobytes.
+      const need = outers.reduce(
+        (n, outer) => Math.max(n, EARLY_HEADING_LIMIT + outer.length),
+        0
+      );
+      const html = headings.length > 0 ? serializedPrefix(body, need) : "";
+      for (const hOuterHTML of outers) {
         // Check if heading appears early in the document
-        const hOuterHTML = (h as Element).outerHTML || "";
-        // Only the first 2000 characters can satisfy the test below, so searching
-        // the whole megabyte for a heading that is not there is wasted. A match
-        // starting before 2000 lies entirely inside this prefix, and any match
-        // found only outside it is at or past 2000 either way, so the answer to
-        // `position >= 0 && position < 2000` is unchanged.
         const position = html
           .slice(0, EARLY_HEADING_LIMIT + hOuterHTML.length)
           .indexOf(hOuterHTML);

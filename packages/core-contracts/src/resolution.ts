@@ -70,6 +70,14 @@ export interface ResolutionSignal {
    * producers, which marked every key truncated instead.
    */
   crawledComplete?: boolean;
+  /**
+   * (repo#2078) POSITIVE marker: `true` when `crawledUrls` is the WHOLE crawled
+   * set, `false` when the producer clipped it, absent from a producer that sends
+   * no marker. Only `true` lets the cloud merge treat a page's absence from the
+   * list as proof the run never fetched it. Unlike `crawledComplete`, whose
+   * absence means "assume whole", absence here means "do not know".
+   */
+  crawledUrlsComplete?: boolean;
   /** (#2658) Pages crawled, listed or not, when `crawledComplete` is false. */
   crawledCount?: number;
   /**
@@ -172,7 +180,6 @@ export function encodeIndexGaps(sortedIndexes: readonly number[]): number[] {
   return gaps;
 }
 
-
 /**
  * `skipReason` of a page check whose rule stopped at a work cap before it had
  * looked at the whole page and found nothing in the part it did look at
@@ -185,6 +192,23 @@ export function encodeIndexGaps(sortedIndexes: readonly number[]): number[] {
 export const SCAN_TRUNCATED_SKIP_REASON = "scan-truncated";
 
 /**
+ * `skipReason` of a page check that needs the page classifier when the classifier did not run
+ * (`--no-classifier`, `classifier.enabled = false`, or a parse stored before it existed):
+ * `schema/expected-type` (repo#3364). A gap like {@link SCAN_TRUNCATED_SKIP_REASON}: the page was not
+ * judged, so a prior finding of the check on it carries instead of resolving.
+ */
+export const CLASSIFIER_OFF_SKIP_REASON = "classifier-off";
+
+/**
+ * `skipReason` of `crawl/home-page-unreachable` when this audit has no verdict on the entry page (pub#2035):
+ * no page record for the entry URL (or its redirect target) loaded, and no outage was recorded either (a partial
+ * re-audit, stored data without crawl stats, a failure of unknown kind). A gap like
+ * {@link CLASSIFIER_OFF_SKIP_REASON}: the home page was not judged, so a prior finding there carries instead
+ * of resolving.
+ */
+export const ENTRY_NOT_FETCHED_SKIP_REASON = "entry-not-fetched";
+
+/**
  * `skipReason` of a page rule the runner did not run because the page could not be parsed and was read as an empty document
  * (#1570). A rule-wide GAP like {@link RULE_TIMED_OUT_SKIP_REASON}: nothing was looked at, so a prior finding on the page is
  * carried, not resolved. Also the skip's `details.foldKey`.
@@ -195,9 +219,14 @@ export const UNREAD_PAGE_SKIP_REASON = "unread-page";
  * Skip reasons that are a gap of a WHOLE rule on a page (its real check names are unknown, the skip is named after the rule): the
  * rule did not look at the page, so a prior finding of any of its checks there carries, keyed `<ruleId>|*`.
  */
-export const isRuleWideGapSkipReason = (reason: string | undefined): boolean => {
+export const isRuleWideGapSkipReason = (
+  reason: string | undefined
+): boolean => {
   const cls = skipReasonClass(reason);
-  return cls?.scope === "rule" && (cls.outcome === "timed_out" || cls.outcome === "coverage_gap");
+  return (
+    cls?.scope === "rule" &&
+    (cls.outcome === "timed_out" || cls.outcome === "coverage_gap")
+  );
 };
 
 /**
@@ -269,12 +298,15 @@ export type SupersededVerdict = "resolved" | "failing" | "not-checked";
  * declarations. Empty for rules that declare none.
  */
 export function buildSupersededIndex(
-  metas: Iterable<{ id: string; supersededChecks?: Record<string, string[]> }>,
+  metas: Iterable<{ id: string; supersededChecks?: Record<string, string[]> }>
 ): Map<string, readonly string[]> {
   const index = new Map<string, readonly string[]>();
   for (const meta of metas) {
-    for (const [oldName, successors] of Object.entries(meta.supersededChecks ?? {})) {
-      if (successors.length > 0) index.set(resolutionCheckKey(meta.id, oldName), successors);
+    for (const [oldName, successors] of Object.entries(
+      meta.supersededChecks ?? {}
+    )) {
+      if (successors.length > 0)
+        index.set(resolutionCheckKey(meta.id, oldName), successors);
     }
   }
   return index;
@@ -285,7 +317,9 @@ export function buildSupersededIndex(
  * still failing when any successor fails, else not checked when any was not checked, else
  * resolved (every successor passed, or did not apply and so counts as passed).
  */
-export function judgeSuperseded(outcomes: Iterable<SupersededOutcome>): SupersededVerdict {
+export function judgeSuperseded(
+  outcomes: Iterable<SupersededOutcome>
+): SupersededVerdict {
   let notChecked = false;
   for (const outcome of outcomes) {
     if (outcome === "failing") return "failing";

@@ -1,0 +1,75 @@
+{
+  "integration": [
+    {
+      "file": "packages/audit-engine/tests/streaming-rules-canonical-golden.test.ts",
+      "why": "Canonical golden: runs every rule over the synthetic site and pins perRuleTally, findings and health score. Catches a rule or engine change the import graph attributes to no test (rules are registered through index.ts, which the selector does not follow)."
+    },
+    {
+      "file": "packages/audit-engine/tests/golden-finding-messages-229.test.ts",
+      "why": "Pins every rule's finding message and fix text against a snapshot; a message change reaches no other test."
+    },
+    {
+      "file": "apps/cli/tests/cli/audit-exit-codes-1657-e2e.test.ts",
+      "why": "CLI end-to-end smoke: spawns the real CLI through the whole stack (command table, engine, rules, report) and checks exit codes."
+    },
+    {
+      "file": "apps/cli/tests/cli/audit-offline-truthfulness-1269-1275-e2e.test.ts",
+      "why": "CLI end-to-end smoke: a full offline audit through the spawned CLI, so a change in any layer that breaks a basic audit fails here."
+    },
+    {
+      "file": "apps/cli/tests/cli/partial-audit-report-1082-e2e.test.ts",
+      "why": "CLI end-to-end smoke for the report path: a partial audit still renders a report through the spawned CLI."
+    },
+    {
+      "file": "apps/cli/tests/mcp/docs-sync.test.ts",
+      "why": "docs-sync: the Tools table in docs/cli/mcp.mdx must list what the MCP server returns. It reads docs/, so only the docs job otherwise covers it (a docs-only change skips this job)."
+    },
+    {
+      "file": "packages/rules/tests/docs-rule-pages.test.ts",
+      "why": "docs-rule-page: every rule needs docs/rules/<id>.mdx with matching metadata. Reads the rule registry and docs/, with no import edge to either rule."
+    },
+    {
+      "file": "packages/rules/tests/docs-category-table.test.ts",
+      "why": "docs-rule-page: the category tables in the docs must list the registered rules. Same blind spot as docs-rule-pages."
+    },
+    {
+      "file": "packages/rules/tests/rule-count-docs-2139.test.ts",
+      "why": "rule-count: the rounded rule totals in the README, docs, npm and marketplace manifests must match the live count. Adding a rule moves it; nothing imports the rule."
+    },
+    {
+      "file": "packages/rules/tests/max-rules-limit.test.ts",
+      "why": "registry: keeps headroom under REPORT_LIMITS.maxRules for the whole registry. Adding any rule can trip it."
+    },
+    {
+      "file": "packages/rules/tests/rule-verdict-scope.test.ts",
+      "why": "registry: every page rule must declare verdictScope and every rule a findingScope. Walks the whole registry."
+    },
+    {
+      "file": "packages/rules/tests/rule-finding-scope.test.ts",
+      "why": "registry: enforces findingScope on every rule. Walks the whole registry."
+    },
+    {
+      "file": "packages/rules/tests/meta-string-limits.test.ts",
+      "why": "registry: caps every rule's meta strings at the published report limits. Walks the whole registry."
+    },
+    {
+      "file": "packages/rules/tests/template-verdict-page-independence.test.ts",
+      "why": "registry: a template-scoped rule's verdict must not depend on the page. Walks the whole registry."
+    },
+    {
+      "file": "apps/cli/tests/rules/loader.test.ts",
+      "why": "registry: the CLI's rule loader sees every built-in rule and namespace."
+    },
+    {
+      "file": "apps/cli/tests/self/completion.test.ts",
+      "why": "Shell completions are hand-written for every command and flag; a command added to the table (which the selector does not follow) must update them."
+    },
+    {
+      "file": "apps/cli/tests/squirrel-home-guard.test.ts",
+      "why": "Fails any CLI test file that forgets isolateSquirrelHome, so a new test cannot touch the real ~/.squirrel."
+    }
+  ],
+  "global": ["**/tests/helpers/**", "scripts/test-suites.ts", "scripts/affected-tests.ts", "scripts/ci-classify.sh"],
+  "registries": ["packages/rules/src/*/index.ts", "apps/cli/src/cli/index.ts"],
+  "inert": ["benchmarks/**"]
+}
