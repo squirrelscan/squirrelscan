@@ -101,11 +101,11 @@ test("repeated anchor openers and attribute soup do not make the brand detector 
   const small = build(2_500);
   const big = build(10_000);
   brand(build(500)); // warm
-  const t1 = Math.max(
-    time(() => brand(small)),
-    5
-  );
-  const t2 = time(() => brand(big));
+  // Best of 5 per size, so one slow sample cannot fail the ratio.
+  const best = (ctx: RuleContext) =>
+    Math.min(...Array.from({ length: 5 }, () => time(() => brand(ctx))));
+  const t1 = Math.max(best(small), 5);
+  const t2 = best(big);
   // 4x the anchors: linear is about 4x, quadratic about 16x.
   expect(t2).toBeLessThan(t1 * 10 + 100);
 });
