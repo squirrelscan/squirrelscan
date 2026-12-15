@@ -8,6 +8,7 @@ import { brokenHtmlRule } from "./broken-html";
 import { colorSprawlRule } from "./color-sprawl";
 import { commonMisspellingsRule } from "./common-misspellings";
 import { conversionPathRule } from "./conversion-path";
+import { crossPageContradictionsRule } from "./cross-page-contradictions";
 import { dateAgreementRule } from "./date-agreement";
 import { devLeakageRule } from "./dev-leakage";
 import { duplicateContentRule } from "./duplicate-content";
@@ -38,7 +39,6 @@ import { typographyRule } from "./typography";
 import { unrenderedMarkupRule } from "./unrendered-markup";
 import { voiceConsistencyRule } from "./voice-consistency";
 import { wordCountRule } from "./word-count";
-import { crossPageContradictionsRule } from "./cross-page-contradictions";
 
 export const rules: Rule[] = [
   articleLinksRule,

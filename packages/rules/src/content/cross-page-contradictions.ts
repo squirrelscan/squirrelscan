@@ -10,12 +10,16 @@
 // context (currency, billing period, region), a different normalised value, stated on different
 // pages. Everything that could be a legitimate difference is left out.
 
-import type { PageClaim, PageClaimsResponse, PageClaimType } from "@squirrelscan/core-contracts";
-
+import type {
+  PageClaim,
+  PageClaimsResponse,
+  PageClaimType,
+} from "@squirrelscan/core-contracts";
 import type { CheckItem } from "@squirrelscan/core-contracts";
 
-import { humanizeCloudSkip, readCloudResult } from "../cloud";
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
+import { humanizeCloudSkip, readCloudResult } from "../cloud";
 
 /** Claims below this extraction confidence never vote. */
 export const CLAIM_MIN_CONFIDENCE = 0.8;
@@ -24,7 +28,8 @@ export const CLAIM_MIN_CONFIDENCE = 0.8;
 const MAX_ITEMS = 25;
 const MAX_QUOTE = 240;
 
-const clip = (s: string): string => (s.length > MAX_QUOTE ? `${s.slice(0, MAX_QUOTE - 1)}…` : s);
+const clip = (s: string): string =>
+  s.length > MAX_QUOTE ? `${s.slice(0, MAX_QUOTE - 1)}…` : s;
 
 export interface Contradiction {
   type: PageClaimType;
@@ -34,7 +39,8 @@ export interface Contradiction {
   b: PageClaim;
 }
 
-const collapse = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, " ");
+const collapse = (s: string): string =>
+  s.trim().toLowerCase().replace(/\s+/g, " ");
 
 /**
  * Phone numbers compare by their last 9 digits, so a country code, a trunk `0` or a `00`
@@ -72,7 +78,10 @@ function normaliseNumber(value: string): string | null {
 }
 
 /** The comparison value, or null when the claim cannot be compared safely (then it never votes). */
-export function normaliseClaimValue(type: PageClaimType, value: string): string | null {
+export function normaliseClaimValue(
+  type: PageClaimType,
+  value: string
+): string | null {
   switch (type) {
     case "phone":
       return normalisePhone(value);
@@ -104,7 +113,9 @@ interface Voter {
  * `plan` and `shipping`/`returns`/`guarantee` values are free text and compare after collapsing
  * case and whitespace.
  */
-export function findContradictions(claims: readonly PageClaim[]): Contradiction[] {
+export function findContradictions(
+  claims: readonly PageClaim[]
+): Contradiction[] {
   const groups = new Map<string, Voter[]>();
   for (const claim of claims) {
     if (claim.confidence < CLAIM_MIN_CONFIDENCE) continue;
@@ -134,7 +145,8 @@ export function findContradictions(claims: readonly PageClaim[]): Contradiction[
 
     // Deterministic pair: the two values sorted by (url, value), first claim of each.
     const pair = [...byValue.values()].sort(
-      (x, y) => x.claim.url.localeCompare(y.claim.url) || x.norm.localeCompare(y.norm),
+      (x, y) =>
+        x.claim.url.localeCompare(y.claim.url) || x.norm.localeCompare(y.norm)
     );
     const [a, b] = pair as [Voter, Voter];
     out.push({
@@ -150,7 +162,7 @@ export function findContradictions(claims: readonly PageClaim[]): Contradiction[
     (x, y) =>
       x.type.localeCompare(y.type) ||
       x.subject.localeCompare(y.subject) ||
-      x.context.localeCompare(y.context),
+      x.context.localeCompare(y.context)
   );
 }
 
@@ -173,14 +185,23 @@ export const crossPageContradictionsRule: Rule = {
     weight: 4,
     // Opt-in LLM rule pack (+2 credits per page evaluated), off by default, cloud only.
     optIn: true,
-    cloud: { service: "page-claims", unit: "site", creditFeature: "llm_rules_page" },
+    cloud: {
+      service: "page-claims",
+      unit: "site",
+      creditFeature: "llm_rules_page",
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
-    const envelope = readCloudResult<PageClaimsResponse>(ctx.cloudResults, "page-claims");
+    const envelope = readCloudResult<PageClaimsResponse>(
+      ctx.cloudResults,
+      "page-claims"
+    );
     if (!envelope || envelope.status === "skipped" || !envelope.data) {
       const reason =
-        envelope?.status === "skipped" ? (envelope.skipReason ?? "not-prefetched") : "not-prefetched";
+        envelope?.status === "skipped"
+          ? (envelope.skipReason ?? "not-prefetched")
+          : "not-prefetched";
       return {
         checks: [
           {
