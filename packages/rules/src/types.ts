@@ -51,6 +51,7 @@ import type { EgressPolicy } from "@squirrelscan/utils/public-egress";
 import type { TlsProbeFn } from "@squirrelscan/utils/tls-certificate";
 import type { Document } from "linkedom";
 
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import { z } from "zod";
 
 import type { RuleCategory } from "./categories";
@@ -407,7 +408,7 @@ export function mayFanOutAcrossTemplate(meta: RuleMeta): boolean {
 
 // Generate docs URL for a rule
 export function getDocsUrl(ruleId: string): string {
-  return `https://docs.squirrelscan.com/rules/${ruleId}`;
+  return `https://docs.squirrelscan.com/rules/${ruleDocsPath(ruleId)}`;
 }
 
 // Page data provided to rules

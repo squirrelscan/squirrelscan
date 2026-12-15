@@ -505,7 +505,7 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
     const links = Array.from(
       { length: 60 },
       (_, i) =>
-        `<a href="/c/${i}">${cats[i % cats.length]} ${["neu", "sale", "alle", "top"][i % 4]}</a>`
+        `<a href="/c/${i}">${cats[i % cats.length]} ${["neu", "sale", "alle", "top"][i % 4]} ${i}</a>`
     ).join(" ");
     const html = page(
       "de",
@@ -542,12 +542,12 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
       .map((w, i) => `<a href="/c/${i}">bademode ${w}</a>`)
       .join(" ");
     const copy = `<div class="copy"><p>Kontakt ${filler(60)}</p></div>`;
-    // No signal at all (no nav, header, role or aria state): the accepted cost. The words count toward density,
-    // because a keyword spammer writes the same plain links (docs: "Link menus built without landmarks").
+    // No signal at all (no nav, header, role or aria state): a block that is mostly links is navigation, so its
+    // words are not measured, shared category word or not (#2444). The copy beside it is.
     expect(
       await flagged(page("de", `<body><div>${links}</div>${copy}</body>`))
-    ).toContain("bademode");
-    // Class and id names are not signals either.
+    ).toEqual([]);
+    // Class and id names, and a menu signal, change nothing.
     expect(
       await flagged(
         page(
@@ -555,8 +555,12 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
           `<body><div class="mega-menu" id="menu">${links}</div>${copy}</body>`
         )
       )
-    ).toContain("bademode");
-    // The same links with a real menu signal and a varied set of category words are left out, as the docs say.
+    ).toEqual([]);
+    expect(
+      await flagged(
+        page("de", `<body><div role="menubar">${links}</div>${copy}</body>`)
+      )
+    ).toEqual([]);
     const varied = Array.from(
       { length: 20 },
       (_, i) =>
@@ -567,35 +571,13 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
         page("de", `<body><div role="menubar">${varied}</div>${copy}</body>`)
       )
     ).toEqual([]);
-    // The reporter's real mega-menu shape: varied labels in plain divs, no signal. Still counted (the signal gate
-    // is what separates it from the menubar case above, not the labels).
-    // One category word (repeated in its label) on a quarter of the links stays under the keyword-cloud share, so only the signal decides.
-    const quarter = Array.from(
-      { length: 20 },
-      (_, i) =>
-        `<a href="/c/${i}">${["bademode bademode bademode bademode", "curvy", "wäsche", "kleider"][i % 4]} ${sub[i]}</a>`
-    ).join(" ");
     expect(
-      await flagged(
-        page("de", `<body><div role="menubar">${quarter}</div>${copy}</body>`)
-      )
+      await flagged(page("de", `<body><div>${varied}</div>${copy}</body>`))
     ).toEqual([]);
+    // Stuffing in the copy beside the same menu is still flagged.
+    const stuffed = `<div class="copy"><p>Kontakt ${"bademode ".repeat(20)}${filler(90)}</p></div>`;
     expect(
-      await flagged(page("de", `<body><div>${quarter}</div>${copy}</body>`))
-    ).toContain("bademode");
-    expect(
-      await flagged(
-        page(
-          "de",
-          `<body><div class="mega-menu" id="menu">${quarter}</div>${copy}</body>`
-        )
-      )
-    ).toContain("bademode");
-    // A shared word is a keyword cloud even with the signal, so the issue's literal shape is counted by design.
-    expect(
-      await flagged(
-        page("de", `<body><div role="menubar">${links}</div>${copy}</body>`)
-      )
+      await flagged(page("de", `<body><div>${links}</div>${stuffed}</body>`))
     ).toContain("bademode");
   });
 
@@ -717,49 +699,41 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
     expect(out).not.toContain("zahlen");
   });
 
-  test("true positive: 24 keyword links in one bare div (no list, no menu name) still count and flag", async () => {
+  test("24 keyword links in one bare div are a link list (#2444): not measured, but copy beside them is", async () => {
     const cities = ["london", "leeds", "bristol", "york", "bath", "derby"];
     const links = Array.from(
       { length: 24 },
-      (_, i) => `<a href="/p/${i}">emergency plumber ${cities[i % 6]}</a>`
+      (_, i) => `<a href="/p/${i}">emergency plumber ${cities[i % 6]} ${i}</a>`
     ).join(" ");
-    const html = page(
-      "en",
-      `<body><div>${links}</div><p>${filler(90)}</p></body>`
-    );
-    expect(await flagged(html)).toContain("plumber");
-    // Class and id names and a plain list are not menu signals: a keyword spammer writes them too.
     const lis = Array.from(
       { length: 24 },
       (_, i) =>
-        `<li><a href="/p/${i}">emergency plumber ${cities[i % 6]}</a></li>`
+        `<li><a href="/p/${i}">emergency plumber ${cities[i % 6]} ${i}</a></li>`
     ).join("");
     for (const wrapper of [
+      `<div>${links}</div>`,
       `<div class="nav"><div>${links}</div></div>`,
       `<div id="footer-menu">${links}</div>`,
       `<ul>${lis}</ul>`,
       `<div class="site-menu"><ul>${lis}</ul></div>`,
+      `<div role="menubar">${links}</div>`,
     ]) {
+      const html = (copy: string) =>
+        page("en", `<body>${wrapper}<p>${copy}</p></body>`);
       expect(
-        await flagged(
-          page("en", `<body>${wrapper}<p>${filler(90)}</p></body>`)
-        ),
+        await flagged(html(filler(120))),
+        wrapper.slice(0, 30)
+      ).not.toContain("plumber");
+      // The same words in the copy itself still flag.
+      expect(
+        await flagged(html(`${"emergency plumber ".repeat(12)}${filler(100)}`)),
         wrapper.slice(0, 30)
       ).toContain("plumber");
     }
-    // Even a real menu signal does not excuse a keyword cloud: one phrase in most of the labels
-    expect(
-      await flagged(
-        page(
-          "en",
-          `<body><div role="menubar">${links}</div><p>${filler(90)}</p></body>`
-        )
-      )
-    ).toContain("plumber");
   });
 
-  test("a keyword cloud is not excused by a menu signal, at 40% or 58% of the labels sharing a word", async () => {
-    for (const shared of [10, 14]) {
+  test("a link list is left out whatever share of its labels repeats a word (#2444)", async () => {
+    for (const shared of [10, 14, 24]) {
       const labels = Array.from({ length: 24 }, (_, i) =>
         i < shared
           ? `emergency plumber area${i}`
@@ -771,28 +745,41 @@ describe("content/keyword-stuffing: German function words, menu chrome, card mic
       for (const wrapper of [
         `<div role="menubar">${links}</div>`,
         `<div aria-expanded="true">${links}</div>`,
+        `<div>${links}</div>`,
       ]) {
         expect(
           await flagged(
-            page("en", `<body>${wrapper}<p>${filler(90)}</p></body>`)
+            page("en", `<body>${wrapper}<p>${filler(120)}</p></body>`)
           ),
           `${shared} ${wrapper.slice(0, 22)}`
-        ).toContain("plumber");
+        ).not.toContain("plumber");
       }
     }
-    // a menu of varied categories (each word in a few labels) with a real signal is still left out
-    const cats = Array.from(
+  });
+
+  test("fewer than four different labels, or fewer than six links, is not a link list and still counts", async () => {
+    const two = Array.from(
       { length: 24 },
-      (_, i) => `<a href="/c/${i}">category${i} range${i % 8} line${i}</a>`
+      (_, i) =>
+        `<a href="/p/${i}">${i % 2 ? "emergency plumber" : "plumber london"}</a>`
+    ).join(" ");
+    expect(
+      await flagged(
+        page("en", `<body><div>${two}</div><p>${filler(90)}</p></body>`)
+      )
+    ).toContain("plumber");
+    const few = Array.from(
+      { length: 5 },
+      (_, i) => `<a href="/p/${i}">emergency plumber area${i}</a>`
     ).join(" ");
     expect(
       await flagged(
         page(
           "en",
-          `<body><div role="menubar">${cats}</div><p>${filler(90)}</p></body>`
+          `<body><div>${few}${few}</div><p>${filler(0)}${"plumber ".repeat(10)}${filler(90)}</p></body>`
         )
       )
-    ).not.toContain("category1");
+    ).toContain("plumber");
   });
 
   test("true positive: a repeated phrase is never a card, however its wrapper looks", async () => {

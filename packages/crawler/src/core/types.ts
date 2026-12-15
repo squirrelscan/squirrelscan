@@ -128,6 +128,11 @@ export interface CrawlerConfig {
    */
   configuredPagePaths?: readonly string[];
   /**
+   * Concrete paths of the built-in About and Privacy Policy slugs (#2445). Never requested: the ones the crawl
+   * scope excludes are recorded as not requested, so the rules report them as not checked, not missing.
+   */
+  eeatCandidatePaths?: readonly string[];
+  /**
    * Per-host limits for the discovery probes when they differ from the page
    * fetches' (#409). A cloud-rendered crawl clamps per-host concurrency to the
    * plan's render concurrency (2 on free) with no delay, but the probes are

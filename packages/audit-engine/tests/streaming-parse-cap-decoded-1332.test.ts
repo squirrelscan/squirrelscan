@@ -157,6 +157,8 @@ describe("the streaming parse cap judges the decoded page (#1332)", () => {
     ).toBe(1);
   });
 
+  // Three full tooLarge() runs (each two streaming passes with every rule enabled) take ~5 s under load, which hits
+  // bun's 5 s default, so this test carries its own timeout.
   test("the boundary and a multi-byte body: exactly the cap is not too large, one byte more is, and bytes are counted not characters", async () => {
     const shell =
       "<!doctype html><html><head><title>t</title></head><body><p></p></body></html>";
@@ -179,5 +181,5 @@ describe("the streaming parse cap judges the decoded page (#1332)", () => {
       added: 1,
       listed: true,
     });
-  });
+  }, 30_000);
 });

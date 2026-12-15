@@ -138,7 +138,7 @@ describe("component-aware actionable groups (#2307)", () => {
     // carries no hashes, signatures or internal keys.
     const llm = renderLlm(r);
     expect(llm).toContain(
-      '<fix-once pages="2">Fix once in the site footer: link text &quot;Read more&quot; is generic, 2 pages: /a, /b [a:1]</fix-once>'
+      '<fix-once pages="2">Fix once in the site footer: link text &quot;Read more&quot; is generic, 2 pages: /a, /b (template) [a:1]</fix-once>'
     );
     expect(llm).not.toContain("Pages (2)");
     expect(llm).not.toContain("s128:");
@@ -217,6 +217,25 @@ describe("component-aware actionable groups (#2307)", () => {
     expect(issue.componentFixGroups).toBeUndefined();
     expect(renderText(r)).toContain(
       "Component fix evidence unavailable for 1001 occurrence(s): they exceeded the stored finding payload limit."
+    );
+  });
+
+  test("the text report names a site resource evidence omission too", () => {
+    const r = report([
+      {
+        name: "generic-link-text",
+        status: "warn",
+        message: "Generic link text found",
+        pageUrl: "https://example.test/a",
+        siteResourceEvidence: {
+          state: "omitted",
+          reason: "payload-limit",
+          occurrenceCount: 77,
+        },
+      },
+    ]);
+    expect(renderText(r)).toContain(
+      "Resource evidence unavailable for 77 occurrence(s): they exceeded the stored finding payload limit."
     );
   });
 

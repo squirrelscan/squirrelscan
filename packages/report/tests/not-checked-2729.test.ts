@@ -351,11 +351,10 @@ describe("every format shows it, never as an issue", () => {
     expect(out).toContain("link\\(s\\)");
   });
 
-  test("html", () => {
-    // The page keeps its own dismissible notice lines at the top, with the lead-in.
+  test("html: no in-page notice, and never as an issue", () => {
     const out = renderHtml(quickReport());
-    expect(count(out, EXTERNAL_LINE)).toBe(1);
-    expect(count(out, INTERNAL_LINE)).toBe(1);
+    expect(count(out, EXTERNAL_LINE)).toBe(0);
+    expect(count(out, INTERNAL_LINE)).toBe(0);
   });
 
   test("llm: one not-checked element naming each rule, and no issues", () => {

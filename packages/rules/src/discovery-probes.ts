@@ -6,6 +6,7 @@
 import type { DiscoveryProbe } from "@squirrelscan/core-contracts";
 
 import { DISCOVERY_PROBES } from "@squirrelscan/core-contracts/storage";
+import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
 
 import { filterRules } from "./filter";
 import { loadAllRules, type RuleNamespace } from "./loader";
@@ -77,6 +78,25 @@ export function configuredPagePaths(
       if (/[\s?#\\]/.test(path)) continue;
       out.add(path);
     }
+  }
+  return [...out];
+}
+
+/**
+ * The concrete path of each built-in About and Privacy Policy slug (`/about`, `/privacy-policy`), for the crawl to
+ * report the ones its scope excludes as not requested (#2445). Read off the slug patterns, which all have the
+ * shape `/<slug>` plus an optional trailing slash or `.html`. Nothing is requested at these paths.
+ */
+export function eeatCandidatePaths(): string[] {
+  const out = new Set<string>();
+  for (const pattern of [
+    ...EEAT_PAGE_PATTERNS.about,
+    ...EEAT_PAGE_PATTERNS.privacy,
+  ]) {
+    const match = /^\\\/([a-z0-9_-]+)\(\?:\\\/\|\\\.html\?\)\?\$$/.exec(
+      pattern.source
+    );
+    if (match) out.add(`/${match[1]}`);
   }
   return [...out];
 }

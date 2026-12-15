@@ -946,10 +946,23 @@ function pageTags(html: string): CollectedTag[] {
   return lastMarkup?.tags ?? [];
 }
 
+let lowerCache: { html: string; lower: string } | undefined;
+/** The page in lower case, kept for the next detector of the same page: one copy for every gated signature. */
+function lowerPage(html: string): string {
+  if (lowerCache?.html !== html)
+    lowerCache = { html, lower: html.toLowerCase() };
+  return lowerCache.lower;
+}
+
 function matchesTagAttr(
   detector: Extract<Detector, { type: "tag-attr" }>,
   html: string
 ): boolean {
+  if (
+    detector.requires &&
+    !lowerPage(html).includes(detector.requires.toLowerCase())
+  )
+    return false;
   for (const entry of pageTags(html)) {
     if (!detector.tags.includes(entry.tag)) continue;
     for (const attr of detector.attrs) {

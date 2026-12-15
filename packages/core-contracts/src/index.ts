@@ -5,6 +5,7 @@ export * from "./waf-block";
 // `[[ignore]]` waivers (#1262): what a waiver leaves in a check and a report.
 export * from "./ignore";
 export * from "./rule-outcome";
+export * from "./rule-categories";
 // Start URL redirects (#1281): chain, outcome and exit-code contract.
 export * from "./seed-redirect";
 export * from "./seed-verification";
@@ -89,6 +90,7 @@ import type { ReportCapTier } from "./limits";
 import type { PageMap } from "./page-map";
 import type { RefusedFetch } from "./refused-fetch";
 import type { CompactResolutionSignal, ResolutionSignal } from "./resolution";
+import type { DisplayCategory } from "./rule-categories";
 import type { SeedRedirectHop, SeedRedirectRecord } from "./seed-redirect";
 import type { SeedVerification } from "./seed-verification";
 import type { SiteMetadata } from "./site-metadata";
@@ -104,7 +106,11 @@ import type {
   WellKnownProbe,
 } from "./storage";
 import type { UndecodableFetch } from "./storage";
-import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
+import type {
+  SeedTwinFallback,
+  WafBlockedSummary,
+  WafSuspectSummary,
+} from "./waf-block";
 
 import { SKIP_REASON_CLASSES } from "./rule-outcome";
 
@@ -454,6 +460,19 @@ export const EXTERNAL_LINK_INVALID_SUFFIX_ERROR =
  */
 export const LINK_TARGETS_NOT_FETCHED_SKIP_REASON = "link-targets-not-fetched";
 
+/**
+ * `skipReason` of an E-E-A-T presence rule (`eeat/about-page`, `eeat/privacy-policy`) whose candidate path was
+ * not requested because `[crawler] exclude` (or `include`) refuses it (#2445). The page may exist, so the
+ * rule does not say it is missing.
+ */
+export const EXCLUDED_BY_CONFIG_SKIP_REASON = "excluded-by-config";
+
+/**
+ * `skipReason` of an E-E-A-T presence rule whose configured path was not requested because the crawl was
+ * stopped (a `--max-duration` or a manual stop) before the post-crawl request (#2445).
+ */
+export const CRAWL_STOPPED_SKIP_REASON = "crawl-stopped";
+
 /** `skipReason` of a rule that needs response headers the page record does not carry (repo#4641). */
 export const HEADERS_NOT_RECORDED_SKIP_REASON = "headers-not-recorded";
 
@@ -555,6 +574,14 @@ export const TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON =
   "tls-certificate-not-checked";
 
 /**
+ * `skipReason` of a `domain-trust/*` rule when its DNS or DNS-over-HTTPS lookup gave no answer: the
+ * resolver timed out or failed, the audit may not contact other hosts (`--offline`, external link
+ * checking off), or `squirrel analyze` made no live request. An evaluation gap, not a pass and never a
+ * finding: a record that could not be looked up says nothing about whether it exists.
+ */
+export const DNS_NOT_CHECKED_SKIP_REASON = "dns-not-checked";
+
+/**
  * `skipReason` of a rule whose discovery probe gave no verdict (#1794), so a consumer that resolves findings by
  * absence keeps them open: the file may exist. One per cause, from `ax/discovery-probe-state`:
  * - `discovery-probe-not-approved`: the path is not in `[crawler] discovery_probe_paths`, so it was never requested.
@@ -622,6 +649,11 @@ export interface RuleMetaLite {
   scope: RuleScope;
   severity: RuleSeverity;
   weight: number;
+  /**
+   * Whether a finding is about one page or something shared across pages (repo#1885). Absent on
+   * reports that predate it, and on rules that do not declare it: an absent value collapses like "resource" (grouping.ts), so only an explicit "page" is guarded.
+   */
+  findingScope?: "page" | "resource";
 }
 
 export interface ReportRuleResult {
@@ -696,6 +728,7 @@ export type RuleCategory =
   | "blocking"
   | "gaps"
   | "reliability"
+  | "domain-trust"
   | "other";
 
 /**
@@ -707,7 +740,11 @@ export type RuleCategory =
 export type RuleGroup = "seo" | "performance" | "security" | "ai";
 
 export interface CategoryScore {
-  category: RuleCategory;
+  /**
+   * A display category (rule categories v2: `DisplayCategory`) on a score with `taxonomy: 2`; a
+   * legacy category code on a score stored before v2.
+   */
+  category: RuleCategory | DisplayCategory;
   name: string;
   score: number;
   passed: number;
@@ -732,7 +769,26 @@ export interface GroupScore {
   total: number;
 }
 
+/**
+ * A display category that does not apply to this site (Commerce on a blog): unscored and excluded
+ * from the overall score, but its findings stay visible. Counts are over its rules' checks.
+ */
+export interface NotApplicableCategory {
+  category: DisplayCategory;
+  name: string;
+  reason: string;
+  passed: number;
+  warnings: number;
+  failed: number;
+  total: number;
+}
+
 export interface HealthScore {
+  /**
+   * 2: `categories` are display categories (rule categories v2). Absent on a score stored before v2,
+   * whose `categories` are legacy category codes: renderers re-score such a report by rule id.
+   */
+  taxonomy?: 2;
   /** null when no real audit happened (0 pages / down / blocked) — N/A, not 0 (#586). */
   overall: number | null;
   categories: CategoryScore[];
@@ -742,6 +798,8 @@ export interface HealthScore {
    * `calculateHealthScore` always populates it.
    */
   groups?: GroupScore[];
+  /** Display categories that do not apply to this site (unscored, not in the overall score). */
+  notApplicable?: NotApplicableCategory[];
   errorCount: number;
   warningCount: number;
   passedCount: number;
@@ -1077,6 +1135,8 @@ export interface AuditReport {
    * evaluation and never scored. Absent when no page was blocked.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Absent otherwise. */
+  seedTwin?: SeedTwinFallback;
   /**
    * Pages that look like a provider's refusal but carry none of its block markers
    * (#1258). They were audited like any other page, so the findings on them may
@@ -1642,6 +1702,19 @@ export interface ScanScopeTargeted {
   unaudited: TargetedRunUnaudited[];
 }
 
+/**
+ * Why a cloud audit's page limit was lowered because credits could not cover every requested page (#2476).
+ * Set by the cloud from the run's recorded clamp; local audits never set it, and its absence is the normal case.
+ */
+export interface ScanScopeCreditClamp {
+  /** The page cap before the credit clamp. */
+  requestedMaxPages: number;
+  /** The page cap the run used. */
+  effectiveMaxPages: number;
+  /** What bound it: the account's credit `balance`, or the website's per-audit credit `cap`. */
+  limitedBy: "balance" | "cap";
+}
+
 /** Where an audit executed + how much of the site it crawled (#1180). */
 export interface ScanScope {
   /** "cli" = local machine, "ci" = CI runner, "cloud" = squirrelscan cloud container. */
@@ -1657,6 +1730,8 @@ export interface ScanScope {
    * would have to know.
    */
   requestedMaxPages?: number;
+  /** The credit clamp behind `requestedMaxPages`, when credits were the cause (#2476). Cloud only. */
+  creditClamp?: ScanScopeCreditClamp;
   /** Pages freshly crawled this run (the report.pages basis, before publish drops pages[]). */
   pagesCrawled: number;
   /**
@@ -1826,6 +1901,32 @@ export interface EditorSummary {
    * that predate it; renderers fall back to `bigTicket`.
    */
   priorities?: EditorSummaryPriority[];
+  /**
+   * The fix text per scored category, keyed by category id (`a11y`, `ax`, ...). The renderer lays out one row per
+   * category from the report's own scores and puts this text beside each; a category with no entry gets a line the
+   * renderer writes from its flagged rules. The model never writes scores. Absent on older summaries.
+   */
+  categories?: EditorSummaryCategory[];
+  /** Up to 3 top wins, worded by the model from the digest (categories scoring 85+, what the site already has). */
+  wins?: EditorSummaryWin[];
+}
+
+/** One top win in the editor's summary. */
+export interface EditorSummaryWin {
+  /** Short: what is going well. */
+  title: string;
+  /** One short sentence: why it matters. */
+  why: string;
+}
+
+/** The fix text for one category in the editor's summary. */
+export interface EditorSummaryCategory {
+  /** Category id, as `CategoryScore.category` has it. */
+  id: string;
+  /** One or two sentences: the top fixes, named after the flagged rules. No scores. */
+  text: string;
+  /** Rule ids of the category the text covers. */
+  ruleIds: string[];
 }
 
 /** One ranked next step in the editor's summary. */
@@ -3196,6 +3297,12 @@ export interface ParsedPage {
    * must treat absent as "not extracted", which exempts nothing.
    */
   hreflangAlternates?: HreflangAlternate[];
+  /**
+   * The `lang` attribute of `<html>`, trimmed and clamped. Absent when the page declares none, and
+   * on parsed records stored before the field existed. `schema/entity-conflicts` compares an
+   * entity only between pages of one language (#2460).
+   */
+  htmlLang?: string;
   /**
    * The page classifier's answer for this page: page type and why it degraded, when it ran. Absent
    * when it did not (`--no-classifier`, `classifier.enabled = false`, or a parse stored before it

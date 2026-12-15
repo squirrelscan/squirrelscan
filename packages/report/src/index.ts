@@ -28,6 +28,7 @@ export {
   getGroupName,
   getGroupTitle,
   isValidCategory,
+  ruleCategoryCode,
   isValidGroup,
   getSubcategoryName,
   getSubcategoryPriority,
@@ -47,10 +48,13 @@ export type { SkippedCheck } from "./skipped";
 export { checkOccurrences } from "./occurrences";
 export {
   pageShare,
+  pageShareSuffix,
+  pageShareTag,
+  unitPageShare,
   PAGE_SHARE_SITE_WIDE,
   PAGE_SHARE_TEMPLATE,
 } from "./page-share";
-export type { PageShare, PageShareLabel } from "./page-share";
+export type { PageShare, PageShareLabel, UnitPageShare } from "./page-share";
 
 // Cross-site prevalence (#2491)
 export {
@@ -167,6 +171,7 @@ export {
 // Scoring
 export {
   getScoreGrade,
+  getScoreInkColor,
   getScoreColor,
   getGroupColor,
   GROUP_COLORS,
@@ -210,6 +215,9 @@ export type { RuleCatalogLookup, RuleCatalogText } from "./rule-catalog";
 export {
   renderHtml,
   reportInlineScripts,
+  techBrand,
+  techDisplayName,
+  stripQualifier,
   type HtmlRenderOptions,
 } from "./output/html";
 export { renderMarkdown } from "./output/markdown";
@@ -319,6 +327,10 @@ export {
   WITHHELD_SEED_REDIRECT_TARGET,
   type SeedRedirect,
   fullScanHint,
+  creditClampLine,
+  creditClampLineAfter,
+  creditClampOf,
+  creditClampSentence,
   checkCarriedLabel,
   checkUnrenderedLabel,
   ruleCarriedRollupLine,
@@ -355,12 +367,37 @@ export {
   type RedirectedOutcomeFormat,
 } from "./start-redirect";
 
+export { deriveWins, type Win } from "./wins";
+export {
+  orderBySeverity,
+  worstSeverity,
+  type IssueSeverity,
+} from "./issue-order";
+export {
+  buildTopSection,
+  coverageFootnote,
+  COVERAGE_SENTENCE,
+  EFFORT_LABEL,
+  linkRuleSegments,
+  type CategoryRowData,
+  type NotApplicableRowData,
+  type TopListItem,
+  type TopSection,
+  type TopSectionInput,
+  type TopSectionIssue,
+  type TopSectionReport,
+  categoriesOfRules,
+} from "./top-section";
+
 // Editor's summary helpers (report-only / non-scoring; shared across formats + CLI console)
 export {
   EDITOR_SUMMARY_NOTE,
   buildEditorSummaryRequest,
   editorSummaryView,
   priorityEffortLabel,
+  summarySections,
+  type SummaryCategoryRow,
+  type SummarySections,
   toEditorSummary,
   type BuildEditorSummaryRequestOptions,
   type EditorSummaryView,

@@ -1,6 +1,6 @@
 ---
 title: "ARIA roles that require particular child roles"
-description: "role=list with no listitem, or role=tablist with no tab, is an incomplete widget. squirrel checks thirteen container roles for their children."
+description: "A role=list with no listitem, or role=tablist with no tab, is an incomplete widget. squirrel checks thirteen container roles for their children."
 ---
 
 ## What a required child role is
@@ -91,6 +91,19 @@ The WCAG success criteria this rule's findings map to. These automated checks co
 
 {/* rule-wcag:end */}
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `aria-required-children` | Problem |  |
+| `aria-required-children` | Clean | `aria-required-children` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [a11y/aria-required-parent](/rules/a11y/aria-required-parent): the same relationship checked from the child upwards.
@@ -98,7 +111,7 @@ The WCAG success criteria this rule's findings map to. These automated checks co
 - [a11y/list-structure](/rules/a11y/list-structure): native `<ul>` and `<ol>` with the wrong children.
 - [a11y/aria-roles](/rules/a11y/aria-roles): whether the role you typed exists at all.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 

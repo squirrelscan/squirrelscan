@@ -66,6 +66,7 @@ import {
 import {
   applySiteFindingBudget,
   buildCollectedPageSignal,
+  buildSitePageView,
   createSiteFindingBudget,
   createRunner,
   isRuleEnabled,
@@ -965,22 +966,18 @@ export function fetchAssetsFromOccurrences(
 
     const maxResources = overrides?.resourceCheckMaxItems;
 
-    // #1252: cloud passes resourceCheckBudgetMs → a shared tarpit-aware budget
-    // bounds CSS + images + scripts + PDFs + sitemap fetches together. Once the
-    // budget is spent or a host escalates its latency (activera.com.au), the
-    // REMAINING fetches skip fast instead of re-hitting a tarpit for minutes.
-    // Unset (the CLI) → undefined → fetch as today. One budget for both
-    // fetchers so a slow origin is detected across resource types, not
-    // per-category.
+    // #1252: one shared tarpit-aware budget covers CSS + images + scripts +
+    // PDFs + sitemap fetches, so a host that escalates its latency
+    // (activera.com.au) has its REMAINING fetches skipped fast instead of
+    // being re-hit for minutes. #2340: it is always built, so a plain CLI
+    // audit is protected too; `resourceCheckBudgetMs` (cloud, or the CLI's
+    // --max-duration) only adds the wall-clock bound on top.
     const budgetMs = overrides?.resourceCheckBudgetMs;
-    const fetchBudget: FetchBudget | undefined =
-      budgetMs && budgetMs > 0
-        ? createFetchBudget({
-            totalBudgetMs: budgetMs,
-            tarpitLatencyMs: CLOUD_RESOURCE_CHECK.tarpitLatencyMs,
-            tarpitStrikes: CLOUD_RESOURCE_CHECK.tarpitStrikes,
-          })
-        : undefined;
+    const fetchBudget: FetchBudget = createFetchBudget({
+      ...(budgetMs && budgetMs > 0 ? { totalBudgetMs: budgetMs } : {}),
+      tarpitLatencyMs: CLOUD_RESOURCE_CHECK.tarpitLatencyMs,
+      tarpitStrikes: CLOUD_RESOURCE_CHECK.tarpitStrikes,
+    });
 
     // repo#2764: the site's own assets may not reach a link-local or cloud
     // metadata address. An open redirect on the site
@@ -2082,6 +2079,13 @@ export function runRulesOnStorage(
         // 3xx is stored only when its redirect never resolved: no answer.
         if (answeredOutsidePages(page)) {
           fetchedTargets.push({ url: page.normalizedUrl, status: page.status });
+        } else if (isRateLimitStatus(page.status)) {
+          // A bodiless 429 never parses, but its status is still unverified (#2419).
+          fetchedTargets.push({
+            url: page.normalizedUrl,
+            status: page.status,
+            rateLimited: true,
+          });
         }
         continue;
       }
@@ -2385,6 +2389,12 @@ export function runRulesOnStorage(
       webAppManifests,
       webAppManifestsDropped,
     } = assets;
+    yield* appendRateLimitedTargets(
+      storage,
+      crawlId,
+      fetchedTargets,
+      sitemapUrlStatuses
+    );
 
     // Differential cloaking probe (#118) — opt-in, bounded. Re-fetches suspicious
     // paths (orphan / recently-modified) with a googlebot UA + query variation and
@@ -2815,6 +2825,7 @@ export function runRulesOnStorage(
       resourceSizes,
       sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(scope?.siteMetadata ? { siteMetadata: scope.siteMetadata } : {}),
     };
   });
 }
@@ -2878,6 +2889,51 @@ function answeredOutsidePages(
 ): boolean {
   if (page.status < 200 || page.status >= 400) return false;
   return page.status < 300 || page.redirectChain?.endsInError !== true;
+}
+
+/**
+ * Add the URLs the host rate limited to `fetchedTargets` (#2419). The crawler
+ * stores no page for a throttled fetch: it marks the frontier entry failed, so
+ * only the frontier knows. A sitemap URL the status probe was throttled on is
+ * just as unverified. Without these, the orphan checks blame a page whose
+ * linker was never read, and call a throttled sitemap URL an orphan.
+ *
+ * A failed read adds none: a coverage caveat must never fail the audit.
+ */
+function appendRateLimitedTargets(
+  storage: CrawlStorage,
+  crawlId: string,
+  fetchedTargets: NonNullable<SiteData["fetchedTargets"]>,
+  // Optional in practice: some callers hand over assets without the probe.
+  sitemapUrlStatuses: readonly SitemapUrlStatusData[] | undefined
+): Effect.Effect<void, never, never> {
+  return Effect.gen(function* () {
+    const keyOf = (url: string): string | null => {
+      try {
+        return normalizeUrl(url);
+      } catch {
+        return null;
+      }
+    };
+    const known = new Set<string>();
+    for (const target of fetchedTargets) {
+      const key = keyOf(target.url);
+      if (key) known.add(key);
+    }
+    const add = (url: string, status: number) => {
+      const key = keyOf(url);
+      if (!key || known.has(key)) return;
+      known.add(key);
+      fetchedTargets.push({ url: key, status, rateLimited: true });
+    };
+    const throttled = yield* Effect.suspend(() =>
+      storage.getRateLimitedFrontierUrls(crawlId, REPORT_LIMITS.maxPages)
+    ).pipe(Effect.catchAllCause(() => Effect.succeed([])));
+    for (const entry of throttled) add(entry.url, entry.status);
+    for (const check of sitemapUrlStatuses ?? []) {
+      if (check.rateLimited === true) add(check.url, check.status ?? 429);
+    }
+  });
 }
 
 interface StreamPageIdentity {
@@ -2972,6 +3028,12 @@ function createParsedUniverseAccumulator(): {
             fetchedTargets.push({
               url: page.normalizedUrl,
               status: page.status,
+            });
+          } else if (isRateLimitStatus(page.status)) {
+            fetchedTargets.push({
+              url: page.normalizedUrl,
+              status: page.status,
+              rateLimited: true,
             });
           }
           continue;
@@ -3437,6 +3499,12 @@ function buildStreamingSiteData(
       webAppManifests,
       webAppManifestsDropped,
     } = assets;
+    yield* appendRateLimitedTargets(
+      storage,
+      crawlId,
+      fetchedTargets,
+      sitemapUrlStatuses
+    );
 
     const cloakingSite = {
       baseUrl: crawl?.baseUrl ?? "",
@@ -4275,7 +4343,8 @@ export function runStreamingRules(
       // makes every older entry a miss, so each site's first audit after the upgrade runs fresh once.
       // v6: colorUsage joined the record (content/color-sprawl, repo#1377), same reason.
       // v5: fontUsage joined the record (content/font-consistency, repo#1376), same reason. v4: contentFingerprint joined the record too (content/duplicate-content, #1690), same reason.
-      id: "site-dom-signals-v6",
+      // v7: nextData joined the record (security/next-data-exposure, #2324), same reason.
+      id: "site-dom-signals-v7",
       collect(page, parsed, shared) {
         const signal = detachFromPage(
           // `shared.fingerprint` is the one the loop already built for
@@ -4368,6 +4437,9 @@ export function runStreamingRules(
           .filter((p) => !p.redirectSource)
           .map((p) => p.url),
         pageScanBatchSize: batchSize,
+        // The scalars the sitemap, hreflang and E-E-A-T site rules read (#2309), from the
+        // same pages `site.pages` holds, so the rules see one universe on both paths.
+        pageViews: () => parsedPages.map(buildSitePageView),
         // Only a run with links/anchor-mismatch or links/anchor-target-conflict enabled pays for
         // the anchor graph (#110, #1372).
         anchorGraph: [
@@ -4501,6 +4573,9 @@ export function runStreamingRules(
       resourceSizes: assets.resourceSizes,
       sitemapUrlStatuses: assets.sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(runnerScope?.siteMetadata
+        ? { siteMetadata: runnerScope.siteMetadata }
+        : {}),
       tallies,
       peakLiveDocsPageStream: streamed.peakLiveDocs,
       pagesNotEvaluated: streamed.pagesNotEvaluated,

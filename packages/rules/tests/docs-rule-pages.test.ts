@@ -2,13 +2,15 @@
 // hand-written (there is no generator), so a new rule can ship without a page and
 // a renamed or removed rule can leave its page behind. A rule page declares its id
 // in the metadata table: `| **Rule ID** | `crawl/robots-txt` |`. The page must
-// live at docs/rules/<rule id>.mdx, because the MCP server, the dashboard and the
-// blog link to docs.squirrelscan.com/rules/<rule id>.
+// live at docs/rules/<display category>/<slug>.mdx (`ruleDocsPath`), because the
+// MCP server, the dashboard and the blog link to docs.squirrelscan.com/rules/ there.
+// The old docs/rules/<rule id> address redirects (docs/scripts/redirects.ts).
 //
 // The rule set is loadKnownRules(), not loadAllRules(): disabled rules (the
 // opt-in gaps/* rules, for example) are still configurable and documented.
 // Category index pages and other pages without a Rule ID line are not rule pages.
 
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -64,7 +66,7 @@ describe("docs rule pages match the rule loader", () => {
       .filter((id) => !pagesById.has(id))
       .map(
         (id) =>
-          `${id}: no page under docs/rules declares **Rule ID** \`${id}\` (expected docs/rules/${id}.mdx)`
+          `${id}: no page under docs/rules declares **Rule ID** \`${id}\` (expected docs/rules/${ruleDocsPath(id)}.mdx)`
       );
     expect(missing).toEqual([]);
   });
@@ -79,12 +81,12 @@ describe("docs rule pages match the rule loader", () => {
     expect(orphans).toEqual([]);
   });
 
-  test("each rule page lives at docs/rules/<rule id>.mdx", () => {
+  test("each rule page lives in its display category folder", () => {
     const misplaced: string[] = rulePages
-      .filter((page) => page.file !== `rules/${page.ruleId}.mdx`)
+      .filter((page) => page.file !== `rules/${ruleDocsPath(page.ruleId)}.mdx`)
       .map(
         (page) =>
-          `docs/${page.file}: declares \`${page.ruleId}\`, expected docs/rules/${page.ruleId}.mdx`
+          `docs/${page.file}: declares \`${page.ruleId}\`, expected docs/rules/${ruleDocsPath(page.ruleId)}.mdx`
       );
     expect(misplaced).toEqual([]);
   });

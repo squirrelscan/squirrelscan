@@ -54,7 +54,7 @@ describe("groupIssuesByCategory", () => {
 
     const result = groupIssuesByCategory(ruleResults);
     expect(result.length).toBe(1);
-    expect(result[0].code).toBe("core");
+    expect(result[0].code).toBe("onpage");
     expect(result[0].failCount).toBe(2);
     expect(result[0].warnCount).toBe(0);
     expect(result[0].rules.length).toBe(1);
@@ -96,7 +96,7 @@ describe("groupIssuesByCategory", () => {
     };
 
     const result = groupIssuesByCategory(ruleResults);
-    expect(result[0].code).toBe("core");
+    expect(result[0].code).toBe("onpage");
     expect(result[1].code).toBe("security");
   });
 

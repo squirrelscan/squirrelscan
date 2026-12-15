@@ -1,6 +1,6 @@
 ---
 title: "The whole LocalBusiness block, on every single page"
-description: "Declaring the business in full on every page is the default of most page builders, and it is why so many local sites disagree with themselves about their own phone number."
+description: "Declaring the business in full on every page is the default of most page builders, and why many local sites disagree about their own phone number."
 ---
 
 ## Why repetition is the problem
@@ -53,7 +53,7 @@ If the repetition comes from a theme setting, most have a "output schema on all 
 | | |
 |---|---|
 | **Rule ID** | `schema/entity-local-business-per-page` |
-| **Category** | [Structured Data](/rules/schema) |
+| **Category** | [Structured data](/rules/schema) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 4/10 |
@@ -67,7 +67,7 @@ If the repetition comes from a theme setting, most have a "output schema on all 
 disable = ["schema/entity-local-business-per-page"]
 ```
 
-### Disable all Structured Data rules
+### Disable all Structured data rules
 
 ```toml squirrel.toml
 [rules]
@@ -83,11 +83,25 @@ enable = ["schema/entity-local-business-per-page"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `entity-local-business-per-page` | Problem |  |
+| `entity-local-business-per-page` | Clean | `entity-local-business-per-page` |
+| `entity-local-business-per-page` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [schema/entity-conflicts](/rules/schema/entity-conflicts): the drift this shape causes.
 - [schema/local-business](/rules/schema/local-business): the per-page check that the block itself is complete.
-- [local/nap-consistency](/rules/local/nap-consistency): the same question asked of the visible name, address and phone.
+- [local/nap-consistency](/rules/onpage/nap-consistency): the same question asked of the visible name, address and phone.
 - [schema/entity-type-drift](/rules/schema/entity-type-drift): the same `@id` declared with different types.
 
 Entity findings are site-wide and ship in every audit, next to the per-page structured data rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
@@ -113,6 +127,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com`, then `squirrel entities` 
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Structured Data section looks like on a real site.
+    What the Structured data section looks like on a real site.
   </Card>
 </CardGroup>

@@ -87,7 +87,7 @@ describe("generateMarkdownReport", () => {
     // #1536: issues nest under a SEVERITY heading (global order), with the
     // category as the sub-heading beneath it.
     expect(content).toContain("### Errors");
-    expect(content).toContain("#### Core SEO");
+    expect(content).toContain("#### On-page SEO");
     expect(content).toContain("##### Meta Title");
     expect(content).toContain("**[ERROR]**");
   });

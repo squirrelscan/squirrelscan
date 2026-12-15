@@ -34,6 +34,22 @@ export const AUDIT_FAILURE_REASON_CODES = [
 export type AuditFailureReasonCode =
   (typeof AUDIT_FAILURE_REASON_CODES)[number];
 
+/**
+ * A finer split inside `http_4xx` for the two 402 Payment Required shapes,
+ * which need opposite advice (#2474). The class code stays `http_4xx` so every
+ * consumer that only knows the codes keeps working; the category is recovered
+ * from the reason text, the way the code is on surfaces that only see a string.
+ * `pay_per_crawl`: the site charges crawlers (a `crawler-price` or
+ * `crawler-error` header, or an x402 body). `payment_required`: a bare 402,
+ * which in practice is a paused or unpaid hosting or store account.
+ */
+export const AUDIT_FAILURE_CATEGORIES = [
+  "pay_per_crawl",
+  "payment_required",
+] as const;
+
+export type AuditFailureCategory = (typeof AUDIT_FAILURE_CATEGORIES)[number];
+
 export function isAuditFailureReasonCode(
   value: unknown
 ): value is AuditFailureReasonCode {
@@ -90,6 +106,8 @@ export interface AuditFailureDetail {
   /** One short extra fact (certificate expired, NXDOMAIN, the redirect target).
    *  Origin-influenced text, so it is stripped and length-capped here. */
   detail?: string;
+  /** Which fine-grained shape a 402 took (#2474); absent for every other failure. */
+  category?: AuditFailureCategory;
   /** Which fetch failed; absent reads as `entry`. */
   source?: AuditFailureSource;
 }
@@ -155,6 +173,9 @@ export function auditFailureDetail(
     ...(status !== undefined ? { status } : {}),
     ...(sanitizeFragment(input.detail, MAX_DETAIL_LENGTH)
       ? { detail: sanitizeFragment(input.detail, MAX_DETAIL_LENGTH) }
+      : {}),
+    ...(input.category && input.status === 402
+      ? { category: input.category }
       : {}),
     ...(input.source ? { source: input.source } : {}),
   };
@@ -224,6 +245,13 @@ export function auditFailureReasonText(detail: AuditFailureDetail): string {
     case "timeout":
       return `No response from ${site} within the request timeout${extra}`;
     case "http_4xx":
+      if (detail.category === "pay_per_crawl") {
+        return `${site} returned 402 Payment Required: the site charges crawlers (pay per crawl)${extra}`;
+      }
+      if (detail.category === "payment_required") {
+        return `${site} returned 402 Payment Required: the site's plan or account looks paused or unpaid${extra}`;
+      }
+      return `${site} returned ${statusPhrase(detail.status)}${extra}`;
     case "http_5xx":
       return `${site} returned ${statusPhrase(detail.status)}${extra}`;
     case "redirect":
@@ -321,13 +349,77 @@ export const AUDIT_FAILURE_NEXT_STEP_THIRD: Readonly<
     "No pages could be fetched from the site, so nothing was audited. The site may have been down, unreachable, or timing out. Check that the site is reachable and try again.",
 };
 
+/**
+ * Wording for the 402 categories (#2474). Neither tells the owner to allowlist
+ * the crawler for a plain 402: that is a billing state, not a bot rule.
+ * squirrelscan never pays a crawl charge and never sends a price header.
+ */
+export const AUDIT_FAILURE_CATEGORY_CAUSE: Readonly<
+  Record<AuditFailureCategory, string>
+> = {
+  pay_per_crawl:
+    "Your site charges crawlers for access (pay per crawl) and answered 402 Payment Required, so there was nothing to audit. squirrelscan does not pay crawl charges.",
+  payment_required:
+    "Your site answered 402 Payment Required without asking crawlers for payment. The site's plan or account looks paused or unpaid, so there was nothing to audit.",
+};
+
+export const AUDIT_FAILURE_CATEGORY_NEXT_STEP: Readonly<
+  Record<AuditFailureCategory, string>
+> = {
+  pay_per_crawl:
+    "squirrelscan does not pay and never sends a crawler price header. To audit this site, exempt the squirrelscan crawler from pay per crawl in your CDN settings, or audit a copy of the site that does not charge crawlers.",
+  payment_required:
+    "Check that the hosting plan or store account is active and its billing is paid up, then re-run the audit. Allowlisting the crawler will not help: every visitor gets this response.",
+};
+
+export const AUDIT_FAILURE_CATEGORY_NEXT_STEP_THIRD: Readonly<
+  Record<AuditFailureCategory, string>
+> = {
+  pay_per_crawl:
+    "The site charges crawlers (pay per crawl) and answered 402 Payment Required. squirrelscan does not pay and never sends a crawler price header, so the site cannot be audited unless its owner exempts the crawler.",
+  payment_required:
+    "The site answered 402 Payment Required with no crawler payment terms. Its plan or account looks paused or unpaid, which is not a crawler block and not something allowlisting fixes. Tell the owner to check billing.",
+};
+
+/** The 402 category a reason sentence names, or `undefined` for any other failure. */
+export function classifyAuditFailureCategory(
+  reason: string | null | undefined
+): AuditFailureCategory | undefined {
+  const r = (reason ?? "").toLowerCase();
+  if (!r.includes("payment required")) return undefined;
+  if (!statusIn(r, 402, 402)) return undefined;
+  return r.includes("pay per crawl") || r.includes("charges crawlers")
+    ? "pay_per_crawl"
+    : "payment_required";
+}
+
 export function auditFailureNextStep(
   code: AuditFailureReasonCode,
-  voice: "second" | "third" = "second"
+  voice: "second" | "third" = "second",
+  reason?: string | null
 ): string {
+  const category =
+    code === "http_4xx" ? classifyAuditFailureCategory(reason) : undefined;
+  if (category) {
+    return voice === "third"
+      ? AUDIT_FAILURE_CATEGORY_NEXT_STEP_THIRD[category]
+      : AUDIT_FAILURE_CATEGORY_NEXT_STEP[category];
+  }
   return voice === "third"
     ? AUDIT_FAILURE_NEXT_STEP_THIRD[code]
     : AUDIT_FAILURE_NEXT_STEP[code];
+}
+
+/** The cause sentence for a class, narrowed by the 402 category the reason names. */
+export function auditFailureCause(
+  code: AuditFailureReasonCode,
+  reason?: string | null
+): string {
+  const category =
+    code === "http_4xx" ? classifyAuditFailureCategory(reason) : undefined;
+  return category
+    ? AUDIT_FAILURE_CATEGORY_CAUSE[category]
+    : AUDIT_FAILURE_CAUSE[code];
 }
 
 /**

@@ -30,6 +30,7 @@ import type {
   SchemaData,
   SitemapDiscovery,
   SitemapUrlStatusData,
+  SiteMetadata,
   TwitterData,
 } from "@squirrelscan/core-contracts";
 import type {
@@ -464,6 +465,11 @@ export interface RuleExecutionResult {
    * resource checks measured. Absent when none was, and on hand-built results.
    */
   javascript?: JavascriptShipped;
+  /**
+   * The run's resolved Stage-0 site profile. Scoring reads it to decide which display categories
+   * apply (Commerce). Absent: every category is scored.
+   */
+  siteMetadata?: SiteMetadata;
 }
 
 /** The report's `javascript` field, shared by both builders so v1 and v2 agree. */
@@ -508,6 +514,9 @@ function toReportRuleResults(
           scope: meta.scope,
           severity: meta.severity,
           weight: meta.weight,
+          ...(meta.findingScope !== undefined
+            ? { findingScope: meta.findingScope }
+            : {}),
         },
         // Per-page rules overflow maxChecksPerRule on 500+ page crawls; fold
         // over-cap arrays into per-issue-class aggregates instead of letting
@@ -796,6 +805,7 @@ export function buildV1Report(
     // Calculate health score
     const healthScore: HealthScore = calculateHealthScore({
       results: ruleResults.ruleResultsMap,
+      siteMetadata: ruleResults.siteMetadata,
     });
 
     // After the score: every variant page keeps its own checks, so folding never moves it (#858).
@@ -1102,6 +1112,10 @@ export function buildV1Report(
     if (crawl?.stats?.wafBlocked && crawl.stats.wafBlocked.total > 0) {
       result.wafBlocked = crawl.stats.wafBlocked;
     }
+    // The seed host was challenged and the audit ran on its www/apex twin (#2257).
+    if (crawl?.stats?.seedTwin) {
+      result.seedTwin = crawl.stats.seedTwin;
+    }
     // Refusal-shaped pages with no provider marker (#1258): audited, but flagged.
     if (crawl?.stats?.wafSuspect && crawl.stats.wafSuspect.total > 0) {
       result.wafSuspect = crawl.stats.wafSuspect;
@@ -1349,7 +1363,8 @@ export function buildV2Report(
     // robots/sitemap lookup, which reads the same rows either way.
     const healthScore: HealthScore = calculateHealthScoreFromTallies(
       input.tallies,
-      input.ruleResultsMap
+      input.ruleResultsMap,
+      input.siteMetadata
     );
 
     // Totals from the folded tallies (item-aware advisory logic already applied at
@@ -1463,6 +1478,10 @@ export function buildV2Report(
     // (#1253): never scored, and the report says how many and who.
     if (crawl?.stats?.wafBlocked && crawl.stats.wafBlocked.total > 0) {
       result.wafBlocked = crawl.stats.wafBlocked;
+    }
+    // The seed host was challenged and the audit ran on its www/apex twin (#2257).
+    if (crawl?.stats?.seedTwin) {
+      result.seedTwin = crawl.stats.seedTwin;
     }
     // Refusal-shaped pages with no provider marker (#1258): audited, but flagged.
     if (crawl?.stats?.wafSuspect && crawl.stats.wafSuspect.total > 0) {

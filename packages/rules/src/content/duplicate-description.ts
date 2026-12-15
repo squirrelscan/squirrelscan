@@ -6,6 +6,11 @@ import { crawledPageKeys, redirectedAway } from "@squirrelscan/utils/url";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
+import {
+  canonicalTargetId,
+  canonicalizedAway,
+  canonicalizedAwayUrls,
+} from "../shared/canonical-consolidated";
 import { excludesNoindexPage, skipsNoindexPages } from "../shared/noindex";
 import { RegionVariantIndex } from "../shared/region-variants";
 
@@ -65,6 +70,7 @@ function buildCheck(
 // the async cursor, in normalized_url order (== the legacy site.pages order),
 // re-deriving the lowercase/trim key exactly as the legacy path does. Noindex
 // pages are left out of both paths (pub#457): their description is never shown.
+// Pages canonicalised to another crawled page are left out of both paths (#2452).
 // Reciprocal same-language hreflang variants count as one page on both paths
 // (#489), read from the same parser-extracted alternates.
 async function runViaSiteQuery(
@@ -78,14 +84,27 @@ async function runViaSiteQuery(
   }
 
   const descToUrls = new Map<string, string[]>();
+  // Pages naming another URL as canonical, resolved against the crawl below (#2452).
+  const canonicalTargets = new Map<string, string>();
   for await (const row of siteQuery.pagesMatching(() => true)) {
     if (skipNoindex && row.robotsNoindex) continue;
     const desc = row.description?.trim().toLowerCase();
     if (!desc) continue;
 
+    const target = canonicalTargetId(row.normalizedUrl, row.canonical);
+    if (target !== null) canonicalTargets.set(row.normalizedUrl, target);
     const urls = descToUrls.get(desc) || [];
     urls.push(row.normalizedUrl);
     descToUrls.set(desc, urls);
+  }
+  const consolidated = await canonicalizedAwayUrls(siteQuery, canonicalTargets);
+  if (consolidated.size > 0) {
+    for (const [key, urls] of descToUrls) {
+      descToUrls.set(
+        key,
+        urls.filter((u) => !consolidated.has(u))
+      );
+    }
   }
 
   const duplicates = findDuplicates(descToUrls);
@@ -112,6 +131,16 @@ export const duplicateDescriptionRule: Rule = {
     findingScope: "resource",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "duplicate-description", outcome: "problem" },
+      {
+        name: "duplicate-description",
+        outcome: "clean",
+        clears: ["duplicate-description"],
+      },
+      { name: "duplicate-description", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult | Promise<RuleResult> {
@@ -134,6 +163,9 @@ export const duplicateDescriptionRule: Rule = {
     for (const page of pages) {
       if (excludesNoindexPage(ctx.site, page.parsed, page.headers)) continue;
       if (redirectedAway(page.url, page.finalUrl, crawled)) continue;
+      if (canonicalizedAway(page.url, page.parsed.meta.canonical, crawled)) {
+        continue;
+      }
       const desc = page.parsed.meta.description?.trim().toLowerCase();
       if (!desc) continue;
 
