@@ -1,11 +1,15 @@
 ---
 title: "Cross-page contradictions: the site disagrees with itself"
-description: "A price, phone number, opening hours or policy that reads one way on one page and another way on another. squirrel quotes both claims and both URLs. Cloud only, opt-in."
+description: "A price, phone number, hours or policy that reads one way on one page and another on another. squirrel quotes both claims and URLs. Cloud only, opt-in."
 ---
+
+{/* cloud-note:start */}
+<Note>**Requires cloud.** This rule reads the `page-claims` cloud service (per site; 2 credits per page). It is opt-in and disabled by default: enable it with `enable = ["*", "content/cross-page-contradictions"]`. An offline or signed-out audit skips it and lists it under Not checked. See [Cloud rules](/cloud/rules#what-offline-audits-skip) for the skip reasons and how to run it.</Note>
+{/* cloud-note:end */}
 
 ## What cross-page contradictions are
 
-A pricing page says the Pro plan is $29 a month. The FAQ says $39. The footer lists one phone number and the contact page another. A visitor can usually work out which one is stale. An agent reading the site cannot, and will quote one of them to a customer with full confidence.
+A pricing page says the Pro plan is \$29 a month. The FAQ says \$39. The footer lists one phone number and the contact page another. A visitor can usually work out which one is stale. An agent reading the site cannot, and will quote one of them to a customer with full confidence.
 
 This rule finds those pairs. It runs only in cloud audits, only when the LLM rules are turned on for the website, and only on a bounded sample of pages.
 
