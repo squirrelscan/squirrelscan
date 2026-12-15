@@ -139,12 +139,16 @@ export interface FrancDetectorOptions {
   id?: string;
 }
 
+// Mirrors franc's internal MAX_LENGTH: it scores only this many characters.
+const FRANC_MAX_LENGTH = 2048;
+
 /**
  * A franc-backed detector. Confidence is the margin between the best and the
  * second-best language's normalised scores (1 - second), rescaled by text
  * length because franc's scores flatten on long text, so a clear winner
  * scores high and a near tie (Danish vs Norwegian Bokmål) scores near zero. A
- * script with a single franc language (Thai, Greek, Korean) scores 1.
+ * script with a single franc language (Thai, Greek, Korean) scores
+ * min(1, length / 100).
  */
 export function createFrancDetector(
   options: FrancDetectorOptions = {}
@@ -164,11 +168,13 @@ export function createFrancDetector(
       const second = ranked[1]?.[1] ?? 0;
       // franc divides the score gap by roughly 300 * text length, so the raw
       // gap shrinks as text grows. gap * length is about length-invariant;
+      // franc truncates to FRANC_MAX_LENGTH before scoring, so scale by that.
       // scale it so a 100-char text keeps the raw 1 - second value.
       const gap = Math.max(0, 1 - second);
       const confidence = Math.min(
         1,
-        (gap * text.length) / FRANC_CONFIDENCE_REFERENCE_CHARS
+        (gap * Math.min(text.length, FRANC_MAX_LENGTH)) /
+          FRANC_CONFIDENCE_REFERENCE_CHARS
       );
       return { lang: FRANC_ISO6391[top[0]] ?? top[0], confidence };
     },

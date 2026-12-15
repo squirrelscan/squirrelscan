@@ -158,6 +158,16 @@ describe("franc detector confidence and language list", () => {
     expect(long!.confidence).toBeGreaterThan(short!.confidence / 10);
   });
 
+  test("confidence is computed on the 2048 chars franc scores, not the full length", () => {
+    const para =
+      "The farmers were discussing the weather and the price of wheat at the local market this morning, while the children played near the old stone bridge. ";
+    const text = para.repeat(40).slice(0, 3000);
+    const detector = createFrancDetector({ only: FRANC_WEB_LANGUAGES });
+    const at2048 = detector.detectLanguage(text.slice(0, 2048));
+    const at3000 = detector.detectLanguage(text);
+    expect(at3000!.confidence).toBeCloseTo(at2048!.confidence, 10);
+  });
+
   test("a near tie between two listed languages scores lower than a clear winner", () => {
     const clear = createFrancDetector({ only: ["eng", "deu"] }).detectLanguage(
       DE
