@@ -89,11 +89,16 @@ describe("selectorListState stays linear on hostile selectors (#1582)", () => {
   test(
     "doubling a shape does not much more than double the time (a quadratic shape would quadruple it)",
     () => {
+      // Best of 5 per size, so one slow sample cannot fail the ratio.
       const time = (n: number): number => {
         const selector = ".a" + ":not(".repeat(n);
-        const started = performance.now();
-        selectorListState(selector, false);
-        return performance.now() - started;
+        let best = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < 5; i++) {
+          const started = performance.now();
+          selectorListState(selector, false);
+          best = Math.min(best, performance.now() - started);
+        }
+        return best;
       };
       time(5_000);
       const small = Math.max(time(20_000), 5);
