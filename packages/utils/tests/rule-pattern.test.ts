@@ -90,3 +90,28 @@ describe("matchesRulePattern — category-code aliases (#504)", () => {
     expect(matchesRulePattern("perf/lcp", "ax/*")).toBe(false);
   });
 });
+
+describe("matchesRulePattern display categories (#2515)", () => {
+  test("a display code selects the whole display category, whatever the id prefix", () => {
+    expect(matchesRulePattern("i18n/hreflang", "crawl/*")).toBe(true);
+    expect(matchesRulePattern("i18n/lang-attribute", "crawl/*")).toBe(true);
+    expect(matchesRulePattern("i18n/hreflang", "perf/*")).toBe(false);
+  });
+
+  test("disabling every display code leaves zero rules enabled", async () => {
+    const { DISPLAY_CATEGORY_IDS, RULE_DISPLAY_CATEGORY } =
+      await import("@squirrelscan/core-contracts");
+    const ids = [...RULE_DISPLAY_CATEGORY.keys()];
+    expect(ids.length).toBeGreaterThan(0);
+    const left = ids.filter(
+      (id) =>
+        !DISPLAY_CATEGORY_IDS.some((c) => matchesRulePattern(id, `${c}/*`))
+    );
+    expect(left).toEqual([]);
+  });
+
+  test("a legacy prefix that is not a display code keeps its id-prefix meaning", () => {
+    expect(matchesRulePattern("core/meta-title", "core/*")).toBe(true);
+    expect(matchesRulePattern("eeat/about-page", "core/*")).toBe(false);
+  });
+});

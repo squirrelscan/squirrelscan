@@ -1,3 +1,7 @@
+import {
+  DISPLAY_CATEGORY_IDS,
+  knownDisplayCategoryOf,
+} from "@squirrelscan/core-contracts";
 import { matchesRulePattern } from "@squirrelscan/utils/rule-pattern";
 import { describe, expect, test } from "bun:test";
 
@@ -36,7 +40,10 @@ describe("rule-filter core (shared by the CLI and the cloud API, private#3785)",
     const selected = selectRuleIds(["ax/*", "core/robots-meta"]);
     const expected = [...rules.values()]
       .filter(
-        (r) => r.meta.category === "ax" || r.meta.id === "core/robots-meta"
+        // `ax` is a display code (#2515): the display category, not the id prefix.
+        (r) =>
+          knownDisplayCategoryOf(r.meta.id, r.meta.category) === "ax" ||
+          r.meta.id === "core/robots-meta"
       )
       .map((r) => r.meta.id);
     expect(selected.toSorted()).toEqual(expected.toSorted());
@@ -49,5 +56,15 @@ describe("rule-filter core (shared by the CLI and the cloud API, private#3785)",
 
   test("an exact legacy-prefixed id selects only itself", () => {
     expect(selectRuleIds(["ai/site-metadata"])).toEqual(["ai/site-metadata"]);
+  });
+});
+
+describe("display codes against the loaded catalogue (#2515)", () => {
+  test("disabling every display code leaves zero rules enabled", () => {
+    const patterns = DISPLAY_CATEGORY_IDS.map((c) => `${c}/*`);
+    const left = [...loadAllRules().values()]
+      .filter((r) => !patterns.some((p) => matchesRulePattern(r.meta.id, p)))
+      .map((r) => r.meta.id);
+    expect(left).toEqual([]);
   });
 });

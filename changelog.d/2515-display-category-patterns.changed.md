@@ -1,0 +1,1 @@
+- A rule pattern that is a display category code (`crawl`, `crawl/*`, `perf/*`, any code `GET /v1/rules` lists) now selects every rule in that display category whatever its id prefix, so `crawl/*` matches `i18n/hreflang` and disabling every display code disables every rule; other patterns stay id prefixes (#2515)

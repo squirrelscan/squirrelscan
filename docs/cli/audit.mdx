@@ -646,7 +646,7 @@ A run that finishes before the limit, or that the limit did not cut, is a normal
 
 Use `--rule-include` / `--rule-exclude` to run only some rule categories, for
 a faster pass or to focus on one area. Bare tokens expand to the whole
-category (`ax` → `ax/*`); exact rules also work (`core/meta-title`):
+category (`ax` → `ax/*`); exact rules also work (`core/meta-title`). A display category code selects every rule in that display category whatever the rule id prefix (`crawl` includes `i18n/hreflang`); any other pattern is an id prefix. See [pattern matching](/configuration/rules#pattern-matching):
 
 ```bash
 # Only run agent-experience and performance rules
