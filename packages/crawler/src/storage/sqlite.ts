@@ -200,12 +200,16 @@ function decodeStoredRefs(raw: string): { keys: string[]; total: number } {
 }
 
 /** Decode a `sitemap_urls` row's image columns (v50, pub#2093); absent keys when it declared none. */
-function sitemapUrlImages(row: Record<string, unknown>): { images?: string[]; imagesTruncated?: true } {
+function sitemapUrlImages(row: Record<string, unknown>): {
+  images?: string[];
+  imagesTruncated?: true;
+} {
   let images: string[] = [];
   if (typeof row.images === "string") {
     try {
       const parsed: unknown = JSON.parse(row.images);
-      if (Array.isArray(parsed)) images = parsed.filter((v): v is string => typeof v === "string");
+      if (Array.isArray(parsed))
+        images = parsed.filter((v): v is string => typeof v === "string");
     } catch {
       // A corrupt cell reads as no image entries, like a pre-v50 row.
     }
@@ -858,7 +862,10 @@ const SITEMAP_URL_STATUSES_ALTER_COLUMNS: ReadonlyArray<{
 // Same guard for `sitemap_urls`. Every addSitemapUrls INSERT names the columns migration 50 added
 // (pub#2093), so a DB stamped past 50 by a build numbering its own migration 50 would fail the
 // crawl's sitemap write.
-const SITEMAP_URLS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
+const SITEMAP_URLS_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
   { name: "images", type: "TEXT" },
   { name: "images_truncated", type: "INTEGER" },
 ];
@@ -4291,7 +4298,9 @@ export class SQLiteStorage implements CrawlStorage {
               url.lastmod ?? null,
               url.changefreq ?? null,
               url.priority ?? null,
-              url.images && url.images.length > 0 ? JSON.stringify(url.images) : null,
+              url.images && url.images.length > 0
+                ? JSON.stringify(url.images)
+                : null,
               url.imagesTruncated ? 1 : null
             );
           }

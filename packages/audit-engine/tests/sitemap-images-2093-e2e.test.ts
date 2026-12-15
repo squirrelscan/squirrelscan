@@ -3,14 +3,18 @@
 // them and the adapter rebuilt each sitemap URL field by field, so in a real audit the rule saw no
 // image entries anywhere and always skipped.
 
+import type { Config } from "@squirrelscan/config";
+import type { CheckResult } from "@squirrelscan/core-contracts";
+
+import { createCrawler, type SQLiteStorage } from "@squirrelscan/crawler";
 import { afterEach, describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 
-import type { Config } from "@squirrelscan/config";
-import type { CheckResult } from "@squirrelscan/core-contracts";
-import { createCrawler, type SQLiteStorage } from "@squirrelscan/crawler";
-
-import { buildSiteContext, runRulesOnStorage, runStreamingRules } from "../src/adapter";
+import {
+  buildSiteContext,
+  runRulesOnStorage,
+  runStreamingRules,
+} from "../src/adapter";
 import { runStreamingPreRules } from "../src/streaming-pre-rules";
 
 const servers: Array<{ stop: (closeActive?: boolean) => void }> = [];
@@ -29,18 +33,26 @@ function serve(): string {
           `<url><loc>${origin}${path}</loc><image:image><image:loc>${origin}${image}</image:loc></image:image></url>`;
         return new Response(
           `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${entry("/", "/img/home.jpg")}${entry("/listed", "/img/listed.jpg")}${entry("/missing", "/img/other.jpg")}</urlset>`,
-          { headers: { "content-type": "application/xml" } },
+          { headers: { "content-type": "application/xml" } }
         );
       }
       if (pathname === "/robots.txt") {
-        return new Response(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`, {
-          headers: { "content-type": "text/plain" },
-        });
+        return new Response(
+          `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`,
+          {
+            headers: { "content-type": "text/plain" },
+          }
+        );
       }
-      const image = pathname === "/" ? "/img/home.jpg" : pathname === "/listed" ? "/img/listed.jpg" : "/img/missing.jpg";
+      const image =
+        pathname === "/"
+          ? "/img/home.jpg"
+          : pathname === "/listed"
+            ? "/img/listed.jpg"
+            : "/img/missing.jpg";
       return new Response(
         `<!doctype html><html lang="en"><head><title>Fixture page</title><meta property="og:image" content="${origin}${image}"></head><body><h1>Fixture</h1><a href="/listed">a</a> <a href="/missing">b</a></body></html>`,
-        { headers: { "content-type": "text/html; charset=utf-8" } },
+        { headers: { "content-type": "text/html; charset=utf-8" } }
       );
     },
   });
@@ -72,9 +84,11 @@ async function audit(engine: "v1" | "v2") {
         incremental: false,
         useCacheControl: false,
       },
-    }),
+    })
   );
-  const crawlId = await Effect.runPromise(crawler.start(`${origin}/`, `${origin}/`));
+  const crawlId = await Effect.runPromise(
+    crawler.start(`${origin}/`, `${origin}/`)
+  );
   const storage = crawler.storage as SQLiteStorage;
   const stored = await Effect.runPromise(storage.getPages(crawlId));
   const ran = await Effect.runPromise(
@@ -82,13 +96,25 @@ async function audit(engine: "v1" | "v2") {
       const pre = yield* runStreamingPreRules(storage, crawlId, CONFIG, {});
       if (engine === "v1") {
         const siteContext = yield* buildSiteContext(stored);
-        return yield* runRulesOnStorage(storage, crawlId, siteContext, CONFIG, pre.assets);
+        return yield* runRulesOnStorage(
+          storage,
+          crawlId,
+          siteContext,
+          CONFIG,
+          pre.assets
+        );
       }
       return yield* runStreamingRules(storage, crawlId, CONFIG, pre.assets);
-    }) as Effect.Effect<{ ruleResultsMap: Map<string, { checks: CheckResult[] }> }, never, never>,
+    }) as Effect.Effect<
+      { ruleResultsMap: Map<string, { checks: CheckResult[] }> },
+      never,
+      never
+    >
   );
-  const checks = (ran.ruleResultsMap.get("images/sitemap-missing")?.checks ?? []) as CheckResult[];
-  const on = (path: string) => checks.find((x) => x.pageUrl === `${origin}${path}`)?.status;
+  const checks = (ran.ruleResultsMap.get("images/sitemap-missing")?.checks ??
+    []) as CheckResult[];
+  const on = (path: string) =>
+    checks.find((x) => x.pageUrl === `${origin}${path}`)?.status;
   return { on, checks };
 }
 

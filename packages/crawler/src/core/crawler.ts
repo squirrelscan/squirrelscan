@@ -4303,7 +4303,7 @@ export function createCrawler(
                 priority: u.priority,
                 images: u.images,
                 imagesTruncated: u.imagesTruncated,
-              })),
+              }))
             );
           }
         }

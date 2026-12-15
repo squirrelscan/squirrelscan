@@ -242,7 +242,11 @@ export function pageRuleSiteContext(
     // Only what images/sitemap-missing reads: each sitemap URL that declares image entries (pub#2093).
     // loc, images and the truncation flag only (not lastmod): the rule also judges whether the page is listed.
     sitemaps: (siteData.sitemaps?.discovered ?? []).map((sitemap) =>
-      sitemap.urls.map((u) => [u.loc, u.images ?? null, u.imagesTruncated === true])
+      sitemap.urls.map((u) => [
+        u.loc,
+        u.images ?? null,
+        u.imagesTruncated === true,
+      ])
     ),
     scripts: projectEntries(siteData.scripts, PAGE_RULE_SCRIPT_FIELDS),
     preloadedScripts: projectEntries(

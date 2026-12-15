@@ -888,18 +888,12 @@ export function fetchAssetsFromOccurrences(
       .getSitemaps(crawlId)
       .pipe(Effect.catchAll(() => Effect.succeed([])));
 
-    const sitemapUrlsMap = new Map<
-      string,
-      SitemapUrl[]
-    >();
+    const sitemapUrlsMap = new Map<string, SitemapUrl[]>();
     for (const sitemap of sitemaps) {
       const urls = yield* storage
         .getSitemapUrls(crawlId, sitemap.url)
         .pipe(Effect.catchAll(() => Effect.succeed([])));
-      sitemapUrlsMap.set(
-        sitemap.url,
-        urls.map(sitemapUrlFromRecord),
-      );
+      sitemapUrlsMap.set(sitemap.url, urls.map(sitemapUrlFromRecord));
     }
 
     const sitemapDiscovery = {
@@ -2306,18 +2300,12 @@ export function runRulesOnStorage(
     const rslData = buildRslData(rslProbe);
 
     // Load sitemap URLs for each sitemap
-    const sitemapUrlsMap = new Map<
-      string,
-      SitemapUrl[]
-    >();
+    const sitemapUrlsMap = new Map<string, SitemapUrl[]>();
     for (const sitemap of sitemaps) {
       const urls = yield* storage
         .getSitemapUrls(crawlId, sitemap.url)
         .pipe(Effect.catchAll(() => Effect.succeed([])));
-      sitemapUrlsMap.set(
-        sitemap.url,
-        urls.map(sitemapUrlFromRecord),
-      );
+      sitemapUrlsMap.set(sitemap.url, urls.map(sitemapUrlFromRecord));
     }
 
     const sitemapDiscovery = {
@@ -3410,18 +3398,12 @@ function buildStreamingSiteData(
     const agentAccessData = buildAgentAccessData(agentAccessProbe);
     const rslData = buildRslData(rslProbe);
 
-    const sitemapUrlsMap = new Map<
-      string,
-      SitemapUrl[]
-    >();
+    const sitemapUrlsMap = new Map<string, SitemapUrl[]>();
     for (const sitemap of sitemaps) {
       const urls = yield* storage
         .getSitemapUrls(crawlId, sitemap.url)
         .pipe(Effect.catchAll(() => Effect.succeed([])));
-      sitemapUrlsMap.set(
-        sitemap.url,
-        urls.map(sitemapUrlFromRecord),
-      );
+      sitemapUrlsMap.set(sitemap.url, urls.map(sitemapUrlFromRecord));
     }
 
     const sitemapDiscovery = {

@@ -4,10 +4,10 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "crypto";
+import { Effect } from "effect";
 import { unlinkSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { Effect } from "effect";
 
 import { SCHEMA_VERSION, SQLiteStorage } from "../src/storage/sqlite";
 
@@ -54,15 +54,39 @@ describe("sitemap_urls image entries round trip (pub#2093)", () => {
     const crawlId = await run(store.createCrawl(crawlMeta));
     await run(
       store.addSitemapUrls(crawlId, [
-        { sitemapUrl: SITEMAP, loc: "https://example.com/a", images: ["https://cdn.example.com/a.jpg", "https://cdn.example.com/a2.jpg"] },
-        { sitemapUrl: SITEMAP, loc: "https://example.com/b", images: ["https://cdn.example.com/b.jpg"], imagesTruncated: true },
-        { sitemapUrl: SITEMAP, loc: "https://example.com/c", lastmod: "2026-01-01" },
-      ]),
+        {
+          sitemapUrl: SITEMAP,
+          loc: "https://example.com/a",
+          images: [
+            "https://cdn.example.com/a.jpg",
+            "https://cdn.example.com/a2.jpg",
+          ],
+        },
+        {
+          sitemapUrl: SITEMAP,
+          loc: "https://example.com/b",
+          images: ["https://cdn.example.com/b.jpg"],
+          imagesTruncated: true,
+        },
+        {
+          sitemapUrl: SITEMAP,
+          loc: "https://example.com/c",
+          lastmod: "2026-01-01",
+        },
+      ])
     );
-    const byLoc = new Map((await run(store.getSitemapUrls(crawlId, SITEMAP))).map((u) => [u.loc, u]));
-    expect(byLoc.get("https://example.com/a")?.images).toEqual(["https://cdn.example.com/a.jpg", "https://cdn.example.com/a2.jpg"]);
+    const byLoc = new Map(
+      (await run(store.getSitemapUrls(crawlId, SITEMAP))).map((u) => [u.loc, u])
+    );
+    expect(byLoc.get("https://example.com/a")?.images).toEqual([
+      "https://cdn.example.com/a.jpg",
+      "https://cdn.example.com/a2.jpg",
+    ]);
     expect(byLoc.get("https://example.com/a")?.imagesTruncated).toBeUndefined();
-    expect(byLoc.get("https://example.com/b")).toMatchObject({ images: ["https://cdn.example.com/b.jpg"], imagesTruncated: true });
+    expect(byLoc.get("https://example.com/b")).toMatchObject({
+      images: ["https://cdn.example.com/b.jpg"],
+      imagesTruncated: true,
+    });
     const c = byLoc.get("https://example.com/c");
     expect(c?.lastmod).toBe("2026-01-01");
     expect(c && "images" in c).toBe(false);
@@ -93,15 +117,33 @@ describe("sitemap_urls image entries round trip (pub#2093)", () => {
     expect(got[0]?.images).toBeUndefined();
     expect(got[0]?.imagesTruncated).toBeUndefined();
     // And the migrated table takes a write that names the new columns.
-    await run(store.addSitemapUrls("c1", [{ sitemapUrl: SITEMAP, loc: "https://example.com/b", images: ["https://cdn.example.com/b.jpg"] }]));
+    await run(
+      store.addSitemapUrls("c1", [
+        {
+          sitemapUrl: SITEMAP,
+          loc: "https://example.com/b",
+          images: ["https://cdn.example.com/b.jpg"],
+        },
+      ])
+    );
     const after = await run(store.getSitemapUrls("c1", SITEMAP));
-    expect(after.find((u) => u.loc === "https://example.com/b")?.images).toEqual(["https://cdn.example.com/b.jpg"]);
+    expect(
+      after.find((u) => u.loc === "https://example.com/b")?.images
+    ).toEqual(["https://cdn.example.com/b.jpg"]);
     await run(store.close());
 
     const check = new Database(path);
-    const cols = (check.prepare("PRAGMA table_info(sitemap_urls)").all() as Array<{ name: string }>).map((col) => col.name);
-    expect(cols).toEqual(expect.arrayContaining(["images", "images_truncated"]));
-    const v = check.prepare("SELECT version FROM schema_version LIMIT 1").get() as { version: number };
+    const cols = (
+      check.prepare("PRAGMA table_info(sitemap_urls)").all() as Array<{
+        name: string;
+      }>
+    ).map((col) => col.name);
+    expect(cols).toEqual(
+      expect.arrayContaining(["images", "images_truncated"])
+    );
+    const v = check
+      .prepare("SELECT version FROM schema_version LIMIT 1")
+      .get() as { version: number };
     expect(v.version).toBe(SCHEMA_VERSION);
     check.close();
   });
@@ -123,8 +165,18 @@ describe("sitemap_urls image entries round trip (pub#2093)", () => {
 
     const store = new SQLiteStorage(path);
     await run(store.init());
-    await run(store.addSitemapUrls("c1", [{ sitemapUrl: SITEMAP, loc: "https://example.com/a", images: ["https://cdn.example.com/a.jpg"] }]));
-    expect((await run(store.getSitemapUrls("c1", SITEMAP)))[0]?.images).toEqual(["https://cdn.example.com/a.jpg"]);
+    await run(
+      store.addSitemapUrls("c1", [
+        {
+          sitemapUrl: SITEMAP,
+          loc: "https://example.com/a",
+          images: ["https://cdn.example.com/a.jpg"],
+        },
+      ])
+    );
+    expect((await run(store.getSitemapUrls("c1", SITEMAP)))[0]?.images).toEqual(
+      ["https://cdn.example.com/a.jpg"]
+    );
     await run(store.close());
   });
 });

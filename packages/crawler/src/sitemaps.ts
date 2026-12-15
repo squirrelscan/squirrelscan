@@ -143,7 +143,10 @@ function sitemapEntries(value: unknown): Record<string, unknown>[] {
 export const SITEMAP_MAX_IMAGES_PER_URL = 50;
 
 /** The `<image:loc>` values of one `<url>` entry, absolute, capped (see {@link SITEMAP_MAX_IMAGES_PER_URL}). */
-function sitemapImages(entry: Record<string, unknown>): { images: string[]; truncated: boolean } {
+function sitemapImages(entry: Record<string, unknown>): {
+  images: string[];
+  truncated: boolean;
+} {
   const images: string[] = [];
   let truncated = false;
   for (const image of sitemapEntries(entry["image:image"])) {

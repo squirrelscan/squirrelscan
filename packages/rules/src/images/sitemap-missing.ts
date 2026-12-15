@@ -20,12 +20,14 @@
 //
 // info severity (one finding per page, no per-page values in the message so one defect has one identity).
 
-import { flattenJsonLdNodes, isPageIndexable } from "@squirrelscan/utils";
 import type { SitemapDiscovery } from "@squirrelscan/core-contracts";
+
+import { flattenJsonLdNodes, isPageIndexable } from "@squirrelscan/utils";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
-const SIZE_SUFFIX = /(?:_(?:\d+x\d*|x\d+|pico|icon|thumb|small|compact|medium|large|grande|master)|-\d+x\d+)(?=\.[a-z0-9]+$)/i;
+const SIZE_SUFFIX =
+  /(?:_(?:\d+x\d*|x\d+|pico|icon|thumb|small|compact|medium|large|grande|master)|-\d+x\d+)(?=\.[a-z0-9]+$)/i;
 
 /** Shopify's storefront image path: `<shop>/cdn/shop/<files|products|...>/x.png`. */
 const SHOPIFY_STOREFRONT_PATH = /^\/cdn\/shop\/(.+)$/;
@@ -115,7 +117,8 @@ function imageIndex(sitemaps: SitemapDiscovery): SitemapImageIndex {
 /** `image` values of a JSON-LD node: a string, an ImageObject (`url` / `contentUrl`), or a list of either. */
 function jsonLdImages(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
-  else if (Array.isArray(value)) for (const item of value) jsonLdImages(item, out);
+  else if (Array.isArray(value))
+    for (const item of value) jsonLdImages(item, out);
   else if (value && typeof value === "object") {
     const node = value as Record<string, unknown>;
     jsonLdImages(node.url ?? node.contentUrl, out);
@@ -135,7 +138,9 @@ function mainImages(ctx: RuleContext): string[] {
   if (og) out.push(og);
   const doc = ctx.parsed.document;
   if (doc) {
-    for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    for (const script of doc.querySelectorAll(
+      'script[type="application/ld+json"]'
+    )) {
       for (const node of flattenJsonLdNodes(script.textContent || "")) {
         if (isProduct(node)) jsonLdImages(node.image, out);
       }
@@ -150,7 +155,8 @@ export const sitemapMissingRule: Rule = {
   meta: {
     id: "images/sitemap-missing",
     name: "Image Missing From Sitemap",
-    description: "Checks that an indexable page's main image is listed in its sitemap image entries",
+    description:
+      "Checks that an indexable page's main image is listed in its sitemap image entries",
     solution:
       "Your sitemap lists image entries for other pages, but not this page's main image (og:image or Product image). Image sitemaps are how Google discovers images that are loaded by script or sit behind galleries, which matters most for shops. Add an <image:image><image:loc> entry for the main image under this page's <url>, or let your platform or sitemap plugin generate image entries (Shopify does by default). Sites that do not use image sitemaps are not flagged.",
     category: "images",
@@ -169,27 +175,44 @@ export const sitemapMissingRule: Rule = {
   run(ctx: RuleContext): RuleResult {
     const sitemaps = ctx.site?.sitemaps;
     if (!sitemaps || sitemaps.discovered.length === 0) {
-      return { checks: [{ name: NAME, status: "skipped", message: "No sitemap data available" }] };
+      return {
+        checks: [
+          {
+            name: NAME,
+            status: "skipped",
+            message: "No sitemap data available",
+          },
+        ],
+      };
     }
     const index = imageIndex(sitemaps);
     if (!index.anyImages) {
       return {
-        checks: [{ name: NAME, status: "skipped", message: "The sitemap declares no image entries" }],
+        checks: [
+          {
+            name: NAME,
+            status: "skipped",
+            message: "The sitemap declares no image entries",
+          },
+        ],
       };
     }
 
     const page = ctx.page;
     if (page.statusCode !== 200) return { checks: [] };
-    if (!isPageIndexable(ctx.parsed, page.headers).isIndexable) return { checks: [] };
+    if (!isPageIndexable(ctx.parsed, page.headers).isIndexable)
+      return { checks: [] };
     const pageUrl = page.finalUrl ?? page.url;
     const self = pageKey(page.url);
     const canonical = ctx.parsed.meta?.canonical;
-    if (canonical && pageKey(canonical, pageUrl) !== self) return { checks: [] };
+    if (canonical && pageKey(canonical, pageUrl) !== self)
+      return { checks: [] };
 
     const slot = self ? index.byPage.get(self) : undefined;
     // Not judged: a page outside the sitemap, an entry listed without image entries of its own (Shopify lists
     // the homepage and /pages/* that way), or one whose image list was truncated at the crawler's cap.
-    if (!slot || slot.images.size === 0 || slot.truncated) return { checks: [] };
+    if (!slot || slot.images.size === 0 || slot.truncated)
+      return { checks: [] };
 
     const candidates = mainImages(ctx)
       .map((raw) => normalizeImageUrl(raw, pageUrl))
@@ -197,12 +220,17 @@ export const sitemapMissingRule: Rule = {
     if (candidates.length === 0) return { checks: [] };
 
     const check: CheckResult = candidates.some((c) => slot.images.has(c))
-      ? { name: NAME, status: "pass", message: "The page's main image is in its sitemap image entries" }
+      ? {
+          name: NAME,
+          status: "pass",
+          message: "The page's main image is in its sitemap image entries",
+        }
       : {
           name: NAME,
           status: "info",
           message: "Main image is not in the page's sitemap image entries",
-          expected: "An <image:image><image:loc> entry for the main image under the page's <url>",
+          expected:
+            "An <image:image><image:loc> entry for the main image under the page's <url>",
         };
     return { checks: [check] };
   },
