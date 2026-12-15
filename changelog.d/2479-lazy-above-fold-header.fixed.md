@@ -1,0 +1,1 @@
+- `perf/lazy-above-fold` no longer flags lazy images inside `<header>`/`<nav>` (per-breakpoint logos, menu icons). They still take a slot in the first-three-images window, so the rule never judges more images than before. (#2479)
