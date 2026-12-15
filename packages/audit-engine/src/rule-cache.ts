@@ -84,6 +84,7 @@ import { isSlowBlockingScript } from "@squirrelscan/utils/constants";
 
 /**
  * Bumped when the payload shape or the key's ingredients change; old rows then miss.
+ * prc-13: `sitemaps` joins the run context (images/sitemap-missing, pub#2093): the image entries per sitemap URL.
  * prc-12: `features.terminologyVariants` carries the page language (`lang.<code>`, content/terminology-consistency).
  * A prc-11 row would replay counts without it and every page would vote in one language bucket.
  * prc-11: `features.contentSimhash` (content/near-duplicate). A prc-10 row would replay features
@@ -104,7 +105,7 @@ import { isSlowBlockingScript } from "@squirrelscan/utils/constants";
  * without it, which the store reads as "no alternates" and exempts nothing, so
  * the bump is about getting the new field filled, not about safety.
  */
-export const RULE_CACHE_FORMAT = "prc-12";
+export const RULE_CACHE_FORMAT = "prc-13";
 
 /**
  * The `SiteData` keys page-scope rules read, and therefore the only ones the run
@@ -127,6 +128,7 @@ export const PAGE_RULE_SITE_FIELDS = [
   "siteIndexable",
   "stylesheetBackgrounds",
   "stylesheetMotion",
+  "sitemaps",
 ] as const;
 
 /**
@@ -237,6 +239,15 @@ export function pageRuleSiteContext(
       s.reducedMotionMatchers ?? null,
       s.reducedMotionGlobal ?? null,
     ]),
+    // Only what images/sitemap-missing reads: each sitemap URL that declares image entries (pub#2093).
+    // loc, images and the truncation flag only (not lastmod): the rule also judges whether the page is listed.
+    sitemaps: (siteData.sitemaps?.discovered ?? []).map((sitemap) =>
+      sitemap.urls.map((u) => [
+        u.loc,
+        u.images ?? null,
+        u.imagesTruncated === true,
+      ])
+    ),
     scripts: projectEntries(siteData.scripts, PAGE_RULE_SCRIPT_FIELDS),
     preloadedScripts: projectEntries(
       siteData.preloadedScripts,
@@ -525,6 +536,7 @@ export async function computeRunContextHash(
         ["resourceSizes", projection.resourceSizes],
         ["stylesheetBackgrounds", projection.stylesheetBackgrounds],
         ["stylesheetMotion", projection.stylesheetMotion],
+        ["sitemaps", projection.sitemaps],
         ["siteMetadata", input.siteMetadata ?? null],
         ["cloudResults", input.cloudResults ?? null],
         ["ignoreApplicability", input.ignoreApplicability],

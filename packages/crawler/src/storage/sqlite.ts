@@ -171,7 +171,7 @@ interface UnfinishedCrawlRow extends LeaseCrawlRow {
   last_activity: number;
 }
 
-export const SCHEMA_VERSION = 49;
+export const SCHEMA_VERSION = 50;
 
 /**
  * Most node keys one page's `entity_map_pages.refs` row stores (#2135). A relative
@@ -197,6 +197,27 @@ function decodeStoredRefs(raw: string): { keys: string[]; total: number } {
     return { keys, total: typeof total === "number" ? total : keys.length };
   }
   throw new Error("refs is not an array");
+}
+
+/** Decode a `sitemap_urls` row's image columns (v50, pub#2093); absent keys when it declared none. */
+function sitemapUrlImages(row: Record<string, unknown>): {
+  images?: string[];
+  imagesTruncated?: true;
+} {
+  let images: string[] = [];
+  if (typeof row.images === "string") {
+    try {
+      const parsed: unknown = JSON.parse(row.images);
+      if (Array.isArray(parsed))
+        images = parsed.filter((v): v is string => typeof v === "string");
+    } catch {
+      // A corrupt cell reads as no image entries, like a pre-v50 row.
+    }
+  }
+  return {
+    ...(images.length > 0 ? { images } : {}),
+    ...(row.images_truncated ? { imagesTruncated: true as const } : {}),
+  };
 }
 
 // Migrations to run when upgrading from older versions
@@ -738,6 +759,13 @@ const MIGRATIONS: Record<number, string[]> = {
   // written before this reads as nothing recorded, and an older CLI's named-column
   // INSERT leaves it NULL. Also listed in SITE_PAGES_ALTER_COLUMNS. Local sqlite only.
   49: ["ALTER TABLE site_pages ADD COLUMN not_evaluated TEXT"],
+  // Version 50: the `<image:loc>` entries of each sitemap URL (pub#2093), JSON array, and whether the
+  // per-URL cap cut them. ADDITIVE, nullable (a row written before reads as "no image entries"); also
+  // in the sitemap_urls self-heal list below. Local sqlite only: NOT a prod migration.
+  50: [
+    "ALTER TABLE sitemap_urls ADD COLUMN images TEXT",
+    "ALTER TABLE sitemap_urls ADD COLUMN images_truncated INTEGER",
+  ],
 };
 
 // Every `pages` column but the two that hold a page's body, for
@@ -830,6 +858,17 @@ const SITEMAP_URL_STATUSES_ALTER_COLUMNS: ReadonlyArray<{
   name: string;
   type: string;
 }> = [{ name: "rate_limited", type: "INTEGER" }];
+
+// Same guard for `sitemap_urls`. Every addSitemapUrls INSERT names the columns migration 50 added
+// (pub#2093), so a DB stamped past 50 by a build numbering its own migration 50 would fail the
+// crawl's sitemap write.
+const SITEMAP_URLS_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
+  { name: "images", type: "TEXT" },
+  { name: "images_truncated", type: "INTEGER" },
+];
 
 // Same guard for `crawls`. Migration 25 added `retired_at`; a DB stamped past 25
 // by a build that numbered its own migration 25 would skip it forever. The
@@ -1249,6 +1288,8 @@ CREATE TABLE IF NOT EXISTS sitemap_urls (
   lastmod TEXT,
   changefreq TEXT,
   priority REAL,
+  images TEXT,
+  images_truncated INTEGER,
   FOREIGN KEY (crawl_id) REFERENCES crawls(id)
 );
 
@@ -1794,6 +1835,7 @@ export class SQLiteStorage implements CrawlStorage {
       "sitemap_url_statuses",
       SITEMAP_URL_STATUSES_ALTER_COLUMNS
     );
+    this.reconcileColumns("sitemap_urls", SITEMAP_URLS_ALTER_COLUMNS);
     this.reconcileColumns("crawls", CRAWLS_ALTER_COLUMNS);
     this.reconcileColumns("entity_edges", ENTITY_EDGES_ALTER_COLUMNS);
     this.reconcileColumns("resource_sizes", RESOURCE_SIZES_ALTER_COLUMNS);
@@ -1847,6 +1889,7 @@ export class SQLiteStorage implements CrawlStorage {
     table:
       | "pages"
       | "sitemaps"
+      | "sitemap_urls"
       | "robots_txt"
       | "links"
       | "sitemap_url_statuses"
@@ -4242,8 +4285,8 @@ export class SQLiteStorage implements CrawlStorage {
       try: () => {
         const db = this.getDb();
         const stmt = db.prepare(`
-          INSERT INTO sitemap_urls (crawl_id, sitemap_url, loc, lastmod, changefreq, priority)
-          VALUES (?, ?, ?, ?, ?, ?)
+          INSERT INTO sitemap_urls (crawl_id, sitemap_url, loc, lastmod, changefreq, priority, images, images_truncated)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         const transaction = db.transaction(() => {
@@ -4254,7 +4297,11 @@ export class SQLiteStorage implements CrawlStorage {
               url.loc,
               url.lastmod ?? null,
               url.changefreq ?? null,
-              url.priority ?? null
+              url.priority ?? null,
+              url.images && url.images.length > 0
+                ? JSON.stringify(url.images)
+                : null,
+              url.imagesTruncated ? 1 : null
             );
           }
         });
@@ -4281,6 +4328,8 @@ export class SQLiteStorage implements CrawlStorage {
           lastmod: (row.lastmod as string | null) ?? undefined,
           changefreq: (row.changefreq as string | null) ?? undefined,
           priority: (row.priority as number | null) ?? undefined,
+          // NULL on rows written before v50, or when the entry declared none: no image entries.
+          ...sitemapUrlImages(row),
         }));
       },
       catch: (e) => StorageError.read(e),
