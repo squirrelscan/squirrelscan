@@ -365,6 +365,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "ai/page-type-match",
     "ai/site-metadata",
     "ax/agent-blocking",
+    "ax/agent-tasks",
     "ax/agents-md",
     "ax/ai-crawlers",
     "ax/answer-blocks",

@@ -3,6 +3,7 @@
 import type { Rule } from "../types";
 
 import { agentBlockingRule } from "./agent-blocking";
+import { agentTasksRule } from "./agent-tasks";
 import { agentsMdRule } from "./agents-md";
 import { aiCrawlersRule } from "./ai-crawlers";
 import { answerBlocksRule } from "./answer-blocks";
@@ -23,6 +24,7 @@ import { wellKnownAgentRule } from "./well-known-agent";
 export const rules: Rule[] = [
   aiCrawlersRule,
   agentBlockingRule,
+  agentTasksRule,
   contentSignalsRule,
   noaiSignalsRule,
   llmsTxtRule,
@@ -41,6 +43,7 @@ export const rules: Rule[] = [
 ];
 
 export {
+  agentTasksRule,
   answerBlocksRule,
   agentBlockingRule,
   agentsMdRule,

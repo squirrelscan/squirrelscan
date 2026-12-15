@@ -382,6 +382,7 @@
             "pages": [
               "rules/ax/index",
               "rules/ax/agent-blocking",
+              "rules/ax/agent-tasks",
               "rules/ax/agents-md",
               "rules/ax/ai-content",
               "rules/ax/ai-crawlers",

@@ -72,6 +72,7 @@
   "analytics/duplicate-tags": 500,
   "analytics/gtm-present": 500,
   "ax/agent-blocking": 1,
+  "ax/agent-tasks": 3,
   "ax/agents-md": 1,
   "ax/ai-crawlers": 2,
   "ax/answer-blocks": 500,
