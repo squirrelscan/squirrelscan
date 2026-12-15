@@ -1,7 +1,7 @@
 // content/quality - LLM-based content quality analysis
 
-import { z } from "zod";
 import { stripHtmlForText } from "@squirrelscan/utils";
+import { z } from "zod";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
@@ -61,6 +61,7 @@ export const contentQualityRule: Rule = {
       "Content quality affects both user engagement and search rankings. High-quality content is clear, well-structured, informative, and free of errors. Review flagged pages for clarity and depth. Ensure content provides genuine value to readers. Check for grammar and spelling errors. Break up long paragraphs, use subheadings, and include relevant examples. Consider whether the content fully answers user questions.",
     category: "content",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
@@ -107,7 +108,11 @@ Respond with a JSON object containing score (0-100) and feedback (2-3 sentences)
 
 ${content}`;
 
-    const result = await llmCallWithSystem(systemPrompt, userPrompt, QualitySchema);
+    const result = await llmCallWithSystem(
+      systemPrompt,
+      userPrompt,
+      QualitySchema
+    );
 
     if (!result.success) {
       checks.push({

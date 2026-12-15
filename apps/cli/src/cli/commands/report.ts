@@ -1,8 +1,15 @@
 // squirrelscan report [audit-id] - CLI wrapper
 
+import { isAuditFailed } from "@squirrelscan/core-contracts";
+import {
+  buildWcagChecklist,
+  scanScopeTargeted,
+  wcagChecklistCsv,
+  wcagChecklistMarkdown,
+} from "@squirrelscan/report";
+import { DISPLAY_CATEGORY_IDS } from "@squirrelscan/rules";
 import { defineCommand } from "citty";
 
-import type { RuleCategory } from "@/rules/categories";
 import type { AuditReport } from "@/types";
 
 import {
@@ -43,18 +50,47 @@ import {
   generateDiffMarkdown,
   generateDiffText,
 } from "@/reports/diff/output";
-import { filterByCategory } from "@/reports/filters";
 import {
-  isValidCategory,
-  normalizeCategoryCode,
-  RULE_CATEGORY_VALUES,
-} from "@/rules/categories";
+  filterByCategory,
+  isAcceptedCategory,
+  filterByGroup,
+  parseGroupArg,
+  VALID_GROUPS_TEXT,
+} from "@/reports/filters";
+import { wcagChecklistRules } from "@/reports/output/markdown";
+import { writeReportFile } from "@/reports/utils";
 import { warnIfSessionUnreadable } from "@/self/credentials";
 import { safeExit } from "@/self/updater";
 import { isUUID, isShortId } from "@/utils";
 
 import { printFooter } from "../banner";
 import { printDatabaseLockWarningIfNeeded } from "../db-lock-warning";
+import { resolvePublishDecision } from "./audit";
+
+/**
+ * Whether `squirrel report --publish` uploads this report: the same guard the
+ * audit's own publish runs (`resolvePublishDecision`), so the two paths cannot
+ * drift (repo#1082). The flag is always explicit here, and an explicit
+ * `--publish` of a rule-filtered (`partialAudit`) or targeted run publishes on
+ * the audit path too, so a marked report publishes, carrying its
+ * `partialAudit` marker in the payload. A local or private-network host never
+ * does (#1841). Signed-in is assumed: `publishReport` refuses a signed-out run
+ * with its own error.
+ */
+export function reportPublishDecision(
+  report: Pick<AuditReport, "baseUrl" | "partialAudit" | "scanScope">
+): boolean {
+  return resolvePublishDecision({
+    signedIn: true,
+    offline: false,
+    explicitPublish: true,
+    noPublish: false,
+    configPublish: true,
+    ruleFilterActive: report.partialAudit !== undefined,
+    targeted: scanScopeTargeted(report) !== null,
+    nonPublicHost: nonPublicHostLabel(report.baseUrl) !== null,
+  });
+}
 
 /**
  * Filter report by severity
@@ -80,10 +116,19 @@ function filterBySeverity(
   };
 }
 
+export function formatAuditListDate(startedAt: number): string {
+  return new Date(startedAt).toLocaleString();
+}
+
+/** Width of the date column: the longest rendered date (and the header) plus a 2-space gutter. */
+export function auditListDateWidth(dates: string[]): number {
+  return Math.max("Date".length, ...dates.map((d) => d.length)) + 2;
+}
+
 /**
  * Print audit list table
  */
-function printAuditList(
+export function printAuditList(
   audits: Array<{
     id: string;
     baseUrl: string;
@@ -104,19 +149,24 @@ function printAuditList(
     return;
   }
 
+  // Size the date column from the rendered values: locale dates vary in width
+  // (e.g. "11/17/2026, 10:32:20 AM"), so a fixed width ran into the next column (#2095).
+  const dates = audits.map((a) => formatAuditListDate(a.startedAt));
+  const dateWidth = auditListDateWidth(dates);
+
   console.log("Recent Audits:");
   console.log("=".repeat(90));
   console.log(
     "ID".padEnd(11) +
-      "Date".padEnd(22) +
+      "Date".padEnd(dateWidth) +
       "Pages".padEnd(8) +
       "Status".padEnd(12) +
       "Published"
   );
   console.log("-".repeat(90));
 
-  for (const audit of audits) {
-    const date = new Date(audit.startedAt).toLocaleString();
+  for (const [index, audit] of audits.entries()) {
+    const date = dates[index] ?? "";
     const pages = audit.stats.pagesTotal.toString();
     const id = audit.id.slice(0, 8);
     const published = audit.published?.visibility ?? "-";
@@ -127,7 +177,7 @@ function printAuditList(
 
     console.log(
       id.padEnd(11) +
-        date.padEnd(22) +
+        date.padEnd(dateWidth) +
         pages.padEnd(8) +
         status.padEnd(12) +
         published
@@ -162,10 +212,33 @@ function defaultProjectDbPath(baseUrl: string): string | undefined {
   }
 }
 
+/**
+ * Said on stderr when the accessibility checklist (repo#3094) is built from a report read with --input,
+ * by `--wcag-checklist` or inside a markdown report.
+ */
+export const WCAG_CHECKLIST_INPUT_NOTE =
+  "Accessibility checklist with --input: passing checks are not read back from a JSON file, so a rule with no finding reads as not run";
+
+/** repo#3094: a failed or blocked audit ran no rules, so it gets no checklist. */
+export const WCAG_CHECKLIST_FAILED_AUDIT =
+  "No accessibility checklist for a failed or blocked audit: no rules ran";
+
+/**
+ * The `--wcag-checklist` output kind: a bare flag (citty passes `true`, or an empty string) means
+ * markdown. Null for anything but markdown or csv.
+ */
+export function wcagChecklistKind(value: unknown): "markdown" | "csv" | null {
+  if (value === true || value === "") return "markdown";
+  if (typeof value !== "string") return null;
+  const kind = value.toLowerCase();
+  return kind === "markdown" || kind === "csv" ? kind : null;
+}
+
 export const report = defineCommand({
   meta: {
     name: "report",
-    description: "Query and view stored audit reports",
+    description:
+      "Query and view stored audit reports (findings; issues are available in squirrelscan cloud: https://docs.squirrelscan.com/cli/report)",
   },
   args: {
     id: {
@@ -186,7 +259,12 @@ export const report = defineCommand({
     category: {
       type: "string",
       description:
-        "Filter by categories: core,content,links,... (comma-separated)",
+        "Filter by categories: security,onpage,content,links,... (comma-separated; old names such as core and eeat still work)",
+    },
+    group: {
+      type: "string",
+      description:
+        "Filter by rule groups: seo,performance,security,ai (comma-separated; combines with --category)",
     },
     format: {
       type: "string",
@@ -237,10 +315,20 @@ export const report = defineCommand({
       description:
         "Also list the rules that passed, with how many pages each passed on",
     },
+    wcagChecklist: {
+      type: "string",
+      description:
+        "Print only the accessibility checklist (what the rules found per WCAG 2.2 A/AA criterion) instead of the report: markdown (the default for a bare flag) or csv. Not a conformance claim",
+    },
     includeInfo: {
       type: "boolean",
       description:
         "Also list info checks (notes that are not findings) in the llm format. The JSON report always has them",
+    },
+    fullReport: {
+      type: "boolean",
+      description:
+        "Build the whole report body for a very large crawl instead of a sampled one (more memory)",
     },
     includePages: {
       type: "boolean",
@@ -312,6 +400,7 @@ export const report = defineCommand({
 
     // #1260: the per-page rule count is only worth computing for the JSON pages list.
     const reconstruct = {
+      ...(args.fullReport ? { fullBody: true } : {}),
       includePageRuleCounts: Boolean(
         args.includePages && (args.format ?? "console") === "json"
       ),
@@ -417,21 +506,30 @@ export const report = defineCommand({
       if (args.category) {
         const categories = args.category
           .split(",")
-          .map((c) => normalizeCategoryCode(c.trim()));
-        const invalidCategories = categories.filter((c) => !isValidCategory(c));
+          .map((c) => c.trim().toLowerCase());
+        const invalidCategories = categories.filter(
+          (c) => !isAcceptedCategory(c)
+        );
         if (invalidCategories.length > 0) {
           console.error(`Invalid category: ${invalidCategories.join(", ")}`);
-          console.error(`Valid categories: ${RULE_CATEGORY_VALUES.join(", ")}`);
+          console.error(
+            `Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`
+          );
           return safeExit(1);
         }
-        currentReport = filterByCategory(
-          currentReport,
-          categories as RuleCategory[]
-        );
-        baselineReport = filterByCategory(
-          baselineReport,
-          categories as RuleCategory[]
-        );
+        currentReport = filterByCategory(currentReport, categories);
+        baselineReport = filterByCategory(baselineReport, categories);
+      }
+
+      if (args.group) {
+        const { groups, invalid } = parseGroupArg(args.group);
+        if (invalid.length > 0 || groups.length === 0) {
+          console.error(`Invalid group: ${invalid.join(", ") || args.group}`);
+          console.error(`Valid groups: ${VALID_GROUPS_TEXT}`);
+          return safeExit(1);
+        }
+        currentReport = filterByGroup(currentReport, groups);
+        baselineReport = filterByGroup(baselineReport, groups);
       }
 
       if (args.severity) {
@@ -493,14 +591,28 @@ export const report = defineCommand({
     if (args.category) {
       const categories = args.category
         .split(",")
-        .map((c) => normalizeCategoryCode(c.trim()));
-      const invalidCategories = categories.filter((c) => !isValidCategory(c));
+        .map((c) => c.trim().toLowerCase());
+      const invalidCategories = categories.filter(
+        (c) => !isAcceptedCategory(c)
+      );
       if (invalidCategories.length > 0) {
         console.error(`Invalid category: ${invalidCategories.join(", ")}`);
-        console.error(`Valid categories: ${RULE_CATEGORY_VALUES.join(", ")}`);
+        console.error(
+          `Valid categories: ${DISPLAY_CATEGORY_IDS.join(", ")} (old names such as core, eeat and legal also work)`
+        );
         return safeExit(1);
       }
-      reportData = filterByCategory(reportData, categories as RuleCategory[]);
+      reportData = filterByCategory(reportData, categories);
+    }
+
+    if (args.group) {
+      const { groups, invalid } = parseGroupArg(args.group);
+      if (invalid.length > 0 || groups.length === 0) {
+        console.error(`Invalid group: ${invalid.join(", ") || args.group}`);
+        console.error(`Valid groups: ${VALID_GROUPS_TEXT}`);
+        return safeExit(1);
+      }
+      reportData = filterByGroup(reportData, groups);
     }
 
     // #1841: a report of a local or private-network target is never published.
@@ -520,8 +632,9 @@ export const report = defineCommand({
       console.error(LOCAL_HOST_NOT_PUBLISHED_LINE);
     }
 
-    // Handle publish flag - skip report output when publishing
-    if (args.publish && !publishNonPublicHost) {
+    // Handle publish flag - skip report output when publishing. The audit's
+    // publish guard decides, as it does for `squirrel audit --publish` (repo#1082).
+    if (args.publish && reportPublishDecision(reportData)) {
       // Validate visibility if provided
       const validVisibilities: ReportVisibility[] = [
         "public",
@@ -583,6 +696,34 @@ export const report = defineCommand({
       return;
     }
 
+    // repo#3094: the accessibility checklist on its own, for a manual review pass.
+    if (args.wcagChecklist !== undefined) {
+      const kind = wcagChecklistKind(args.wcagChecklist);
+      if (!kind) {
+        console.error(
+          `--wcag-checklist takes markdown or csv, got "${String(args.wcagChecklist)}"`
+        );
+        return safeExit(1);
+      }
+      // A failed or blocked audit ran no rules, so every criterion would read
+      // as not run. The markdown report prints no checklist for it either.
+      if (isAuditFailed(reportData.status)) {
+        console.error(WCAG_CHECKLIST_FAILED_AUDIT);
+        return safeExit(1);
+      }
+      if (args.input) console.error(WCAG_CHECKLIST_INPUT_NOTE);
+      const rows = buildWcagChecklist(reportData, wcagChecklistRules());
+      const text =
+        kind === "csv" ? wcagChecklistCsv(rows) : wcagChecklistMarkdown(rows);
+      if (args.output) {
+        writeReportFile(args.output, text);
+        console.log(`Accessibility checklist saved to: ${args.output}`);
+      } else {
+        process.stdout.write(text);
+      }
+      return;
+    }
+
     // Validate and generate output
     const format = args.format ?? "console";
     const formatResult = validateFormat(format);
@@ -635,6 +776,10 @@ export const report = defineCommand({
       // stdout by default, file if -o provided
       generateJsonReport(reportData, args.output, includePassed, includePages);
     } else if (formatResult.data === "markdown") {
+      // repo#3094: the markdown report's accessibility checklist reads passing checks a JSON file lacks.
+      if (args.input && !isAuditFailed(reportData.status)) {
+        console.error(WCAG_CHECKLIST_INPUT_NOTE);
+      }
       // stdout by default, file if -o provided
       generateMarkdownReport(reportData, args.output, undefined, includePassed);
     } else if (formatResult.data === "xml") {

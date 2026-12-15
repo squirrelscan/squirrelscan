@@ -1,7 +1,10 @@
 // a11y/aria-treeitem-name - Treeitems have accessible names
 
-import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
+import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 
 function hasAccessibleName(el: Element, doc: Document): boolean {
   // Check aria-label
@@ -34,10 +37,22 @@ export const ariaTreeitemNameRule: Rule = {
     solution:
       "Treeitem elements must have accessible names. Add text content, aria-label, or aria-labelledby. The text content within the treeitem typically serves as its name. An element hidden by the hidden attribute, aria-hidden, a closed dialog or an inline style='display:none' is out of the accessibility tree and is not reported, but it needs a name before it is shown. A <style> rule squirrel can decide counts too. A treeitem carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. One a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so an element hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("4.1.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-treeitem-name", outcome: "problem" },
+      { name: "aria-treeitem-name-unconfirmed", outcome: "problem" },
+      {
+        name: "aria-treeitem-name",
+        outcome: "clean",
+        clears: ["aria-treeitem-name", "aria-treeitem-name-unconfirmed"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -66,12 +81,19 @@ export const ariaTreeitemNameRule: Rule = {
         status: "fail",
         message: `${missingNames.length} treeitem(s) without accessible names`,
         items: missingNames.slice(0, 10).map((id) => ({ id })),
-        details: missingNames.length > 10 ? { additional: missingNames.length - 10 } : undefined,
+        details:
+          missingNames.length > 10
+            ? { additional: missingNames.length - 10 }
+            : undefined,
       });
     }
     if (unnamed.unconfirmed.length > 0) {
       checks.push(
-        unconfirmedRow("aria-treeitem-name", "treeitem(s) without accessible names", unnamed.unconfirmed),
+        unconfirmedRow(
+          "aria-treeitem-name",
+          "treeitem(s) without accessible names",
+          unnamed.unconfirmed
+        )
       );
     }
     if (missingNames.length === 0 && unnamed.unconfirmed.length === 0) {
@@ -83,7 +105,9 @@ export const ariaTreeitemNameRule: Rule = {
             unnamed.hidden > 0
               ? "All treeitems in the accessibility tree have accessible names"
               : `${treeitems.length} treeitem(s) have accessible names`,
-          ...(unnamed.hidden > 0 ? { details: { hiddenWithoutName: unnamed.hidden } } : {}),
+          ...(unnamed.hidden > 0
+            ? { details: { hiddenWithoutName: unnamed.hidden } }
+            : {}),
         });
       } else {
         checks.push({

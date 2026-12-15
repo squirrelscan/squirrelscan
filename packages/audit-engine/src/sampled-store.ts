@@ -26,7 +26,7 @@
 // crawl, plus the crawled ones it did not evaluate k on), `N` the pages the
 // sampled audit audited, and KL the known re-checked pages above.
 //
-//    fail mass   F = min(c * perPage, max(failed, failUnits) - KLfail)
+//    fail mass   F = min(c, failed - KLfail)
 //    warn range  W in [Wlo, Whi]:  Whi = min(c, warnings - KLwarn),
 //                                  Wlo = min(Whi, warnings - (N - c))
 //    scored:     warnings = Wlo, failed = F + (Whi - Wlo)
@@ -34,6 +34,11 @@
 //    passes:     clean carried pages = carried pages - min(carried pages,
 //                  dirty pages of R - known re-checked dirty pages + pages with
 //                  other carried rows)
+//                (repo#3360) a rule that runs K > 1 checks per page earns K
+//                passes per carried page, less one per check name holding a row
+//                there, so its passes are K * carried pages minus, per check
+//                name, min(carried pages, dirty pages of the name - known
+//                re-checked dirty pages), minus the names of other carried rows
 //
 // Every term is an upper bound on what the full store holds for issues and a
 // lower bound for passes and warnings, and a warning the bounds cannot place is
@@ -54,27 +59,32 @@
 // emits at most one fail or warn check per check name and page (the store keys an
 // item-less row by page, rule and check, so it could not hold two); an item list
 // holds at most ISSUE_PENALTY_ITEM_CAP items. The store replays a carried check
-// with an item list as one check per item, which the tallies cannot see for
-// WARNINGS (`warnUnits` counts pages, not items), so a warn class with item lists
-// is bounded at the audit's granularity, one check per page, as a fresh audit
-// counts it.
+// with an item list as one row per item, and (repo#3360) the union counts those
+// rows as one check per (page, check name, status), with the items as fail units,
+// as a fresh audit and the tallies count them. So the estimate is in checks, and
+// the rows it replaces are subtracted the way the union counted them.
 //
-// Off the single-POST (sampled) path only: a complete-store finalize ignores the
-// marker (see CloudSmartAuditsInput.sampledStore).
+// Both paths: the single-POST (sampled) merge and the chunked complete-store
+// finalize (repo#4626) hand the estimator the same inputs, so a partial re-audit
+// scores the same whichever way it was published.
 
 import type {
+  CheckResult,
   CheckTallies,
   CheckTally,
   PageFindingRecord,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
 import type { RuleRunResult } from "@squirrelscan/rules/types";
+
 import { ISSUE_PENALTY_ITEM_CAP } from "@squirrelscan/utils/constants";
 
 import {
   addChecksToTally,
+  carriedCheckAsFailure,
   carriedFindingToCheck,
   emptyTally,
+  markCarriedContinuations,
   type CarriedFinding,
   type IssueTally,
   type PageUrlSet,
@@ -111,7 +121,9 @@ export interface SampledStoreMarker {
 }
 
 /** True when `marker` asks for, and can support, the sampled-store estimate. */
-export function isSampledStoreMarker(marker: unknown): marker is SampledStoreMarker {
+export function isSampledStoreMarker(
+  marker: unknown
+): marker is SampledStoreMarker {
   if (!marker || typeof marker !== "object") return false;
   const m = marker as Partial<SampledStoreMarker>;
   return (
@@ -147,6 +159,11 @@ interface LeavingRule {
   dirtyPages: Set<string>;
   /** Per check name, re-checked pages that held a sampled fail / warn row. */
   byName: Map<string, { fail: Set<string>; warn: Set<string> }>;
+  /**
+   * Per check name, every page in `dirtyPages` holding a sampled row of it,
+   * evaluated this run or not: each has left the pass candidates (#3360 review).
+   */
+  dirtyByName: Map<string, Set<string>>;
 }
 
 /** A safe count off a published tally: a finite non-negative integer, else 0. */
@@ -162,6 +179,16 @@ function subtractTally(target: IssueTally, source: IssueTally): void {
   target.failed = Math.max(0, target.failed - source.failed);
   target.warnUnits = Math.max(0, target.warnUnits - source.warnUnits);
   target.failUnits = Math.max(0, target.failUnits - source.failUnits);
+  if (target.sharedWarnUnits)
+    target.sharedWarnUnits = Math.max(
+      0,
+      target.sharedWarnUnits - (source.sharedWarnUnits ?? 0)
+    );
+  if (target.sharedFailUnits)
+    target.sharedFailUnits = Math.max(
+      0,
+      target.sharedFailUnits - (source.sharedFailUnits ?? 0)
+    );
 }
 
 function addInto(target: IssueTally, source: IssueTally): void {
@@ -170,6 +197,12 @@ function addInto(target: IssueTally, source: IssueTally): void {
   target.failed += source.failed;
   target.warnUnits += source.warnUnits;
   target.failUnits += source.failUnits;
+  if (source.sharedWarnUnits)
+    target.sharedWarnUnits =
+      (target.sharedWarnUnits ?? 0) + source.sharedWarnUnits;
+  if (source.sharedFailUnits)
+    target.sharedFailUnits =
+      (target.sharedFailUnits ?? 0) + source.sharedFailUnits;
 }
 
 /**
@@ -197,7 +230,11 @@ export class SampledStoreEstimator {
     this.scope = scope;
     this.marker = scope.marker;
     for (const page of scope.priorPages) {
-      if (page.state !== "active" || page.lastSeenCrawlId !== this.marker.crawlId) continue;
+      if (
+        page.state !== "active" ||
+        page.lastSeenCrawlId !== this.marker.crawlId
+      )
+        continue;
       this.priorRunPages.add(page.normalizedUrl);
     }
     for (const url of this.priorRunPages) {
@@ -207,7 +244,9 @@ export class SampledStoreEstimator {
     }
     const audited = this.marker.pagesAudited;
     this.pagesAudited =
-      typeof audited === "number" && Number.isSafeInteger(audited) && audited >= 0
+      typeof audited === "number" &&
+      Number.isSafeInteger(audited) &&
+      audited >= 0
         ? Math.max(audited, this.priorRunPages.size)
         : undefined;
   }
@@ -219,7 +258,12 @@ export class SampledStoreEstimator {
     return t && typeof t === "object" ? t : undefined;
   }
 
-  private isSampledRow(row: { normalizedUrl: string; ruleId: string; lastSeenCrawlId: string }): boolean {
+  /** The row is one the sampled audit wrote (and no later audit has touched). */
+  isSampledRow(row: {
+    normalizedUrl: string;
+    ruleId: string;
+    lastSeenCrawlId: string;
+  }): boolean {
     return (
       row.lastSeenCrawlId === this.marker.crawlId &&
       this.priorRunPages.has(row.normalizedUrl) &&
@@ -240,13 +284,31 @@ export class SampledStoreEstimator {
     if (this.carriedPages.has(url)) return;
     let rule = this.leaving.get(ruleId);
     if (!rule) {
-      rule = { dirtyPages: new Set(), byName: new Map() };
+      rule = {
+        dirtyPages: new Set(),
+        byName: new Map(),
+        dirtyByName: new Map(),
+      };
       this.leaving.set(ruleId, rule);
     }
     rule.dirtyPages.add(url);
+    // Recorded before the evaluated() return below, as dirtyPages is: a page
+    // re-crawled without the check (a truncated signal key leaves every page
+    // unevaluated) is still not a carried pass page, so the estimate must not
+    // count it among the check's dirty pass pages (#3360 review).
+    let dirty = rule.dirtyByName.get(checkName);
+    if (!dirty) {
+      dirty = new Set();
+      rule.dirtyByName.set(checkName, dirty);
+    }
+    dirty.add(url);
     // A crawled page this run did not evaluate the check on still carries the row:
     // it has not left the carried side for that check.
-    if (!this.scope.removed(url) && !this.scope.evaluated(url, ruleId, checkName)) return;
+    if (
+      !this.scope.removed(url) &&
+      !this.scope.evaluated(url, ruleId, checkName)
+    )
+      return;
     let sets = rule.byName.get(checkName);
     if (!sets) {
       sets = { fail: new Set(), warn: new Set() };
@@ -258,10 +320,18 @@ export class SampledStoreEstimator {
 
   /** A prior the merge carried, and the view of it the union was given. */
   noteCarried(
-    finding: { normalizedUrl: string; ruleId: string; checkName: string; lastSeenCrawlId: string },
-    carried: CarriedFinding,
+    finding: {
+      normalizedUrl: string;
+      ruleId: string;
+      checkName: string;
+      lastSeenCrawlId: string;
+    },
+    carried: CarriedFinding
   ): void {
-    if (this.isSampledRow(finding) && this.tallyFor(finding.ruleId, finding.checkName)) {
+    if (
+      this.isSampledRow(finding) &&
+      this.tallyFor(finding.ruleId, finding.checkName)
+    ) {
       this.sampledRows.add(carried);
     }
   }
@@ -286,11 +356,18 @@ export class SampledStoreEstimator {
     unionCarried: readonly CarriedFinding[];
     unionCarriedPages: PageUrlSet;
     ruleMetaIndex: Map<string, RuleRunResult["meta"]>;
+    /**
+     * (repo#3360) The checks per page the union credited a carried page with
+     * (`MergedScoringInput.carriedChecksPerPage`). Absent: one.
+     */
+    carriedChecksPerPage?: (ruleId: string) => number;
   }): void {
-    const { scoringTallies, reportTotals, unionCarried, unionCarriedPages } = input;
+    const { scoringTallies, reportTotals, unionCarried, unionCarriedPages } =
+      input;
     // Carried pages that earn a clean pass in the union.
     const passPages: string[] = [];
-    for (const url of this.carriedPages) if (unionCarriedPages.has(url)) passPages.push(url);
+    for (const url of this.carriedPages)
+      if (unionCarriedPages.has(url)) passPages.push(url);
     const passPageSet = new Set(passPages);
 
     // The union's carried rows of each tallied rule, by page.
@@ -314,8 +391,16 @@ export class SampledStoreEstimator {
       const entry = scoringTallies.get(ruleId);
       if (!entry || entry.meta.scope !== "page") continue;
       const advisory = entry.meta.severity === "info";
-      const byName = this.marker.checkTallies[ruleId] as Record<string, CheckTally>;
+      const byName = this.marker.checkTallies[ruleId] as Record<
+        string,
+        CheckTally
+      >;
       if (!byName || typeof byName !== "object") continue;
+      // As the union read it (buildScoringResultsFromMerged).
+      const perPage = Math.max(
+        1,
+        Math.floor(input.carriedChecksPerPage?.(ruleId) ?? 1)
+      );
 
       // ── What the union counted for the rows this replaces ─────────────────
       // The sampled rows still carried for their check (the estimate stands in
@@ -326,31 +411,41 @@ export class SampledStoreEstimator {
       const otherAsFailures = emptyTally();
       let dirtyPassPages = 0;
       let otherDirtyPassPages = 0;
+      // (repo#3360) Check names holding a row on the pass pages, as the union
+      // took them off those pages' passes, and the names of other rows there.
+      let unionPassNames = 0;
+      let otherPassNames = 0;
       for (const [url, rows] of rowsByRule.get(ruleId) ?? []) {
         // Rows on pages the sampled audit did not check are not in its tallies:
         // the union already counts them as the full store would.
         if (!this.priorRunPages.has(url)) continue;
-        if (passPageSet.has(url)) dirtyPassPages += 1;
-        const sampled: CarriedFinding[] = [];
-        const other: CarriedFinding[] = [];
-        for (const f of rows) {
-          if (!this.carriedFor(url, f.ruleId, f.checkName)) continue;
-          (this.sampledRows.has(f) ? sampled : other).push(f);
+        const onPassPage = passPageSet.has(url);
+        if (onPassPage) {
+          dirtyPassPages += 1;
+          unionPassNames += new Set(rows.map((f) => f.checkName)).size;
         }
-        if (sampled.length > 0) {
-          addChecksToTally(replaced, sampled.map((f) => carriedFindingToCheck(f, url)), advisory);
-        }
+        // Replayed and marked over the page's whole row list, as the union did,
+        // so each row counts here exactly as it counted there.
+        const checks = rows.map((f) => carriedFindingToCheck(f, url));
+        markCarriedContinuations(checks);
+        const sampled: CheckResult[] = [];
+        const other: CheckResult[] = [];
+        rows.forEach((f, i) => {
+          if (!this.carriedFor(url, f.ruleId, f.checkName)) return;
+          (this.sampledRows.has(f) ? sampled : other).push(checks[i]!);
+        });
+        if (sampled.length > 0) addChecksToTally(replaced, sampled, advisory);
         if (other.length > 0) {
-          if (passPageSet.has(url)) otherDirtyPassPages += 1;
-          addChecksToTally(otherAsCounted, other.map((f) => carriedFindingToCheck(f, url)), advisory);
+          if (onPassPage) {
+            otherDirtyPassPages += 1;
+            otherPassNames += new Set(other.map((c) => c.name)).size;
+          }
+          addChecksToTally(otherAsCounted, other, advisory);
           addChecksToTally(
             otherAsFailures,
-            other.map((f) => {
-              const check = carriedFindingToCheck(f, url);
-              // An advisory warning scores nothing either way.
-              return advisory ? check : { ...check, status: "fail" as const };
-            }),
-            advisory,
+            // An advisory warning scores nothing either way.
+            advisory ? other : other.map(carriedCheckAsFailure),
+            advisory
           );
         }
       }
@@ -359,6 +454,9 @@ export class SampledStoreEstimator {
       const leaving = this.leaving.get(ruleId);
       const estimate = emptyTally();
       let classPages = 0;
+      // (repo#3360) Per check name, its dirty pass pages, summed (K > 1 only).
+      let estimatedPassNames = 0;
+      const passCandidates = passPages.length;
       const names = new Set(Object.keys(byName));
       for (const name of this.rowNames.get(ruleId) ?? []) names.add(name);
       for (const name of names) {
@@ -373,10 +471,20 @@ export class SampledStoreEstimator {
         // advisory rule's warnings are not in its tallies, so its warn pages are
         // bounded by the pages that neither passed, failed nor skipped the check.
         classPages += failed + warnings;
-        if (advisory) {
-          classPages += n === undefined ? Number.POSITIVE_INFINITY : Math.max(0, n - passed - failed - skipped);
-        }
+        const advisoryPages = advisory
+          ? n === undefined
+            ? Number.POSITIVE_INFINITY
+            : Math.max(0, n - passed - failed - skipped)
+          : 0;
+        classPages += advisoryPages;
         if (!t) continue;
+        if (perPage > 1) {
+          const knownPages = leaving?.dirtyByName.get(name)?.size ?? 0;
+          estimatedPassNames += Math.min(
+            passCandidates,
+            Math.max(0, failed + warnings + advisoryPages - knownPages)
+          );
+        }
 
         let carriedPages = this.carriedPages.size;
         for (const url of this.recheckedPages) {
@@ -389,13 +497,30 @@ export class SampledStoreEstimator {
         // Off the carried pages, each page holds at most one warning of the check.
         const offCarried = n === undefined ? 0 : Math.max(0, n - carriedPages);
 
-        const perPage = failUnits > failed ? ISSUE_PENALTY_ITEM_CAP : 1;
-        const failMass = Math.min(carriedPages * perPage, Math.max(0, Math.max(failed, failUnits) - knownFail));
-        const warnHi = Math.min(carriedPages, Math.max(0, warnings - knownWarn));
-        const warnLo = warnBound ? Math.min(warnHi, Math.max(0, warnings - offCarried)) : 0;
-        const failUnitHi = Math.min(carriedPages * ISSUE_PENALTY_ITEM_CAP, Math.max(0, failUnits - knownFail));
-        const warnUnitHi = Math.min(carriedPages, Math.max(0, warnUnits - knownWarn));
-        const warnUnitLo = warnBound ? Math.min(warnUnitHi, Math.max(0, warnUnits - offCarried)) : 0;
+        // In checks, one per (page, check name), as the union counts carried rows
+        // (repo#3360); the items go in the fail units below.
+        const failMass = Math.min(
+          carriedPages,
+          Math.max(0, failed - knownFail)
+        );
+        const warnHi = Math.min(
+          carriedPages,
+          Math.max(0, warnings - knownWarn)
+        );
+        const warnLo = warnBound
+          ? Math.min(warnHi, Math.max(0, warnings - offCarried))
+          : 0;
+        const failUnitHi = Math.min(
+          carriedPages * ISSUE_PENALTY_ITEM_CAP,
+          Math.max(0, failUnits - knownFail)
+        );
+        const warnUnitHi = Math.min(
+          carriedPages,
+          Math.max(0, warnUnits - knownWarn)
+        );
+        const warnUnitLo = warnBound
+          ? Math.min(warnUnitHi, Math.max(0, warnUnits - offCarried))
+          : 0;
 
         estimate.warnings += warnLo;
         estimate.failed += failMass + (warnHi - warnLo);
@@ -406,16 +531,33 @@ export class SampledStoreEstimator {
       // ── Clean carried pages ───────────────────────────────────────────────
       const rulePages = this.marker.rulePageCounts?.[ruleId];
       const dirtyPages =
-        typeof rulePages === "number" && Number.isFinite(rulePages) && rulePages >= 0
+        typeof rulePages === "number" &&
+        Number.isFinite(rulePages) &&
+        rulePages >= 0
           ? Math.floor(rulePages)
           : classPages;
       const knownDirty = leaving?.dirtyPages.size ?? 0;
-      const passCandidates = passPages.length;
-      const sampledDirty = Math.min(passCandidates, Math.max(0, dirtyPages - knownDirty));
-      const estimatedDirty = Math.min(passCandidates, sampledDirty + otherDirtyPassPages);
+      const sampledDirty = Math.min(
+        passCandidates,
+        Math.max(0, dirtyPages - knownDirty)
+      );
+      const estimatedDirty = Math.min(
+        passCandidates,
+        sampledDirty + otherDirtyPassPages
+      );
       // Passes the union gave that the estimate does not. Never negative: the
-      // estimate only ever takes passes away.
-      const passDelta = Math.max(0, estimatedDirty - dirtyPassPages);
+      // estimate only ever takes passes away. A rule with K > 1 checks per page
+      // (repo#3360) loses one pass per (page, check name) holding a row, capped
+      // at the passes the union credited the carried pass pages with (K per page,
+      // less the names holding a row there): beyond that it would take fresh
+      // passes away when a page holds more names than the rounded K.
+      const passDelta =
+        perPage > 1
+          ? Math.min(
+              Math.max(0, perPage * passCandidates - unionPassNames),
+              Math.max(0, estimatedPassNames + otherPassNames - unionPassNames)
+            )
+          : Math.max(0, estimatedDirty - dirtyPassPages);
 
       const tally = entry.tally;
       subtractTally(tally, replaced);
@@ -426,11 +568,19 @@ export class SampledStoreEstimator {
 
       reportTotals.warnings = Math.max(
         0,
-        reportTotals.warnings - replaced.warnings - otherAsCounted.warnings + otherAsFailures.warnings + estimate.warnings,
+        reportTotals.warnings -
+          replaced.warnings -
+          otherAsCounted.warnings +
+          otherAsFailures.warnings +
+          estimate.warnings
       );
       reportTotals.failed = Math.max(
         0,
-        reportTotals.failed - replaced.failed - otherAsCounted.failed + otherAsFailures.failed + estimate.failed,
+        reportTotals.failed -
+          replaced.failed -
+          otherAsCounted.failed +
+          otherAsFailures.failed +
+          estimate.failed
       );
     }
   }

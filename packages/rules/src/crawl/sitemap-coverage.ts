@@ -1,11 +1,12 @@
 // crawl/sitemap-coverage - Check for indexable pages not in sitemap
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { normalizeUrl } from "@squirrelscan/utils";
 
-import { excludesNoindexPage, noindexSource, skipsNoindexPages } from "../shared/noindex";
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import { skipsNoindexPages } from "../shared/noindex";
 import { sampleUrlItems } from "../shared/sample-items";
+import { sitePageViews } from "../shared/site-page-view";
 import { productDiscoveryCheck } from "./product-discovery";
 
 function normalizedOrNull(url: string): string | null {
@@ -18,13 +19,13 @@ function normalizedOrNull(url: string): string | null {
 
 // A partial read of the sitemaps (a child failed, a cap or deadline stopped the walk, or
 // discovery stopped early) leaves URLs the site does list out of the corpus, so a crawled
-// page's absence from it is unknown, not a defect (#1760). An absent readState predates the
-// field and keeps the old behaviour.
+// page's absence from it is unknown, not a defect (#1760). An absent readState means the
+// read was never recorded, which is unknown too, not complete (#1869).
 function sitemapCorpusIncomplete(sitemaps: {
   truncated?: boolean;
   readState?: string;
 }): boolean {
-  return sitemaps.truncated === true || sitemaps.readState === "partial" || sitemaps.readState === "unreadable";
+  return sitemaps.truncated === true || sitemaps.readState !== "complete";
 }
 
 const coverageRule: Rule = {
@@ -36,14 +37,28 @@ const coverageRule: Rule = {
       "Your sitemap should include all pages you want search engines to index. Pages that are crawlable and indexable (no noindex, not blocked by robots.txt) should generally be in your sitemap. Missing pages may not be discovered or indexed efficiently. Use a sitemap generator that automatically includes all indexable pages, or manually add important pages.",
     category: "crawl",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "sitemap-coverage", outcome: "problem" },
+      { name: "sitemap-orphans", outcome: "problem" },
+      { name: "product-discovery", outcome: "problem" },
+      {
+        name: "sitemap-coverage",
+        outcome: "clean",
+        clears: ["sitemap-coverage"],
+      },
+      { name: "sitemap-coverage", outcome: "skipped" },
+      { name: "sitemap-unverified", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
     const sitemaps = ctx.site?.sitemaps;
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx, { redirectAware: true });
 
     if (!sitemaps || sitemaps.discovered.length === 0) {
       checks.push({
@@ -104,7 +119,7 @@ const coverageRule: Rule = {
       const noindexUrls = new Set<string>();
       if (skipNoindex) {
         for (const page of pages) {
-          if (!excludesNoindexPage(ctx.site, page.parsed, page.headers)) continue;
+          if (page.noindex === null) continue;
           for (const candidate of [page.url, page.finalUrl]) {
             const normalized = candidate ? normalizedOrNull(candidate) : null;
             if (normalized) noindexUrls.add(normalized);
@@ -112,23 +127,28 @@ const coverageRule: Rule = {
         }
       }
       for (const url of precomputedMissing) {
-        if (noindexUrls.size > 0 && noindexUrls.has(normalizedOrNull(url) ?? url)) continue;
+        if (
+          noindexUrls.size > 0 &&
+          noindexUrls.has(normalizedOrNull(url) ?? url)
+        )
+          continue;
         missingFromSitemap.push(url);
       }
     } else {
       for (const page of pages) {
         // Skip non-200 pages
-        if (page.statusCode !== 200) continue;
+        if (page.status !== 200) continue;
 
         // Unchanged where the gate is closed: the fallback has always left out
         // meta-noindex pages, and still does (header noindex is only read when
         // the site is known to be indexable).
-        const source = noindexSource(page.parsed, page.headers);
-        if (skipNoindex ? source !== null : source === "robots meta tag") continue;
+        const source = page.noindex;
+        if (skipNoindex ? source !== null : source === "robots meta tag")
+          continue;
 
         // Check if page (or final URL) is in sitemap
         const candidates = [page.url, page.finalUrl].filter(
-          (candidate): candidate is string => !!candidate,
+          (candidate): candidate is string => !!candidate
         );
         let inSitemap = false;
         for (const candidate of candidates) {
@@ -148,11 +168,15 @@ const coverageRule: Rule = {
       checks.push({
         name: "sitemap-coverage",
         status: "skipped",
-        message: "Sitemap was only partly read, so pages missing from it were not checked",
-        skipReason: "Sitemap incomplete (truncated or partly read)",
+        message:
+          "Sitemap was not fully read (or its read state is unknown), so pages missing from it were not checked",
+        skipReason:
+          "Sitemap incomplete (truncated, partly read or read state unknown)",
       });
     } else if (missingFromSitemap.length > 0) {
-      const percentage = Math.round((missingFromSitemap.length / pages.length) * 100);
+      const percentage = Math.round(
+        (missingFromSitemap.length / pages.length) * 100
+      );
 
       checks.push({
         name: "sitemap-coverage",
@@ -177,7 +201,10 @@ const coverageRule: Rule = {
     // whether it is linked or reachable is unknown (#1639). Those are moved to
     // their own info check, keeping the URLs and statuses as evidence, instead of
     // being dropped or reported as actionable.
-    const deniedByUrl = new Map<string, { status: number; reason: "rate_limited" | "waf_challenge" }>();
+    const deniedByUrl = new Map<
+      string,
+      { status: number; reason: "rate_limited" | "waf_challenge" }
+    >();
     for (const target of ctx.site?.fetchedTargets ?? []) {
       if (!target.rateLimited && !target.wafChallenge) continue;
       const key = normalizedOrNull(target.url);
@@ -208,8 +235,12 @@ const coverageRule: Rule = {
         items: denied.map((entry) => ({ id: entry.url })),
         details: {
           total: denied.length,
-          statuses: Array.from(new Set(denied.map((entry) => entry.status))).sort(),
-          reasons: Array.from(new Set(denied.map((entry) => entry.reason))).sort(),
+          statuses: Array.from(
+            new Set(denied.map((entry) => entry.status))
+          ).sort(),
+          reasons: Array.from(
+            new Set(denied.map((entry) => entry.reason))
+          ).sort(),
         },
       });
     }
@@ -224,7 +255,9 @@ const coverageRule: Rule = {
       // reason these URLs are missing (codex review).
       const limits = ctx.site?.crawlLimits;
       const wasCapped =
-        !!limits && limits.pagesCrawled >= limits.maxPages && sitemaps.totalUrls > limits.maxPages;
+        !!limits &&
+        limits.pagesCrawled >= limits.maxPages &&
+        sitemaps.totalUrls > limits.maxPages;
 
       // Count plus sample: one entry per un-crawled sitemap URL ran to
       // thousands of items on a large sitemap (repo#2320).

@@ -1,6 +1,7 @@
+import type { ReactElement, ReactNode } from "react";
+
 // Classic JSX in the CLI build needs React in scope.
 import React from "react";
-import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "./utils";
 
@@ -58,6 +59,8 @@ interface BadgeProps {
   icon?: ReactElement;
   children: ReactNode;
   className?: string;
+  title?: string;
+  [dataAttribute: `data-${string}`]: string | boolean | undefined;
 }
 
 export function Badge({
@@ -68,16 +71,18 @@ export function Badge({
   icon,
   children,
   className,
+  ...rest
 }: BadgeProps) {
   return (
     <span
+      {...rest}
       className={cn(
         BASE,
         VARIANT[color ? "colorOnly" : variant],
         APPEARANCE[appearance],
         SIZE[size],
         color && COLOR_CLASSES[color],
-        className,
+        className
       )}
     >
       {icon}

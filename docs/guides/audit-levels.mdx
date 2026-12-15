@@ -1,5 +1,6 @@
 ---
-title: "Audit levels"
+title: "Audit levels: quick, surface, and full"
+sidebarTitle: "Audit levels"
 icon: "layers"
 description: "Quick, surface and full: what each audit level reads, checks and costs, and how to change any setting"
 ---
@@ -9,9 +10,9 @@ An audit level is a named set of audit settings. Pick a level and it fills in ev
 There are three levels: **quick**, **surface** and **full**. The CLI, the local and hosted MCP servers, the API and the dashboard all use the same three, so a surface audit is the same audit wherever you start it.
 
 ```bash
-squirrel audit https://example.com --level quick
-squirrel audit https://example.com --level surface
-squirrel audit https://example.com --level full
+squirrel audit https://nutshop.squirrelscan.com --level quick
+squirrel audit https://nutshop.squirrelscan.com --level surface
+squirrel audit https://nutshop.squirrelscan.com --level full
 ```
 
 ## The three levels
@@ -29,7 +30,7 @@ squirrel audit https://example.com --level full
 | Credits, cloud audit | Up to 125 | Up to 350 | Up to 1,550 |
 | Plans | All | All | Pro and Team in the cloud |
 
-- **Cloud checks** are the checks that run in squirrelscan's cloud: [AI page analysis](/rules/ai/llm-parsability), [authority signals](/rules/eeat/authority-signals), the [editor's summary](/cloud/editor-summary) and the cloud [technology detection](/cloud/technologies) change history. A local technology scan of the crawled pages runs at every level. The rest of the rules run at every level.
+- **Cloud checks** are the checks that run in squirrelscan's cloud: [AI page analysis](/rules/ax/llm-parsability), [authority signals](/rules/trust/authority-signals), the [editor's summary](/cloud/editor-summary) and the cloud [technology detection](/cloud/technologies) change history. A local technology scan of the crawled pages runs at every level. The rest of the rules run at every level.
 - **Rendering** loads pages in a cloud browser, so the audit sees content that JavaScript builds. See [Browser rendering](/guides/browser-rendering).
 - **Probing** is how hard each page is poked beyond what the crawl fetched. `passive` sends nothing extra, `active` sends a few quiet requests that look like normal traffic. `aggressive` is never a level's default; you have to ask for it. Cloud audits (the dashboard, the API and the hosted MCP server) probe passively at every level for now. See [Security configuration](/configuration/security).
 - **Link checks**: at every level, internal link targets the crawl did not fetch get a status-only request (up to 200 per audit, most-linked first, free). External links are checked at every level, up to the audit's page budget or 200, whichever is more, most-linked first. Anything over a limit is reported as **Not checked**. See [Link checking defaults](/rules/links#link-checking-defaults).
@@ -108,8 +109,8 @@ Level     custom (surface + render off) · max 100 pages
 ```
 
 ```bash
-squirrel audit https://example.com --level surface --max-pages 200
-squirrel audit https://example.com --level surface --http
+squirrel audit https://nutshop.squirrelscan.com --level surface --max-pages 200
+squirrel audit https://nutshop.squirrelscan.com --level surface --http
 ```
 
 The same in `squirrel.toml`:

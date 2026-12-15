@@ -11,9 +11,15 @@ export const metaInBodyRule: Rule = {
       "Move all meta tags from <body> to <head>. Meta tags in the body are ignored by browsers and search engines. Common offenders: meta description, viewport, robots, and Open Graph tags. This is often caused by incorrect HTML structure or dynamic rendering issues.",
     category: "content",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 8,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "meta-in-body", outcome: "problem" },
+      { name: "meta-in-body", outcome: "clean", clears: ["meta-in-body"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -31,7 +37,7 @@ export const metaInBodyRule: Rule = {
           !meta.hasAttribute("name") &&
           !meta.hasAttribute("http-equiv") &&
           !meta.hasAttribute("charset")
-        ),
+        )
     );
 
     if (bodyMetas.length === 0) {

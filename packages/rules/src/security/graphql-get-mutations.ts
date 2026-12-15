@@ -50,8 +50,19 @@ export const graphqlGetMutationsRule: Rule = {
       "Reject every operation other than a query when the request is a GET, with a 405 Method Not Allowed, as the GraphQL-over-HTTP spec requires. Accept mutations only over POST, and require a non-simple Content-Type such as `application/json` (which a cross-site form or image cannot send without a CORS preflight) or a CSRF token. Apollo Server, graphql-http and express-graphql already refuse a mutation over GET, so a finding usually points at a custom HTTP handler that passes GET query strings straight to the executor: check the operation type before you execute it.",
     category: "security",
     scope: "site",
+    findingScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "graphql-get-mutations", outcome: "problem" },
+      {
+        name: "graphql-get-mutations",
+        outcome: "clean",
+        clears: ["graphql-get-mutations"],
+      },
+      { name: "graphql-get-mutations", outcome: "skipped" },
+    ],
   },
 
   async run(ctx: RuleContext): Promise<RuleResult> {
@@ -88,12 +99,18 @@ export const graphqlGetMutationsRule: Rule = {
     let graphqlAnswers = 0;
     let errored = 0;
     let budgetStopped = false;
-    const executed: Array<{ candidate: GraphqlCandidate; typename: string }> = [];
+    const executed: Array<{ candidate: GraphqlCandidate; typename: string }> =
+      [];
     for (const candidate of selection.candidates) {
-      const outcome = await sendGraphqlProbe(ctx.probe, candidate.url, {
-        op: "noop-mutation",
-        method: "GET",
-      });
+      const outcome = await sendGraphqlProbe(
+        ctx.probe,
+        candidate.url,
+        {
+          op: "noop-mutation",
+          method: "GET",
+        },
+        ctx.ownHostEgress
+      );
       if (!outcome.sent) {
         budgetStopped = true;
         break;
@@ -106,7 +123,9 @@ export const graphqlGetMutationsRule: Rule = {
       const body = parseGraphqlBody(outcome.response);
       if (!body) continue;
       graphqlAnswers++;
-      const typename = isSuccessStatus(outcome.response.status) ? executedMutationType(body) : null;
+      const typename = isSuccessStatus(outcome.response.status)
+        ? executedMutationType(body)
+        : null;
       if (typename) executed.push({ candidate, typename });
     }
 
@@ -115,7 +134,8 @@ export const graphqlGetMutationsRule: Rule = {
         name: CHECK,
         status: "skipped",
         skipReason: "probe-budget",
-        message: "The probe budget ran out before any GraphQL endpoint was probed",
+        message:
+          "The probe budget ran out before any GraphQL endpoint was probed",
         details,
       });
       return { checks };

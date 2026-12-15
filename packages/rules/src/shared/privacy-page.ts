@@ -4,8 +4,8 @@
 // existed). Slug matching alone is brittle — redirects, unusual slugs and
 // localized paths slip past it — so title/h1 acts as a slug-independent fallback.
 
-import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
 import { getPathname, resolveUrl } from "@squirrelscan/utils";
+import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
 
 import type { ParsedPage } from "../types";
 
@@ -25,10 +25,12 @@ export const PRIVACY_PATH_PATTERNS = EEAT_PAGE_PATTERNS.privacy;
 // blog posts that merely lead with the phrase are not.
 const PRIVACY_HEADING_RE =
   /^privacy\s*(?:policy|notice)(?:\s*\([^)]*\)|\s+(?:updated|last\s+updated|effective|revised|rev\.)(?=\s|$).*|\s+\d{4}(?:-\d{2}(?:-\d{2})?)?\s*$)?$/i;
-const TITLE_SEPARATORS = /[|–—\-:·•]+/;
+const TITLE_SEPARATORS = /[|–\u2014\-:·•]+/;
 
 function isPrivacyHeading(text: string): boolean {
-  return text.split(TITLE_SEPARATORS).some((seg) => PRIVACY_HEADING_RE.test(seg.trim()));
+  return text
+    .split(TITLE_SEPARATORS)
+    .some((seg) => PRIVACY_HEADING_RE.test(seg.trim()));
 }
 
 // Anchor-text tokens that identify a link as pointing at a privacy policy.
@@ -73,11 +75,56 @@ export function isPrivacyPage(
   page: PrivacyCandidatePage,
   paths: readonly string[] = []
 ): boolean {
-  if (matchesConfiguredPaths(page.url, paths) || isPrivacyPath(page.url)) return true;
-  const title = page.parsed?.meta?.title ?? "";
-  if (isPrivacyHeading(title)) return true;
-  const h1s = page.parsed?.h1?.texts ?? [];
-  return h1s.some((t) => isPrivacyHeading(t));
+  return isPrivacyView(
+    {
+      url: page.url,
+      title: page.parsed?.meta?.title ?? null,
+      h1: page.parsed?.h1?.texts ?? [],
+    },
+    paths
+  );
+}
+
+/** The slice of a page view {@link isPrivacyView} reads. */
+export interface PrivacyViewPage {
+  url: string;
+  title: string | null;
+  h1: readonly string[];
+}
+
+/** {@link isPrivacyPage} over a page view. */
+export function isPrivacyView(
+  page: PrivacyViewPage,
+  paths: readonly string[] = []
+): boolean {
+  if (matchesConfiguredPaths(page.url, paths) || isPrivacyPath(page.url))
+    return true;
+  if (isPrivacyHeading(page.title ?? "")) return true;
+  return page.h1.some((t) => isPrivacyHeading(t));
+}
+
+/** URL of the first page view that is the privacy policy, or null. */
+export function findPrivacyView(
+  pages: readonly PrivacyViewPage[],
+  paths: readonly string[] = []
+): string | null {
+  for (const page of pages) {
+    if (isPrivacyView(page, paths)) return page.url;
+  }
+  return null;
+}
+
+/** {@link pageLinksToPrivacyHref} over a page view. */
+export function viewLinksToPrivacyHref(
+  page: { url: string; links: ReadonlyArray<{ url: string }> },
+  paths: readonly string[] = []
+): boolean {
+  return page.links.some((l) => {
+    const resolved = resolveUrl(l.url, page.url);
+    return resolved
+      ? matchesConfiguredPaths(resolved, paths) || isPrivacyPath(resolved)
+      : false;
+  });
 }
 
 // URL of the first crawled page that is the privacy policy, or null.
@@ -101,7 +148,9 @@ export function pageLinksToPrivacyHref(
   const links = page.parsed?.links ?? [];
   return links.some((l) => {
     const resolved = resolveUrl(l.url, page.url);
-    return resolved ? matchesConfiguredPaths(resolved, paths) || isPrivacyPath(resolved) : false;
+    return resolved
+      ? matchesConfiguredPaths(resolved, paths) || isPrivacyPath(resolved)
+      : false;
   });
 }
 

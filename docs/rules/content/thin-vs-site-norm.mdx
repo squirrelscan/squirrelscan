@@ -66,14 +66,28 @@ enable = ["content/thin-vs-site-norm"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `thin-vs-site-norm` | Problem |  |
+| `thin-vs-site-norm` | Clean | `thin-vs-site-norm` |
+| `thin-vs-site-norm` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [content/word-count](/rules/content/word-count): the absolute floor this rule defers to.
 - [content/title-pattern-outlier](/rules/content/title-pattern-outlier): the same outlier approach applied to titles.
-- [url/slug-convention](/rules/url/slug-convention): the same approach applied to URL conventions.
+- [url/slug-convention](/rules/onpage/slug-convention): the same approach applied to URL conventions.
 - [content/duplicate-title](/rules/content/duplicate-title): pages that are similar in a different way.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -87,7 +101,7 @@ Glossary: [Thin content](/glossary/thin-content).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Content section of the report. Each outlier is listed with its word count and its page type's median. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Content section of the report. Each outlier is listed with its word count and its page type's median. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

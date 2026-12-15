@@ -18,6 +18,7 @@ The rule is site-wide. It uses the sitemap processor's precomputed missing and o
 - `sitemap-coverage` warns when indexable pages are missing. Message: `23 indexable page(s) not in sitemap (18%)`, where the percentage is of all crawled pages. It passes otherwise with `All indexable pages are in sitemap`. Severity warning, weight 5.
 - `sitemap-orphans` warns for sitemap URLs the crawl did not reach. Message: `N sitemap URL(s) were not crawled`.
 - `sitemap-orphans` reports info instead when the crawl hit its page cap and the sitemap holds more URLs than that cap. Message: `N sitemap URL(s) not audited this run (crawl capped at M pages)`.
+- `sitemap-unverified` reports info for sitemap URLs that answered the crawl with a rate limit (429 or 430, or 503 with `Retry-After`) or a bot challenge, and for uncrawled sitemap URLs whose status check was rate limited. Message: `N sitemap URL(s) were refused or rate limited when crawled, so whether they are orphans is unknown`. Those URLs are left out of `sitemap-orphans`, and `details` carries the `statuses` and `reasons` (`rate_limited`, `waf_challenge`).
 
 - `product-discovery` reports info, only for a site with commerce evidence. Message: `N product URL(s) found: B by both sitemap and crawl links, S by sitemap only, C by crawl only; <sitemap state>`, plus a note when the crawl stopped at its page limit or did not follow links. `details` carries `bySource`, `sitemapState` (`complete`, `partial`, `unreadable`, `unknown` or `none`) and `crawlBounded`.
 
@@ -49,7 +50,7 @@ For sitemap URLs the crawl could not reach, check whether anything on the site l
 | | |
 |---|---|
 | **Rule ID** | `crawl/sitemap-coverage` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 5/10 |
@@ -63,7 +64,7 @@ For sitemap URLs the crawl could not reach, check whether anything on the site l
 disable = ["crawl/sitemap-coverage"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -79,6 +80,23 @@ enable = ["crawl/sitemap-coverage"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `sitemap-coverage` | Problem |  |
+| `sitemap-orphans` | Problem |  |
+| `product-discovery` | Problem |  |
+| `sitemap-coverage` | Clean | `sitemap-coverage` |
+| `sitemap-coverage` | Not checked |  |
+| `sitemap-unverified` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [crawl/sitemap-exists](/rules/crawl/sitemap-exists): whether there is a sitemap to compare against.
@@ -86,7 +104,7 @@ enable = ["crawl/sitemap-coverage"]
 - [links/orphan-pages](/rules/links/orphan-pages): pages with too few inbound internal links to be found.
 - [crawl/sitemap-4xx](/rules/crawl/sitemap-4xx): listed URLs that resolve to an error.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -105,13 +123,13 @@ If the sitemap walk was truncated, or a child sitemap failed or hit a cap or dea
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Crawlability section of the report. Both gaps are listed by URL, with the missing-page share as a percentage. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. Both gaps are listed by URL, with the missing-page share as a percentage. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

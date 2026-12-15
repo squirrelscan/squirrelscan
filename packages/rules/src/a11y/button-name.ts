@@ -1,11 +1,22 @@
 // a11y/button-name - Buttons have accessible names
 
-import type { CheckItem, CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
 import { UNCONFIRMED_CHECK_SUFFIX } from "@squirrelscan/core-contracts/resolution";
-
-import { createStaticVisibility, unconfirmedItem, unconfirmedMessage } from "../shared/static-hidden";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { CLASS_SPLIT } from "@squirrelscan/parser/dom";
+
+import type {
+  CheckItem,
+  CheckResult,
+  Rule,
+  RuleContext,
+  RuleResult,
+} from "../types";
+
+import {
+  createStaticVisibility,
+  unconfirmedItem,
+  unconfirmedMessage,
+} from "../shared/static-hidden";
 
 function hasAccessibleName(el: Element): boolean {
   // Check aria-label
@@ -54,10 +65,22 @@ export const buttonNameRule: Rule = {
     solution:
       "Buttons must have accessible names. Options: 1) Add text content inside the button. 2) Use aria-label for icon buttons. 3) Use aria-labelledby to reference visible text. 4) Use title attribute (less preferred). For <input type='button'>, use the value attribute. A button hidden by the hidden attribute, an aria-hidden ancestor, a closed dialog or an inline style='display:none' or 'visibility:hidden' is out of the accessibility tree and is not reported, but it needs a name if it is shown later. A <style> rule squirrel can decide (a plain selector, no media query) counts too. Vendor-prefixed display values (-webkit-box, -webkit-flex, -ms-flexbox) are read as shown, including the old fallback chain that ends in display: flex. An attribute selector with an operator ([id$=x], [href^=x], [data-a*=x], [class~=x], [lang|=en]) reaches only elements that have the attribute and a value that could satisfy it. A control carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. A button a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so a button hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("4.1.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 8,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "button-name", outcome: "problem" },
+      { name: "button-name-unconfirmed", outcome: "problem" },
+      {
+        name: "button-name",
+        outcome: "clean",
+        clears: ["button-name", "button-name-unconfirmed"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -93,7 +116,10 @@ export const buttonNameRule: Rule = {
         const tagName = btn.tagName.toLowerCase();
         const id = btn.getAttribute("id");
         const cls = btn.getAttribute("class")?.split(CLASS_SPLIT).find(Boolean);
-        classify(btn, id ? `${tagName}#${id}` : cls ? `${tagName}.${cls}` : tagName);
+        classify(
+          btn,
+          id ? `${tagName}#${id}` : cls ? `${tagName}.${cls}` : tagName
+        );
       }
     }
 
@@ -101,7 +127,10 @@ export const buttonNameRule: Rule = {
       if (!hasAccessibleName(input)) {
         const type = input.getAttribute("type");
         const name = input.getAttribute("name");
-        classify(input, name ? `input[name="${name}"]` : `input[type="${type}"]`);
+        classify(
+          input,
+          name ? `input[name="${name}"]` : `input[type="${type}"]`
+        );
       }
     }
 
@@ -124,7 +153,10 @@ export const buttonNameRule: Rule = {
       checks.push({
         name: `button-name${UNCONFIRMED_CHECK_SUFFIX}`,
         status: "warn",
-        message: unconfirmedMessage("button(s) without accessible names", unconfirmed),
+        message: unconfirmedMessage(
+          "button(s) without accessible names",
+          unconfirmed
+        ),
         items: unconfirmed.slice(0, 10),
         details:
           unconfirmed.length > 10

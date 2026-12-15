@@ -46,9 +46,28 @@ umask "$(printf '%04o' "$((0$(umask) | 022))")"
 #                        install.squirrelscan.com (for networks that block
 #                        GitHub). Any value but empty, 0 or false enables it.
 #   GITHUB_TOKEN       - GitHub token to avoid API rate limits (optional)
+#   NO_TELEMETRY       - Send no failure report (any defined value, even empty);
+#                        DO_NOT_TRACK=1 does the same. Sourcing this file never
+#                        reports either (see INSTALLER_INVOCATION).
 
 REPO="squirrelscan/squirrelscan"
 CERT_IDENTITY="https://github.com/squirrelscan/squirrelscan/.github/workflows/release.yml@refs/heads/main"
+
+# Pinned release signing keys (squirrelscan/repo#5032), rendered from
+# release-keys.json. A release is accepted when EITHER a pinned, non-revoked
+# key signed it OR its GitHub attestation verifies; see verify_release_signature.
+# Both slots empty means the signature path is off and nothing changes.
+# BEGIN GENERATED RELEASE KEYS (scripts/sync-install-header.ts, from release-keys.json; do not edit)
+RELEASE_KEY_CURRENT_ID='3d10cf3775665622'
+RELEASE_KEY_CURRENT_PEM='-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEN8K5cMpCjrfRAEv94Fiic1a65ED6
+wzfEsN/5YD0EUAJrlIL76/L4KPU+L6/Oloiua4UYWu9bK5YFBvKQpsn7FQ==
+-----END PUBLIC KEY-----'
+RELEASE_KEY_NEXT_ID=''
+RELEASE_KEY_NEXT_PEM=''
+RELEASE_KEYS_REVOKED=''
+RELEASE_FIRST_SIGNED_VERSION='0.0.190-beta.1'
+# END GENERATED RELEASE KEYS
 
 # Transport hardening for every curl this script runs. curl's own defaults will
 # happily follow a redirect from https to plain http and will negotiate whatever
@@ -76,12 +95,17 @@ else
   RED='' GREEN='' YELLOW='' BLUE='' NC=''
 fi
 
-log() { echo -e "${GREEN}==>${NC} $1" >&2; }
-warn() { echo -e "${YELLOW}Warning:${NC} $1" >&2; }
+# log, warn and info are progress chatter and must never abort the install: under `set -e` a
+# failed write to stderr (closed or broken pipe, as in some wrappers and agent shells) would
+# otherwise end the run at the log call and be reported under whatever step was current (#3554).
+log() { echo -e "${GREEN}==>${NC} $1" >&2 || true; }
+warn() { echo -e "${YELLOW}Warning:${NC} $1" >&2 || true; }
 # error <message> [detail]
 # `message` is shown to the user AND carried in the failure report, where it is
-# clamped to ERROR_LINE_MAX. `detail` is remediation text shown to the user
-# only: a long guidance block passed as `message` would push the actual error
+# clamped to ERROR_LINE_MAX. A report's `error_line` comes only from error() (LAST_ERROR_MSG or the
+# ERROR_MSG_FILE fallback), the signal traps, or the curl-exit fallback in report_on_exit ("curl exit
+# <code> reaching <host>" when no message was recorded): log, info and warn lines never reach it.
+# `detail` is remediation text shown to the user only: a long guidance block passed as `message` would push the actual error
 # out of the report's `error_line`.
 error() {
   echo -e "${RED}Error:${NC} $1" >&2
@@ -95,7 +119,7 @@ error() {
   [ -n "${ERROR_MSG_FILE:-}" ] && printf '%s' "$1" >"$ERROR_MSG_FILE" 2>/dev/null || true
   exit 1
 }
-info() { echo -e "${BLUE}::${NC} $1" >&2; }
+info() { echo -e "${BLUE}::${NC} $1" >&2 || true; }
 
 # --- Failure reporting ----------------------------------------------------
 # On failure, fire a tiny anonymous report to the installer worker (→ Sentry)
@@ -113,6 +137,15 @@ INSTALLER_REPORT_VERSION="4"
 # (pinned or resolved). Empty before that, and then the report omits the field.
 INSTALLER_RELEASE_VERSION=""
 ERROR_ENDPOINT="${SQUIRREL_ERROR_ENDPOINT:-https://install.squirrelscan.com/error}"
+# How this file is being run: `stream` (piped to bash, or bash -c "$(curl ...)"), `file` (bash install.sh) or
+# `sourced`. A sourced copy is a test harness or a wrapper borrowing the functions, not a user installing: its
+# failures are not install failures, and 134 reports of one made-up shape ((exit 7) || report_on_exit) reached
+# production that way (#5020). report_error stays silent for it; SQUIRREL_REPORT_WHEN_SOURCED=1 is the
+# contract tests' switch for the payload tests that source the preamble on purpose.
+INSTALLER_INVOCATION="stream"
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+  if [ "${BASH_SOURCE[0]}" = "$0" ]; then INSTALLER_INVOCATION="file"; else INSTALLER_INVOCATION="sourced"; fi
+fi
 # Release metadata (latest version per channel) — R2-backed, no rate limits.
 RELEASES_ENDPOINT="${SQUIRREL_RELEASES_ENDPOINT:-https://install.squirrelscan.com/releases}"
 # Release assets, mirrored through our own origin. A GitHub release-asset URL
@@ -132,6 +165,10 @@ LAST_ERROR_MSG=""
 LAST_ERROR_OUTPUT=""
 # Real exit code of a failed sub-command, when it isn't the one error() exits with.
 LAST_ERROR_CODE=""
+# The last command that failed under `set -e` (its bare name, never arguments or paths) and its line, recorded by
+# the ERR trap, so a report with no message can still say what died.
+FAILED_CMD=""
+FAILED_LINE=""
 TMPDIR_TO_CLEAN=""
 # A second staging directory, under ~/.squirrel/tmp, used when the system temp dir is noexec.
 STAGE_TO_CLEAN=""
@@ -207,6 +244,7 @@ report_error() {
   # value; so does DO_NOT_TRACK=1 or true (mirrors the CLI).
   [ "${NO_TELEMETRY+x}" = x ] && return 0
   case "${DO_NOT_TRACK:-}" in 1 | [Tt][Rr][Uu][Ee]) return 0 ;; esac
+  [ "$INSTALLER_INVOCATION" = sourced ] && [ -z "${SQUIRREL_REPORT_WHEN_SOURCED:-}" ] && return 0
   command -v curl >/dev/null 2>&1 || return 0
 
   local os arch scrubbed="" scrubbed_output="" version_field="" libc_field=""
@@ -853,6 +891,28 @@ is_curl_network_code() {
   case "$1" in 6 | 7 | 28 | 35 | 52 | 56) return 0 ;; *) return 1 ;; esac
 }
 
+# Remember the command that failed. Called from the ERR trap with the line and BASH_COMMAND; keeps the first word
+# only, stripped of any path and of everything but a plain name, so no argument, path or value is ever kept.
+record_failed_command() {
+  local name="${2%%[[:space:]]*}"
+  name="${name##*/}"
+  name="${name//[!A-Za-z0-9_.-]/}"
+  FAILED_CMD="${name:0:32}"
+  FAILED_LINE="${1//[!0-9]/}"
+  return 0
+}
+
+# The message for an exit nobody explained: which command failed (when the ERR trap saw it), the exit code, how the
+# script was run and the bash version. Fixed vocabulary plus numbers, nothing from the user's machine.
+describe_unrecorded_exit() {
+  local what="no failing command was recorded"
+  if [ -n "$FAILED_CMD" ]; then
+    what="'$FAILED_CMD' failed"
+    [ -n "$FAILED_LINE" ] && what="$what at line $FAILED_LINE"
+  fi
+  printf 'exit %s: %s (%s, bash %s.%s)' "$1" "$what" "$INSTALLER_INVOCATION" "${BASH_VERSINFO[0]:-0}" "${BASH_VERSINFO[1]:-0}"
+}
+
 # Single EXIT trap: cleans the temp dir and reports genuine failures. Replaces
 # the per-call tmpdir trap (a second `trap ... EXIT` would clobber this one).
 report_on_exit() {
@@ -882,15 +942,26 @@ report_on_exit() {
   # error() always exits 1; prefer the failing sub-command's own code when the
   # call site recorded one (self install, which runs under tee).
   [ -n "$LAST_ERROR_CODE" ] && code="$LAST_ERROR_CODE"
-  # A bare curl failure under `set -e` leaves no message: name the host it was
-  # talking to (a hostname only) so the report says where, not just which code.
-  if [ -z "$msg" ] && is_curl_network_code "$code"; then
-    msg="curl exit $code reaching $(reportable_host "$LAST_FETCH_HOST")"
-    [ "$msg" = "curl exit $code reaching " ] && msg="curl exit $code reaching an unknown host (before the first request)"
+  # A bare failure under `set -e` leaves no message. A curl network failure names the host it was talking to (a
+  # hostname only), so the report says where, not just which code. Anything else names the command the ERR trap
+  # saw, the line, and the bash that ran it; a curl code is NOT blamed on curl unless a request was made or curl
+  # was the failing command, which is how a report from nowhere used to read as a network failure (#5020).
+  if [ -z "$msg" ]; then
+    if is_curl_network_code "$code" && { [ -n "$LAST_FETCH_HOST" ] || [ "$FAILED_CMD" = "curl" ]; }; then
+      msg="curl exit $code reaching $(reportable_host "$LAST_FETCH_HOST")"
+      [ "$msg" = "curl exit $code reaching " ] && msg="curl exit $code reaching an unknown host (before the first request)"
+    else
+      msg=$(describe_unrecorded_exit "$code")
+    fi
   fi
   report_error "$CURRENT_STEP" "$code" "$msg" "$LAST_ERROR_OUTPUT"
 }
 trap report_on_exit EXIT
+# -E so the ERR trap also fires inside functions and command substitutions.
+set -E
+# The trap must leave $? as it found it (older bash does not restore it): `rc=$?` after a failed command is how the
+# installer reads an exit code it deliberately survives. The subshell `exit` puts the status back.
+trap '_err_rc=$?; record_failed_command "$LINENO" "$BASH_COMMAND"; (exit "$_err_rc")' ERR
 # bash skips EXIT traps when it is killed by an untrapped fatal signal, so Ctrl-C during a
 # download leaked the temp directory and sent no report. Turning each signal into an exit runs
 # report_on_exit: the directory is removed and the failure is reported under the step that was
@@ -1269,34 +1340,79 @@ detect_platform() {
 # `self install`. Auto-install as root via apk; otherwise print the exact
 # command and exit cleanly (better than a wall of relocation errors).
 ensure_musl_runtime() {
+  # Signed releases are checked with openssl; a bare Alpine image lacks it too.
+  # Only the C++ runtime is fatal when missing: without openssl the GitHub
+  # attestation can still carry the install (see openssl_missing_hint).
+  local need_openssl=false have_libstdcxx=false
+  command -v openssl >/dev/null 2>&1 || need_openssl=true
   # Already resolvable by the musl loader (/lib or /usr/lib)?
   if ls /usr/lib/libstdc++.so.6 >/dev/null 2>&1 ||
     ls /lib/libstdc++.so.6 >/dev/null 2>&1; then
+    have_libstdcxx=true
+  fi
+
+  if [ "$have_libstdcxx" = true ] && [ "$need_openssl" = false ]; then
     return 0
   fi
 
-  if command -v apk >/dev/null 2>&1 && [ "$(id -u)" = "0" ]; then
-    log "Installing required runtime library (libstdc++)..."
-    if apk add --no-cache libstdc++ >/dev/null 2>&1; then
-      info "Installed libstdc++"
+  # Root runs apk directly; a non-root user with passwordless sudo (the usual
+  # Alpine container user, #2279) gets `sudo -n apk`, which never prompts.
+  local apk_cmd=""
+  if command -v apk >/dev/null 2>&1; then
+    if [ "$(id -u)" = "0" ]; then
+      apk_cmd="apk"
+    elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+      apk_cmd="sudo -n apk"
+    fi
+  fi
+
+  if [ -n "$apk_cmd" ]; then
+    local pkgs=""
+    [ "$have_libstdcxx" = true ] || pkgs="libstdc++"
+    [ "$need_openssl" = false ] || pkgs="$pkgs openssl"
+    pkgs="${pkgs# }"
+    log "Installing required runtime packages ($pkgs)..."
+    # shellcheck disable=SC2086 # $pkgs is a space-separated package list
+    if $apk_cmd add --no-cache $pkgs >/dev/null 2>&1; then
+      info "Installed $pkgs"
       return 0
     fi
-    warn "Auto-install of libstdc++ failed"
+    if [ "$have_libstdcxx" = true ]; then
+      # Only openssl was missing: not fatal, the attestation path remains.
+      warn "Auto-install of openssl failed"
+      return 0
+    fi
+    # apk add is atomic: a failing openssl also kept libstdc++ out. Retry the
+    # required package alone so a mirror without openssl does not fail the install.
+    if [ "$need_openssl" = true ] && $apk_cmd add --no-cache libstdc++ >/dev/null 2>&1; then
+      info "Installed libstdc++"
+      warn "Auto-install of openssl failed"
+      return 0
+    fi
+    warn "Auto-install of $pkgs failed"
+  fi
+
+  # Only openssl is missing and we could not add it: say so, keep going.
+  if [ "$have_libstdcxx" = true ]; then
+    warn "openssl is not installed; signed releases need it (or a logged-in gh). Fix: apk add openssl"
+    return 0
   fi
 
   # Non-root, no apk, or apk failed → clear, actionable instructions.
   warn "squirrel needs libstdc++ to run on Alpine/musl."
   if command -v apk >/dev/null 2>&1; then
+    local fix_pkgs="libstdc++"
+    [ "$need_openssl" = false ] || fix_pkgs="libstdc++ openssl"
     echo "  Install it, then re-run the installer:" >&2
     if [ "$(id -u)" = "0" ] || ! command -v sudo >/dev/null 2>&1; then
-      echo "      apk add libstdc++" >&2
+      echo "      apk add $fix_pkgs" >&2
     else
-      echo "      sudo apk add libstdc++" >&2
+      echo "      sudo apk add $fix_pkgs" >&2
     fi
   else
     echo "  Install libstdc++ (and libgcc) with your package manager, then re-run." >&2
   fi
-  echo "  More: https://docs.squirrelscan.com/quickstart (Alpine / musl Linux note)" >&2
+  echo "  More: https://docs.squirrelscan.com/install (Alpine / musl Linux note)" >&2
   error "Missing libstdc++ (required by the musl build)"
 }
 
@@ -1391,24 +1507,79 @@ json_get_nested_number() {
 # Primary: install.squirrelscan.com/releases/{channel} — R2-backed release
 # metadata with no rate limits. Fallback: the GitHub API, which anonymous
 # clients share at 60 req/hr per IP — corporate NAT/VPN/CI egress hits 403s.
+# Split a `curl -w $'\n@@status:%{http_code}'` capture into RESP_BODY and RESP_STATUS. A capture
+# without the marker (a curl that ignored -w, a killed request) leaves the status empty.
+split_status_marker() {
+  local raw="$1"
+  RESP_STATUS=""
+  RESP_BODY="$raw"
+  case "$raw" in
+    *$'\n@@status:'*)
+      RESP_STATUS="${raw##*$'\n@@status:'}"
+      RESP_BODY="${raw%$'\n@@status:'*}"
+      ;;
+  esac
+  # Only three digits are ever reported, never whatever a server put after the marker.
+  case "$RESP_STATUS" in [0-9][0-9][0-9]) ;; *) RESP_STATUS="" ;; esac
+}
+
+# describe_fetch_outcome <label> <curl rc> <http status>
+# One short, fixed-vocabulary phrase per endpoint (host label, curl exit code, HTTP status): no URL,
+# path, response body or user text, so it is safe in error_line and inside the report allowlist.
+# A zero rc means the endpoint answered but the answer held no release data.
+describe_fetch_outcome() {
+  local label="$1" rc="$2" status="$3"
+  if [ "$rc" -eq 0 ]; then
+    printf '%s: HTTP %s but no usable release data' "$label" "${status:-200}"
+  elif [ -n "$status" ] && [ "$status" != "000" ]; then
+    printf "%s: HTTP %s (curl exit %s)" "$label" "$status" "$rc"
+  else
+    printf "%s: curl exit %s" "$label" "$rc"
+  fi
+}
+
+# fetch_failure_message <primary outcome> <fallback outcome> <network: yes|no>
+fetch_failure_message() {
+  if [ "$3" = yes ]; then
+    printf 'Cannot reach the release servers (%s; %s)' "$1" "$2"
+  else
+    printf 'The release endpoints returned something unusable (%s; %s)' "$1" "$2"
+  fi
+}
+
+# Remediation text for the user (not carried in the report): the manual download URL and a pin.
+fetch_failure_guidance() {
+  if [ "$1" = yes ]; then
+    echo "  This machine could not connect. Check your network, proxy or firewall settings."
+  else
+    echo "  A release endpoint answered, but not with release data. Retrying later usually helps."
+  fi
+  echo "  Download a release by hand: https://github.com/${REPO}/releases"
+  echo "  Or pin a version once you know it: curl -fsSL https://install.squirrelscan.com | SQUIRREL_VERSION=<version> bash"
+}
+
 get_latest_version() {
   local channel="${1:-stable}"
   local api_url="https://api.github.com/repos/${REPO}/releases"
-  local response version=""
+  local response version="" primary_label primary_outcome fallback_outcome primary_network=no network=no
 
   info "Fetching releases (channel: $channel)..."
 
   note_fetch_host "${RELEASES_ENDPOINT}/${channel}"
+  primary_label=$(reportable_host "$LAST_FETCH_HOST")
+  [ -z "$primary_label" ] && primary_label="release endpoint"
   local fetch_rc=0
   response=$(curl "${CURL_TLS_ARGS[@]}" -fsSL -H "User-Agent: squirrelscan-installer" \
-      --connect-timeout 5 --max-time 15 \
+      --connect-timeout 5 --max-time 15 -w $'\n@@status:%{http_code}' \
       "${RELEASES_ENDPOINT}/${channel}" 2>/dev/null) || fetch_rc=$?
   note_fetch_rc "$fetch_rc"
+  split_status_marker "$response"
+  response="$RESP_BODY"
   if [ "$fetch_rc" -eq 0 ]; then
     if [ "$USE_JQ" = true ]; then
-      version=$(echo "$response" | jq -r '.version // empty')
+      version=$(echo "$response" | jq -r '.version // empty' 2>/dev/null || true)
     else
-      version=$(json_get "$response" "version")
+      version=$(json_get "$response" "version" || true)
     fi
     if [ -n "$version" ]; then
       # Manifest versions are bare ("0.0.73"); release tags carry the v prefix.
@@ -1416,36 +1587,64 @@ get_latest_version() {
       return 0
     fi
   fi
-  warn "Release metadata endpoint unavailable, falling back to GitHub API..."
+  primary_outcome=$(describe_fetch_outcome "$primary_label" "$fetch_rc" "$RESP_STATUS")
+  is_curl_network_code "$fetch_rc" && primary_network=yes
+  warn "Release metadata endpoint unavailable ($primary_outcome), falling back to GitHub API..."
 
   # Build curl args - add auth header if GITHUB_TOKEN is set (avoids rate limits)
   local curl_args=("${CURL_TLS_ARGS[@]}" -fsSL -H "User-Agent: squirrelscan-installer" --connect-timeout 10 --max-time 30)
   if [ -n "${GITHUB_TOKEN:-}" ]; then
     curl_args+=(-H "Authorization: token $GITHUB_TOKEN")
   fi
+  curl_args+=(-w $'\n@@status:%{http_code}')
 
   note_fetch_host "$api_url"
   fetch_rc=0
-  response=$(curl "${curl_args[@]}" "$api_url" 2>&1) || fetch_rc=$?
+  # stderr is dropped: it can carry the request URL or proxy details, and the outcome is described above.
+  response=$(curl "${curl_args[@]}" "$api_url" 2>/dev/null) || fetch_rc=$?
   note_fetch_rc "$fetch_rc"
+  split_status_marker "$response"
+  response="$RESP_BODY"
   if [ "$fetch_rc" -ne 0 ]; then
-    error "Failed to fetch releases\n  URL: $api_url\n  Response: $response"
+    fallback_outcome=$(describe_fetch_outcome "api.github.com" "$fetch_rc" "$RESP_STATUS")
+    # Unreachable only when neither endpoint answered at all.
+    is_curl_network_code "$fetch_rc" && [ "$primary_network" = yes ] && network=yes
+    error "$(fetch_failure_message "$primary_outcome" "$fallback_outcome" "$network")" \
+      "$(fetch_failure_guidance "$network")"
   fi
 
   if [ -z "$response" ] || [ "$response" = "[]" ]; then
-    error "No releases found\n  Check: https://github.com/${REPO}/releases"
+    fallback_outcome=$(describe_fetch_outcome "api.github.com" 0 "$RESP_STATUS")
+    error "$(fetch_failure_message "$primary_outcome" "$fallback_outcome" no)" \
+      "$(fetch_failure_guidance no)"
   fi
 
   version=""
   if [ "$USE_JQ" = true ]; then
     if [ "$channel" = "stable" ]; then
-      version=$(echo "$response" | jq -r '[.[] | select(.prerelease == false)] | .[0].tag_name // empty')
+      version=$(echo "$response" | jq -r '[.[] | select(.prerelease == false)] | .[0].tag_name // empty' 2>/dev/null || true)
     else
-      version=$(echo "$response" | jq -r '.[0].tag_name // empty')
+      version=$(echo "$response" | jq -r '.[0].tag_name // empty' 2>/dev/null || true)
     fi
   else
     # Grep fallback - just get first tag (works for beta, imprecise for stable)
-    version=$(echo "$response" | grep -o '"tag_name": *"[^"]*"' | head -1 | cut -d'"' -f4)
+    version=$(echo "$response" | grep -o '"tag_name": *"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+  fi
+
+  # A 200 whose body holds no release at all (a captive-portal or proxy page) is not "no stable
+  # releases": report both endpoints' outcomes here, or the caller's message names neither. A real
+  # release list that only lacks a stable release still returns empty for the caller to explain.
+  # A pattern match, not `printf | grep -q`: under pipefail grep's early exit SIGPIPEs printf on a
+  # large list (exit 141), which would call a real release list unusable.
+  if [ -z "$version" ]; then
+    case "$response" in
+      *'"tag_name"'*) ;;
+      *)
+        fallback_outcome=$(describe_fetch_outcome "api.github.com" 0 "$RESP_STATUS")
+        error "$(fetch_failure_message "$primary_outcome" "$fallback_outcome" no)" \
+          "$(fetch_failure_guidance no)"
+        ;;
+    esac
   fi
 
   echo "$version"
@@ -1520,6 +1719,155 @@ gh_bounded() {
   return "$rc"
 }
 
+# Signed era (squirrelscan/repo#5032). From RELEASE_FIRST_SIGNED_VERSION up, the
+# release is accepted ONLY on a valid pinned-key signature or a valid GitHub
+# attestation: sha256 alone is a hard failure, with or without gh. The era is
+# decided from the version being installed (the resolved target, whether it came
+# from the channel or SQUIRREL_VERSION), never from a manifest field, because
+# whoever can strip a .sig can strip a field too. Unset means no era.
+# (valid_release_version, above, is the shared version pattern.)
+SIGNED_ERA=false
+SIGNED_ERA_VERSION=""
+SIG_NOTE=""
+OPENSSL_MISSING=false
+
+# num_cmp A B: prints -1, 0 or 1 for two digit strings, no arithmetic (no overflow).
+num_cmp() {
+  local a="$1" b="$2"
+  a="${a#"${a%%[!0]*}"}"
+  b="${b#"${b%%[!0]*}"}"
+  if [ "${#a}" -ne "${#b}" ]; then
+    if [ "${#a}" -lt "${#b}" ]; then echo -1; else echo 1; fi
+  elif [ "$a" = "$b" ]; then
+    echo 0
+  elif [[ "$a" < "$b" ]]; then
+    echo -1
+  else
+    echo 1
+  fi
+}
+
+# version_cmp A B: semver precedence, prints -1, 0 or 1. A leading v and +build
+# are ignored, a prerelease sorts below its release, and prerelease identifiers
+# compare left to right (numeric below alphanumeric, a shorter list below a
+# longer one). Both versions must satisfy valid_release_version. Bash 3.2
+# safe: no sort -V, no associative arrays.
+version_cmp() {
+  local a="${1#v}" b="${2#v}" i c x y xn yn
+  a="${a%%+*}"
+  b="${b%%+*}"
+  local acore="${a%%-*}" bcore="${b%%-*}" apre="" bpre=""
+  [ "$a" = "$acore" ] || apre="${a#*-}"
+  [ "$b" = "$bcore" ] || bpre="${b#*-}"
+  local IFS=.
+  local ac bc ap bp
+  # shellcheck disable=SC2206
+  ac=($acore) bc=($bcore)
+  i=0
+  while [ "$i" -lt 3 ]; do
+    c=$(num_cmp "${ac[$i]}" "${bc[$i]}")
+    if [ "$c" != 0 ]; then echo "$c"; return 0; fi
+    i=$((i + 1))
+  done
+  if [ -z "$apre" ] && [ -z "$bpre" ]; then echo 0; return 0; fi
+  if [ -z "$apre" ]; then echo 1; return 0; fi
+  if [ -z "$bpre" ]; then echo -1; return 0; fi
+  # shellcheck disable=SC2206
+  ap=($apre) bp=($bpre)
+  i=0
+  while :; do
+    if [ "$i" -ge "${#ap[@]}" ] && [ "$i" -ge "${#bp[@]}" ]; then echo 0; return 0; fi
+    if [ "$i" -ge "${#ap[@]}" ]; then echo -1; return 0; fi
+    if [ "$i" -ge "${#bp[@]}" ]; then echo 1; return 0; fi
+    x="${ap[$i]}"
+    y="${bp[$i]}"
+    xn=false
+    yn=false
+    case "$x" in *[!0-9]*) ;; *) xn=true ;; esac
+    case "$y" in *[!0-9]*) ;; *) yn=true ;; esac
+    if [ "$xn" = true ] && [ "$yn" = true ]; then
+      c=$(num_cmp "$x" "$y")
+      if [ "$c" != 0 ]; then echo "$c"; return 0; fi
+    elif [ "$xn" = true ]; then
+      echo -1; return 0
+    elif [ "$yn" = true ]; then
+      echo 1; return 0
+    elif [ "$x" != "$y" ]; then
+      local LC_ALL=C
+      if [[ "$x" < "$y" ]]; then echo -1; else echo 1; fi
+      return 0
+    fi
+    i=$((i + 1))
+  done
+}
+
+# release_signed_era <version>: 0 when the version is at or after
+# RELEASE_FIRST_SIGNED_VERSION. A version that does not parse counts as
+# signed-era, so a malformed target is never the way out of the rule.
+release_signed_era() {
+  [ -n "${RELEASE_FIRST_SIGNED_VERSION:-}" ] || return 1
+  valid_release_version "$1" || return 0
+  [ "$(version_cmp "$1" "$RELEASE_FIRST_SIGNED_VERSION")" != "-1" ]
+}
+
+# os_release_ids: the lowercase ID and ID_LIKE words of the os-release file
+# (OS_RELEASE_FILE overrides /etc/os-release for tests), empty when unreadable.
+os_release_ids() {
+  local f="${OS_RELEASE_FILE:-/etc/os-release}" line
+  [ -r "$f" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in
+      ID=* | ID_LIKE=*)
+        line="${line#*=}"
+        line="${line//\"/}"
+        line="${line//\'/}"
+        printf '%s ' "$line"
+        ;;
+    esac
+  done < "$f" | tr '[:upper:]' '[:lower:]'
+}
+
+# openssl_missing_hint: the exact fix for a signed release when openssl is
+# missing, the line for this distro first, all three when unsure. Never run.
+openssl_missing_hint() {
+  local ids line_apt line_dnf line_apk first=""
+  ids=" $(os_release_ids)"
+  line_apt="Debian/Ubuntu: apt-get install -y openssl"
+  line_dnf="Fedora/RHEL:   dnf install openssl"
+  line_apk="Alpine:        apk add openssl"
+  case "$ids" in
+    *" debian "* | *" ubuntu "*) first="apt" ;;
+    *" fedora "* | *" rhel "* | *" centos "*) first="dnf" ;;
+    *" alpine "*) first="apk" ;;
+  esac
+  printf '  Install openssl (as root, or with sudo), then run the installer again:\n'
+  case "$first" in
+    apt) printf '    %s\n    %s\n    %s\n' "$line_apt" "$line_dnf" "$line_apk" ;;
+    dnf) printf '    %s\n    %s\n    %s\n' "$line_dnf" "$line_apt" "$line_apk" ;;
+    apk) printf '    %s\n    %s\n    %s\n' "$line_apk" "$line_apt" "$line_dnf" ;;
+    *) printf '    %s\n    %s\n    %s\n' "$line_apt" "$line_dnf" "$line_apk" ;;
+  esac
+  printf '  or install and log in to the GitHub CLI (gh) so the release attestation can be checked.\n'
+}
+
+signed_era_fail() {
+  local hint=""
+  if [ "$OPENSSL_MISSING" = true ]; then
+    hint="\n$(openssl_missing_hint)"
+  fi
+  error "Cannot verify squirrel ${SIGNED_ERA_VERSION#v}: $1.\n  This version is only installed with a valid release-key signature or GitHub attestation; the sha256 checksum alone is not accepted.\n  Nothing was installed.\n  To install by hand, download the binary and its .sig and check them with openssl dgst -sha256 -verify:\n    https://docs.squirrelscan.com/install#verifying-a-release${hint}"
+}
+
+# attestation_skipped <short reason> <warning text>: gh cannot check the
+# attestation. Before the signed era that is a warning and the sha256 decides;
+# in it, it is a hard failure.
+attestation_skipped() {
+  if [ "$SIGNED_ERA" = true ]; then
+    signed_era_fail "${SIG_NOTE:-no signature was checked}, and the GitHub attestation could not be checked ($1)"
+  fi
+  warn "$2"
+}
+
 # Provenance check (#169). The sha256 above comes from a manifest served next
 # to the binary, so it cannot tell a compromised origin from a good one. GitHub
 # artifact attestations are signed in the release workflow and checked against
@@ -1533,7 +1881,7 @@ verify_attestation() {
   local file="$1" out rc
   CURRENT_STEP="verify_attestation"
   if ! command -v gh > /dev/null 2>&1; then
-    warn "GitHub CLI (gh) not found: skipping the release provenance check, relying on the sha256 checksum only.\n  Install gh and run 'gh auth login' to verify installs against the GitHub attestation."
+    attestation_skipped "gh is not installed" "GitHub CLI (gh) not found: skipping the release provenance check, relying on the sha256 checksum only.\n  Install gh and run 'gh auth login' to verify installs against the GitHub attestation."
     return 0
   fi
   out=$(mktemp)
@@ -1541,22 +1889,22 @@ verify_attestation() {
   gh_bounded 15 "$out" attestation verify --help || rc=$?
   if [ "$rc" -eq 124 ]; then
     rm -f "$out"
-    warn "gh attestation verify --help timed out after ${SQUIRREL_TEST_GH_TIMEOUT_SECS:-15}s: skipping the release provenance check, relying on the sha256 checksum only."
+    attestation_skipped "gh attestation verify --help timed out" "gh attestation verify --help timed out after ${SQUIRREL_TEST_GH_TIMEOUT_SECS:-15}s: skipping the release provenance check, relying on the sha256 checksum only."
     return 0
   elif [ "$rc" -ne 0 ]; then
     rm -f "$out"
-    warn "This gh is too old for 'gh attestation verify': skipping the release provenance check, relying on the sha256 checksum only."
+    attestation_skipped "this gh is too old for 'gh attestation verify'" "This gh is too old for 'gh attestation verify': skipping the release provenance check, relying on the sha256 checksum only."
     return 0
   fi
   rc=0
   gh_bounded 15 "$out" auth status --hostname github.com || rc=$?
   if [ "$rc" -eq 124 ]; then
     rm -f "$out"
-    warn "gh auth status timed out after ${SQUIRREL_TEST_GH_TIMEOUT_SECS:-15}s: skipping the release provenance check, relying on the sha256 checksum only."
+    attestation_skipped "gh auth status timed out" "gh auth status timed out after ${SQUIRREL_TEST_GH_TIMEOUT_SECS:-15}s: skipping the release provenance check, relying on the sha256 checksum only."
     return 0
   elif [ "$rc" -ne 0 ]; then
     rm -f "$out"
-    warn "gh is not logged in: skipping the release provenance check, relying on the sha256 checksum only.\n  Run 'gh auth login' to enable it."
+    attestation_skipped "gh is not logged in" "gh is not logged in: skipping the release provenance check, relying on the sha256 checksum only.\n  Run 'gh auth login' to enable it."
     return 0
   fi
   log "Verifying release attestation..."
@@ -1573,9 +1921,134 @@ verify_attestation() {
     # printf, not error's detail: that goes through echo -e, which would
     # interpret backslashes in text this script did not write.
     printf '%s\n' "$attest_out" | tail -n 10 >&2
-    error "Attestation verification failed: this binary was not built by the ${REPO} release workflow.\n  Nothing was installed. Do not run it."
+    local no_sig=""
+    if release_keys_pinned; then no_sig="\n  The release carries no squirrelscan release-key signature either."; fi
+    error "Attestation verification failed: this binary was not built by the ${REPO} release workflow.${no_sig}\n  Nothing was installed. Do not run it."
   fi
   info "Attestation verified: built by ${REPO}"
+}
+
+# --- Release-key signature (squirrelscan/repo#5032) -----------------------
+# Releases built outside GitHub Actions carry no GitHub attestation. They are
+# signed instead: `<asset>.sig` and `manifest.json.sig` are DER ECDSA P-256
+# signatures over SHA-256 of the file (`openssl dgst -sha256 -sign`), and the
+# manifest names the key in `signing_key_id`. The keys are pinned above.
+
+release_keys_pinned() {
+  [ -n "${RELEASE_KEY_CURRENT_PEM:-}" ] || [ -n "${RELEASE_KEY_NEXT_PEM:-}" ]
+}
+
+# Prints the PEM of the pinned slot with this id; fails when none pins it.
+release_key_pem() {
+  local id="$1"
+  if [ -n "${RELEASE_KEY_CURRENT_PEM:-}" ] && [ "$id" = "${RELEASE_KEY_CURRENT_ID:-}" ]; then
+    printf '%s\n' "$RELEASE_KEY_CURRENT_PEM"
+    return 0
+  fi
+  if [ -n "${RELEASE_KEY_NEXT_PEM:-}" ] && [ "$id" = "${RELEASE_KEY_NEXT_ID:-}" ]; then
+    printf '%s\n' "$RELEASE_KEY_NEXT_PEM"
+    return 0
+  fi
+  return 1
+}
+
+release_key_revoked() {
+  case " ${RELEASE_KEYS_REVOKED:-} " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
+
+# The URL fetch_release_asset last downloaded from, so a .sig comes from the
+# same place as the file it signs.
+downloaded_url() {
+  if [ "$DOWNLOAD_SOURCE" = "github.com" ]; then
+    echo "$DOWNLOAD_URL_GITHUB"
+  else
+    echo "$DOWNLOAD_URL_MIRROR"
+  fi
+}
+
+# fetch_signature <url> <output>: one quiet fetch (curl retries transient
+# errors itself). An absent .sig is normal for an attested release, so a 404
+# warns nothing and costs no retry loop. Signatures are tiny: over 1 KiB is junk.
+fetch_signature() {
+  local url="$1" output="$2" rc=0 bytes
+  rm -f "$output"
+  curl "${CURL_TLS_ARGS[@]}" -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 1 "$url" -o "$output" 2> /dev/null &
+  CHILD_PID=$!
+  wait_child || rc=$?
+  CHILD_PID=""
+  [ "$rc" -eq 0 ] && [ -s "$output" ] || return 1
+  bytes=$(wc -c < "$output" | tr -d '[:space:]')
+  [ "$bytes" -le 1024 ]
+}
+
+signature_failed() {
+  error "Release signature verification failed: $1.\n  Nothing was installed. Do not run it."
+}
+
+# verify_release_signature <manifest> <binary> <filename> <version> <manifest_url> <binary_url>
+# Runs after the sha256 check, which compared the binary to this same manifest
+# file. Returns 0 when a pinned key signed both, 1 when the release carries no
+# signature (or the check cannot run), so the attestation decides. Anything
+# else is a hard failure, even if an attestation would pass:
+#   a signature from an unpinned or revoked key, a signature that does not
+#   verify, a signed manifest for another version, or one of the two .sig
+#   files without the other.
+verify_release_signature() {
+  local manifest_file="$1" binary="$2" filename="$3" version="$4" manifest_url="$5" binary_url="$6"
+  CURRENT_STEP="verify_signature"
+  if ! release_keys_pinned; then
+    SIG_NOTE="no release key is pinned"
+    return 1
+  fi
+  if ! command -v openssl > /dev/null 2>&1; then
+    warn "openssl not found: skipping the release-key signature check, falling back to the GitHub attestation."
+    SIG_NOTE="openssl is not installed, so no release-key signature was checked"
+    OPENSSL_MISSING=true
+    return 1
+  fi
+
+  local dir have_manifest_sig=false have_binary_sig=false
+  dir=$(dirname "$manifest_file")
+  fetch_signature "${manifest_url}.sig" "$dir/manifest.json.sig" && have_manifest_sig=true
+  fetch_signature "${binary_url}.sig" "$dir/binary.sig" && have_binary_sig=true
+  if [ "$have_manifest_sig" = false ] && [ "$have_binary_sig" = false ]; then
+    SIG_NOTE="the release has no .sig files"
+    return 1
+  fi
+  [ "$have_manifest_sig" = true ] || signature_failed "manifest.json.sig is missing"
+  [ "$have_binary_sig" = true ] || signature_failed "${filename}.sig is missing"
+
+  local manifest key_id signed_version
+  manifest=$(cat "$manifest_file")
+  if [ "${USE_JQ:-false}" = true ]; then
+    key_id=$(printf '%s' "$manifest" | jq -r '.signing_key_id // empty' 2> /dev/null || true)
+    signed_version=$(printf '%s' "$manifest" | jq -r '.version // empty' 2> /dev/null || true)
+  else
+    key_id=$(json_get "$manifest" "signing_key_id" || true)
+    signed_version=$(json_get "$manifest" "version" || true)
+  fi
+  [[ "$key_id" =~ ^[0-9a-f]{16}$ ]] || signature_failed "manifest.json names no signing key id"
+  if release_key_revoked "$key_id"; then
+    signature_failed "it is signed with revoked key ${key_id}"
+  fi
+  local pem_file="$dir/release-key.pem"
+  release_key_pem "$key_id" > "$pem_file" ||
+    signature_failed "it is signed with key ${key_id}, which this installer does not pin"
+
+  log "Verifying release signature..."
+  openssl dgst -sha256 -verify "$pem_file" -signature "$dir/manifest.json.sig" "$manifest_file" > /dev/null 2>&1 ||
+    signature_failed "manifest.json is not signed by key ${key_id}"
+  # A signed manifest replayed under another version's URL is a downgrade.
+  if [ "${signed_version#v}" != "${version#v}" ]; then
+    signature_failed "the signed manifest is for version '${signed_version}', not ${version}"
+  fi
+  openssl dgst -sha256 -verify "$pem_file" -signature "$dir/binary.sig" "$binary" > /dev/null 2>&1 ||
+    signature_failed "${filename} is not signed by key ${key_id}"
+  info "Release signature verified: signed by squirrelscan release key ${key_id}"
+  return 0
 }
 
 # Download binary and run self install
@@ -1597,6 +2070,8 @@ download_and_install() {
     LAST_ERROR_OUTPUT=$(download_failure_output)
     error "$(download_failure_report_line manifest)" "$(download_failure_guidance manifest.json manifest "$bin_dir")"
   fi
+  local manifest_url
+  manifest_url=$(downloaded_url)
 
   # Read manifest content
   local manifest
@@ -1636,6 +2111,8 @@ download_and_install() {
     LAST_ERROR_OUTPUT=$(download_failure_output)
     error "$(download_failure_report_line binary)" "$(download_failure_guidance "$filename" binary "$bin_dir")"
   fi
+  local binary_url
+  binary_url=$(downloaded_url)
   # Only when the mirror answered. The GitHub path is the one almost every
   # install takes, and its output stays byte-identical to before this change.
   if [ "$DOWNLOAD_SOURCE" != "github.com" ]; then
@@ -1668,7 +2145,13 @@ download_and_install() {
   fi
   info "Checksum verified: ${expected_sha256:0:16}..."
 
-  verify_attestation "$tmpdir/squirrel"
+  # Provenance (#169, repo#5032): a pinned-key signature, else the attestation.
+  # In the signed era neither skipping nor sha256 alone is an option.
+  SIGNED_ERA_VERSION="$version"
+  if release_signed_era "$version"; then SIGNED_ERA=true; else SIGNED_ERA=false; fi
+  if ! verify_release_signature "$tmpdir/manifest.json" "$tmpdir/squirrel" "$filename" "$version" "$manifest_url" "$binary_url"; then
+    verify_attestation "$tmpdir/squirrel"
+  fi
 
   # Make executable and run self install with bin dir
   chmod +x "$tmpdir/squirrel"
@@ -2076,6 +2559,8 @@ main() {
   local platform version bin_dir
   CURRENT_STEP="detect_platform"
   platform=$(detect_platform)
+  # Advance the step before logging so a failure after detection is not labelled detect_platform.
+  CURRENT_STEP="find_bin_dir"
   log "Detected platform: $platform"
 
   # musl builds need libstdc++ at runtime — ensure it before we exec the binary.

@@ -1,7 +1,9 @@
 // a11y/list-structure - Lists contain only allowed elements
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { CLASS_SPLIT } from "@squirrelscan/parser/dom";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const listStructureRule: Rule = {
   meta: {
@@ -11,7 +13,9 @@ export const listStructureRule: Rule = {
     solution:
       "Lists (<ul> and <ol>) should only contain <li> elements as direct children. For custom components, you can also use elements with role='listitem'. Move other content inside <li> elements.",
     category: "a11y",
+    wcag: [wcag("1.3.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 7,
@@ -49,7 +53,10 @@ export const listStructureRule: Rule = {
       if (hasInvalidChild) {
         const tagName = list.tagName.toLowerCase();
         const id = list.getAttribute("id");
-        const cls = list.getAttribute("class")?.split(CLASS_SPLIT).find(Boolean);
+        const cls = list
+          .getAttribute("class")
+          ?.split(CLASS_SPLIT)
+          .find(Boolean);
         invalidLists.push(
           id ? `${tagName}#${id}` : cls ? `${tagName}.${cls}` : tagName
         );

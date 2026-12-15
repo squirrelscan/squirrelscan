@@ -11,9 +11,15 @@ export const ogUrlMatchRule: Rule = {
       "og:url should match your canonical URL. Mismatches can cause social share stats to be fragmented across different URLs. Use the same URL normalization (https, www, trailing slash) as your canonical tag. Facebook uses og:url for share counting and deduplication.",
     category: "social",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "og-url-match", outcome: "problem" },
+      { name: "og-url-match", outcome: "clean", clears: ["og-url-match"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

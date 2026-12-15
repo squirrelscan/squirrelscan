@@ -47,14 +47,34 @@ export interface FrameworkPayload {
 }
 
 /** Window globals frameworks and state libraries assign their serialised state to. */
-const STATE_GLOBALS: ReadonlyArray<{ kind: FrameworkPayloadKind; label: string; needle: string }> = [
+const STATE_GLOBALS: ReadonlyArray<{
+  kind: FrameworkPayloadKind;
+  label: string;
+  needle: string;
+}> = [
   { kind: "nuxt", label: "window.__NUXT__", needle: "__NUXT__" },
   { kind: "remix", label: "window.__remixContext", needle: "__remixContext" },
-  { kind: "remix", label: "window.__staticRouterHydrationData", needle: "__staticRouterHydrationData" },
+  {
+    kind: "remix",
+    label: "window.__staticRouterHydrationData",
+    needle: "__staticRouterHydrationData",
+  },
   { kind: "sveltekit", label: "__sveltekit data", needle: "__sveltekit_" },
-  { kind: "global-state", label: "window.__INITIAL_STATE__", needle: "__INITIAL_STATE__" },
-  { kind: "global-state", label: "window.__PRELOADED_STATE__", needle: "__PRELOADED_STATE__" },
-  { kind: "global-state", label: "window.__APOLLO_STATE__", needle: "__APOLLO_STATE__" },
+  {
+    kind: "global-state",
+    label: "window.__INITIAL_STATE__",
+    needle: "__INITIAL_STATE__",
+  },
+  {
+    kind: "global-state",
+    label: "window.__PRELOADED_STATE__",
+    needle: "__PRELOADED_STATE__",
+  },
+  {
+    kind: "global-state",
+    label: "window.__APOLLO_STATE__",
+    needle: "__APOLLO_STATE__",
+  },
 ];
 
 /** `self.__next_f.push(` chunks the Next.js app router streams its server-component payload in. */
@@ -66,7 +86,12 @@ interface Tally {
   count: number;
 }
 
-function add(map: Map<FrameworkPayloadKind, Tally>, kind: FrameworkPayloadKind, label: string, bytes: number) {
+function add(
+  map: Map<FrameworkPayloadKind, Tally>,
+  kind: FrameworkPayloadKind,
+  label: string,
+  bytes: number
+) {
   const tally = map.get(kind);
   if (tally) {
     tally.bytes += bytes;
@@ -84,7 +109,10 @@ export function findFrameworkPayloads(doc: Doc): FrameworkPayload[] {
   const tallies = new Map<FrameworkPayloadKind, Tally>();
 
   let read = 0;
-  for (const script of querySelectorAllOutsideNoscript(doc, "script:not([src])")) {
+  for (const script of querySelectorAllOutsideNoscript(
+    doc,
+    "script:not([src])"
+  )) {
     if (++read > MAX_SCRIPTS) break;
     const text = script.textContent ?? "";
     if (text.length === 0) continue;
@@ -103,7 +131,12 @@ export function findFrameworkPayloads(doc: Doc): FrameworkPayload[] {
       add(tallies, "qwik", "qwik/json", text.length);
       continue;
     }
-    if (type !== "" && type !== "text/javascript" && type !== "module" && type !== "application/javascript") {
+    if (
+      type !== "" &&
+      type !== "text/javascript" &&
+      type !== "module" &&
+      type !== "application/javascript"
+    ) {
       // JSON-LD, importmaps, speculation rules and the like are not framework state.
       continue;
     }
@@ -124,11 +157,17 @@ export function findFrameworkPayloads(doc: Doc): FrameworkPayload[] {
   for (const island of doc.querySelectorAll("astro-island")) {
     if (++islands > MAX_ISLANDS) break;
     const props = island.getAttribute("props") ?? "";
-    if (props.length > 0) add(tallies, "astro", "astro-island props", props.length);
+    if (props.length > 0)
+      add(tallies, "astro", "astro-island props", props.length);
   }
 
   return [...tallies.entries()]
-    .map(([kind, t]) => ({ kind, label: t.label, bytes: t.bytes, count: t.count }))
+    .map(([kind, t]) => ({
+      kind,
+      label: t.label,
+      bytes: t.bytes,
+      count: t.count,
+    }))
     .sort((a, b) => b.bytes - a.bytes);
 }
 
@@ -152,7 +191,7 @@ export function measureInteractivity(doc: Doc): PageInteractivity {
   return {
     fields: count(
       doc,
-      "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [contenteditable=true], [contenteditable='']",
+      "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [contenteditable=true], [contenteditable='']"
     ),
     buttons: count(doc, "button, [role=button]"),
     embedded: count(doc, "canvas, video, audio, iframe, embed, object, dialog"),
@@ -188,9 +227,76 @@ export function visibleTextLength(doc: Doc): number {
       if (text.length > 0) total += text.length;
     } else if (node.nodeType === 1) {
       const tag = (node as Element).tagName.toLowerCase();
-      if (tag === "script" || tag === "style" || tag === "template" || tag === "noscript") continue;
+      if (
+        tag === "script" ||
+        tag === "style" ||
+        tag === "template" ||
+        tag === "noscript"
+      )
+        continue;
       for (const child of Array.from(node.childNodes)) stack.push(child);
     }
   }
   return total;
+}
+
+/** A framework payload's text, for a rule that parses what the page serialised. */
+export interface FrameworkPayloadSource {
+  label: string;
+  text: string;
+  /** True for a script that assigns a global (`window.__NUXT__ = {...}`) rather than holding bare JSON. */
+  assignment: boolean;
+}
+
+/** Longest payload text handed to a parser. */
+const MAX_SOURCE_CHARS = 2_000_000;
+
+/**
+ * The JSON-bearing framework payloads of a page: `__NEXT_DATA__`, `__NUXT_DATA__`,
+ * Qwik state, `window.__X__ = {...}` globals and Astro island props. Next app
+ * router flight chunks are not JSON and are left out. Bounded like
+ * `findFrameworkPayloads`; a payload past MAX_SOURCE_CHARS is skipped, not cut.
+ */
+export function frameworkPayloadSources(doc: Doc): FrameworkPayloadSource[] {
+  const out: FrameworkPayloadSource[] = [];
+  let read = 0;
+  for (const script of querySelectorAllOutsideNoscript(
+    doc,
+    "script:not([src])"
+  )) {
+    if (++read > MAX_SCRIPTS) break;
+    const text = script.textContent ?? "";
+    if (text.length === 0 || text.length > MAX_SOURCE_CHARS) continue;
+    const id = script.getAttribute("id") ?? "";
+    const type = (script.getAttribute("type") ?? "").toLowerCase();
+    if (id === "__NEXT_DATA__" || id === "__NUXT_DATA__") {
+      out.push({ label: id, text, assignment: false });
+      continue;
+    }
+    if (type === "qwik/json" || type === "qwik/state") {
+      out.push({ label: "qwik/json", text, assignment: false });
+      continue;
+    }
+    if (
+      type !== "" &&
+      type !== "text/javascript" &&
+      type !== "module" &&
+      type !== "application/javascript"
+    ) {
+      continue;
+    }
+    const head = text.slice(0, PREFIX_CHARS);
+    const state = STATE_GLOBALS.find(
+      (s) => s.kind !== "sveltekit" && head.includes(s.needle)
+    );
+    if (state) out.push({ label: state.label, text, assignment: true });
+  }
+  let islands = 0;
+  for (const island of doc.querySelectorAll("astro-island")) {
+    if (++islands > MAX_ISLANDS) break;
+    const props = island.getAttribute("props") ?? "";
+    if (props.length > 0 && props.length <= MAX_SOURCE_CHARS)
+      out.push({ label: "astro-island props", text: props, assignment: false });
+  }
+  return out;
 }

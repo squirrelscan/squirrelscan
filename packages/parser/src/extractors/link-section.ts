@@ -2,12 +2,14 @@
 //
 // `position` (./links.ts) is a descriptive label that falls back to class/id substrings; `isChrome`
 // (./chrome.ts) is a landmark-only yes/no. This is the label a FINDING quotes ("broken link in the
-// footer"): landmark tags and ARIA roles, plus one markup-only rule for comment threads, because a
-// link there is worth far less than one in the article body and is where spam lands.
+// footer"): landmark tags and ARIA roles, plus two markup-only rules. Comment threads, because a
+// link there is worth far less than one in the article body and is where spam lands. Breadcrumb
+// trails, because a page that shows one is held to describing it (schema/breadcrumb).
 //
 // Strict on purpose: a wrong section names the wrong part of the page in a fix, a missed one only
-// leaves the link as "unknown". Class/id substrings drive only the comments rule, and only on
-// names that mean a comment thread (never a bare `comment` that could be a comment *form* label).
+// leaves the link as "unknown". Class/id substrings drive only the comments and breadcrumbs rules,
+// and the comments rule only on names that mean a comment thread (never a bare `comment` that
+// could be a comment *form* label).
 //
 // The walk is memoised per element: a footer with 300 links reads the footer's attributes once.
 
@@ -17,7 +19,12 @@ import type { Element } from "linkedom";
 import type { LinkSection } from "./types";
 
 /** Sections that name sitewide furniture; once an ancestor is one, nothing inside can override it. */
-const CHROME: ReadonlySet<LinkSection> = new Set(["header", "footer", "navigation", "sidebar"]);
+const CHROME: ReadonlySet<LinkSection> = new Set([
+  "header",
+  "footer",
+  "navigation",
+  "sidebar",
+]);
 
 const ROLE_SECTION: Record<string, LinkSection> = {
   banner: "header",
@@ -33,7 +40,53 @@ const ROLE_SECTION: Record<string, LinkSection> = {
 const COMMENTS_PATTERN =
   /(?:^|[\s_-])(?:comments|comment-?list|comment-?thread|comment-?section|comments-?area|disqus_thread|fb-comments|commento)(?:$|[\s_-])/;
 
+// A breadcrumb trail named in the markup: `<nav aria-label="Breadcrumb">`, `class="breadcrumbs"`,
+// `id="breadcrumb"`. Checked before the landmark tags, so such a `nav` reads "the breadcrumbs".
+//
+// The aria-label is human text, so any "breadcrumb" in it counts. A class or id counts per token,
+// and not when the word is a page-state flag: `<body class="has-breadcrumbs">` or `no-breadcrumb`
+// says whether a trail exists, it is not the trail.
+const BREADCRUMB_PATTERN = /breadcrumb/i;
+const BREADCRUMB_STATE_TOKEN =
+  /^(?:has|no|not|hide|hidden|show|with|without|disable|disabled|enable|enabled|is)[-_]+breadcrumbs?$/i;
+
+// A page-level container or a wrapper around the page's landmarks is never the trail itself, so a
+// stray breadcrumb class on it must not turn the site header and footer into "breadcrumbs".
+const NEVER_TRAIL_TAGS: ReadonlySet<string> = new Set([
+  "html",
+  "body",
+  "main",
+  "article",
+]);
+const WRAPS_LANDMARK =
+  'header, footer, main, article, [role="banner"], [role="contentinfo"], [role="main"]';
+
+function namesBreadcrumb(value: string): boolean {
+  for (const token of value.split(/\s+/)) {
+    if (
+      token &&
+      BREADCRUMB_PATTERN.test(token) &&
+      !BREADCRUMB_STATE_TOKEN.test(token)
+    )
+      return true;
+  }
+  return false;
+}
+
+function isBreadcrumb(element: Element): boolean {
+  const label = element.getAttribute?.("aria-label");
+  const named =
+    (label != null && BREADCRUMB_PATTERN.test(label)) ||
+    namesBreadcrumb(element.getAttribute?.("class") ?? "") ||
+    namesBreadcrumb(element.getAttribute?.("id") ?? "");
+  if (!named) return false;
+  const tag = element.tagName?.toLowerCase() ?? "";
+  if (NEVER_TRAIL_TAGS.has(tag)) return false;
+  return !element.querySelector?.(WRAPS_LANDMARK);
+}
+
 function ownSection(element: Element): LinkSection | null {
+  if (isBreadcrumb(element)) return "breadcrumbs";
   const tag = element.tagName?.toLowerCase();
   if (tag === "nav") return "navigation";
   if (tag === "aside") return "sidebar";
@@ -78,7 +131,8 @@ export function makeSectionResolver(): (element: Element) => LinkSection {
         if (own) {
           // A <header>/<footer> inside <main>/<article> or a comment is that block's own heading,
           // not the site's banner or contentinfo (HTML spec: they only scope to sectioning content).
-          const scoped = (own === "header" || own === "footer") && inherited !== "unknown";
+          const scoped =
+            (own === "header" || own === "footer") && inherited !== "unknown";
           if (!scoped) section = own;
         }
       }
@@ -162,8 +216,16 @@ const REGION_SECTION: Readonly<Record<string, LinkSection>> = {
   article_chrome: "content",
 };
 
-/** Sections the markup names for certain: the site's header and footer, and comment threads. */
-const MARKUP_FINAL: ReadonlySet<LinkSection> = new Set(["header", "footer", "comments"]);
+/**
+ * Sections the markup names for certain: the site's header and footer, comment threads, and a
+ * trail the markup labels as breadcrumbs.
+ */
+const MARKUP_FINAL: ReadonlySet<LinkSection> = new Set([
+  "header",
+  "footer",
+  "comments",
+  "breadcrumbs",
+]);
 
 /**
  * Landmarks a model section purpose may refine: a `nav` that is the pagination or the breadcrumbs
@@ -171,20 +233,23 @@ const MARKUP_FINAL: ReadonlySet<LinkSection> = new Set(["header", "footer", "com
  * block". Only a purpose does: a region answer never replaces them, and a comments answer is
  * ignored (a thread inside furniture is the furniture, as in the markup rule).
  */
-const MARKUP_REFINABLE: ReadonlySet<LinkSection> = new Set(["navigation", "sidebar"]);
+const MARKUP_REFINABLE: ReadonlySet<LinkSection> = new Set([
+  "navigation",
+  "sidebar",
+]);
 
 /**
  * Combine the markup's answer with the classifier's, for one anchor.
  *
- * Precedence: the site's header or footer and comment threads in the markup win outright (the
- * placer is not asked). A section purpose (pagination, breadcrumbs, related content, ...) refines a
+ * Precedence: the site's header or footer, comment threads and a breadcrumb trail in the markup
+ * win outright (the placer is not asked). A section purpose (pagination, breadcrumbs, related content, ...) refines a
  * navigation or sidebar landmark and beats the markup's weak `content` (inside `<main>` or
  * `<article>`, where those blocks usually sit); a region fills a markup `unknown`. The answer's `source` is carried through to be displayed; the only place it
  * decides anything is the comments exception above.
  */
 export function mergeLinkSection(
   markup: LinkSection,
-  place: () => LinkPlacement | null,
+  place: () => LinkPlacement | null
 ): ResolvedLinkSection {
   if (MARKUP_FINAL.has(markup)) return { section: markup };
   let placement: LinkPlacement | null;
@@ -196,7 +261,8 @@ export function mergeLinkSection(
   if (!placement) return { section: markup };
   // Fail closed: an element in a thread of unknown extent reads "unknown", even where the markup
   // alone would have said "content".
-  if (placement.truncated) return { section: markup === "content" ? "unknown" : markup };
+  if (placement.truncated)
+    return { section: markup === "content" ? "unknown" : markup };
   const named = placement.section;
   if (MARKUP_REFINABLE.has(markup)) {
     const refined = named ? PURPOSE_SECTION[named.label] : undefined;
@@ -233,9 +299,10 @@ function answer(section: LinkSection, from: PlacedLabel): ResolvedLinkSection {
  * alone, bit for bit what `makeSectionResolver` gives.
  */
 export function makeLinkSectionResolver(
-  placeLink?: LinkPlacer,
+  placeLink?: LinkPlacer
 ): (element: Element) => ResolvedLinkSection {
   const markup = makeSectionResolver();
   if (!placeLink) return (element) => ({ section: markup(element) });
-  return (element) => mergeLinkSection(markup(element), () => placeLink(element));
+  return (element) =>
+    mergeLinkSection(markup(element), () => placeLink(element));
 }

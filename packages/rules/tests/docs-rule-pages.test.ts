@@ -2,13 +2,15 @@
 // hand-written (there is no generator), so a new rule can ship without a page and
 // a renamed or removed rule can leave its page behind. A rule page declares its id
 // in the metadata table: `| **Rule ID** | `crawl/robots-txt` |`. The page must
-// live at docs/rules/<rule id>.mdx, because the MCP server, the dashboard and the
-// blog link to docs.squirrelscan.com/rules/<rule id>.
+// live at docs/rules/<display category>/<slug>.mdx (`ruleDocsPath`), because the
+// MCP server, the dashboard and the blog link to docs.squirrelscan.com/rules/ there.
+// The old docs/rules/<rule id> address redirects (docs/scripts/redirects.ts).
 //
 // The rule set is loadKnownRules(), not loadAllRules(): disabled rules (the
 // opt-in gaps/* rules, for example) are still configurable and documented.
 // Category index pages and other pages without a Rule ID line are not rule pages.
 
+import { ruleDocsPath } from "@squirrelscan/core-contracts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,9 +37,13 @@ const malformed: string[] = [];
 /** Pages that declare more than one Rule ID. */
 const multiple: string[] = [];
 
-for (const path of [...new Bun.Glob("**/*.mdx").scanSync({ cwd: RULES_DIR })].sort()) {
+for (const path of [
+  ...new Bun.Glob("**/*.mdx").scanSync({ cwd: RULES_DIR }),
+].sort()) {
   const file = `rules/${path}`;
-  const lines: string[] = readFileSync(join(RULES_DIR, path), "utf8").split("\n");
+  const lines: string[] = readFileSync(join(RULES_DIR, path), "utf8").split(
+    "\n"
+  );
   const ids: string[] = [];
   for (const [index, line] of lines.entries()) {
     if (!line.includes("**Rule ID**")) continue;
@@ -60,7 +66,7 @@ describe("docs rule pages match the rule loader", () => {
       .filter((id) => !pagesById.has(id))
       .map(
         (id) =>
-          `${id}: no page under docs/rules declares **Rule ID** \`${id}\` (expected docs/rules/${id}.mdx)`,
+          `${id}: no page under docs/rules declares **Rule ID** \`${id}\` (expected docs/rules/${ruleDocsPath(id)}.mdx)`
       );
     expect(missing).toEqual([]);
   });
@@ -68,16 +74,19 @@ describe("docs rule pages match the rule loader", () => {
   test("every docs rule page names a rule the loader has", () => {
     const orphans: string[] = rulePages
       .filter((page) => !knownIds.has(page.ruleId))
-      .map((page) => `docs/${page.file}: **Rule ID** \`${page.ruleId}\` is not a loaded rule`);
+      .map(
+        (page) =>
+          `docs/${page.file}: **Rule ID** \`${page.ruleId}\` is not a loaded rule`
+      );
     expect(orphans).toEqual([]);
   });
 
-  test("each rule page lives at docs/rules/<rule id>.mdx", () => {
+  test("each rule page lives in its display category folder", () => {
     const misplaced: string[] = rulePages
-      .filter((page) => page.file !== `rules/${page.ruleId}.mdx`)
+      .filter((page) => page.file !== `rules/${ruleDocsPath(page.ruleId)}.mdx`)
       .map(
         (page) =>
-          `docs/${page.file}: declares \`${page.ruleId}\`, expected docs/rules/${page.ruleId}.mdx`,
+          `docs/${page.file}: declares \`${page.ruleId}\`, expected docs/rules/${ruleDocsPath(page.ruleId)}.mdx`
       );
     expect(misplaced).toEqual([]);
   });
@@ -85,7 +94,10 @@ describe("docs rule pages match the rule loader", () => {
   test("each Rule ID is declared by one page, once", () => {
     const duplicated: string[] = [...pagesById.entries()]
       .filter(([, pages]) => pages.length > 1)
-      .map(([id, pages]) => `${id}: ${pages.map((page) => `docs/${page.file}`).join(", ")}`);
+      .map(
+        ([id, pages]) =>
+          `${id}: ${pages.map((page) => `docs/${page.file}`).join(", ")}`
+      );
     expect(duplicated).toEqual([]);
     expect(multiple).toEqual([]);
   });

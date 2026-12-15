@@ -15,6 +15,7 @@ import { renderLlm } from "@squirrelscan/report";
 import {
   isValidHeaderName,
   isValidHeaderValue,
+  mergeHeaderRecords,
 } from "@squirrelscan/utils/headers";
 import { ownHostsPinned } from "@squirrelscan/utils/public-egress";
 import { z } from "zod";
@@ -176,6 +177,7 @@ async function runWebsiteAudit(input: {
   headers?: Record<string, string>;
   externalLinks?: boolean;
   internalLinks?: boolean;
+  commerce?: "auto" | "on" | "off";
   followRedirect?: boolean;
   maxDuration?: number;
 }): Promise<CallToolResult> {
@@ -197,6 +199,8 @@ async function runWebsiteAudit(input: {
     url: input.url,
     follow: input.followRedirect ?? config.crawler.follow_redirect === true,
     interactive: false,
+    userAgent: config.crawler.user_agent || undefined,
+    customHeaders: mergeHeaderRecords(config.crawler.headers, input.headers),
     // #1853: the redirect probe is inside the budget.
     budgetDeadlineAt: createDurationBudget(
       input.maxDuration ?? config.crawler.max_duration,
@@ -228,6 +232,9 @@ async function runWebsiteAudit(input: {
   const extra = {
     url: input.url,
     offline: input.offline,
+    ...(input.commerce !== undefined
+      ? { commerceReadiness: input.commerce }
+      : {}),
     ...(input.maxDuration !== undefined
       ? {
           maxDurationSeconds: input.maxDuration,
@@ -349,6 +356,12 @@ export function registerAuditTools(server: McpServer): void {
           .describe(
             "false skips the status check of internal link targets the crawl did not fetch. It is on at every level unless [internal_links] enabled = false in squirrel.toml, which true does not override"
           ),
+        commerce: z
+          .enum(["auto", "on", "off"])
+          .optional()
+          .describe(
+            'Force the ax/commerce-readiness rule (can a shopping agent buy from this shop) on or off for this site when site-type detection is wrong. auto (the default) runs it only on sites detected as ecommerce or marketplace; on runs it on any site; off skips it. Default: [rule_options."ax/commerce-readiness"] applies in squirrel.toml'
+          ),
         ephemeral: z
           .boolean()
           .optional()
@@ -391,7 +404,7 @@ export function registerAuditTools(server: McpServer): void {
           })
           .optional()
           .describe(
-            'Custom HTTP request headers attached to every crawl request (pages, assets, robots, sitemap). Map of name → value, e.g. {"Signature-Agent": "\\"https://shopify.com\\""}. Use for authorized-crawler schemes (Shopify/Cloudflare Web Bot Auth). Values are secrets — never echoed back.'
+            'Custom HTTP request headers attached to every crawl request (pages, assets, robots, sitemap). Map of name → value, e.g. {"Signature-Agent": "\\"https://shopify.com\\""}. Use for authorized-crawler schemes (Shopify/Cloudflare Web Bot Auth). Values are secrets, never echoed back.'
           ),
       }),
     },
@@ -408,6 +421,7 @@ export function registerAuditTools(server: McpServer): void {
       headers,
       externalLinks,
       internalLinks,
+      commerce,
     }) => {
       if (level !== undefined && coverage !== undefined && level !== coverage) {
         return errorResult(
@@ -435,6 +449,7 @@ export function registerAuditTools(server: McpServer): void {
         headers,
         externalLinks,
         internalLinks,
+        commerce,
       });
     }
   );

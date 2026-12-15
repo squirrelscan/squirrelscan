@@ -1,6 +1,6 @@
 ---
 title: "Auth endpoint leaks a password hash or the full user record"
-description: "A /api/me or session endpoint that serializes the whole user row hands out password hashes and reset tokens. squirrel sends one credential-free GET per endpoint and names each leaked field."
+description: "A /api/me or session endpoint that serializes the whole user row hands out password hashes and reset tokens. squirrel sends one credential-free GET each."
 ---
 
 ## What this rule finds
@@ -61,6 +61,10 @@ The rule emits these checks:
 - `auth-endpoint-not-checked`, skipped with reason `probe-incomplete`, when an endpoint answered with an HTTP `429`, a bot or WAF challenge, or a `5xx`. Such an answer says nothing about the endpoint, and a `429` or a challenge stops the run at once. A run with any endpoint not verified is never a pass.
 - `auth-endpoint-disclosure`, failed, one check per leaking endpoint. Message: `https://example.com/api/me answered a GET with no credentials with 1 password hash (user.encrypted_password); 1 credential secret (user.reset_password_token); 3 internal user columns (user.sign_in_count, user.current_sign_in_ip, user.last_sign_in_ip)`. Each item names the endpoint, the JSON path of the field and its kind. The value is never stored or printed.
 - `auth-endpoint-clean`, passed, when no endpoint disclosed anything. Message: `No auth or session endpoint disclosed a password, password hash, credential secret or internal user record (4 endpoint(s) probed, 1 answered with JSON)`.
+
+### One finding per leak
+
+[security/unauthenticated-api](/rules/security/unauthenticated-api) and [security/json-sensitive-fields](/rules/security/json-sensitive-fields) can read the same endpoint, from the same anonymous `GET`, sent once per audit. Once every site rule has finished, squirrel keeps this rule's finding as the more specific one: `security/unauthenticated-api` drops its finding for an endpoint this rule reported, and `security/json-sensitive-fields` drops only the fields this rule reported and keeps the others, such as a card number or an access token.
 
 ### What is not flagged
 

@@ -20,6 +20,7 @@ import type { CrawlerConfigSnapshot } from "@/crawler/storage/types";
 import type { AuditReport, AuditOptions } from "@/types";
 
 import { createCrawler } from "@/crawler/core";
+import { createScriptContentCache } from "@/crawler/storage/script-cache";
 
 export type { CrawlerEvent } from "@/crawler/core/types";
 
@@ -27,6 +28,10 @@ import type {
   EntityMap,
   RenderChargeLine,
   RunPhase,
+} from "@squirrelscan/core-contracts";
+import type {
+  RenderedRequestSink,
+  RenderRuntimeSink,
 } from "@squirrelscan/core-contracts";
 import type { ParsedPageCache } from "@squirrelscan/parser";
 
@@ -44,6 +49,7 @@ import {
   unfetchedFrontierCount,
   robotsBlockedFrontierCount,
   pageTypeCoverageFor,
+  discoveredCoverageFor,
   isRedirectSourcePage,
   targetedCoverageFor,
 } from "@squirrelscan/audit-engine";
@@ -71,8 +77,10 @@ import {
   type PluginRegistrySnapshot,
   type RuleNamespace,
 } from "@squirrelscan/rules";
+import { loadAllRules } from "@squirrelscan/rules";
 import {
   configuredPagePaths,
+  eeatCandidatePaths,
   createProbeBudget,
   selectDiscoveryProbes,
 } from "@squirrelscan/rules";
@@ -139,9 +147,14 @@ import {
   createProjectRuleCacheStore,
   ruleCacheEnabled,
 } from "@/audit/rule-cache-store";
-import { resolveRulesConfig } from "@/audit/rule-filter";
+import {
+  buildPartialAudit,
+  resolveRulesConfig,
+  wcagRuleDisables,
+} from "@/audit/rule-filter";
 import { RULES_VERSION } from "@/audit/rules-version";
 import {
+  addPageCheckTallies,
   runSmartAudits,
   REMOVED_STATUSES as SMART_REMOVED_STATUSES,
 } from "@/audit/smart-audits";
@@ -174,14 +187,21 @@ import {
   ErrorCodes,
 } from "@/controllers/types";
 import { createHybridDocumentFetcher } from "@/crawl/hybrid-fetcher";
-import { hostPinningNotice, pinOwnHosts } from "@/crawl/pin-own-hosts";
+import {
+  hostPinningNotice,
+  ownHostProbeEgress,
+  pinOwnHosts,
+} from "@/crawl/pin-own-hosts";
 import { resolveSeedRedirect } from "@/crawler/frontier";
 import {
   createStorage,
   domainToProjectName,
   resolveProjectDbPath,
 } from "@/crawler/storage";
-import { retainGlobalContentStore } from "@/crawler/storage/content-store";
+import {
+  getGlobalContentStorePutCounts,
+  retainGlobalContentStore,
+} from "@/crawler/storage/content-store";
 import {
   warnEvictedPages,
   warnRefetchedPages,
@@ -193,6 +213,7 @@ import {
 } from "@/crawler/storage/store-check";
 import { isPermanentStorageError } from "@/crawler/storage/types";
 import { preflightBalanceOf } from "@/lib/balance";
+import { botProtectionNotice } from "@/lib/bot-protection-notice";
 import { probeHost } from "@/lib/host-probe";
 import { resolvePageLimit } from "@/lib/page-limit";
 import {
@@ -231,6 +252,24 @@ export interface AuditProgress {
 
 export type ProgressCallback = (progress: AuditProgress) => void;
 
+/**
+ * Crawler options for a targeted run: `--url` pages (#1777) and the bounded
+ * `--compare-url` comparison set for site rules (#2096). Empty lists are
+ * omitted so a normal crawl is unchanged.
+ */
+export function targetedCrawlerOptions(
+  options: Pick<AuditOptions, "targetUrls" | "compareUrls">
+): { targetUrls?: string[]; compareUrls?: string[] } {
+  return {
+    ...(options.targetUrls && options.targetUrls.length > 0
+      ? { targetUrls: options.targetUrls }
+      : {}),
+    ...(options.compareUrls && options.compareUrls.length > 0
+      ? { compareUrls: options.compareUrls }
+      : {}),
+  };
+}
+
 export type CrawlerEventCallback = (event: CrawlerEvent) => void;
 
 export interface RunAuditOptions extends AuditOptions {
@@ -253,6 +292,11 @@ export interface RunAuditOptions extends AuditOptions {
   externalLinksEnabled?: boolean;
   /** repo#2729: false switches the internal link probe off for this run. */
   internalLinksEnabled?: boolean;
+  /**
+   * repo#3881: force `ax/commerce-readiness` on or off for this run when site-type detection is
+   * wrong. Absent or "auto" keeps the site-type gate. Sets `[rule_options."ax/commerce-readiness"] applies`.
+   */
+  commerceReadiness?: "auto" | "on" | "off";
   /** #2307: false switches the page classifier off for this run (markup-only link sections). */
   classifierEnabled?: boolean;
   externalLinksConcurrency?: number;
@@ -270,6 +314,8 @@ export interface RunAuditOptions extends AuditOptions {
   rulesPhaseTimeoutMs?: number;
   /** Fill each page's rule count in the report (`--include-pages`, #1260). */
   includePages?: boolean;
+  /** Build the whole local report body however large the crawl (`--full-report`, repo#2352). */
+  fullReport?: boolean;
   /**
    * Wall-clock budget for the whole audit, in seconds (#1271). At the budget the
    * crawl stops launching work, the rules run on what was fetched and the report is
@@ -1005,10 +1051,10 @@ function pagesAtOnce(n: number): string {
 
 export function renderConcurrencyUpsellHint(planId: string): string {
   if (planId === "free") {
-    return ` — upgrade to Pro for ${pagesAtOnce(PLANS.starter.renderConcurrency)} rendered at once, per audit`;
+    return `, upgrade to Pro for ${pagesAtOnce(PLANS.starter.renderConcurrency)} rendered at once, per audit`;
   }
   if (planId === "starter") {
-    return ` — upgrade to Team for ${pagesAtOnce(PLANS.team.renderConcurrency)} rendered at once, per audit`;
+    return `, upgrade to Team for ${pagesAtOnce(PLANS.team.renderConcurrency)} rendered at once, per audit`;
   }
   return "";
 }
@@ -1172,14 +1218,28 @@ export async function runAudit(
       );
     }
 
+    // The User-Agent the user chose, if any: the probe and the rules' own requests
+    // send it, as the crawl does. A custom `User-Agent` header counts (#1152).
+    // Unset, the crawl pins its own browser UA once storage opens (#875), and the
+    // probe sends the request tool's default browser UA (pub#2140).
+    const configuredUserAgent =
+      mergedConfig.crawler.user_agent ||
+      customUserAgent(mergedConfig.crawler.headers);
+
     // Initialize request tool with config
     initRequestTool({
       timeout: mergedConfig.crawler.timeout_ms,
+      ...(configuredUserAgent ? { userAgent: configuredUserAgent } : {}),
     });
     // Rules that probe the site themselves (security/http-to-https, #1269) call
     // this client; without it they throw and report nothing.
+    // #2315: with the own hosts pinned, the rule probes to them (the
+    // http-to-https redirect probe here, the GraphQL probes through ctx) are
+    // vetted and connect to the checked address, like the crawl's requests.
+    const ruleProbeEgress = ownHostProbeEgress();
     installRuleRequestTool({
       ownSiteHost: options.offline ? new URL(url).hostname : undefined,
+      ...(ruleProbeEgress ? { egress: ruleProbeEgress } : {}),
     });
 
     // Check reachability
@@ -1198,9 +1258,15 @@ export async function runAudit(
     // --offline: the start URL's redirects stay on the audited site (#819).
     const reachability = await checkReachability(
       reachabilityUrl,
-      options.offline
-        ? { ownSiteOnly: true, domains: mergedConfig.project?.domains }
-        : undefined,
+      {
+        ...(options.offline
+          ? { ownSiteOnly: true, domains: mergedConfig.project?.domains }
+          : {}),
+        ...(configuredUserAgent ? { userAgent: configuredUserAgent } : {}),
+        // Only the tool's own browser UA falls back to the honest one: a UA the
+        // user chose is theirs to change (pub#2140).
+        fallbackOnReset: !configuredUserAgent,
+      },
       undefined,
       // #1271: the probe is inside the budget, and cut to what is left of it.
       durationBudget?.crawlStopAt
@@ -1256,11 +1322,16 @@ export async function runAudit(
       );
     }
 
-    // Warn if target site uses WAF/bot protection
-    if (reachability.wafDetected) {
-      const provider = reachability.wafProvider ?? "WAF";
-      logger.warn(
-        `Site uses ${provider} protection - some pages may be inaccessible and results may be incomplete`
+    // pub#2140: the site reset the browser-like probe and answered the honest
+    // agent, so the whole crawl (and the rules' own requests) runs as that agent.
+    const userAgentFallback = reachability.userAgentFallback;
+    if (userAgentFallback) {
+      initRequestTool({
+        timeout: mergedConfig.crawler.timeout_ms,
+        userAgent: userAgentFallback,
+      });
+      process.stderr.write(
+        `The site resets browser-like clients: crawling as ${userAgentFallback}. Set [crawler] user_agent in squirrel.toml to choose another.\n`
       );
     }
 
@@ -1270,6 +1341,10 @@ export async function runAudit(
 
     // Crawler stashes each ParsedPage here so the audit skips a re-parse (#267)
     const parsedPageCache: ParsedPageCache = new Map();
+    // XHR and fetch requests rendered pages issue, for endpoint discovery (repo#4188).
+    const renderedRequestSink: RenderedRequestSink = new Map();
+    // What the browser recorded while each page rendered, for security/csp-violations (#425).
+    const renderRuntimeSink: RenderRuntimeSink = new Map();
 
     // The page classifier (#2307): on unless [classifier] enabled = false or --no-classifier. The
     // module is imported only here, so a command that never audits never loads it, and the model
@@ -1309,6 +1384,7 @@ export async function runAudit(
     const releaseContentStore = retainGlobalContentStore({
       configMaxBytes: mergedConfig.storage.content_store_max_bytes,
     });
+    const putCountsBefore = getGlobalContentStorePutCounts();
 
     try {
       // ============================================
@@ -1321,14 +1397,16 @@ export async function runAudit(
       // A custom `User-Agent` header is the crawl's agent on every request that
       // carries it, so it is also the agent of the probes that send no custom
       // headers (#1152).
-      const configuredUserAgent =
-        mergedConfig.crawler.user_agent ||
-        customUserAgent(mergedConfig.crawler.headers);
-      const { userAgent, source: uaSource } = await Effect.runPromise(
+      const resolvedUserAgent = await Effect.runPromise(
         resolveStickyUserAgent(configuredUserAgent, storage, {
           freshUa: options.freshUa,
         })
       );
+      // The honest agent is not pinned: the next run probes with a browser UA again.
+      const userAgent = userAgentFallback ?? resolvedUserAgent.userAgent;
+      const uaSource = userAgentFallback
+        ? "fallback"
+        : resolvedUserAgent.source;
       logger.debug(`using ${uaSource} user-agent`, userAgent);
 
       // Resolve the crawl's coverage mode: caller > config > default (surface)
@@ -1436,6 +1514,7 @@ export async function runAudit(
         robotsUserAgent: mergedConfig.crawler.robots_user_agent || undefined,
         headers: mergedConfig.crawler.headers,
         headerHosts: mergedConfig.crawler.header_hosts,
+        noCache: mergedConfig.crawler.no_cache,
         followRedirects: mergedConfig.crawler.follow_redirects,
         respectRobots: mergedConfig.crawler.respect_robots,
         // repo#3430: the site's own hosts are resolved once and connected to by
@@ -1475,6 +1554,8 @@ export async function runAudit(
         configuredPagePaths: configuredPagePaths(
           mergedConfig.rule_options as Record<string, unknown>
         ),
+        // #2445: built-in slugs the crawl scope excludes are reported as not checked, not missing.
+        eeatCandidatePaths: eeatCandidatePaths(),
         incremental: incrementalEnabled,
         // Browser-like freshness: skip re-requesting fresh pages (max-age /
         // Expires) across audits. Honored only when incremental; --refresh
@@ -1491,9 +1572,7 @@ export async function runAudit(
         coverageMode,
         disableLinkDiscovery: isQuickMode,
         // #1777: audit exactly these URLs; no sitemap, probes or link following.
-        ...(options.targetUrls && options.targetUrls.length > 0
-          ? { targetUrls: options.targetUrls }
-          : {}),
+        ...targetedCrawlerOptions(options),
         documentFetcher,
         onTlsEvent: (event: TlsEvent) => {
           // Surface TLS/status-0 failures + standard-fetch fallbacks so they
@@ -1525,6 +1604,8 @@ export async function runAudit(
           config: crawlerConfig,
           storage,
           parsedPageCache,
+          renderedRequestSink,
+          renderRuntimeSink,
           ...(classify ? { classify } : {}),
         })
       );
@@ -1692,7 +1773,7 @@ export async function runAudit(
           crawlPhaseStopped = true;
           logger.warn(
             "crawl phase timed out",
-            `stopping after ${Math.round(crawlPhaseTimeoutMs / 1000)}s — continuing with collected pages`
+            `stopping after ${Math.round(crawlPhaseTimeoutMs / 1000)}s, continuing with collected pages`
           );
           // Fire-and-forget; guard against a synchronous throw from stop()/
           // runPromise so it can never escape the timer callback.
@@ -1772,6 +1853,14 @@ export async function runAudit(
             : `Refusing off-site redirect: ${crawlMeta.originalUrl} → ${crawlMeta.seedUrl}; auditing ${crawlMeta.baseUrl}`
         );
       }
+
+      // Warn only when the crawl was actually refused (repo#2237); detecting a WAF vendor alone
+      // says nothing about coverage.
+      const protectionNotice = botProtectionNotice(
+        crawlMeta?.stats,
+        reachability.wafDetected ? reachability.wafProvider : undefined
+      );
+      if (protectionNotice) logger.warn(protectionNotice);
 
       // Update status to "crawled"
       await Effect.runPromise(
@@ -1976,6 +2065,12 @@ export async function runAudit(
           resourceOverrides: {
             resourceCheckMaxItems: options.resourceCheckMaxItems,
             resourceCheckTimeoutMs: options.resourceCheckTimeoutMs,
+            // repo#1415: a re-audit replays unchanged script bodies from the
+            // content store. Like the sub-resource cache below, it follows the
+            // incremental flag, so --refresh neither reads nor writes it.
+            ...(incrementalEnabled
+              ? { scriptContentCache: createScriptContentCache() }
+              : {}),
             // #1271: the asset checks end inside the margin past the budget.
             ...(durationBudget
               ? { resourceCheckBudgetMs: msUntil(durationBudget.checksDoneAt) }
@@ -2329,6 +2424,10 @@ export async function runAudit(
       // reach the sink by normalized URL already.
       const notEvaluatedCollector = createNotEvaluatedCollector((url) => url);
       const scoredPageUrls: string[] = [];
+      // (pub#2097) Per-check-name tallies of this run, for the carried pages' credit.
+      const freshCheckTallies: import("@squirrelscan/core-contracts").CheckTallies =
+        {};
+      const sinkRegistry = smartAuditsOn ? loadAllRules() : undefined;
       let pendingRuleRows = new Map<
         string,
         { ruleId: string; checks: import("@/types").CheckResult[] }[]
@@ -2348,6 +2447,13 @@ export async function runAudit(
           // kept is the finding set the store was going to hold anyway, not the
           // (mostly passing) check set.
           if (!smartAuditsOn || removedPageUrls.has(pageUrl)) return;
+          addPageCheckTallies(
+            freshCheckTallies,
+            entries as ReadonlyArray<
+              readonly [string, readonly import("@/types").CheckResult[]]
+            >,
+            (ruleId) => sinkRegistry?.get(ruleId)?.meta.severity ?? "warning"
+          );
           for (const [ruleId, checks] of entries) {
             for (const check of checks)
               notEvaluatedCollector.add(ruleId, check, pageUrl);
@@ -2405,9 +2511,12 @@ export async function runAudit(
             proxyResolvesNames:
               mergedConfig.crawler.tls_proxy_resolves_names === true,
           }),
+          ...(ruleProbeEgress ? { ownHostEgress: ruleProbeEgress } : {}),
         },
         {
           batchSize: streamBatchSize,
+          renderedRequests: renderedRequestSink,
+          renderRuntime: renderRuntimeSink,
           onPhase: streamPhaseHook(streamPhaseMemoryLogger(), heapSnapshot),
           // #1271: no page starts its rules after this.
           ...(durationBudget
@@ -2491,6 +2600,11 @@ export async function runAudit(
         ruleResults = await Effect.runPromise(limitedRulesEffect);
       }
       ignoreTimedOut = ruleResults.ignoreTimedOut;
+      // The rules pass above is the sink's only reader: endpoint discovery folds
+      // these requests into the surface as `render` candidates (repo#4188). Drop
+      // them only now; clearing with the crawl-time DOMs left the map empty.
+      renderedRequestSink.clear();
+      renderRuntimeSink.clear();
 
       // Page results already went to `rule_results` batch by batch through the
       // sink above (#2343); only the site pass is left, and it is bounded by the
@@ -2529,9 +2643,15 @@ export async function runAudit(
         storage.saveSitemapUrlStatuses(crawlId, ruleResults.sitemapUrlStatuses)
       );
 
-      // Update status to "analyzed"
+      // Update status to "analyzed". The JavaScript shipped block rides along,
+      // so a later `squirrel report` rebuilds the same line (repo#3397).
       await Effect.runPromise(
-        storage.updateCrawl(crawlId, { status: "analyzed" })
+        storage.updateCrawl(crawlId, {
+          status: "analyzed",
+          ...(ruleResults.javascript
+            ? { javascript: ruleResults.javascript }
+            : {}),
+        })
       );
       // From here to the end of report reconstruction this crawl reads as a
       // finished audit while its own process is still using it. `building` is
@@ -2575,6 +2695,7 @@ export async function runAudit(
               freshFindings,
               notEvaluated: notEvaluatedCollector.result(),
               scoredPageUrls,
+              checkTallies: freshCheckTallies,
               ruleMeta: ruleResults.tallies,
               // Collected during the pre-rules walk in the same
               // normalized_url order `getPages` returns (#1913).
@@ -2610,6 +2731,7 @@ export async function runAudit(
           batchSize: streamBatchSize,
           // #1260: only the JSON pages list reads the per-page rule counts.
           includePageRuleCounts: options.includePages === true,
+          fullBody: options.fullReport === true,
           additionalNamespaces: pluginRuleNamespaces,
         })
       );
@@ -2653,6 +2775,10 @@ export async function runAudit(
             report.pages.map((p) => p.url)
           )
         );
+        // Distinct URLs the crawl knew of, split by sitemap and links (repo#3079).
+        const discovered = await Effect.runPromise(
+          discoveredCoverageFor(sqliteStorage, crawlId)
+        );
         // A targeted run (#1777) accounts for every URL it was given.
         const targeted =
           options.targetUrls && options.targetUrls.length > 0
@@ -2660,6 +2786,9 @@ export async function runAudit(
                 targetedCoverageFor(sqliteStorage, crawlId)
               )
             : undefined;
+        const errorPages = report.pages.filter(
+          (p) => p.statusCode >= 400
+        ).length;
         const scanScope: NonNullable<AuditReport["scanScope"]> = {
           origin: detectRunner().ci ? "ci" : "cli",
           maxPages: scopeMaxPages,
@@ -2667,6 +2796,8 @@ export async function runAudit(
             ? { requestedMaxPages: scopeLimit.requested }
             : {}),
           pagesCrawled: report.pages.length,
+          // Crawled pages that answered 4xx/5xx: never rule-audited (repo#2404).
+          ...(errorPages > 0 ? { errorPages } : {}),
           respectRobots: mergedConfig.crawler.respect_robots,
           robotsBlockedPages,
           // The page cap counted every crawled page, variants included (#858).
@@ -2677,6 +2808,7 @@ export async function runAudit(
             ? { canonicalVariants: report.canonicalVariants }
             : {}),
           ...(unfetched > 0 ? { unfetched } : {}),
+          ...(discovered ? { discovered } : {}),
           ...(pageTypes.length > 0 ? { pageTypes } : {}),
           ...(targeted ? { targeted } : {}),
           ...(options.startRedirect
@@ -2706,6 +2838,22 @@ export async function runAudit(
             : {}),
         };
         report.scanScope = scanScope;
+        // repo#1082: a run narrowed by --rule-include/--rule-exclude says so in
+        // every format and in the published payload. Absent when unfiltered.
+        // repo#3093: a run narrowed by --wcag-level or [rules] wcag_level is partial too, and names the level.
+        const partialAudit = buildPartialAudit(
+          {
+            enable: options.ruleInclude ?? [],
+            disable: options.ruleExclude ?? [],
+          },
+          [],
+          options.wcagLevel ?? config.rules.wcag_level
+        );
+        // Persisted with the scope below, so `squirrel report` rebuilds it.
+        if (partialAudit) {
+          scanScope.partialAudit = partialAudit;
+          report.partialAudit = partialAudit;
+        }
         // #1271: say what the time limit cut. Status `partial` only when it cut
         // something and the run was not already failed, blocked or partial.
         if (durationBudget) {
@@ -2825,7 +2973,7 @@ export async function runAudit(
       // what ran even after a level's definition changes. REPORT-ONLY.
       // An --offline run records what ran, not the level's cloud defaults (#1275).
       if (options.auditLevel) {
-        // A targeted run checks no links, so it records that too (#1777).
+        // A targeted run is marked as one (#1777).
         const ran = options.offline
           ? offlineAuditSettings(options.auditLevel)
           : options.auditLevel;
@@ -3015,6 +3163,8 @@ export async function runAudit(
           : []),
         ...(cloudResult?.spend ?? []),
       ];
+      if (userAgentFallback)
+        report.userAgentFallback = { userAgent: userAgentFallback };
       // #1664: what cloud rendering did, so a render that fell back is visible in the report.
       {
         const { rendered, plain } = renderTally.counts();
@@ -3025,6 +3175,25 @@ export async function runAudit(
           rendered,
           plain,
         });
+        // repo#3094: the scan scope was saved before this block existed. Save the exact block with
+        // it, so `squirrel report` restores what this audit wrote instead of guessing it from the
+        // stored pages. A copy: the report's own `scanScope` keeps its shape.
+        if (report.scanScope) {
+          await Effect.runPromise(
+            storage
+              .updateCrawl(crawlId, {
+                scanScope: { ...report.scanScope, render: report.render },
+              })
+              .pipe(
+                Effect.catchAll((error) => {
+                  logger.warn(
+                    `Could not store this audit's render summary: ${String(error)}`
+                  );
+                  return Effect.void;
+                })
+              )
+          );
+        }
       }
       const totalSpent = spendLines.reduce((sum, l) => sum + l.credits, 0);
       if (totalSpent > 0) {
@@ -3155,6 +3324,11 @@ export async function runAudit(
           const retention = await retainRecentAudits(sqliteStorage, {
             keep: mergedConfig.storage.keep_audits,
             currentCrawlId: crawlId,
+            evidenceArchiveDir: mergedConfig.storage.evidence_archive_dir,
+            onHeldBack: (ids) =>
+              logger.info(
+                `kept ${ids.length} audit(s) past keep_audits: no verified evidence bundle in evidence_archive_dir`
+              ),
           });
           if (retention) {
             // Logged as well as reported, because not every caller has
@@ -3192,6 +3366,13 @@ export async function runAudit(
       });
 
       if (resumeReport) report.resume = resumeReport;
+      const putCountsAfter = getGlobalContentStorePutCounts();
+      if (putCountsBefore && putCountsAfter) {
+        report.contentStore = {
+          stored: putCountsAfter.stored - putCountsBefore.stored,
+          reused: putCountsAfter.reused - putCountsBefore.reused,
+        };
+      }
       return ok(report);
     } finally {
       // Clean up event subscription fiber if it was started
@@ -3249,7 +3430,6 @@ export function mergeOptionsToConfig(
   config: Config,
   options: RunAuditOptions
 ): Config {
-  const targetedRun = (options.targetUrls?.length ?? 0) > 0;
   const nextExternalLinks = {
     ...config.external_links,
     ...(typeof options.externalLinksEnabled === "boolean"
@@ -3275,6 +3455,17 @@ export function mergeOptionsToConfig(
 
   return {
     ...config,
+    ...(options.commerceReadiness !== undefined
+      ? {
+          rule_options: {
+            ...config.rule_options,
+            "ax/commerce-readiness": {
+              ...config.rule_options["ax/commerce-readiness"],
+              applies: options.commerceReadiness,
+            },
+          },
+        }
+      : {}),
     // --store-scripts (#1255) turns the opt-in on for one run, and
     // --no-store-scripts (#1268) turns it off for one run when the config has it on.
     ...(options.storeScripts !== undefined
@@ -3297,7 +3488,11 @@ export function mergeOptionsToConfig(
       ...config.rules,
       ...resolveRulesConfig(config.rules, {
         enable: options.ruleInclude ?? [],
-        disable: options.ruleExclude ?? [],
+        // --wcag-level / [rules] wcag_level (repo#3093): a11y rules beyond the target level.
+        disable: [
+          ...(options.ruleExclude ?? []),
+          ...wcagRuleDisables(options.wcagLevel ?? config.rules.wcag_level),
+        ],
       }),
     },
     crawler: {
@@ -3337,6 +3532,8 @@ export function mergeOptionsToConfig(
             ),
           }
         : {}),
+      // --bypass-cache turns [crawler] no_cache on for this run (#2032).
+      ...(options.bypassCache ? { no_cache: true } : {}),
       // --header-host adds to [crawler] header_hosts (#732).
       ...(options.headerHosts && options.headerHosts.length > 0
         ? {
@@ -3358,15 +3555,14 @@ export function mergeOptionsToConfig(
     },
     // --offline promises no network beyond the audited site itself, so
     // external-link probing (fetches to third-party URLs) is disabled too.
-    // A targeted run (#1777) checks no links: the link rules are site-wide and skip, so the status
-    // requests (and the cloud link credits) would be spent for nothing.
-    external_links:
-      options.offline || targetedRun
-        ? { ...nextExternalLinks, enabled: false }
-        : nextExternalLinks,
+    // A targeted run keeps both link checks (#1778): the link rules judge the links on the listed
+    // pages, and the crawl stored no other page, so only those links are status-checked.
+    external_links: options.offline
+      ? { ...nextExternalLinks, enabled: false }
+      : nextExternalLinks,
     // repo#2729: the internal link probe only requests the audited site, so
     // --offline keeps it; --no-internal-links turns it off.
-    ...(options.internalLinksEnabled === false || targetedRun
+    ...(options.internalLinksEnabled === false
       ? { internal_links: { ...config.internal_links, enabled: false } }
       : {}),
     // #2307: --no-classifier turns the page classifier off; absent keeps the config's choice.

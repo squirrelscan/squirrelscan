@@ -5,10 +5,11 @@
 // cross-checks the schema `sameAs` array against them and flags any detected
 // account the markup omits. The cross-check is a no-op without metadata.
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { flattenJsonLdNodes } from "@squirrelscan/utils";
 
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import { crossCheckSocials, socialPlatformLabel } from "../social/social-match";
 import { contactChannelsCheck, readContactEvidence } from "./contact-evidence";
 import {
   isConfirmedShop,
@@ -16,7 +17,6 @@ import {
   readMerchantIdentity,
   readOrganizations,
 } from "./merchant-evidence";
-import { crossCheckSocials, socialPlatformLabel } from "../social/social-match";
 
 const REQUIRED_PROPS = ["name", "url"];
 
@@ -29,9 +29,35 @@ export const organizationSchemaRule: Rule = {
       "Organization schema helps Google understand your brand and may show a knowledge panel. Required: name, url, logo. Add contactPoint for customer service info, sameAs for social profiles (LinkedIn, Twitter, etc.). Place on homepage or about page. For local businesses, use LocalBusiness instead.",
     category: "schema",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "organization-schema", outcome: "problem" },
+      { name: "organization-required", outcome: "problem" },
+      { name: "organization-logo", outcome: "problem" },
+      { name: "organization-social", outcome: "problem" },
+      { name: "organization-sameas-missing", outcome: "problem" },
+      { name: "organization-contact-channels", outcome: "problem" },
+      { name: "organization-merchant-identity", outcome: "problem" },
+      {
+        name: "organization-required",
+        outcome: "clean",
+        clears: [
+          "organization-schema",
+          "organization-required",
+          "organization-logo",
+          "organization-sameas-missing",
+        ],
+      },
+      {
+        name: "organization-social",
+        outcome: "clean",
+        clears: ["organization-social"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -74,7 +100,11 @@ export const organizationSchemaRule: Rule = {
       const org = readOrganizations(ctx, pageNodes);
       const merchant = readMerchantIdentity(ctx, org);
       if (merchant) checks.push(merchantIdentityCheck(merchant));
-      const contact = readContactEvidence(ctx, org, isConfirmedShop(ctx, org.allNodes));
+      const contact = readContactEvidence(
+        ctx,
+        org,
+        isConfirmedShop(ctx, org.allNodes)
+      );
       if (contact) checks.push(contactChannelsCheck(contact));
       return { checks };
     };
@@ -146,7 +176,10 @@ export const organizationSchemaRule: Rule = {
 
     // Cross-check detected (Stage-0) social accounts against the schema sameAs.
     // No-op without metadata or detected socials — keeps behaviour identical then.
-    const { missing: missingSocials } = crossCheckSocials(ctx.siteMetadata, sameAsUrls);
+    const { missing: missingSocials } = crossCheckSocials(
+      ctx.siteMetadata,
+      sameAsUrls
+    );
     if (missingSocials.length > 0) {
       checks.push({
         name: "organization-sameas-missing",

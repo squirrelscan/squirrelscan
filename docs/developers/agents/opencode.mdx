@@ -1,9 +1,11 @@
 ---
-title: "squirrelscan for opencode"
+title: "Website audits in opencode: MCP and skills"
 sidebarTitle: "opencode"
-description: "Set up squirrelscan in opencode: add the hosted MCP server to opencode.json, install the CLI, and run audits."
+description: "Run a website audit in opencode by adding the squirrelscan hosted MCP server to opencode.json and installing the CLI, then ask it to audit."
 icon: "code"
 ---
+
+To run a website audit in opencode, add the squirrelscan hosted MCP server to `opencode.json` and ask opencode to audit your site. For a step-by-step walkthrough, see the [opencode guide](https://squirrelscan.com/for/opencode).
 
 opencode connects to squirrelscan over the hosted MCP server, so it can run audits, read findings as tools, and fix them in your repo.
 
@@ -73,16 +75,16 @@ Add squirrelscan to your `opencode.json` (project root) or `~/.config/opencode/o
 Ask opencode in natural language, it will call the squirrelscan tools:
 
 ```text
-Use squirrelscan to audit example.com, then fix the high-severity issues.
+Use squirrelscan to audit nutshop.squirrelscan.com, then fix the high-severity issues.
 ```
 
 Scope large sites to keep runs fast:
 
 ```text
-Audit only /docs/* on example.com, cap it at 20 pages, and fix the broken links.
+Audit only /blog/* on nutshop.squirrelscan.com, cap it at 20 pages, and fix the broken links.
 ```
 
-<Tip>Prefer no integration? Pipe a report into opencode directly: `squirrel audit example.com --format llm | opencode`.</Tip>
+<Tip>Prefer no integration? Pipe a report into opencode directly: `squirrel audit nutshop.squirrelscan.com --format llm | opencode`.</Tip>
 
 ## Next steps
 
@@ -98,5 +100,8 @@ Audit only /docs/* on example.com, cap it at 20 pages, and fix the broken links.
   </Card>
   <Card title="Rules reference" icon="list-checks" href="/rules">
     Every audit rule and how it's fixed.
+  </Card>
+  <Card title="Agent skills" icon="brain" href="/developers/skills/overview">
+    The squirrelscan skills: what each one does and how to install it.
   </Card>
 </CardGroup>

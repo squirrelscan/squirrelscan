@@ -132,6 +132,8 @@ async function seed(options: {
   map: EntityMap;
   /** Overrides the map's own page list; use it to seed a narrower re-crawl. */
   crawledPages?: string[];
+  /** Seed a crawl from before repo#2105: no map was ever written for it. */
+  neverWroteMap?: boolean;
 }): Promise<string> {
   const { createStorage } = await import("@/crawler/storage");
   const { storeEntityMap } = await import("@/audit/entity-map");
@@ -194,11 +196,13 @@ async function seed(options: {
         } as unknown as Parameters<typeof storage.upsertPage>[1])
       );
     }
-    await storeEntityMap({
-      storage: storage as import("@/crawler/storage/sqlite").SQLiteStorage,
-      crawlId,
-      map: options.map,
-    });
+    if (!options.neverWroteMap) {
+      await storeEntityMap({
+        storage: storage as import("@/crawler/storage/sqlite").SQLiteStorage,
+        crawlId,
+        map: options.map,
+      });
+    }
     return crawlId;
   } finally {
     await Effect.runPromise(
@@ -248,6 +252,7 @@ async function call(
 
 /** One JSON Schema property, as a client is sent it. */
 interface SchemaProperty {
+  anyOf?: SchemaProperty[];
   type?: string;
   description?: string;
   enum?: string[];
@@ -355,20 +360,29 @@ describe("the five tools are registered with the shared contract", () => {
 
       for (const [field, spec] of Object.entries(fields)) {
         const property = properties[field]!;
+        if (spec.kind === "string[]") {
+          // Scalar-or-array, like the cloud (repo#4559): anyOf the member and
+          // an array of it. Unwrap to the array branch for the checks below.
+          const branches = property.anyOf ?? [];
+          expect(branches).toHaveLength(2);
+          const scalar = branches.find((b) => b.type !== "array")!;
+          const arrayBranch = branches.find((b) => b.type === "array")!;
+          expect(scalar.type).toBe("string");
+          expect(arrayBranch.items?.type).toBe("string");
+          if (spec.values) {
+            expect(scalar.enum).toEqual([...spec.values]);
+            expect(arrayBranch.items?.enum).toEqual([...spec.values]);
+          }
+          expect(property.description).toBe(fieldDescription(tool, field));
+          continue;
+        }
         expect(property.type).toBe(expectedJsonType[spec.kind]);
         // A description on every field, matching the shared wording. The
         // descriptions ARE the interface for a model, so drift between the two
         // servers' wording is drift in the tool.
         expect(property.description).toBe(fieldDescription(tool, field));
 
-        if (spec.values) {
-          // On the items for an array, on the property itself for a scalar.
-          const holder = spec.kind === "string[]" ? property.items! : property;
-          expect(holder.enum).toEqual([...spec.values]);
-        }
-        if (spec.kind === "string[]") {
-          expect(property.items?.type).toBe("string");
-        }
+        if (spec.values) expect(property.enum).toEqual([...spec.values]);
         if (spec.min !== undefined) expect(property.minimum).toBe(spec.min);
         if (spec.max !== undefined) expect(property.maximum).toBe(spec.max);
       }
@@ -511,6 +525,66 @@ describe("against the docs snapshots as a seeded store", () => {
       all.data.total as number
     );
     expect(singlePage.data.total as number).toBeGreaterThan(0);
+  });
+
+  // repo#4559: scalar-or-array, like the cloud. A bare value is a one-element
+  // array, and an array call is unchanged.
+  test("list_entities takes problem, type and page as a scalar or an array", async () => {
+    const asArray = await call("list_entities", {
+      limit: 100,
+      problem: ["single-page"],
+    });
+    const asScalar = await call("list_entities", {
+      limit: 100,
+      problem: "single-page",
+    });
+    expect(asScalar.data.total).toBe(asArray.data.total);
+    expect(asScalar.data.entities).toEqual(asArray.data.entities);
+
+    const typeArray = await call("list_entities", {
+      limit: 100,
+      type: ["Organization"],
+    });
+    const typeScalar = await call("list_entities", {
+      limit: 100,
+      type: "Organization",
+    });
+    expect(typeScalar.data.total).toBe(typeArray.data.total);
+    expect(typeScalar.data.entities).toEqual(typeArray.data.entities);
+
+    const pageUrl = "https://docs.squirrelscan.com/";
+    const pageArray = await call("list_entities", {
+      limit: 100,
+      page: [pageUrl],
+    });
+    const pageScalar = await call("list_entities", {
+      limit: 100,
+      page: pageUrl,
+    });
+    expect(pageScalar.data.total).toBe(pageArray.data.total);
+    expect(pageScalar.data.entities).toEqual(pageArray.data.entities);
+  });
+
+  test("get_entity_graph takes problem, type and page as a scalar or an array", async () => {
+    for (const [field, array, scalar] of [
+      ["problem", ["single-page"], "single-page"],
+      ["type", ["Organization"], "Organization"],
+      [
+        "page",
+        ["https://docs.squirrelscan.com/"],
+        "https://docs.squirrelscan.com/",
+      ],
+    ] as const) {
+      const a = await call("get_entity_graph", { [field]: array });
+      const b = await call("get_entity_graph", { [field]: scalar });
+      expect(b.data.nodeCount).toBe(a.data.nodeCount);
+      expect(b.data.edgeCount).toBe(a.data.edgeCount);
+    }
+  });
+
+  test("an invalid scalar problem is still rejected", async () => {
+    const result = await call("list_entities", { problem: "bogus" });
+    expect(result.ok).toBe(false);
   });
 
   test("list_entities reads an older audit when asked", async () => {
@@ -902,7 +976,7 @@ describe("an audit the loader passed over is named, not hidden", () => {
   // wipes a site's JSON-LD makes today's audit store nothing, the loader falls
   // back to yesterday, and an agent asking "is the structured data OK" is shown
   // yesterday's healthy graph with no indication it is looking at the past.
-  test("list_entities warns when a newer audit stored no entities", async () => {
+  test("list_entities warns when a newer audit never wrote a map", async () => {
     const good = await seed({
       project: "regressed",
       baseUrl: "https://regressed.example/",
@@ -917,6 +991,7 @@ describe("an audit the loader passed over is named, not hidden", () => {
       project: "regressed",
       baseUrl: "https://regressed.example/",
       startedAt: 2_000_000,
+      neverWroteMap: true,
       map: {
         ...empty,
         summary: { ...empty.summary, nodeCount: 0, countsByType: {} },
@@ -938,6 +1013,35 @@ describe("an audit the loader passed over is named, not hidden", () => {
     // And it names the audit it passed over, so the agent can go look.
     expect(warnings.join(" ")).toContain(wiped);
     expect(warnings.join(" ")).toContain("NOT the most recent");
+  });
+
+  test("a completed empty map is the latest audit, not a passed-over one (repo#2105)", async () => {
+    await seed({
+      project: "wiped-for-real",
+      baseUrl: "https://wiped.example/",
+      startedAt: 1_000_000,
+      map: synthetic({ withId: true, site: "https://wiped.example/" }),
+    });
+    const empty = synthetic({ withId: true, site: "https://wiped.example/" });
+    const wiped = await seed({
+      project: "wiped-for-real",
+      baseUrl: "https://wiped.example/",
+      startedAt: 2_000_000,
+      map: {
+        ...empty,
+        summary: { ...empty.summary, nodeCount: 0, countsByType: {} },
+        nodes: [],
+        edges: [],
+        pages: empty.pages.map((page) => ({
+          ...page,
+          declares: [],
+          entityCount: 0,
+        })),
+      },
+    });
+    const { data } = await call("list_entities");
+    expect(data.runId).toBe(wiped);
+    expect((data.warnings as string[] | undefined) ?? []).toEqual([]);
   });
 
   test("no warning when the latest audit is the one returned", async () => {

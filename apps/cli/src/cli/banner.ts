@@ -20,6 +20,7 @@ import {
   UPDATE_NOTIFICATION_MAX_WIDTH,
   AUTO_UPDATE_DISABLED_REMINDER_DAYS,
 } from "@/constants";
+import { startSupportRefresh, supportNudgeLine } from "@/lib/support-nudge";
 import { getUnmanagedUpdateHint, isManagedInstall } from "@/self/paths";
 import { trackTelemetryEvent } from "@/self/telemetry";
 import { isPromptSnoozed } from "@/self/update-state";
@@ -117,7 +118,7 @@ export function printUpdateNotification(settings: UserSettings) {
   // Auto-updating installs don't need the nag box — the background
   // updater is already on it; just say so in one line.
   if (isAutoUpdateEligible(settings)) {
-    const msg = `Updating squirrel to v${notification.to_version} in the background — takes effect on your next run.`;
+    const msg = `Updating squirrel to v${notification.to_version} in the background, takes effect on your next run.`;
     console.error(useColor ? pc.dim(msg) : msg);
     trackTelemetryEvent("update_notified", settings);
     return;
@@ -148,6 +149,23 @@ export function printUpdateNotification(settings: UserSettings) {
 }
 
 /**
+ * #1090: one stderr line when support has replied to a ticket. Reads the value
+ * cached in settings, so it costs nothing; a stale cache is refreshed in the
+ * background (at most hourly, only when signed in, errors swallowed), which is
+ * what the NEXT run shows. Never throws.
+ */
+export function printSupportNudge(settings: UserSettings) {
+  try {
+    if (!settings.notifications) return;
+    const line = supportNudgeLine(settings);
+    if (line) console.error(useColor ? pc.yellow(line) : line);
+    startSupportRefresh(settings);
+  } catch {
+    // A nudge must never break the command it rides on.
+  }
+}
+
+/**
  * End-of-run reminder for the loud-fallback state (#1085): after a long audit,
  * the start-of-run update box has scrolled far out of view, and the user is
  * looking at the report footer. Reprint a one-line reminder on stderr so a
@@ -163,7 +181,7 @@ export function printEndOfRunUpdateReminder(settings: UserSettings): void {
   const notification = settings.pending_update_notification;
   if (!notification?.to_version) return;
 
-  const msg = `Update to v${notification.to_version} didn't complete in the background — run: squirrel self update`;
+  const msg = `Update to v${notification.to_version} didn't complete in the background, run: squirrel self update`;
   console.error(useColor ? pc.yellow(msg) : msg);
 }
 
@@ -353,7 +371,9 @@ export async function promptForUpdate(
 
     try {
       const { runInteractiveUpdate } = await import("@/self/updater");
-      const result = await runInteractiveUpdate();
+      const result = await runInteractiveUpdate({
+        telemetrySource: "self_update_prompt",
+      });
 
       if (result.ok && result.data.updated) {
         console.error(
@@ -369,7 +389,7 @@ export async function promptForUpdate(
         // installable (e.g. release pulled or still draft). Say so instead
         // of silently doing nothing, and clear the stale prompt.
         console.error(
-          `\nNo installable update found — staying on v${result.data.from_version}.`
+          `\nNo installable update found, staying on v${result.data.from_version}.`
         );
         const { updateSettings } = await import("@/self/settings");
         await updateSettings({

@@ -1,5 +1,7 @@
 // a11y/dlitem - dt/dd elements are in definition lists
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const dlitemRule: Rule = {
@@ -10,10 +12,17 @@ export const dlitemRule: Rule = {
     solution:
       "The <dt> and <dd> elements must be contained within a <dl> (definition list). Move orphaned dt/dd elements inside a <dl> container.",
     category: "a11y",
+    wcag: [wcag("1.3.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "dlitem", outcome: "problem" },
+      { name: "dlitem", outcome: "clean", clears: ["dlitem"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

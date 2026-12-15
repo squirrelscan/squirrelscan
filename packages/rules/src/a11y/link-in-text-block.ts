@@ -1,5 +1,8 @@
 // a11y/link-in-text-block - Links distinguishable from text
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
+import type { ChildrenParent } from "../shared/attribute-lookup";
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 const TEXT_BLOCK_SELECTOR = "p, li, td, th, dd, blockquote, figcaption";
@@ -17,7 +20,7 @@ function linksInTextBlocks(doc: Document): Element[] {
   const isBlock = new Set<Element>(doc.querySelectorAll(TEXT_BLOCK_SELECTOR));
   const links: Element[] = [];
   const stack: Array<{ el: Element; inBlock: boolean }> = [];
-  const pushChildren = (parent: ParentNode, inBlock: boolean) => {
+  const pushChildren = (parent: ChildrenParent, inBlock: boolean) => {
     const children = parent.children;
     for (let i = children.length - 1; i >= 0; i--) {
       stack.push({ el: children[i] as Element, inBlock });
@@ -57,7 +60,8 @@ function accessibleName(link: Element): string {
   const text = link.textContent?.trim();
   if (text) return text;
   const label =
-    link.getAttribute("aria-label")?.trim() || link.getAttribute("title")?.trim();
+    link.getAttribute("aria-label")?.trim() ||
+    link.getAttribute("title")?.trim();
   return label || link.getAttribute("href") || "link";
 }
 
@@ -70,7 +74,9 @@ export const linkInTextBlockRule: Rule = {
     solution:
       "Links within text blocks must be distinguishable by more than just color (for color-blind users). Use underlines, bold, borders, or other visual indicators. Exception: Links can rely on color alone if the contrast ratio between link and surrounding text is at least 3:1 and you provide additional cues on hover/focus.",
     category: "a11y",
+    wcag: [wcag("1.4.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
@@ -110,7 +116,8 @@ export const linkInTextBlockRule: Rule = {
       // Another visual cue the solution text accepts.
       const hasCue = /(^|[;\s])(border|background)/i.test(style);
 
-      if ((hasNoUnderlineStyle || hasNoUnderlineClass) && !hasCue) linksWithoutUnderline.push(link);
+      if ((hasNoUnderlineStyle || hasNoUnderlineClass) && !hasCue)
+        linksWithoutUnderline.push(link);
     }
 
     if (linksWithoutUnderline.length > 0) {

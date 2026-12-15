@@ -68,6 +68,16 @@ enable = ["a11y/landmark-one-main"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+No WCAG success criterion: It checks that a page has exactly one main landmark, a best practice no WCAG success criterion requires; 2.4.1 Bypass Blocks can be met without landmarks. A run narrowed with `--wcag-level` leaves this rule out.
+
+Related (not tested): [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html), [2.4.1 Bypass Blocks](https://www.w3.org/WAI/WCAG22/Understanding/bypass-blocks.html).
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/landmark-regions](/rules/a11y/landmark-regions): the wider sweep across `main`, `nav` and `footer`.
@@ -75,7 +85,7 @@ enable = ["a11y/landmark-one-main"]
 - [a11y/heading-order](/rules/a11y/heading-order): heading levels that skip, the other structure screen readers navigate by.
 - [a11y/aria-required-parent](/rules/a11y/aria-required-parent): roles such as `listitem` and `tab` that need a particular container role above them.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -91,7 +101,7 @@ Glossary: [Landmark regions](/glossary#landmark).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. A missing landmark warns, duplicated landmarks fail and are listed individually. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. A missing landmark warns, duplicated landmarks fail and are listed individually. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

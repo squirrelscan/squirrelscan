@@ -1,7 +1,12 @@
 ---
-title: "Rendered signal mismatch: JavaScript changes the canonical, noindex, title or H1"
-description: "A script that rewrites the canonical, adds or removes a robots noindex, or replaces the title or first H1 makes crawlers that read raw HTML see a different page from a browser."
+title: "Rendered signal mismatch: JavaScript changes SEO signals"
+sidebarTitle: "Rendered signal mismatch: JavaScript changes the canonical, noindex, title or H1"
+description: "A script that rewrites the canonical, toggles noindex or replaces the title or H1 shows crawlers reading raw HTML a different page from a browser."
 ---
+
+{/* cloud-note:start */}
+<Note>**Requires cloud.** This rule reads the `render` cloud service (per page; 2 credits per page). An offline or signed-out audit skips it and lists it under Not checked. See [Cloud rules](/cloud/rules#what-offline-audits-skip) for the skip reasons and how to run it.</Note>
+{/* cloud-note:end */}
 
 ## What it is
 
@@ -59,7 +64,7 @@ In a framework that sets head tags on the client (a head manager, a router hook)
 | | |
 |---|---|
 | **Rule ID** | `crawl/rendered-signal-mismatch` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Per-page |
 | **Severity** | error |
 | **Weight** | 6/10 |
@@ -73,7 +78,7 @@ In a framework that sets head tags on the client (a head manager, a router hook)
 disable = ["crawl/rendered-signal-mismatch"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -89,9 +94,29 @@ enable = ["crawl/rendered-signal-mismatch"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `canonical-mismatch` | Problem |  |
+| `noindex-mismatch` | Problem |  |
+| `title-modified` | Problem |  |
+| `h1-modified` | Problem |  |
+| `canonical-mismatch` | Clean | `canonical-mismatch` |
+| `noindex-mismatch` | Clean | `noindex-mismatch` |
+| `title-modified` | Clean | `title-modified` |
+| `h1-modified` | Clean | `h1-modified` |
+| `rendered-signal-mismatch` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/content-without-js](/rules/ax/content-without-js): body content that only exists after JavaScript runs.
-- [core/canonical](/rules/core/canonical): the canonical on the raw page.
-- [core/robots-meta](/rules/core/robots-meta): the robots meta on the raw page.
+- [core/canonical](/rules/onpage/canonical): the canonical on the raw page.
+- [core/robots-meta](/rules/onpage/robots-meta): the robots meta on the raw page.
 - [crawl/indexability](/rules/crawl/indexability): whether the page can be indexed at all.

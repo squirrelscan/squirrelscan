@@ -1,6 +1,6 @@
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import { isPageIndexable } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 export const indexabilityCheck: Rule = {
   meta: {
@@ -11,9 +11,16 @@ export const indexabilityCheck: Rule = {
       "If this page should be indexed by search engines, remove 'noindex' from robots meta tag or X-Robots-Tag header. If the page is intentionally blocked (e.g., admin pages, thank-you pages), this is expected behavior.",
     category: "crawl",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "indexability", outcome: "problem" },
+      { name: "indexability", outcome: "clean", clears: ["indexability"] },
+      { name: "indexability", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

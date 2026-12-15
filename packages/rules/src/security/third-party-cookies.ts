@@ -1,8 +1,11 @@
 // security/third-party-cookies - Detect third-party cookie usage
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+import {
+  getHostname,
+  querySelectorAllOutsideNoscript,
+} from "@squirrelscan/utils";
 
-import { getHostname, querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // Known third-party tracking domains
 const trackingDomains = new Set([
@@ -73,9 +76,20 @@ export const thirdPartyCookiesRule: Rule = {
       "Third-party cookies are being phased out by browsers. Review resources from external domains that may set cookies for tracking. Consider using first-party analytics solutions, server-side tracking, or privacy-focused alternatives. Ensure compliance with GDPR/CCPA by providing cookie consent and disclosing third-party services in your privacy policy.",
     category: "security",
     scope: "page",
+    findingScope: "page",
     verdictScope: "template",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "tracking-domains", outcome: "problem" },
+      { name: "third-party-resources", outcome: "problem" },
+      {
+        name: "third-party-cookies",
+        outcome: "clean",
+        clears: ["tracking-domains", "third-party-resources"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

@@ -9,6 +9,8 @@ description: "Which pages declare noai, noimageai, nosnippet or max-snippet:0, a
 
 `nosnippet` and `max-snippet:0` are different. They are long-standing robots directives that Google documents, they tell a search engine not to show a text snippet from the page, and answer engines treat them as instructions not to quote the page verbatim. All four can be declared in a `<meta name="robots">` tag or in an `X-Robots-Tag` response header.
 
+Opt-out tags are only one part of managing how AI systems use your content, so see the [GEO checker guide](https://squirrelscan.com/learn/geo-checker) for the wider decisions.
+
 ## What squirrel checks
 
 The rule runs on every crawled page. It reads the `X-Robots-Tag` response header and every `<meta>` element whose `name` is `robots`, `ai`, `googlebot` or `bingbot`, and matches four tokens case-insensitively in each: `noai`, `noimageai`, `nosnippet`, and `max-snippet:0` with optional spaces around the colon. It emits one check:
@@ -32,7 +34,7 @@ Treat these tags as the declared-intent layer and robots.txt crawler blocks, cov
 | | |
 |---|---|
 | **Rule ID** | `ax/noai-signals` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Per-page |
 | **Severity** | info |
 | **Weight** | 1/10 |
@@ -46,7 +48,7 @@ Treat these tags as the declared-intent layer and robots.txt crawler blocks, cov
 disable = ["ax/noai-signals"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -62,14 +64,27 @@ enable = ["ax/noai-signals"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `noai-signals` | Problem |  |
+| `noai-signals` | Clean | `noai-signals` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/ai-crawlers](/rules/ax/ai-crawlers): the robots.txt blocks a cooperative crawler reads before fetching.
 - [ax/content-signals](/rules/ax/content-signals): the site-wide per-purpose declaration in robots.txt.
-- [core/nosnippet](/rules/core/nosnippet): the same directive read for its effect on search snippets.
-- [core/robots-meta](/rules/core/robots-meta): the indexing directives declared alongside these tokens.
+- [core/nosnippet](/rules/onpage/nosnippet): the same directive read for its effect on search snippets.
+- [core/robots-meta](/rules/onpage/robots-meta): the indexing directives declared alongside these tokens.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [AI crawlers](https://squirrelscan.com/learn/ai-crawlers) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -84,13 +99,13 @@ Glossary: [noai and noimageai](/glossary#noai).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Agent Experience section of the report. Each declared token is listed with the tag or header it came from. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. Each declared token is listed with the tag or header it came from. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>

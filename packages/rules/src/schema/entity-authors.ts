@@ -1,11 +1,11 @@
 // schema/entity-authors — bylines with no Person entity behind them.
 
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import {
   isIdentifiedEntity,
   judgedPeople,
 } from "@squirrelscan/core-contracts/entity-map-findings";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 import {
   ENTITY_FIX_DOCS,
@@ -29,8 +29,15 @@ export const entityAuthorsRule: Rule = {
     solution: `An author who exists only as a name string is not an entity: there is nothing for a search engine to connect to the same person elsewhere, which is most of what E-E-A-T signals are built on. Declare each author as a Person with an @id, a name, a url pointing at their author page, and sameAs links to the profiles that prove who they are. Then reference that Person as the author of every article by { "@id": "…" } rather than repeating the name. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-authors", outcome: "problem" },
+      { name: "entity-authors", outcome: "clean", clears: ["entity-authors"] },
+      { name: "entity-authors", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -43,9 +50,13 @@ export const entityAuthorsRule: Rule = {
     // brochure site with no Person node is not missing anything.
     const articles = map.nodes.filter((node) =>
       node.types.some((type) =>
-        ["Article", "NewsArticle", "BlogPosting", "TechArticle", "ScholarlyArticle"].includes(
-          type
-        )
+        [
+          "Article",
+          "NewsArticle",
+          "BlogPosting",
+          "TechArticle",
+          "ScholarlyArticle",
+        ].includes(type)
       )
     );
 
@@ -68,7 +79,9 @@ export const entityAuthorsRule: Rule = {
       // absence of a Person is only a finding when nothing is named as author
       // at all.
       const authored = new Set(
-        map.edges.filter((edge) => edge.predicate === "author").map((edge) => edge.target)
+        map.edges
+          .filter((edge) => edge.predicate === "author")
+          .map((edge) => edge.target)
       );
       if (authored.size > 0) {
         return {
@@ -115,7 +128,9 @@ export const entityAuthorsRule: Rule = {
       };
     }
 
-    const anonymous = judged.filter((node) => !isIdentifiedEntity(node)).sort(byReach);
+    const anonymous = judged
+      .filter((node) => !isIdentifiedEntity(node))
+      .sort(byReach);
     if (anonymous.length === 0) {
       return {
         checks: [
@@ -128,7 +143,9 @@ export const entityAuthorsRule: Rule = {
       };
     }
 
-    const { items, hidden } = cappedItems(anonymous.map((node) => entityItem(node)));
+    const { items, hidden } = cappedItems(
+      anonymous.map((node) => entityItem(node))
+    );
 
     return {
       checks: [

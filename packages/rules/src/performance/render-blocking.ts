@@ -1,7 +1,13 @@
 // perf/render-blocking - Render-blocking resources
 
-import { querySelectorAllOutsideNoscript, resolveUrl } from "@squirrelscan/utils";
-import { isSlowBlockingScript, SLOW_BLOCKING_SCRIPT_MS } from "@squirrelscan/utils/constants";
+import {
+  querySelectorAllOutsideNoscript,
+  resolveUrl,
+} from "@squirrelscan/utils";
+import {
+  isSlowBlockingScript,
+  SLOW_BLOCKING_SCRIPT_MS,
+} from "@squirrelscan/utils/constants";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
@@ -16,7 +22,10 @@ function slowBlockingScripts(ctx: RuleContext): CheckResult | null {
   const timed = new Map<string, { ms: number; hostFirst: boolean }>();
   for (const script of scripts) {
     if (script.responseMs === undefined) continue;
-    const entry = { ms: script.responseMs, hostFirst: script.hostFirst === true };
+    const entry = {
+      ms: script.responseMs,
+      hostFirst: script.hostFirst === true,
+    };
     timed.set(script.url, entry);
     if (script.finalUrl) timed.set(script.finalUrl, entry);
   }
@@ -26,7 +35,8 @@ function slowBlockingScripts(ctx: RuleContext): CheckResult | null {
     if (!src || scriptLoading(el) !== "blocking") continue;
     const url = resolveUrl(src, ctx.page.url);
     const entry = url ? timed.get(url) : undefined;
-    if (url && entry && isSlowBlockingScript(entry.ms, entry.hostFirst)) slow.set(url, entry.ms);
+    if (url && entry && isSlowBlockingScript(entry.ms, entry.hostFirst))
+      slow.set(url, entry.ms);
   }
   if (slow.size === 0) return null;
   const ranked = [...slow].sort((a, b) => b[1] - a[1]);
@@ -51,6 +61,7 @@ export const renderBlockingRule: Rule = {
       "Render-blocking resources delay First Contentful Paint (FCP) and LCP. Fix by: 1) Inline critical CSS for above-fold content. 2) Load non-critical CSS with media='print' onload='this.media=all'. 3) Add async or defer to non-critical scripts: a blocking script that is slow to respond (over 1 second) stalls the page for that long. 4) Move scripts to end of body when possible. 5) Use <link rel='preload'> for critical resources. Consider tools like Critical to extract critical CSS.",
     category: "perf",
     scope: "page",
+    findingScope: "page",
     // Reads the response time of the page's own resolved script URLs from the site's
     // fetched scripts, which a template key (raw src strings) does not determine.
     verdictScope: "page",
@@ -59,7 +70,11 @@ export const renderBlockingRule: Rule = {
     // Check names by outcome class (#1741).
     checks: [
       { name: "render-blocking", outcome: "problem" },
-      { name: "render-blocking", outcome: "clean", clears: ["render-blocking", "slow-blocking-script"] },
+      {
+        name: "render-blocking",
+        outcome: "clean",
+        clears: ["render-blocking", "slow-blocking-script"],
+      },
       { name: "slow-blocking-script", outcome: "problem" },
     ],
   },

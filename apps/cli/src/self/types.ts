@@ -197,6 +197,20 @@ export const UserSettingsSchema = z.object({
   telemetry_notice_version: z.number().int().nullable().optional(),
   user_feedback_email: z.string().email().nullable().optional(),
 
+  // #1090: a cached read of the signed-in account's unseen support replies, so
+  // the banner can nudge without a network call. Refreshed in the background at
+  // most hourly; `squirrel support view <ref>` clears the ref it shows.
+  support_unread: z
+    .object({
+      ref: z.string().nullable(),
+      count: z.number().int().min(0),
+      checked_at: z.string(),
+    })
+    .nullable()
+    .optional()
+    // A hand-edited bad value reads as unset; it must not invalidate the file.
+    .catch(null),
+
   // Authentication state
   auth: AuthSchema.optional(),
 
@@ -235,6 +249,10 @@ export const UserSettingsSchema = z.object({
   // been shown. Separate from `first_publish_at` because they are separate
   // facts: this says we have already spoken, that says there is nothing to say.
   publish_nudge_shown: z.boolean().nullable().optional(),
+
+  // repo#1118: ISO time the low-credit nudge last printed. Frequency cap: the
+  // nudge stays quiet for a day after it speaks.
+  credit_nudge_at: z.string().nullable().optional(),
 
   // Per-tool BYOK credentials. Keys are tool ids (google-search, pangram,
   // dataforseo, gsc, google-indexing, bing-webmaster, github, analytics).

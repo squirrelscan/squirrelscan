@@ -32,7 +32,7 @@ If a section is something you want found in search or cited by agents, give it i
 | | |
 |---|---|
 | **Rule ID** | `crawl/single-page-site` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | info |
 | **Weight** | 1/10 |
@@ -46,7 +46,7 @@ If a section is something you want found in search or cited by agents, give it i
 disable = ["crawl/single-page-site"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -62,6 +62,19 @@ enable = ["crawl/single-page-site"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `single-page-site` | Problem |  |
+| `single-page-site` | Clean | `single-page-site` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [crawl/sitemap-exists](/rules/crawl/sitemap-exists): whether the site has a sitemap at all.
@@ -74,13 +87,13 @@ enable = ["crawl/single-page-site"]
 
 ## Check your site
 
-Run `squirrel audit https://example.com`. When your site is one page with sections, the Crawlability section lists them. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com`. When your site is one page with sections, the Crawlability section lists them. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

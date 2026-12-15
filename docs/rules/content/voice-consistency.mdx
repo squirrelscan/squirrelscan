@@ -1,6 +1,7 @@
 ---
-title: "Voice consistency: pages that read unlike the rest of the site"
-description: "A page written by a different hand, or pasted in from elsewhere, reads at a very different level from its neighbours. squirrel compares each page's reading level against your site's own median."
+title: "Voice consistency: pages that read unlike the site"
+sidebarTitle: "Voice consistency: pages that read unlike the rest of the site"
+description: "A page written by a different hand reads at a very different level from its neighbors. squirrel compares each page's reading level to your site's median."
 ---
 
 ## What voice consistency is
@@ -68,17 +69,31 @@ enable = ["content/voice-consistency"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `voice-consistency` | Problem |  |
+| `voice-consistency` | Clean | `voice-consistency` |
+| `voice-consistency` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [content/reading-level](/rules/content/reading-level): the per-page score this rule compares across the site.
 - [content/thin-vs-site-norm](/rules/content/thin-vs-site-norm): the same site-relative approach applied to word count.
 - [content/title-pattern-outlier](/rules/content/title-pattern-outlier): the same approach applied to titles.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Content section of the report. Each outlier is listed with its Flesch score and the site's median. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Content section of the report. Each outlier is listed with its Flesch score and the site's median. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

@@ -14,7 +14,10 @@
 //    delete, update or reset is never probed, whatever the method.
 //  - Not a call site that declares PUT, PATCH or DELETE.
 //  - Not disallowed by robots.txt, unless the run is aggressive (aggressive
-//    probing requests robots-disallowed paths on purpose, see the docs).
+//    probing requests robots-disallowed paths on purpose, see the docs). Read
+//    as the crawl's robots group (`site.robotsUserAgent`, the
+//    `robots_user_agent` token, default `SquirrelScan`), falling back to `*`
+//    when the file has no group for it (squirrelscan/repo#3390).
 //  - At most MAX_GRAPHQL_ENDPOINTS endpoints per rule, one request each (the
 //    introspection rule may add one POST per endpoint when aggressive).
 //
@@ -30,8 +33,18 @@
 //
 // Rules ask `ctx.probe.allows(...)` through `sendGraphqlProbe`, which also
 // records the request, so a passive run or an absent `ctx.probe` sends nothing.
+//
+// Where it connects. With `ctx.ownHostEgress` (the CLI with own-host pinning
+// on, #2315) the endpoint's name is resolved, a link-local or cloud metadata
+// answer is refused before anything is sent, and the request connects to the
+// address that was checked, with the original Host and TLS server name.
+// Without it the request goes by name, as before.
 
 import { SQUIRRELSCAN_USER_AGENT } from "@squirrelscan/utils/constants";
+import {
+  egressGuardedSend,
+  type EgressPolicy,
+} from "@squirrelscan/utils/public-egress";
 import { fetchUndecoded } from "@squirrelscan/utils/response-body";
 import { isRobotsTxtDisallowed } from "@squirrelscan/utils/robots-txt";
 
@@ -42,7 +55,10 @@ import type { RuleContext } from "../types";
 import { readCapped } from "./probe-http";
 
 /** Paths probed on every site, besides the ones the discovery pass found. */
-export const GRAPHQL_CONVENTION_PATHS: readonly string[] = ["/graphql", "/api/graphql"];
+export const GRAPHQL_CONVENTION_PATHS: readonly string[] = [
+  "/graphql",
+  "/api/graphql",
+];
 
 /** Endpoints one rule probes per run. */
 export const MAX_GRAPHQL_ENDPOINTS = 5;
@@ -139,7 +155,10 @@ export function isStateChangingPath(pathname: string): boolean {
   const words = pathWords(pathname);
   for (let i = 0; i < words.length; i++) {
     if (STATE_CHANGING_WORDS.has(words[i]!)) return true;
-    if (i + 1 < words.length && STATE_CHANGING_PAIRS.has(`${words[i]} ${words[i + 1]}`)) {
+    if (
+      i + 1 < words.length &&
+      STATE_CHANGING_PAIRS.has(`${words[i]} ${words[i + 1]}`)
+    ) {
       return true;
     }
   }
@@ -201,6 +220,7 @@ export function selectGraphqlCandidates(
 
   const aggressive = ctx.probe?.level === "aggressive";
   const robotsTxt = ctx.site?.robotsTxt ?? null;
+  const robotsAgent = ctx.site?.robotsUserAgent || "*";
   const seen = new Set<string>();
   const out: GraphqlCandidate[] = [];
   let skippedStateChanging = 0;
@@ -225,13 +245,16 @@ export function selectGraphqlCandidates(
     if (!isGraphqlPath(u.pathname)) return;
     const url = `${u.origin}${u.pathname}`;
     if (seen.has(url)) return;
-    if (isStateChangingPath(u.pathname) || (method && UNSAFE_METHODS.has(method.toUpperCase()))) {
+    if (
+      isStateChangingPath(u.pathname) ||
+      (method && UNSAFE_METHODS.has(method.toUpperCase()))
+    ) {
       seen.add(url);
       skippedStateChanging++;
       return;
     }
     seen.add(url);
-    if (!aggressive && isRobotsTxtDisallowed(url, robotsTxt, "*")) {
+    if (!aggressive && isRobotsTxtDisallowed(url, robotsTxt, robotsAgent)) {
       skippedRobots++;
       return;
     }
@@ -285,13 +308,18 @@ export function buildGraphqlProbe(
     Accept: "application/graphql-response+json, application/json;q=0.9",
     "User-Agent": SQUIRRELSCAN_USER_AGENT,
   };
-  const base: RequestInit = { credentials: "omit", redirect: "manual", headers };
+  const base: RequestInit = {
+    credentials: "omit",
+    redirect: "manual",
+    headers,
+  };
   if (request.method === "GET") {
     u.searchParams.set("query", query);
     return { url: u.href, init: { ...base, method: "GET" } };
   }
   // POST is only ever the introspection query.
-  if (request.op !== "introspection") throw new Error("only introspection may be sent as POST");
+  if (request.op !== "introspection")
+    throw new Error("only introspection may be sent as POST");
   return {
     url: u.href,
     init: {
@@ -307,14 +335,18 @@ export function buildGraphqlProbe(
  * Send one probe, if the shared budget allows it. GET is a quiet probe (needs
  * `active`); the introspection POST is loud (needs `aggressive`). Returns
  * `{ sent: false }` without touching the network when it is not allowed.
+ * With `egress` (`ctx.ownHostEgress`) the request is vetted and pinned; a
+ * refused address comes back as an error, with nothing sent.
  */
 export async function sendGraphqlProbe(
   probe: ProbeBudget | undefined,
   endpointUrl: string,
-  request: GraphqlProbeRequest
+  request: GraphqlProbeRequest,
+  egress?: EgressPolicy
 ): Promise<GraphqlProbeOutcome> {
   const kind = request.method === "GET" ? "quiet" : "loud";
-  if (!probe || !probe.allows(kind)) return { sent: false, reason: "not-allowed" };
+  if (!probe || !probe.allows(kind))
+    return { sent: false, reason: "not-allowed" };
   const { url, init } = buildGraphqlProbe(endpointUrl, request);
   // Aborted once the probe is done: cancelling a body does not close the
   // connection in Bun, which keeps downloading the rest until the request's
@@ -331,8 +363,14 @@ export async function sendGraphqlProbe(
   try {
     // Never `fetch` itself: Bun inflates a Content-Encoding body in full as it
     // arrives, before any capped read (#722, as #2717 was for the crawl).
-    const res = await fetchUndecoded(url, { ...init, signal });
-    const { text, truncated } = await readCapped(res, GRAPHQL_RESPONSE_CAPS[request.op]);
+    const send = egress
+      ? egressGuardedSend(fetchUndecoded, egress)
+      : fetchUndecoded;
+    const res = await send(url, { ...init, signal });
+    const { text, truncated } = await readCapped(
+      res,
+      GRAPHQL_RESPONSE_CAPS[request.op]
+    );
     return {
       sent: true,
       response: {
@@ -343,7 +381,10 @@ export async function sendGraphqlProbe(
       },
     };
   } catch (err) {
-    return { sent: true, error: err instanceof Error ? err.name || err.message : String(err) };
+    return {
+      sent: true,
+      error: err instanceof Error ? err.name || err.message : String(err),
+    };
   } finally {
     done.abort();
   }
@@ -375,7 +416,9 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  * carry a string `message`. A catch-all page, an HTML error, a REST error body
  * or a JSON:API error object is null. The status is not read here.
  */
-export function parseGraphqlBody(response: GraphqlProbeResponse): GraphqlBody | null {
+export function parseGraphqlBody(
+  response: GraphqlProbeResponse
+): GraphqlBody | null {
   if (response.truncated) return null;
   if (response.contentType.includes("html")) return null;
   const text = response.body.trim();
@@ -388,7 +431,8 @@ export function parseGraphqlBody(response: GraphqlProbeResponse): GraphqlBody | 
   }
   if (!isPlainObject(json)) return null;
   const keys = Object.keys(json);
-  if (keys.length === 0 || !keys.every((k) => GRAPHQL_TOP_LEVEL_KEYS.has(k))) return null;
+  if (keys.length === 0 || !keys.every((k) => GRAPHQL_TOP_LEVEL_KEYS.has(k)))
+    return null;
   const hasData = "data" in json;
   const hasErrors = "errors" in json;
   if (!hasData && !hasErrors) return null;
@@ -411,7 +455,8 @@ export function parseGraphqlBody(response: GraphqlProbeResponse): GraphqlBody | 
   return { data, errors };
 }
 
-const TRUNCATED_SCHEMA_PREFIX_RE = /^\s*\{\s*"data"\s*:\s*\{\s*"__schema"\s*:\s*\{\s*"types"\s*:\s*\[/;
+const TRUNCATED_SCHEMA_PREFIX_RE =
+  /^\s*\{\s*"data"\s*:\s*\{\s*"__schema"\s*:\s*\{\s*"types"\s*:\s*\[/;
 
 /**
  * The truncated verdict: type names seen in the first bytes of an introspection
@@ -422,11 +467,14 @@ const TRUNCATED_SCHEMA_PREFIX_RE = /^\s*\{\s*"data"\s*:\s*\{\s*"__schema"\s*:\s*
  * no complete `"name":"..."` pair fits in the cap: the schema is open either
  * way, only its size is unknown.
  */
-export function truncatedSchemaTypeNames(response: GraphqlProbeResponse): string[] | null {
+export function truncatedSchemaTypeNames(
+  response: GraphqlProbeResponse
+): string[] | null {
   if (!response.truncated || response.contentType.includes("html")) return null;
   if (!TRUNCATED_SCHEMA_PREFIX_RE.test(response.body)) return null;
   const names: string[] = [];
-  for (const m of response.body.matchAll(/"name"\s*:\s*"([^"\\]{1,200})"/g)) names.push(m[1]!);
+  for (const m of response.body.matchAll(/"name"\s*:\s*"([^"\\]{1,200})"/g))
+    names.push(m[1]!);
   return names;
 }
 

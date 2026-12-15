@@ -1,6 +1,6 @@
 ---
 title: "Color contrast: the 4.5:1 rule and how to check it"
-description: "Light gray text on white fails WCAG AA. squirrel measures text with an inline color against the background the markup determines, reports pairs under 4.5:1 and counts the text it could not measure."
+description: "Light gray text on white fails WCAG AA. squirrel measures inline-color text against its background, reports pairs under 4.5:1 and counts unmeasured text."
 ---
 
 ## What color contrast is
@@ -11,7 +11,7 @@ The ratio is a property of the rendered pixels, so it depends on the stylesheet,
 
 ## What squirrel checks
 
-Two checks. `color-contrast` is at severity warning: it reports an element only when it has measured the element's contrast ratio and the ratio is under 4.5:1. The 3:1 large-text allowance is not applied, so a large heading at 3.5:1 is still reported. `color-contrast-unresolved` is an info check that counts the text squirrel could not measure.
+Two checks. `color-contrast` is at severity warning: it reports an element only when it has measured the element's contrast ratio and the ratio is under 4.5:1. Normal text is held to 4.5:1. Large text, which is 18pt (24px) and up, or 14pt (about 18.67px) and up when bold, is held to 3:1, so a large heading at 3.5:1 passes and one at 2.5:1 is reported. `color-contrast-unresolved` is an info check that counts the text squirrel could not measure.
 
 An element is a candidate when its own `style` attribute settles on an opaque `color` and the element has text. Within the attribute the last declaration of a property wins, and an `!important` one beats later ones without it. A color counts when its whole value is a hex value (`#rgb`, `#rrggbb`, or a 4- or 8-digit hex whose alpha is fully opaque), an `rgb()`/`rgba()` value with three comma-separated channels of 0 to 255 and, if present, an alpha of 1 or 100%, or one of 31 named colors.
 
@@ -27,6 +27,8 @@ A linked stylesheet can also paint a container under the text: `.hero { backgrou
 Otherwise a stylesheet squirrel could not read may set the background, so the pair is unresolved: it is never reported as a finding and never assumed to be white, and axe-core treats it the same way, as "incomplete". A dark theme set in a linked stylesheet therefore does not produce a warning for light inline text. squirrel computes the WCAG ratio for a measured pair and reports it as `span: #999 on #fff (2.85:1)`, or `p: #b9b9b9 on white (1.96:1)` when the background is the default white.
 
 Unresolved text is counted by `color-contrast-unresolved`, which says `N inline-colored text element(s) could not be measured: <reason>`. The reasons are a background set by a stylesheet the audit does not read or could not load, a background image or gradient behind the text, and a color that is transparent, translucent or not a plain color value. Each item names the element, its color and the ratio against white, for orientation only: `p: #b9b9b9 (1.96:1 against white)`. The check carries the inconclusive marker, so it is a "could not judge", not a pass. Text that only inherits its color (`inherit`, `currentcolor`), and classes and `<style>` colors with no inline `color`, are not counted: nothing in the markup says what they are.
+
+Size and weight are read from inline `font-size` and `font-weight` on the element or its ancestors (`px`, `pt`, `rem`, `em`, `%` and size keywords), and headings, `b`, `strong` and `th` count as bold. When the size cannot be read from inline styles, the pair keeps 4.5:1 and the finding's details carry `sizeUnknown` and a `sizeNote` saying so. A large-text failure is listed with `, large text` after its ratio.
 
 Findings are deduplicated, and `color-contrast` reports `N color contrast issue(s) below 4.5:1` with up to ten items and the count of measured pairs. With nothing under the threshold it passes as `No obvious contrast issues detected`, and the check's `note` says `No inline text colors to measure` when no pair was measured. That includes a page with no inline text color at all, which no longer returns info. A page rule cannot attach a note to the audited site as a whole, so each such page carries its own pass.
 
@@ -89,6 +91,18 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 
 {/* rule-checks:end */}
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 1.4.3 Contrast (Minimum) | AA | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/link-in-text-block](/rules/a11y/link-in-text-block): links told apart from body text by color alone.
@@ -96,7 +110,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [a11y/focus-visible](/rules/a11y/focus-visible): `outline: none` in the page source with no `:focus-visible` fallback.
 - [mobile/font-size](/rules/mobile/font-size): small type, which makes a marginal ratio worse.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -112,7 +126,7 @@ Glossary: [Color contrast ratio](/glossary/color-contrast), [WCAG](/glossary/wca
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. The first ten deduplicated findings are listed, each with its computed ratio. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. The first ten deduplicated findings are listed, each with its computed ratio. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

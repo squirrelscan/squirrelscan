@@ -3,6 +3,7 @@
 import type { ReportBranding } from "@squirrelscan/core-contracts";
 import type { SeedRedirectRecord } from "@squirrelscan/core-contracts/seed-redirect";
 
+import { withoutFilteredLockedRules } from "@squirrelscan/audit-engine";
 import {
   CloudClientError,
   type UpgradeOffer,
@@ -25,18 +26,26 @@ import {
 } from "@squirrelscan/core-contracts";
 import { AUDIT_LEVEL_PRESETS } from "@squirrelscan/core-contracts/audit-levels";
 import { isAuditFailureReasonCode } from "@squirrelscan/core-contracts/failure-reason";
-import { fullScanHint } from "@squirrelscan/report";
+import { isWcagLevel, type WcagLevel } from "@squirrelscan/core-contracts/wcag";
+import {
+  creditClampLineAfter,
+  creditClampOf,
+  fullScanHint,
+} from "@squirrelscan/report";
 import {
   loadKnownRules,
   pluginNamespaces,
   type PluginRegistrySnapshot,
 } from "@squirrelscan/rules";
-import { isValidHeaderHost } from "@squirrelscan/utils/headers";
+import {
+  isValidHeaderHost,
+  mergeHeaderRecords,
+} from "@squirrelscan/utils/headers";
 import { ownHostsPinned } from "@squirrelscan/utils/public-egress";
 import { defineCommand } from "citty";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 
 import type { AuditFailureDetails, CrawlerEvent } from "@/controllers/audit";
 import type { PreflightBalance } from "@/lib/balance";
@@ -83,11 +92,13 @@ import {
 } from "@/audit/report";
 import { formatRetentionNotice } from "@/audit/retention";
 import {
-  filterResolvesToZeroCategories,
   isCategoryExcluded,
+  isPartialRun,
   parseRuleFilters,
   resolvePendingRuleFilters,
   resolveRulesConfig,
+  wcagRuleDisables,
+  zeroRulesError,
 } from "@/audit/rule-filter";
 import { preflightRuleOptions } from "@/audit/rule-options-preflight";
 import { stopInterruptedCrawls } from "@/audit/stop-interrupted-crawl";
@@ -95,6 +106,7 @@ import {
   findUnknownRulePatterns,
   formatUnknownRuleWarning,
 } from "@/audit/unknown-rule-patterns";
+import { writeChildRecord } from "@/batch/child-record";
 import { emitRedirectedOutcome, resolveAuditStart } from "@/cli/start-redirect";
 import { emitUnreachableOutcome, unreachableOutcome } from "@/cli/unreachable";
 import { findConfigFile, getGlobalConfigPath, loadConfig } from "@/config";
@@ -124,6 +136,7 @@ import {
   formatStoreProblems,
 } from "@/crawler/storage/store-check";
 import { formatBalance, isUnlimitedBalance } from "@/lib/balance";
+import { stampCreditClamp } from "@/lib/credit-clamp";
 import {
   cloudRenderSkippedLines,
   LOCAL_HOST_NOT_PUBLISHED_LINE,
@@ -206,6 +219,7 @@ import {
 } from "../audit-level";
 import {
   printHeader,
+  printSupportNudge,
   printUpdateNotification,
   printEndOfRunUpdateReminder,
   shouldShowAutoUpdateDisabledReminder,
@@ -214,6 +228,7 @@ import {
   printFooter,
   lockedRulesFooterLine,
 } from "../banner";
+import { claimCreditNudge, creditNudgeLine } from "../credit-nudge";
 import { printDatabaseLockWarningIfNeeded } from "../db-lock-warning";
 import { hasFlag, hasNegatedFlag } from "../flags";
 import { fmt, pageLimitHint } from "../format";
@@ -630,6 +645,15 @@ export function estimateBalanceAfter(opts: {
   return null;
 }
 
+/** One line on how many bodies came from the shared content store (#1914). */
+export function contentStoreLine(
+  stats: { stored: number; reused: number } | undefined
+): string | null {
+  if (!stats || stats.reused === 0) return null;
+  const total = stats.stored + stats.reused;
+  return `Content store: ${stats.reused.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} page bodies were already stored (the store is shared by every project; use --content-store <path> for a cold run)`;
+}
+
 /**
  * The post-audit cloud-spend disclosure line: total + per-service breakdown +
  * remaining balance. The breakdown reflects the ACTUAL server charges (pricing
@@ -675,7 +699,7 @@ async function promptContinueLocalOnly(
       rl.on("close", () => resolve(true));
       rl.on("error", () => resolve(true));
       rl.question(
-        `${why} — cloud features (renders, AI summary, tech detection) are unavailable.\nContinue with local-only checks? [Y/n] `,
+        `${why}, cloud features (renders, AI summary, tech detection) are unavailable.\nContinue with local-only checks? [Y/n] `,
         (answer) => {
           const a = answer.trim();
           resolve(a === "" || /^y(es)?$/i.test(a));
@@ -823,6 +847,28 @@ export async function resolveCloudRendering(opts: {
  * Signed-in + online ⇒ publish unlisted by default; opt out per-run with
  * --no-publish/--offline or persistently via [cloud] publish = false.
  */
+
+/** Printed when auto-publish skipped a partial run (rule filter or WCAG level) that would otherwise publish. */
+export const RULE_FILTER_PUBLISH_SKIP_LINE =
+  "Rule filter active: auto-publish skipped for this partial run (use --publish to publish anyway).";
+
+/**
+ * The skip line for a partial run (`isPartialRun`: --rule-include, --rule-exclude or a WCAG level), only when
+ * being partial is what kept it from publishing: a --no-publish, config-off or signed-out skip would
+ * misattribute it (#1066, pub#2024).
+ */
+export function auditPublishSkipLine(opts: {
+  shouldPublish: boolean;
+  wouldPublishWithoutFilter: boolean;
+  partialRun: boolean;
+}): string | null {
+  return !opts.shouldPublish &&
+    opts.wouldPublishWithoutFilter &&
+    opts.partialRun
+    ? RULE_FILTER_PUBLISH_SKIP_LINE
+    : null;
+}
+
 /**
  * Whether this run registers with the cloud at all (#271).
  *
@@ -852,10 +898,11 @@ export function resolvePublishDecision(opts: {
   noPublish: boolean; // --no-publish, read from argv (see cli/flags.ts)
   configPublish: boolean; // config.cloud.publish
   // #1066: a --rule-include/--rule-exclude run produces a partial report
-  // (fewer categories, no partial marker on the publish payload yet — #1082
-  // tracks that). Auto-publishing it would silently replace the site's full
-  // report in the dashboard, so treat it like an implicit --no-publish
-  // unless the user explicitly asks with --publish.
+  // (fewer categories). Its publish payload carries `partialAudit` (repo#1082),
+  // but a cloud that does not read it yet would show it as the site's full
+  // report, so auto-publish treats it like an implicit --no-publish unless the
+  // user explicitly asks with --publish. `squirrel report --publish` decides
+  // through this function too (`reportPublishDecision`).
   ruleFilterActive?: boolean;
   // #1777: a --target-url run audits only the listed URLs. Publishing it would replace the site's latest
   // audit with a few pages (and #1776 `squirrel ci` reads the latest audit as its baseline), so it is
@@ -1127,8 +1174,47 @@ export const audit = defineCommand({
   args: {
     url: {
       type: "positional",
-      description: "URL to audit",
-      required: true,
+      description: "URL to audit (or use --urls-file)",
+      required: false,
+    },
+    "urls-file": {
+      type: "string",
+      description:
+        "Batch mode: audit every URL in this file (one per line, # comments, - for stdin) and write one report each into --out-dir",
+    },
+    "out-dir": {
+      type: "string",
+      description:
+        "Batch mode: directory for the reports and results.jsonl (required with --urls-file)",
+    },
+    "retry-failed": {
+      type: "boolean",
+      description:
+        "Batch mode: run the URLs whose last record is a failure again (a re-run otherwise skips them)",
+    },
+    restart: {
+      type: "boolean",
+      description:
+        "Batch mode: move the old results.jsonl aside and audit every URL again",
+    },
+    "url-timeout": {
+      type: "string",
+      description:
+        "Batch mode: hard wall-clock limit per URL, in seconds (default: --max-duration x 1.5 + 60 when --max-duration is set, else none)",
+    },
+    "max-urls": {
+      type: "string",
+      description: "Batch mode: most URLs in the file (default 100000)",
+    },
+    "allow-private-hosts": {
+      type: "boolean",
+      description:
+        "Batch mode: audit URLs on loopback, private and link-local hosts (refused by default)",
+    },
+    "batch-record": {
+      type: "string",
+      description:
+        "Internal: where a batch orchestrator wants this run's record",
     },
     "max-pages": {
       type: "string",
@@ -1184,6 +1270,11 @@ export const audit = defineCommand({
       type: "boolean",
       alias: "r",
       description: "Ignore cache, fetch all pages fresh (full re-scan)",
+    },
+    "content-store": {
+      type: "string",
+      description:
+        "Use this file as the content store for the run (same as SQUIRREL_CONTENT_STORE_PATH). The default store is shared by every project; point this at a new path for a cold run",
     },
     "store-scripts": {
       type: "boolean",
@@ -1334,6 +1425,11 @@ export const audit = defineCommand({
       description:
         'Custom HTTP header on every crawl request (repeatable), format "Name: Value"; merges over [crawler] headers. Values are secrets (redacted in output)',
     },
+    "bypass-cache": {
+      type: "boolean",
+      description:
+        "Send Cache-Control: no-cache on page fetches so a CDN revalidates, for audits right after a deploy (same as [crawler] no_cache = true). The report notes pages whose response still looks cached",
+    },
     "header-host": {
       type: "string",
       description:
@@ -1342,7 +1438,12 @@ export const audit = defineCommand({
     "target-url": {
       type: "string",
       description:
-        "Audit exactly this URL and nothing else (repeatable), absolute or a path on the site, e.g. /pricing. No sitemap, probes or link following; site-wide rules skip with the reason targeted-run, and the report lists every URL not audited and why. maxPages caps the list",
+        "Audit exactly this URL and nothing else (repeatable), absolute or a path on the site, e.g. /pricing. No sitemap, probes or link following. The links on the listed pages are still status-checked; rules that need the whole site skip with the reason targeted-run, and the report lists every URL not audited and why. maxPages caps the list",
+    },
+    "compare-url": {
+      type: "string",
+      description:
+        "With --target-url: also fetch this URL (repeatable), absolute or a path on the site, as the comparison set. Site rules that judge only the pages fetched (content/duplicate-description, crawl/schema-noindex-conflict) then run over the targets plus this set; every other site rule is reported as not checked. Counts against maxPages",
     },
     "rule-include": {
       type: "string",
@@ -1353,6 +1454,11 @@ export const audit = defineCommand({
       type: "string",
       description:
         "Skip these rule categories or rules (repeatable or comma-separated), e.g. images,social. Adds to [rules] disable for this run",
+    },
+    "wcag-level": {
+      type: "string",
+      description:
+        "Only run the accessibility rules mapped to a WCAG success criterion at or below this level: A, AA or AAA (AA keeps Level A and AA). These automated checks cover part of WCAG; passing them does not mean a site conforms. Rules with no WCAG criterion are not run under it, at any level including AAA. Overrides [rules] wcag_level for this run",
     },
     "discovery-probe-path": {
       type: "string",
@@ -1402,6 +1508,11 @@ export const audit = defineCommand({
       description:
         "Also list info checks (notes that are not findings) in the llm format. The JSON report always has them",
     },
+    fullReport: {
+      type: "boolean",
+      description:
+        "Build the whole report body for a very large crawl instead of a sampled one (more memory)",
+    },
     includePages: {
       type: "boolean",
       description:
@@ -1413,6 +1524,29 @@ export const audit = defineCommand({
     const commandStartedAt = Date.now();
     // Configure logging before any output
     configureLogger({ debug: args.debug, trace: args.trace });
+
+    if (args["urls-file"] !== undefined) {
+      const { runBatch } = await import("@/batch/run");
+      await runBatch({ args, rawArgs });
+      return;
+    }
+    if (args["out-dir"] !== undefined || args["retry-failed"] || args.restart) {
+      console.error(
+        `${fmt.red("Error:")} --out-dir, --retry-failed and --restart only apply with --urls-file`
+      );
+      exitWith({ early: "validation" });
+      return;
+    }
+
+    if (args.url === undefined || String(args.url) === "") {
+      // The URL is optional only for --urls-file; keep citty's missing-argument screen.
+      const missing = new Error(
+        "Missing required positional argument: URL"
+      ) as Error & { code: string };
+      missing.name = "CLIError";
+      missing.code = "EARG";
+      throw missing;
+    }
 
     // The one URL check, before anything else: no cloud client, balance read,
     // trace upload or log line sees a URL the audit cannot run on.
@@ -1430,6 +1564,12 @@ export const audit = defineCommand({
       console.error(
         `${fmt.yellow("Note:")} credentials in the URL are ignored. Use --header "Authorization: Basic ..." for an authenticated crawl.`
       );
+    }
+
+    // --content-store (#1914): the one supported way to a cold or isolated run.
+    // Resolved before any store is opened; getContentStorePath() reads the env.
+    if (typeof args["content-store"] === "string" && args["content-store"]) {
+      process.env.SQUIRREL_CONTENT_STORE_PATH = resolve(args["content-store"]);
     }
 
     const commandStart = Date.now();
@@ -1550,11 +1690,18 @@ export const audit = defineCommand({
       return list.map((v) => String(v).trim()).filter((v) => v.length > 0);
     })();
 
-    // A targeted run checks no links, so a request to turn external link checks ON has no effect (#1777).
-    if (targetUrls.length > 0 && externalLinksOn) {
-      process.stderr.write(
-        "--external-links is ignored on a targeted audit (--target-url): no links are checked.\n"
+    // --compare-url (#2096): the comparison set of a targeted run, same shape as --target-url.
+    const compareUrls = (() => {
+      const raw = args["compare-url"] as string | string[] | undefined;
+      const list = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+      return list.map((v) => String(v).trim()).filter((v) => v.length > 0);
+    })();
+    if (compareUrls.length > 0 && targetUrls.length === 0) {
+      console.error(
+        "--compare-url needs --target-url: it adds a comparison set to a targeted audit. Pass the URLs under test with --target-url."
       );
+      exitWith({ early: "validation" });
+      return;
     }
 
     // Parse --rule-include/--rule-exclude early so an unknown category fails
@@ -1570,6 +1717,21 @@ export const audit = defineCommand({
       exitWith({ early: "validation" });
       return;
     }
+    const wcagLevelRaw = args["wcag-level"] as string | string[] | undefined;
+    const wcagLevelArg = Array.isArray(wcagLevelRaw)
+      ? wcagLevelRaw.at(-1)
+      : wcagLevelRaw;
+    if (
+      wcagLevelArg !== undefined &&
+      !isWcagLevel(wcagLevelArg.toUpperCase())
+    ) {
+      console.error(
+        `${fmt.red("Error:")} --wcag-level must be A, AA or AAA (got "${wcagLevelArg}")`
+      );
+      exitWith({ early: "validation" });
+      return;
+    }
+    const wcagLevel = wcagLevelArg?.toUpperCase() as WcagLevel | undefined;
     const ruleFilterActive =
       ruleFilter.enable.length > 0 || ruleFilter.disable.length > 0;
 
@@ -1674,6 +1836,7 @@ export const audit = defineCommand({
         // not per command — every command has to announce an update applied
         // before it, not just this one (#170).
         printUpdateNotification(settings.data);
+        printSupportNudge(settings.data);
         if (shouldShowAutoUpdateDisabledReminder(settings.data)) {
           updateSettings({
             auto_update_disabled_reminder: new Date().toISOString(),
@@ -1686,6 +1849,14 @@ export const audit = defineCommand({
       // Load config silently — the preamble below prints the config source
       const configPath = getGlobalConfigPath() ?? findConfigFile() ?? undefined;
       const config = await loadConfig(configPath, { silent: true });
+      // pub#2024: a run narrowed by --wcag-level or [rules] wcag_level is partial
+      // like a --rule-include/--rule-exclude run (it carries the same
+      // `partialAudit` marker), so the publish guard below treats it the same:
+      // no auto-publish without an explicit --publish, skipped as `rule-filter`.
+      const partialRun = isPartialRun(
+        ruleFilter,
+        wcagLevel ?? config.rules.wcag_level
+      );
 
       // #1599: plugins named in squirrel.toml load only when the user's own
       // ~/.squirrel/settings.json allowlists them. Loaded once here and handed to
@@ -1731,17 +1902,26 @@ export const audit = defineCommand({
       // --fail-on score:<category> against a category the --rule-include/
       // --rule-exclude filter excludes can never trip (no data that run) —
       // reject it before crawling rather than silently no-op the gate. #1066
-      if (ruleFilterActive) {
-        const resolvedRules = resolveRulesConfig(config.rules, ruleFilter);
+      // The zero-rules refusal also covers a selection that comes only from
+      // squirrel.toml (`[rules] enable` plus `wcag_level`), pub#2110.
+      const resolvedRules = resolveRulesConfig(config.rules, ruleFilter);
+      {
         // --rule-include X --rule-exclude X would crawl everything and score
-        // nothing — reject the contradiction before the crawl starts.
-        if (filterResolvesToZeroCategories(ruleFilter.enable, resolvedRules)) {
-          console.error(
-            "--rule-include/--rule-exclude contradict each other: every included category is also excluded, so no rules would run"
-          );
+        // nothing: reject the contradiction before the crawl starts. The
+        // WCAG level's disables count too (repo#3093): `--rule-include
+        // a11y/touch-targets --wcag-level AA` leaves no rule to run.
+        const effectiveWcagLevel = wcagLevel ?? config.rules.wcag_level;
+        const zeroRules = zeroRulesError(resolvedRules.enable, resolvedRules, {
+          level: effectiveWcagLevel,
+          disables: wcagRuleDisables(effectiveWcagLevel),
+        });
+        if (zeroRules) {
+          console.error(zeroRules);
           exitWith({ early: "validation" });
           return;
         }
+      }
+      if (ruleFilterActive) {
         for (const c of failOn.conditions) {
           if (
             c.metric === "category-score" &&
@@ -1878,7 +2058,7 @@ export const audit = defineCommand({
       // Drives the interactive guard below. null = no outage (clean state).
       let cloudOutage: "expired" | "unreachable" | null = null;
       if (args.offline) {
-        kv("Account", fmt.dim("offline (--offline) — cloud features disabled"));
+        kv("Account", fmt.dim("offline (--offline), cloud features disabled"));
         // #3649: accepted, and a no-op: offline already saves nothing.
         if (ephemeral) {
           log(fmt.dim("--ephemeral has no effect offline: nothing is saved."));
@@ -1912,7 +2092,7 @@ export const audit = defineCommand({
             // never collects the 402 that carries the same offer.
             kv(
               "Account",
-              `${accountLabel} · ${fmt.yellow(`${balance.total.toLocaleString("en-US")} credits — below the ${MIN_AUDIT_CREDITS} a one-page audit needs, running local-only`)} · ${accountPlan === "paid" && !upgrade ? "top up" : "upgrade"}: ${fmt.cyan(upgrade?.url ?? upgradeUrl("cli-audit"))}`
+              `${accountLabel} · ${fmt.yellow(`${balance.total.toLocaleString("en-US")} credits, below the ${MIN_AUDIT_CREDITS} a one-page audit needs, running local-only`)} · ${accountPlan === "paid" && !upgrade ? "top up" : "upgrade"}: ${fmt.cyan(upgrade?.url ?? upgradeUrl("cli-audit"))}`
             );
           } else {
             signedIn = true;
@@ -1949,13 +2129,13 @@ export const audit = defineCommand({
             cloudOutage = "expired";
             kv(
               "Account",
-              `${accountLabel} · ${fmt.yellow("session expired")} — run ${fmt.bold("squirrel auth login")} to re-enable cloud`
+              `${accountLabel} · ${fmt.yellow("session expired")}, run ${fmt.bold("squirrel auth login")} to re-enable cloud`
             );
           } else {
             cloudOutage = "unreachable";
             kv(
               "Account",
-              `${accountLabel} · ${fmt.yellow("cloud unavailable")} — couldn't reach ${getApiUrl()}`
+              `${accountLabel} · ${fmt.yellow("cloud unavailable")}, couldn't reach ${getApiUrl()}`
             );
           }
         }
@@ -1963,7 +2143,7 @@ export const audit = defineCommand({
       } else {
         kv(
           "Account",
-          `not signed in — run ${fmt.bold("squirrel auth login")} to unlock cloud features`
+          `not signed in: run ${fmt.bold("squirrel auth login")} to unlock cloud features`
         );
         kv("Dashboard", fmt.cyan(DASHBOARD_URL));
       }
@@ -2190,6 +2370,10 @@ export const audit = defineCommand({
                 ) ?? config.crawler.follow_redirect === true,
               interactive: promptEligible() && !reportGoesToStdoutEarly,
               userAgent: config.crawler.user_agent || undefined,
+              customHeaders: mergeHeaderRecords(
+                config.crawler.headers,
+                customHeaders
+              ),
               // #1853: the redirect probe is inside the --max-duration budget.
               budgetDeadlineAt: createDurationBudget(
                 maxDurationSeconds ?? config.crawler.max_duration,
@@ -2275,9 +2459,11 @@ export const audit = defineCommand({
         offline: args.offline,
         ...(concurrency !== undefined ? { concurrency } : {}),
         ...(perHostConcurrency !== undefined ? { perHostConcurrency } : {}),
+        ...(args["bypass-cache"] ? { bypassCache: true } : {}),
         ...(args.includePages && args.format === "json"
           ? { includePages: true }
           : {}),
+        ...(args.fullReport ? { fullReport: true } : {}),
         ...(maxDurationSeconds !== undefined ? { maxDurationSeconds } : {}),
         ...(crawlTimeoutSeconds !== undefined
           ? { crawlPhaseTimeoutMs: Math.round(crawlTimeoutSeconds * 1000) }
@@ -2288,12 +2474,16 @@ export const audit = defineCommand({
           : {}),
         ...(headerHosts.length > 0 ? { headerHosts } : {}),
         ...(targetUrls.length > 0 ? { targetUrls } : {}),
+        ...(targetUrls.length > 0 && compareUrls.length > 0
+          ? { compareUrls }
+          : {}),
         ...(ruleFilter.enable.length > 0
           ? { ruleInclude: ruleFilter.enable }
           : {}),
         ...(ruleFilter.disable.length > 0
           ? { ruleExclude: ruleFilter.disable }
           : {}),
+        ...(wcagLevel ? { wcagLevel } : {}),
         ...(disableDiscoveryProbes !== undefined
           ? { disableDiscoveryProbes }
           : {}),
@@ -2429,7 +2619,7 @@ export const audit = defineCommand({
           log(
             cloudOutage === "expired"
               ? `Cancelled. Run ${fmt.bold("squirrel auth login")} to re-enable cloud features.`
-              : "Cancelled — the cloud API was unreachable."
+              : "Cancelled, the cloud API was unreachable."
           );
           await safeExit(0);
         }
@@ -2514,6 +2704,34 @@ export const audit = defineCommand({
           log("");
           log(fmt.yellow(preflight.noticeLines[0]!));
           log(fmt.dim(preflight.noticeLines[1]!));
+          // repo#1118: one short, frequency-capped line an agent can relay.
+          if (preflight.limitedBy === "balance") {
+            const nextCost = computePreflightAffordability({
+              balance: startingBalance,
+              maxPages: creditClamp.requestedMaxPages,
+              maxCreditsPerAudit: 0,
+              topUpUrl: "",
+              unlimited: true,
+              cloudExternalLinks: cloudLinkChecks,
+            }).estimate;
+            const nudgeKey = accountLabel ?? "account";
+            if (
+              claimCreditNudge({
+                key: nudgeKey,
+                lastShownAt: effectiveSettings?.credit_nudge_at,
+              })
+            ) {
+              log(
+                creditNudgeLine({
+                  balance: startingBalance,
+                  nextEstimate: nextCost,
+                  url: upgradeOffer?.url ?? upgradeUrl("cli-audit"),
+                  topUp: accountPlan === "paid" && !upgradeOffer,
+                })
+              );
+              updateSettings({ credit_nudge_at: new Date().toISOString() });
+            }
+          }
         }
       }
 
@@ -2995,6 +3213,7 @@ export const audit = defineCommand({
                   walkHeartbeat.update(p.current, p.total);
                 }
                 break;
+              case "publishing":
               case "complete":
                 break;
             }
@@ -3096,6 +3315,9 @@ export const audit = defineCommand({
       }
 
       const report = result.data;
+      // #2476: the cloud's recorded clamp (else the preflight's) reaches the
+      // report before anything renders, so the summary and every format name it.
+      stampCreditClamp(report, registeredRun?.creditClamp, creditClamp);
       // Pricing v10 (#391): the audit base was debited at register, outside the
       // controller's spend accounting — fold it into the disclosed spend so the
       // summary/footer match the ledger (#876).
@@ -3229,8 +3451,10 @@ export const audit = defineCommand({
       // so users on big sites know how to scan more (the capability exists; this
       // is a discoverability gap). report.pages covers all stored pages (the cap
       // basis), so == maxPages means the cap stopped the crawl. #124
+      // A credit clamp names credits instead: "raise --max-pages" would mislead (#2476).
+      const creditClamped = creditClampOf(report.scanScope) !== null;
       const limitHint = pageLimitHint(
-        report.pages.length >= maxPages,
+        !creditClamped && report.pages.length >= maxPages,
         maxPages,
         auditLevel.settings.crawlStrategy === "all"
       );
@@ -3242,6 +3466,14 @@ export const audit = defineCommand({
         const scanHint = fullScanHint(report);
         if (scanHint) log(fmt.yellow(`⚠ ${scanHint}`));
       }
+      // #2476: name credits as the cause of a lowered page limit.
+      const clampLine = creditClampLineAfter(
+        report,
+        limitHint ? null : fullScanHint(report)
+      );
+      if (clampLine) log(fmt.yellow(`⚠ ${clampLine}`));
+      const storeLine = contentStoreLine(report.contentStore);
+      if (storeLine) log(fmt.dim(storeLine));
       if (report.cloudSpend && report.cloudSpend.totalSpent > 0) {
         log(formatCloudSpendSummary(report.cloudSpend));
       }
@@ -3284,17 +3516,6 @@ export const audit = defineCommand({
       // console, text, json: stdout by default (pipeable)
       // html: file by default (needs browser)
       const format = options.outputFormat ?? "console";
-      // Only the console renderer carries the partial-audit notice today
-      // (ConsoleReportOptions.ruleFilter) — machine formats don't have a
-      // partial marker in their payload yet (#1082), so warn on stderr
-      // rather than silently emit a filtered report with no distinguishing
-      // signal. Printed to stderr regardless of format so it never pollutes
-      // a piped stdout report.
-      if (ruleFilterActive && format !== "console") {
-        console.error(
-          `⚠ --rule-include/--rule-exclude active — this ${format} report is partial and does not mark itself as such (see #1082)`
-        );
-      }
       const includePassed = args.includePassed ?? false;
       const includeInfo = args.includeInfo ?? false;
       const includePages = args.includePages ?? false;
@@ -3379,7 +3600,7 @@ export const audit = defineCommand({
           explicitPublish: !!args.publish,
           noPublish,
           configPublish: config.cloud.publish,
-          ruleFilterActive,
+          ruleFilterActive: partialRun,
           targeted: targetUrls.length > 0,
           nonPublicHost: !!nonPublicHost,
           ephemeral,
@@ -3406,7 +3627,7 @@ export const audit = defineCommand({
           explicitPublish: !!args.publish,
           noPublish,
           configPublish: config.cloud.publish,
-          ruleFilterActive,
+          ruleFilterActive: partialRun,
           targeted: targetUrls.length > 0,
           nonPublicHost: false,
           ephemeral,
@@ -3426,12 +3647,13 @@ export const audit = defineCommand({
         nonPublicHost: !!nonPublicHost,
         ephemeral,
       });
-      if (!shouldPublish && wouldPublishWithoutFilter && ruleFilterActive) {
-        log(
-          fmt.dim(
-            "Rule filter active — auto-publish skipped for this partial run (use --publish to publish anyway)."
-          )
-        );
+      const partialSkipLine = auditPublishSkipLine({
+        shouldPublish,
+        wouldPublishWithoutFilter,
+        partialRun,
+      });
+      if (partialSkipLine) {
+        log(fmt.dim(partialSkipLine));
       } else if (
         !shouldPublish &&
         targetUrls.length > 0 &&
@@ -3441,7 +3663,7 @@ export const audit = defineCommand({
           explicitPublish: !!args.publish,
           noPublish,
           configPublish: config.cloud.publish,
-          ruleFilterActive,
+          ruleFilterActive: partialRun,
           nonPublicHost: !!nonPublicHost,
           ephemeral,
         })
@@ -3468,7 +3690,7 @@ export const audit = defineCommand({
           offline: !!args.offline,
           ephemeral: !!ephemeral,
           explicitPublish: !!args.publish,
-          ruleFilterActive: !!ruleFilterActive,
+          ruleFilterActive: partialRun,
           targeted: targetUrls.length > 0,
           noPublish: !!noPublish,
           configPublish: config.cloud.publish,
@@ -3492,7 +3714,24 @@ export const audit = defineCommand({
         emit: () => {
           if (deferEmission) emitReport();
         },
-        apply: applyExitCode,
+        apply: (code) => {
+          applyExitCode(code);
+          // #1231: a batch orchestrator asked for a record of how this audit ended.
+          const batchRecord = args["batch-record"];
+          if (typeof batchRecord === "string" && batchRecord !== "") {
+            writeChildRecord(batchRecord, {
+              status: report.status ?? "completed",
+              ...(report.statusReasonCode
+                ? { reason: report.statusReasonCode }
+                : {}),
+              ...(report.healthScore?.overall != null
+                ? { score: report.healthScore.overall }
+                : {}),
+              pages: report.totalPages,
+              finalUrl: report.baseUrl,
+            });
+          }
+        },
       });
       const settle = settler.settle;
       finishReport = settler.finish;
@@ -3713,7 +3952,13 @@ export const audit = defineCommand({
           // credits) used to show nothing beyond "Credits used: 0" — surface
           // the count + why. Anonymous runs already get an equivalent signup
           // CTA below, so skip this line there to avoid printing two.
-          const lockedLine = lockedRulesFooterLine(report);
+          const lockedLine = lockedRulesFooterLine({
+            ...report,
+            lockedRules: withoutFilteredLockedRules(
+              report.lockedRules,
+              report.partialAudit
+            ),
+          });
           if (lockedLine) footerLines.push(lockedLine);
           // The advance warning the dashboard now shows as a banner, in the
           // one place a CLI-only user will actually read it. Fires while there
@@ -3741,7 +3986,7 @@ export const audit = defineCommand({
               everPublished: hasEverPublished(effectiveSettings),
               nudgeShown: effectiveSettings?.publish_nudge_shown === true,
               nonPublicHost: !!nonPublicHost,
-              ruleFilterActive: ruleFilterActive || targetUrls.length > 0,
+              ruleFilterActive: partialRun || targetUrls.length > 0,
               stderrIsTTY: process.stderr.isTTY === true,
               isConsoleFormat,
               outputPath: args.output,

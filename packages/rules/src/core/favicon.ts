@@ -11,9 +11,16 @@ export const faviconRule: Rule = {
       "Favicons help with brand recognition and UX. Include multiple formats: <link rel='icon' href='/favicon.ico'> for legacy, <link rel='icon' type='image/svg+xml' href='/favicon.svg'> for modern browsers, and <link rel='apple-touch-icon' href='/apple-touch-icon.png'> for iOS. 32x32px for .ico, 180x180px for Apple touch icon.",
     category: "core",
     scope: "page",
+    findingScope: "page",
     verdictScope: "template",
     severity: "warning",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "favicon", outcome: "problem" },
+      { name: "apple-touch-icon", outcome: "problem" },
+      { name: "favicon", outcome: "clean", clears: ["favicon"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

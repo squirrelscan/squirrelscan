@@ -5,11 +5,27 @@
 //   bun run scripts/template-fanout-bench.ts --db <path> --verify       # equivalence, not timing
 //   bun run scripts/template-fanout-bench.ts --db <path> --profile      # per-rule attribution
 //   bun run scripts/template-fanout-bench.ts --db <path> --coverage [--signature derived|current]
+//   bun run scripts/template-fanout-bench.ts --db <path> --rule-cache cold --repeat 15
+//
+// `--rule-cache off|cold|warm` (#1971) measures the per-page rule-result cache
+// (#1990) instead of fan-out. Fan-out is ON in every run of this mode, so the
+// comparison is the one #296 AC3 states: cache off vs cache on. `off` disables the
+// cache. `cold` TRUNCATES `page_rule_cache` in the disposable copy before every
+// run, so each run pays full rules plus the cache writes. `warm` populates the
+// cache once and then runs against it. The report pairs each `off` run with the
+// `cold` (or `warm`) run of the same repeat: the median of the paired CPU
+// differences is the AC3 number, with the unpaired medians, min and max beside it.
+// Run it through the heavy-command wrapper at a load average under 4.
 //
 // `--coverage` (#1373) is not a timing run either: it groups the crawl's pages by the
 // fan-out key and reports how many would inherit a verdict, with the signature as
 // it is today (`current`, the default) or derived from every selector and attribute
 // the declared rules read (`derived`). Run both and compare. Parse only, no rules.
+// The pass streams: it reads pages until a batch holds `--batch-bytes` of HTML
+// (default 256 MB, UTF-8 bytes) or `--batch` pages (the ceiling, default 200),
+// whichever comes first, feeds the accumulator and drops the HTML. A page bigger
+// than the byte cap is its own batch. Storage is read 25 pages at a time. On a
+// 1.7 MB/page site, a fixed 200-page batch peaked near 6.6 GB RSS, 25 pages 1.2-1.8 GB.
 // On an authored or synthetic corpus the number is a CEILING, not an estimate.
 //
 // It measures the STREAMED PAGE-RULE PASS only (`streamPageRules`) — the phase
@@ -52,14 +68,27 @@
 import type { CheckResult } from "@squirrelscan/core-contracts";
 import type { SiteData } from "@squirrelscan/rules";
 
-import { measureSignatureCoverage, streamPageRules } from "@squirrelscan/audit-engine";
+import { byteBatches, DEFAULT_BATCH_BYTES, htmlBytes } from "./byte-batches";
+
+import {
+  bindRuleCache,
+  createCoverageAccumulator,
+  streamPageRules,
+} from "@squirrelscan/audit-engine";
 import { SQLiteStorage } from "@squirrelscan/crawler";
 import { createRunner } from "@squirrelscan/rules";
 import { Effect } from "effect";
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  armCacheStore,
+  armEnv,
+  parseRuleCacheArm,
+  prepareArmCache,
+  type RuleCacheArm,
+} from "./lib/rule-cache-arm";
 import { getGlobalContentStore } from "@/crawler/storage/content-store";
 
 function run<A>(eff: Effect.Effect<A, unknown, never>): Promise<A> {
@@ -75,7 +104,7 @@ const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 const DB = arg("db", "");
 if (!DB) {
   console.error(
-    "usage: bun run scripts/template-fanout-bench.ts --db <project.db> [--repeat 3] [--verify] [--profile] [--batch 200]"
+    "usage: bun run scripts/template-fanout-bench.ts --db <project.db> [--repeat 3] [--verify] [--profile] [--batch 200] [--batch-bytes 268435456]"
   );
   process.exit(1);
 }
@@ -83,9 +112,9 @@ if (!DB) {
 // into 1, both of which pass an is-integer check afterwards. A non-positive batch
 // makes storage omit its LIMIT and never advance the offset (see the invariance
 // script's note) — an infinite read of the whole crawl.
-function positiveInt(name: string, fallback: string): number {
+function positiveInt(name: string, fallback: string, maxDigits = 7): number {
   const raw = arg(name, fallback);
-  if (!/^[1-9][0-9]{0,6}$/.test(raw)) {
+  if (!new RegExp(`^[1-9][0-9]{0,${maxDigits - 1}}$`).test(raw)) {
     console.error(
       `--${name} must be a positive integer, got ${JSON.stringify(raw)}`
     );
@@ -98,8 +127,26 @@ if (SIGNATURE !== "current" && SIGNATURE !== "derived") {
   console.error(`--signature must be "current" or "derived", got ${JSON.stringify(SIGNATURE)}`);
   process.exit(1);
 }
+const RULE_CACHE_RAW = arg("rule-cache", "");
+const RULE_CACHE_ARM: RuleCacheArm | null = parseRuleCacheArm(RULE_CACHE_RAW);
+if (RULE_CACHE_RAW !== "" && !RULE_CACHE_ARM) {
+  console.error(`--rule-cache must be "off", "cold" or "warm", got ${JSON.stringify(RULE_CACHE_RAW)}`);
+  process.exit(1);
+}
+const RULE_CACHE: RuleCacheArm | "" = RULE_CACHE_ARM ?? "";
+/** Constant: the bench needs the same key on every run, and the engine's real context hash needs a full audit context. */
+const BENCH_CONTEXT_HASH = "template-fanout-bench";
+
+/** The median of the paired (a - b) differences, in the order given. */
+function pairedMedian(a: number[], b: number[]): number {
+  const n = Math.min(a.length, b.length);
+  const d = Array.from({ length: n }, (_, i) => a[i]! - b[i]!).sort((x, y) => x - y);
+  const mid = d.length >> 1;
+  return d.length % 2 ? d[mid]! : (d[mid - 1]! + d[mid]!) / 2;
+}
 const REPEATS = positiveInt("repeat", "3");
 const BATCH = positiveInt("batch", "200");
+const BATCH_BYTES = positiveInt("batch-bytes", String(DEFAULT_BATCH_BYTES), 12);
 
 /**
  * Open a DISPOSABLE COPY. `SQLiteStorage.init()` opens the file writable,
@@ -154,16 +201,23 @@ async function openCrawl(db: string) {
 // ── child: one measurement ───────────────────────────────────────────────────
 
 if (flag("child")) {
-  const fanout = arg("arm", "on") === "on";
+  const fanout = RULE_CACHE !== "" || arg("arm", "on") === "on";
+  // Before the open and the timer: truncating is setup, not the thing measured.
+  if (RULE_CACHE_ARM) await prepareArmCache(RULE_CACHE_ARM, DB, async () => {});
   // The parent hands the child the disposable COPY as --db, so the child never
   // opens the corpus it was pointed at.
   const { storage, crawlId, siteData } = await openCrawl(DB);
+  // Through the real kill switch: `off` arrives with SQUIRREL_RULE_CACHE=off.
+  const cacheStore = RULE_CACHE_ARM ? armCacheStore(RULE_CACHE_ARM, storage, crawlId) : undefined;
   const started = performance.now();
   const cpuStart = process.cpuUsage();
   const result = await run(
     streamPageRules(storage, crawlId, createRunner(CONFIG), siteData, {
       batchSize: BATCH,
       templateFanout: fanout,
+      ...(cacheStore
+        ? { ruleCache: bindRuleCache(cacheStore, BENCH_CONTEXT_HASH) }
+        : {}),
     })
   );
   // Wall time on a box running other work is mostly a measurement of the other
@@ -176,12 +230,15 @@ if (flag("child")) {
   await run(storage.close());
   console.log(
     `CHILD ${JSON.stringify({
+      arm: RULE_CACHE_ARM,
       ms,
       cpuMs,
       pages: result.pageUrls.length,
       clusters: result.templateFanout.clusters,
       fannedPages: result.templateFanout.fannedPages,
       fannedRuleRuns: result.templateFanout.fannedRuleRuns,
+      replayedPages: result.ruleCache.replayedPages,
+      freshPages: result.ruleCache.freshPages,
     })}`
   );
   process.exit(0);
@@ -214,17 +271,38 @@ try {
     await run(warm.storage.close());
   }
 
+  // `warm` needs a populated cache before the first timed run. One untimed run
+  // with the cache on fills it; the timed `warm` children then replay it.
+  if (RULE_CACHE_ARM === "warm") {
+    await prepareArmCache("warm", corpus.db, async () => {
+      const fill = await openCrawl(corpus.db);
+      const store = armCacheStore("warm", fill.storage, fill.crawlId);
+      await run(
+        streamPageRules(fill.storage, fill.crawlId, createRunner(CONFIG), fill.siteData, {
+          batchSize: BATCH,
+          templateFanout: true,
+          ...(store ? { ruleCache: bindRuleCache(store, BENCH_CONTEXT_HASH) } : {}),
+        })
+      );
+      await run(fill.storage.close());
+    });
+  }
+
   if (flag("coverage")) {
     const { storage, crawlId } = await openCrawl(corpus.db);
-    const pages: Array<{ url: string; html: string }> = [];
-    for (let offset = 0; ; offset += BATCH) {
-      const batch = await run(storage.getPages(crawlId, { limit: BATCH, offset }));
-      if (batch.length === 0) break;
-      for (const p of batch) if (p.html) pages.push({ url: p.url, html: p.html });
+    // Streamed: each batch is keyed and dropped, so memory is one batch of HTML.
+    const acc = createCoverageAccumulator(SIGNATURE);
+    for await (const batch of byteBatches(
+      (offset, limit) => run(storage.getPages(crawlId, { limit, offset })),
+      (p) => htmlBytes(p.html),
+      BATCH_BYTES,
+      BATCH
+    )) {
+      for (const p of batch) if (p.html) acc.add({ url: p.url, html: p.html });
     }
     await run(storage.close());
     console.log(`db          ${DB}`);
-    const c = measureSignatureCoverage(pages, SIGNATURE);
+    const c = acc.result();
     console.log(`signature   ${c.mode}`);
     console.log(`pages       ${c.pages} (${c.keyed} keyed)`);
     console.log(`clusters    ${c.clusters} (${c.singletons} singletons)`);
@@ -293,6 +371,111 @@ try {
       console.log("");
       console.log("PASS        byte-identical with and without fan-out");
     }
+  } else if (RULE_CACHE !== "") {
+    // ── rule-cache timing (#1971) ──────────────────────────────────────────────
+    interface CacheSample {
+      arm: RuleCacheArm;
+      ms: number;
+      cpuMs: number;
+      pages: number;
+      replayedPages: number;
+      freshPages: number;
+    }
+    const runChild = (mode: RuleCacheArm): CacheSample | null => {
+      const proc = Bun.spawnSync({
+        cmd: [
+          process.execPath,
+          "run",
+          import.meta.path,
+          "--child",
+          "--rule-cache",
+          mode,
+          "--db",
+          corpus.db,
+          "--batch",
+          String(BATCH),
+          ...(arg("crawl", "") ? ["--crawl", arg("crawl", "")] : []),
+        ],
+        env: armEnv(mode),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      if (proc.exitCode !== 0) {
+        console.error(`  ${mode}: exit ${proc.exitCode}\n${(proc.stderr?.toString() ?? "").slice(-800)}`);
+        return null;
+      }
+      const line = proc.stdout.toString().split("\n").find((l) => l.startsWith("CHILD "));
+      if (!line) return null;
+      const sample = JSON.parse(line.slice(6)) as CacheSample;
+      for (const field of ["ms", "cpuMs", "pages"] as const) {
+        if (typeof sample[field] !== "number" || Number.isNaN(sample[field])) {
+          console.error(`  ${mode}: child reported no usable ${field}`);
+          return null;
+        }
+      }
+      return sample;
+    };
+    // The arm under test is `off` against whichever of cold|warm was asked for.
+    // `--rule-cache off` alone compares off against itself: a noise floor.
+    const armB: RuleCacheArm = RULE_CACHE_ARM!;
+    const offRuns: CacheSample[] = [];
+    const armRuns: CacheSample[] = [];
+    for (let i = 0; i < REPEATS; i++) {
+      // A repeat counts only when BOTH halves succeeded, so the pairs stay aligned.
+      const a = runChild("off");
+      const b = a ? runChild(armB) : null;
+      if (a && b) {
+        offRuns.push(a);
+        armRuns.push(b);
+      }
+      // One self-describing row per run, with the arm that produced it.
+      if (a && b) {
+        for (const r of [a, b]) {
+          console.log(
+            `run ${i + 1} arm=${r.arm} cpuMs=${r.cpuMs.toFixed(0)} wallMs=${r.ms.toFixed(0)} replayed=${r.replayedPages} fresh=${r.freshPages}`
+          );
+        }
+      }
+    }
+    process.stderr.write("\n");
+    if (offRuns.length === 0) {
+      console.error("no successful pairs");
+      process.exit(1);
+    }
+    const med = (xs: number[]): number => {
+      const s = [...xs].sort((x, y) => x - y);
+      const m = s.length >> 1;
+      return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+    };
+    const off = offRuns.map((r) => r.cpuMs);
+    const arm = armRuns.map((r) => r.cpuMs);
+    const diff = pairedMedian(arm, off);
+    const pct = (diff / med(off)) * 100;
+    const fmt = (xs: number[]) => xs.map((x) => x.toFixed(0)).join(", ");
+    console.log(`db            ${DB}`);
+    console.log(`rule-cache    off vs ${armB}`);
+    console.log(`pages         ${offRuns[0]!.pages}`);
+    console.log(`pairs         ${offRuns.length} of ${REPEATS} interleaved (off, then ${armB})`);
+    console.log(`load average  ${loadavg().map((x) => x.toFixed(2)).join(" ")} (should be under 4)`);
+    console.log("");
+    console.log("              median cpu ms      min      max   median wall ms");
+    console.log(
+      `cache off   ${med(off).toFixed(0).padStart(14)} ${Math.min(...off).toFixed(0).padStart(8)} ${Math.max(...off).toFixed(0).padStart(8)} ${med(offRuns.map((r) => r.ms)).toFixed(0).padStart(16)}`
+    );
+    console.log(
+      `cache ${armB.padEnd(5)} ${med(arm).toFixed(0).padStart(14)} ${Math.min(...arm).toFixed(0).padStart(8)} ${Math.max(...arm).toFixed(0).padStart(8)} ${med(armRuns.map((r) => r.ms)).toFixed(0).padStart(16)}`
+    );
+    console.log("");
+    console.log(`paired (${armB} minus off) median cpu difference  ${diff.toFixed(0)} ms = ${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% of the off median`);
+    console.log(`unpaired median difference                        ${(((med(arm) - med(off)) / med(off)) * 100).toFixed(1)}%`);
+    console.log(`AC3 (#296, at or under +3%)                       ${pct <= 3 ? "PASS" : "FAIL"}`);
+    console.log("");
+    const lastRun = armRuns[armRuns.length - 1]!;
+    console.log(`cache pages   ${armB}: ${lastRun.replayedPages} replayed, ${lastRun.freshPages} fresh (last run)`);
+    console.log(`cpu samples   off ${fmt(off)}`);
+    console.log(`              ${armB.padEnd(3)} ${fmt(arm)}`);
+    console.log(`wall samples  off ${fmt(offRuns.map((r) => r.ms))}`);
+    console.log(`              ${armB.padEnd(3)} ${fmt(armRuns.map((r) => r.ms))}`);
   } else {
     // ── timing ─────────────────────────────────────────────────────────────────
 

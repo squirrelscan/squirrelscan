@@ -1,7 +1,8 @@
 ---
-title: "Projects"
+title: "Projects: organize and compare audits"
+sidebarTitle: "Projects"
 icon: "folder"
-description: "Organize audits by project for tracking and comparison"
+description: "Organize audits by project so you can track and compare results for each website over time"
 ---
 
 Projects let you group related audits together. Each project stores its crawl history, cached pages, and audit results in a dedicated folder.
@@ -46,7 +47,7 @@ If you don't have a config file, run `squirrel init` to create one.
 Use the `--project-name` (or `-n`) flag to override the project name for a single audit:
 
 ```bash
-squirrel audit https://example.com --project-name my-website
+squirrel audit https://nutshop.squirrelscan.com --project-name my-website
 ```
 
 This is useful for:
@@ -144,8 +145,8 @@ domains = ["company.com", "blog.company.com", "docs.company.com"]
 Create point-in-time snapshots for comparison:
 
 ```bash
-squirrel audit https://example.com -n example-2024-01
-squirrel audit https://example.com -n example-2024-02
+squirrel audit https://nutshop.squirrelscan.com -n example-2024-01
+squirrel audit https://nutshop.squirrelscan.com -n example-2024-02
 ```
 
 ## Project storage location
