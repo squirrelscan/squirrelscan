@@ -1,6 +1,7 @@
 ---
-title: "Unauthenticated API endpoints: when your API hands out data with no login"
-description: "An API route that answers an anonymous request with user records has no server-side authorization. squirrel sends one GET with no cookies or token and grades what comes back by its field names."
+title: "Unauthenticated API endpoints: data served with no login"
+sidebarTitle: "Unauthenticated API endpoints: when your API hands out data with no login"
+description: "An API route that answers an anonymous request with user records has no server-side authorization. squirrel sends one cookie-free GET and grades fields."
 ---
 
 ## Why an open API endpoint matters
@@ -74,6 +75,10 @@ A field name that looks like data itself, such as an email address, a long numbe
 - `unauthenticated-api-public` (info): records that read as published content.
 - `unauthenticated-api` (pass): every probed endpoint answered and none returned records.
 - `unauthenticated-api-unchecked` (skipped): probing is passive (`probing-passive`), no API endpoint was found in page code (`no-endpoints`), the shared probe budget ran out before or partway through the endpoints (`probe-budget`), every probe failed with a network error or timeout (`probe-errors`), or some endpoints were not verified (`probe-incomplete`). An endpoint is not verified when it answers with an HTTP `429`, a bot challenge (a challenge page, or a `403` that carries WAF markers such as `cf-mitigated`, `x-amzn-waf-*`, `x-sucuri-id` or a DataDome cookie) or a `5xx`, or when the probe times out. A `429` or a challenge stops the run at once. Findings for the endpoints that did answer are still reported, and the message names how many were not verified. A run with any endpoint not verified is never a pass.
+
+### One finding per endpoint
+
+`security/auth-endpoint-disclosure` probes current-user and session endpoints such as `/api/me` with the same anonymous `GET`. One audit sends that request once and both rules read the answer. Each rule reports what it finds, and once every site rule has finished, squirrel keeps one finding per endpoint. When `security/auth-endpoint-disclosure` reported the endpoint (a password, a password hash, a credential secret or the internal user record), its finding is the one kept, as the more specific finding. Otherwise this rule's finding is kept. That includes the case where `security/auth-endpoint-disclosure` is disabled, ran out of probe budget, threw an error or ran past its time budget, so a leaking endpoint is never left without a finding. The dropped finding is removed from the counts and the score, not only hidden. When it was this rule's only finding and every endpoint was verified, the rule passes, and the pass check's details name the other rule (`reportedBy`) and how many endpoints it reported (`reportedElsewhere`).
 
 ### What is not flagged
 

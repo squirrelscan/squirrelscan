@@ -1,7 +1,8 @@
 ---
-title: "Reports and scoring"
+title: "Audit reports and health score calculation"
+sidebarTitle: "Reports and scoring"
 icon: "file-text"
-description: "Understanding audit reports and health score calculation"
+description: "Understand squirrelscan audit reports and how the health score is calculated"
 ---
 
 squirrelscan generates comprehensive audit reports with a health score and detailed issue breakdown.
@@ -55,6 +56,8 @@ Penalties are multiplicative. For example, an 80% score with missing robots.txt 
 
 The four section scores (SEO, Performance, Security, Agents) are each scored from their own checks only. The overall score is scored from all of them together and then takes the robots.txt and sitemap penalties above, which the sections do not get, and an issue density penalty counted over the whole audit's issues together (each section's own penalty counts only its own issues). The issue density penalty starts at 10 issue units, counted per score: an audit with 23 issues can have none in any section (each under 10) and still lose about a quarter of its overall score once they are counted together.
 
+Shared components have a capped weight. When a check's own evidence marks a finding as one element repeated across pages (for example a header logo link with no accessible name, found by the link-text rule's component evidence), that finding's issue units count as shared. Each score (the overall, each section, each group) pools all of its shared units, from every such finding together, and the pool weighs at most one failing element in that score's density penalty, however many pages or shared findings it holds. So one shared defect on 2 pages and on 25 pages moves the overall by the same amount, and so do one failing shared defect and three. Below that weight shared units count as usual. Findings without that evidence, and findings whose evidence is uncertain or page-scoped, still count per page. The cap applies only to the density penalty: each rule's pass ratio still sees every page. When shared components take part, `healthScore.debug` carries `sharedComponentUnits` (the units before the cap) and `issueDensityShared` (the points of the density penalty they account for), and the adjustment line below adds that figure.
+
 When that happens a report says so, from the numbers the engine recorded in `healthScore.debug`: for example, "Overall 72: 95 before a 24% site-wide adjustment for issue density across the whole audit. Section scores use only their own checks." The line is shown in the HTML, Markdown, text and LLM formats, only when the report has section scores and the adjustment is at least 1%. It explains the score; it does not change it.
 
 ### Rules that do not apply
@@ -75,13 +78,13 @@ The most visible case is a local or private-network host such as `localhost` or 
 
 ### Group scores
 
-Every category rolls up into one of four top-level groups, and each group gets its own 0-100 score. These are the four scores shown on reports and in the dashboard alongside the overall health score:
+Underneath the 15 categories, every rule counts toward one of four top-level groups, and each group gets its own 0-100 score. These are the four scores shown on reports and in the dashboard alongside the overall health score:
 
 | Group | What it covers |
 |-------|----------------|
-| **SEO** | Crawlability, core SEO, content, links, structured data, images, social, accessibility, mobile, URLs, internationalization, E-E-A-T, local, video, analytics |
-| **Performance** | Page speed and loading performance, and reliability: broken links, scripts, stylesheets, fonts and forms |
-| **Security** | HTTPS and headers, site integrity, legal compliance, blocked content |
+| **SEO** | Crawling and indexing, on-page SEO, content, links, structured data, images and media, trust, accessibility, mobile, commerce |
+| **Performance** | Page speed and loading performance, and the resource and script failures in Reliability |
+| **Security** | HTTPS and headers, third-party scripts, domain and email trust, plus the compromise signals and form rules that sit in Reliability |
 | **Agents** | Agent experience: how ready the site is for AI agents to read, discover, and operate on it. The Agents score covers the scored agent experience rules; it does not include `llms.txt`, Markdown response or `AGENTS.md`, which are shown separately as site-level signals and never move the score. |
 
 Group scores use the same weighted formula and scoring curve as the health score. The crawlability penalties apply only to the overall health score.
@@ -105,9 +108,15 @@ Every format lists issues in the same order, so the top of the list is always
 the work to do first:
 
 1. **Severity** - errors, then recommendations, then warnings.
-2. **Category** - within a severity, issues from the same category stay together,
+2. **Prevalence** - within a severity, findings that show up on more than 70% of the
+   sites in our audit corpus move below the distinctive ones, and carry a line
+   saying so. Nothing is hidden and the score does not change; the figures live in
+   `packages/report/src/rule-prevalence.json` and are refreshed by
+   `apps/cli/scripts/rule-prevalence.ts`. Until a corpus run fills that file, the
+   order is unchanged.
+3. **Category** - within a severity, issues from the same category stay together,
    higher-priority categories first.
-3. **Rule weight** - within a category, heavier rules first.
+4. **Rule weight** - within a category, heavier rules first.
 
 Categories are not top-level sections: a category with both an error and a
 warning appears under both severities.
@@ -234,6 +243,22 @@ A capped audit (a page limit, a time limit, or the Surface level) audits a sampl
 
 On a complete audit the two are equal for every type. When the crawl stopped with pages still queued, `discovered` is larger than `audited` for each type it left pages of. Types come from the URL alone, because that is all an unfetched page has, so a page type here can differ from the page type the classifier gives an audited page in the report's structure section. The counts are a floor: links on pages that were never fetched are unknown. They never change the score. In the JSON report they are `meta.pageTypes`, a list of `{ "type", "discovered", "audited" }` objects, most pages first; the llm and XML reports print one `<page-type name discovered audited/>` element for each, next to `<scan-scope>`. A report from before this field has none.
 
+### JavaScript shipped
+
+Every format has one line on how much JavaScript the audit measured, for example:
+
+```text
+JavaScript shipped: 1.2 MB across 34 scripts (Next.js runtime 640.0 KB, 52%; third-party 210.0 KB)
+Heaviest pages by script: https://example.com/blog/post (980.0 KB, 12 scripts)
+```
+
+- **The total** is the sum over the distinct scripts the pages load with `<script src>`. A script on your own site counts its uncompressed size. A third-party script counts the `Content-Length` its status check returned; those checks run with `reliability/broken-resources`, and an offline audit sends none. Inline scripts are not counted.
+- **The framework runtime** is named when its own chunk path is among your scripts: `/_next/static/` (Next.js), `/_nuxt/` (Nuxt), `/_astro/` (Astro) or `/_app/immutable/` (SvelteKit). Its share is of the whole total.
+- **Not measured** counts scripts that failed, returned no size, or were left out by the script fetch limit.
+- **The heaviest pages** are the three pages that load the most script bytes.
+
+The line is left out when no script was measured. It is information only and never affects the score. The console shows the first line under Scan details; the text and Markdown reports show both lines in the summary; the HTML report shows them in the Site section. The JSON report has a `javascript` object, and the LLM and XML reports a `<javascript>` element with one `<page>` per heaviest page.
+
 ### console (default)
 
 Human-readable terminal output with colors and formatting.
@@ -244,32 +269,56 @@ squirrel report
 
 **Output:**
 ```text
-================================================================================
+──────────────────────────────────────────────────
 SQUIRRELSCAN REPORT
-https://example.com • 42 pages • 87/100 (B)
-================================================================================
+https://nutshop.squirrelscan.com • 25 pages • 94/100 (A)
+──────────────────────────────────────────────────
 
-Health Score: 87/100 (B)
+Health Score: 94/100 (A)
+Weighted audit score. Errors are failed checks; heuristic warnings are signals to review, not proof of a vulnerability. Info recommendations do not affect the score.
+
+Group Breakdown:
+──────────────────────────────────────────────────
+SEO                    ███████████████████░   96%   ✓2858  ⚠27  ✗0
+Performance            ████████████████░░░░   80%   ✓ 483  ⚠26  ✗0
+Security               ████████████████████   99%   ✓ 313  ⚠ 1  ✗0
+Agents                 ███████████████████░   96%   ✓  67  ⚠ 9  ✗0
+  The Agents score covers the scored agent experience rules; it does not include llms.txt, Markdown response or AGENTS.md, which are shown separately as site-level signals.
+  Site-level signals (not scored): llms.txt present, Markdown response missing, AGENTS.md missing
 
 Category Breakdown:
---------------------------------------------------
-Core SEO             ██████████ 100%
-  Passed: 45 | Warnings: 0 | Failed: 0
-Links                ████████░░ 85%
-  Passed: 23 | Warnings: 5 | Failed: 3
-Images               ███████░░░ 72%
-  Passed: 15 | Warnings: 8 | Failed: 6
+──────────────────────────────────────────────────
+Content                ███████████████░░░░░   76%   ✓ 341  ⚠26  ✗0
+Performance            ████████████████░░░░   80%   ✓ 481  ⚠26  ✗0
+Agent experience (AX)  ███████████████████░   96%   ✓  67  ⚠ 9  ✗0
+Trust                  ██████████████████░░   90%   ✓   7  ⚠ 1  ✗0
+Security               ████████████████████   98%   ✓ 185  ⚠ 1  ✗0
+...
 
-Total: 83 passed, 13 warnings, 9 errors
+Total: 3721 passed, 63 warnings, 0 errors
+
+...
 
 ISSUES
 
-Content (2 errors, 3 warnings)
-  content/word-count Word Count (warning)
-    ✗ Low word count: 150 words (min: 300) (3 pages)
-      → /blog/post-1
-      → /blog/post-2
-      → /about
+┌ Content (26 warnings)
+│
+│  content/word-count Word Count (warning)
+│    ⚠ word-count: Thin content: 157 to 245 words (min 300) (10 pages)
+│      → /categories/baking
+│      → /categories/gift-boxes
+│      → /categories/nut-butters
+│      → /categories/raw-nuts
+│      → /categories/roasted-nuts
+│      ... +5 more
+│      → Thin content: 171 words (min 300)
+│      → Thin content: 210 words (min 300)
+│      → Thin content: 191 words (min 300)
+│      → Thin content: 200 words (min 300)
+│      → Thin content: 213 words (min 300)
+│      ... +5 more
+│
+└────────────────────────────────────────────────
 ```
 
 **Features:**
@@ -307,8 +356,8 @@ squirrel report -f json -o report.json
     ],
     "categories": [
       {
-        "category": "core",
-        "name": "Core SEO",
+        "category": "onpage",
+        "name": "On-page SEO",
         "score": 100,
         "passed": 45,
         "warnings": 0,
@@ -362,7 +411,7 @@ The local file and the published report are the same page. [See a live one](<htt
 Top to bottom:
 
 - **Overview:** the health score, the four group scores (SEO, Performance, Security, Agents) and the pass, warning and fail counts. Each group score links to its findings. Score rings, numbers and grades are colored by score, red to green, like the health score; each group keeps its own color on its card and label.
-- **Coverage notice:** when the crawl hit its page limit, ran out of time or found more pages than it scanned, one line at the top of the report says it may not cover the whole site, with how many more pages are known when there are any. Raise the audit depth with `--level full` or `--max-pages N` in the CLI, or in the website settings for a cloud audit; the line links to [Audit levels](/guides/audit-levels). Dismiss it with its close button: it stays hidden for that report in that browser. The other notice lines under it (checks that did not run, a refused seed redirect and similar) dismiss the same way, each on its own. A published report notes in its footer that it lists sample pages.
+- **Coverage:** the header says how many of the discovered pages were scanned. When the crawl hit its page limit, ran out of time or found more pages than it scanned, the report covers only part of the site: raise the audit depth with `--level full` or `--max-pages N` in the CLI, or in the website settings for a cloud audit (see [Audit levels](/guides/audit-levels)). The console, text, Markdown, LLM and XML reports also list the notes about coverage and the checks that did not run; the HTML page leaves them out. A published report notes in its footer that it lists sample pages.
 - **Summary** (cloud audits): the [editor's summary](/cloud/editor-summary) of the audit.
 - **Issues:** what to fix, in order. Cloud audits rank the fixes for the detected stack, each with the rules it clears. A local audit lists its most widespread errors and warnings instead.
 - **Findings:** every flagged rule, banded by severity (errors, recommendations, warnings) and filterable by group. Each one opens to its checks, affected pages, the fix and a link to the rule docs.
@@ -375,7 +424,7 @@ Top to bottom:
 Every finding has a **Copy fix prompt** button, and so does every ranked issue. The Issues list also has a **Copy fix plan** button that covers all of them in order. Paste the prompt into your coding agent: it names the rules to fix and links their docs, quotes the audit's evidence (messages and example pages), and ends with the command to verify the fix:
 
 ```bash
-squirrel audit 'https://example.com/' --rule-include core/meta-title
+squirrel audit 'https://nutshop.squirrelscan.com/' --rule-include core/meta-title
 ```
 
 Text that comes from the audited site, or from automated analysis of it, sits inside a fenced block the prompt labels as untrusted data, one line per item, so a page cannot slip instructions into your agent's task. The buttons need JavaScript and clipboard access; without them, the prompt opens on the page for you to select.
@@ -388,7 +437,7 @@ A signed-out local audit also shows a **Get the full audit with squirrelscan clo
 
 #### White-label reports
 
-A report from a Team or Enterprise organization with white-label reports turned on carries its brand instead of squirrelscan's. The header shows the organization's logo, or its brand name when there is no logo, linked to its website when one is set. The footer shows its footer text and a link to its website where the "Generated by squirrelscan.com" credit was, and the squirrelscan sign-up and upgrade prompts are left out. The Markdown and text reports end with the same footer text and website. Only an `https://` website is linked. To set it up, see [Team plan](/cloud/team).
+A report from a Team or Enterprise organization with white-label reports turned on carries its brand instead of squirrelscan's. The header shows the organization's logo, or its brand name when there is no logo, linked to its website when one is set. The footer shows its footer text and a link to its website where the "Generated by squirrelscan.com" credit was, and the squirrelscan sign-up and upgrade prompts are left out. The Markdown and text reports end with the same footer text and website. Only an `https://` website is linked. An optional brand colour (`#rrggbb`) accents the HTML report, with black or white text chosen to keep at least 4.5:1 contrast; a colour that cannot pass is ignored and the default theme stays. The Markdown and text reports list a valid colour as a `Brand colour` line under the title, and the XML report as a `brand-color` attribute on its root element. To set it up, see [Team plan](/cloud/team).
 
 ### markdown
 
@@ -397,6 +446,8 @@ Markdown format for documentation and README files. Where a finding names the pa
 ```bash
 squirrel report -f markdown -o report.md
 ```
+
+Every Markdown report of an audit that ran has an [accessibility checklist](/guides/accessibility-coverage#accessibility-checklist), before the report detail section: one row per WCAG 2.2 Level A and AA success criterion with what the rules found for it. It is a starting point for a manual review, not a conformance claim.
 
 **Output:**
 ```markdown
@@ -414,7 +465,7 @@ Overall: **87/100** (B)
 
 | Category | Score | Passed | Warnings | Errors |
 |----------|-------|--------|----------|--------|
-| Core SEO | 100% | 45 | 0 | 0 |
+| On-page SEO | 100% | 45 | 0 | 0 |
 | Links | 85% | 23 | 5 | 3 |
 | Images | 72% | 15 | 8 | 6 |
 
@@ -476,7 +527,7 @@ squirrel report -f llm | claude "analyze this audit and prioritize fixes"
 <site url="https://example.com" crawled="42" date="2025-01-18T10:30:00Z"/>
 <score overall="87" grade="B">
  <group name="SEO" score="91" scope="group" errors="2" warnings="5"/>
- <cat name="Core SEO" score="100" scope="category"/>
+ <cat name="On-page SEO" score="100" scope="category"/>
  <cat name="Links" score="85" scope="category"/>
  <cat name="Images" score="72" scope="category"/>
 </score>
@@ -571,7 +622,7 @@ squirrel report -f xml -o report.xml
     <page-type name="product" discovered="36" audited="1"/>
   </site>
   <health-score overall="87" grade="B">
-    <category name="Core SEO" score="100"/>
+    <category name="On-page SEO" score="100"/>
   </health-score>
   <summary passed="180" warnings="6" failed="2"/>
   <issues>
@@ -591,7 +642,7 @@ squirrel report -f xml -o report.xml
 </squirrelscan-audit>
 ```
 
-`<scan-scope>` says where the audit ran (`origin`: `cli`, `ci` or `cloud`), whether robots.txt was honoured (`respect-robots`) and how many pages it kept out (`robots-blocked-pages`), how many pages it crawled, the page limit in force (`max-pages`), and whether that limit stopped the crawl (`capped`). `requested-max-pages` appears only when the limit you asked for was lowered, and `stop-reason="time"` only when the crawl time budget ended the crawl. `unfetched` appears when the crawl stopped with in-scope URLs still queued: pages it found (in a sitemap, linked from a crawled page, or carried from an earlier audit) but never fetched. `crawled` plus `unfetched` is how many pages the crawl knew of. It is a floor: the links on the pages still queued are unknown, so the site may have more. On a rate-limited run, the `unfetched` count on `<rate-limited>` already includes these. A report from before scan scope existed has no `<scan-scope>`. A white-label report's root element is `<audit>`.
+`<scan-scope>` says where the audit ran (`origin`: `cli`, `ci` or `cloud`), whether robots.txt was honoured (`respect-robots`) and how many pages it kept out (`robots-blocked-pages`), how many pages it crawled, the page limit in force (`max-pages`), and whether that limit stopped the crawl (`capped`). `requested-max-pages` appears only when the limit you asked for was lowered, and `stop-reason="time"` only when the crawl time budget ended the crawl, and `stop-reason="credits"` only when a cloud audit reached its credit budget. `unfetched` appears when the crawl stopped with in-scope URLs still queued: pages it found (in a sitemap, linked from a crawled page, or carried from an earlier audit) but never fetched. `crawled` plus `unfetched` is how many pages the crawl knew of. It is a floor: the links on the pages still queued are unknown, so the site may have more. On a rate-limited run, the `unfetched` count on `<rate-limited>` already includes these. A report from before scan scope existed has no `<scan-scope>`. A white-label report's root element is `<audit>`.
 
 `<outcome>` says what the command exits with: `exit-code`, the audit `status`, and `publish` (`published`, `skipped` or `failed`, with a `publish-reason` for the last two: why publishing was skipped, or the error code of a failed publish). It is written by `squirrel audit` only, so a report read back with `squirrel report` has none.
 
@@ -643,32 +694,27 @@ squirrel report --category core
 
 Filter by multiple categories:
 ```bash
-squirrel report --category core,links,images
+squirrel report --category onpage,links,media
 ```
 
 **Available categories:**
-- `core` - Core SEO elements (title, meta, canonical)
-- `content` - Content quality (word count, headings, duplicates)
-- `links` - Link analysis (internal, external, redirects, anchor text)
-- `images` - Image optimization (alt text, formats, dimensions)
-- `schema` - Structured data (JSON-LD validation)
-- `security` - Security headers (HTTPS, CSP, HSTS)
-- `a11y` - Accessibility (ARIA, contrast, focus)
-- `i18n` - Internationalization (lang, hreflang)
-- `perf` - Performance (LCP, CLS, lazy loading)
-- `reliability` - Reliability (broken internal, external and anchor links, scripts, stylesheets and fonts that fail to load, broken forms)
-- `social` - Social media (Open Graph, Twitter Cards)
-- `crawl` - Crawlability (robots, sitemaps, indexability)
-- `url` - URL structure (length, keywords, parameters)
-- `mobile` - Mobile optimization (viewport, tap targets)
-- `legal` - Legal compliance (privacy, cookies, terms)
-- `local` - Local SEO (NAP, geo tags)
-- `video` - Video optimization (schema, thumbnails)
-- `analytics` - Analytics tracking (GTM, consent)
-- `eeat` - E-E-A-T signals (author, expertise, trust)
-- `blocking` - Ad-blocker & privacy-filter impact (`adblock` still accepted)
+- `a11y` - Accessibility
+- `security` - Security: HTTPS, headers, third-party scripts and trackers, outdated software
+- `perf` - Performance
+- `ax` - Agent experience (AX)
+- `onpage` - On-page SEO: titles, meta, canonicals, URLs, social tags, local SEO
+- `crawl` - Crawling and indexing: robots, sitemaps, indexability, hreflang
+- `schema` - Structured data
+- `links` - Links
+- `content` - Content
+- `trust` - Trust: authors, policies, disclosures
+- `media` - Images and media
+- `mobile` - Mobile
+- `reliability` - Reliability: failed resources, broken forms, compromise signals, content blocked by filters
+- `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
+- `domain-trust` - Domain and email trust: TLS certificate, DNS records
 
-A report keeps the categories its rules had when it was stored. The broken-link rules (`links/broken-links`, `links/broken-external-links`, `links/broken-anchors`) moved from `links` to `reliability`, so `--category links` still finds them in a report stored before the move, and `--category reliability` finds them in newer ones.
+The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ### Combined filters
 
@@ -688,7 +734,7 @@ squirrel report --diff a7b3c2d1 --format json
 Compare the latest report for a domain against a baseline audit:
 
 ```bash
-squirrel report --regression-since example.com --format llm
+squirrel report --regression-since nutshop.squirrelscan.com --format llm
 ```
 
 A baseline finding stored under a check name a rule has since replaced (a rule lists these in `supersededChecks`, for example `core/meta-title`'s old `meta-title` now `meta-title-too-short` and `meta-title-too-long`) is judged by the new checks on the same target: gone when they all passed, shown as a change when one still fails, and listed under `notChecked` in the JSON diff when one was not checked, so it is never counted as fixed.
@@ -703,7 +749,7 @@ Diff mode supports `console`, `text`, `json`, `llm`, and `markdown`. `html` and 
 
 ```bash
 #!/bin/bash
-SCORE=$(squirrel audit https://example.com -f json | jq '.healthScore.overall')
+SCORE=$(squirrel audit https://nutshop.squirrelscan.com -f json | jq '.healthScore.overall')
 if [ "$SCORE" -lt 80 ]; then
   echo "Health score too low: $SCORE/100 (minimum: 80)"
   exit 1
@@ -714,7 +760,7 @@ fi
 
 ```bash
 #!/bin/bash
-ERRORS=$(squirrel audit https://example.com -f json | jq '.healthScore.errorCount')
+ERRORS=$(squirrel audit https://nutshop.squirrelscan.com -f json | jq '.healthScore.errorCount')
 if [ "$ERRORS" -gt 0 ]; then
   echo "Audit failed with $ERRORS errors"
   exit 1
@@ -765,16 +811,17 @@ squirrel report --list
 
 **Output:**
 ```text
-Recent Audits:
-================================================================================
-ID       Date                   Pages    Status
---------------------------------------------------------------------------------
-a7b3c2d1 1/17/2026, 10:30 AM    42       complete
-  https://example.com
-5e9f1a3b 1/16/2026, 3:45 PM     38       complete
-  https://test.com
+Recent Audits:
+==========================================================================================
+ID         Date                  Pages   Status      Published
+------------------------------------------------------------------------------------------
+985ac861   11/17/2026, 10:32:20 AM25      analyzed    -
+  https://nutshop.squirrelscan.com
+a85d0a3b   11/17/2026, 10:32:08 AM25      analyzed    -
+  https://nutshop.squirrelscan.com
 
 Total: 2 audits
+Use "squirrel report <audit-id>" to view a specific audit.
 ```
 
 ### View specific audit
@@ -786,7 +833,7 @@ squirrel report a7b3c2d1
 
 By domain:
 ```bash
-squirrel report example.com
+squirrel report nutshop.squirrelscan.com
 ```
 
 ### Delete old audits
@@ -814,13 +861,13 @@ When you're **logged in and online, every `squirrel audit` auto-publishes to you
 
 ```bash
 # logged in → auto-publishes (unlisted) and prints the URL
-squirrel audit example.com
+squirrel audit nutshop.squirrelscan.com
 ```
 
 Skip publishing for a single run:
 
 ```bash
-squirrel audit example.com --no-publish
+squirrel audit nutshop.squirrelscan.com --no-publish
 ```
 
 Turn auto-publish off for the project (`squirrel.toml`):

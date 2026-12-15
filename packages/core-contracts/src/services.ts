@@ -4,10 +4,13 @@
 
 import type {
   DomainStatsMetrics,
+  EditorSummaryCategory,
+  EditorSummaryWin,
   EditorSummaryPriority,
   ReportTechnology,
   SoftwareAdvisory,
 } from "./index";
+import type { RenderLayout } from "./render-layout";
 
 export type CloudServiceId =
   | "ai-parse"
@@ -108,7 +111,10 @@ export interface DeadLinksRequest {
  * confirm it (`awaiting-confirmation`), a likely-broken link rather than a
  * blocked one.
  */
-export type UnverifiedReason = "blocked" | "unreachable" | "awaiting-confirmation";
+export type UnverifiedReason =
+  | "blocked"
+  | "unreachable"
+  | "awaiting-confirmation";
 
 export const UNVERIFIED_REASONS: readonly UnverifiedReason[] = [
   "blocked",
@@ -117,8 +123,11 @@ export const UNVERIFIED_REASONS: readonly UnverifiedReason[] = [
 ];
 
 /** `value` as an {@link UnverifiedReason}, or undefined for anything else (untrusted input). */
-export function parseUnverifiedReason(value: unknown): UnverifiedReason | undefined {
-  return typeof value === "string" && (UNVERIFIED_REASONS as readonly string[]).includes(value)
+export function parseUnverifiedReason(
+  value: unknown
+): UnverifiedReason | undefined {
+  return typeof value === "string" &&
+    (UNVERIFIED_REASONS as readonly string[]).includes(value)
     ? (value as UnverifiedReason)
     : undefined;
 }
@@ -412,6 +421,8 @@ export interface EditorSummaryCoverageInput {
   capped: boolean;
   /** The crawl time budget stopped the crawl (`scanScope.stopReason === "time"`). */
   timeStopped: boolean;
+  /** The audit's credit budget stopped the crawl (`scanScope.stopReason === "credits"`). Absent reads as false. */
+  creditsStopped?: boolean;
   /** Pages the audit knows exist (`coverage.knownPages`), when reported. */
   knownPages?: number;
   /**
@@ -479,6 +490,10 @@ export interface EditorSummaryResponse {
    * `bigTicket` is still sent for older clients.
    */
   priorities?: EditorSummaryPriority[];
+  /** The fix text per scored category (see `EditorSummary.categories`). */
+  categories?: EditorSummaryCategory[];
+  /** Top wins (see `EditorSummary.wins`). */
+  wins?: EditorSummaryWin[];
   /** Model id that produced this (e.g. "openai/gpt-6-luna"). */
   model: string;
   /** ISO timestamp the summary was generated. */
@@ -553,8 +568,19 @@ export interface ArchiveIndexingRequest {
 
 /** One archive's verdict for the domain. */
 export interface ArchivePresence {
-  /** At least one capture of the domain exists in this archive. */
+  /**
+   * At least one capture of the domain exists in this archive. Always `false`
+   * when `unknown` is true: read `unknown` first, never treat that `false` as
+   * "not indexed".
+   */
   indexed: boolean;
+  /**
+   * The lookup against this archive failed (5xx, timeout), so nothing is known
+   * about the domain. Distinct from `indexed: false`, which means the archive
+   * answered and holds no capture. Optional so payloads that predate it parse
+   * unchanged (absent means the lookup answered).
+   */
+  unknown?: boolean;
   /** ISO timestamp of the most recent capture found (absent when not indexed). */
   latestCapture?: string;
   /** Human id of the index consulted (e.g. Common Crawl "CC-MAIN-2026-26"). */
@@ -617,6 +643,88 @@ export interface RenderJobResponse {
   chargedBreakdown?: RenderChargeLine[];
 }
 
+/**
+ * One request a rendered page issued, as the render service saw it. Only the
+ * fetch and XHR ones are kept (`resourceType`), already capped by the service.
+ */
+export interface RenderedRequest {
+  url: string;
+  /** Upper-case HTTP method, when the service sent one. */
+  method?: string;
+  /** Browser resource type: `fetch` or `xhr`. */
+  resourceType?: string;
+}
+
+/** Rendered-page requests retained per page. The endpoint surface caps further. */
+export const MAX_RENDERED_REQUESTS_PER_PAGE = 100;
+
+/** Rendered requests by the page's normalized URL, filled during a crawl and read by the audit. */
+export type RenderedRequestSink = Map<string, RenderedRequest[]>;
+
+/** One uncaught exception or `console.error` the browser raised while rendering a page (#704). */
+export interface RenderRuntimeError {
+  message: string;
+  /** Script the error came from, when the browser reported one. */
+  sourceUrl?: string;
+  line?: number;
+  column?: number;
+}
+
+/** One request that failed while the page ran: `fetch`/XHR, an injected script, a lazy chunk (#704). */
+export interface RenderFailedRequest {
+  url: string;
+  /** Browser resource type (`fetch`, `xhr`, `script`, `stylesheet`, `font`, `image`, ...). */
+  resourceType?: string;
+  /** HTTP status, or null/absent when the request failed at the network level. */
+  status?: number | null;
+  /** Network error text (`net::ERR_...`) when there was no status. */
+  error?: string | null;
+  /** The renderer itself blocked or aborted the request: never reported as a site fault. */
+  blockedByRenderer?: boolean;
+}
+
+/**
+ * One `securitypolicyviolation` event the page's Content-Security-Policy raised while it ran (#425). Field
+ * names follow the browser's `SecurityPolicyViolationEvent`. The renderer registers the listener before any
+ * page script runs, so blocks during hydration and in the few seconds after `load` are included.
+ */
+export interface RenderCspViolation {
+  /** The directive the browser enforced (`script-src-elem`, `connect-src`, ...). */
+  effectiveDirective: string;
+  /** The directive as written in the policy that matched, when it differs (`script-src` for `script-src-elem`). */
+  violatedDirective?: string;
+  /** The blocked URL, or a keyword such as `inline`, `eval`, `data` or `blob`. Site-chosen: clamp before printing. */
+  blockedURI: string;
+  /** Script that triggered the load, when the browser reported one. */
+  sourceFile?: string;
+  lineNumber?: number;
+  columnNumber?: number;
+  /** `enforce` blocked the resource. `report` came from a report-only policy and blocked nothing. */
+  disposition?: "enforce" | "report";
+}
+
+/** CSP violations retained per page; the rule groups them, so more adds nothing. */
+export const MAX_CSP_VIOLATIONS_PER_PAGE = 200;
+
+/** Runtime diagnostics of the crawl's own rendered pages, keyed by the page's normalized URL (#425). In memory only. */
+export type RenderRuntimeSink = Map<string, RenderRuntimeDiagnostics>;
+
+/**
+ * What the browser saw while the page ran, kept listening after `load` (#704; the renderer side is tracked privately).
+ * Absent from renderers that do not record it; reliability/js-errors then reports the coded gap
+ * `runtime-not-recorded` for that page, never "clean".
+ */
+export interface RenderRuntimeDiagnostics {
+  pageErrors?: RenderRuntimeError[];
+  consoleErrors?: RenderRuntimeError[];
+  failedRequests?: RenderFailedRequest[];
+  /**
+   * CSP violations (#425). Absent when the renderer did not listen for them, which is not "none": an empty
+   * array is a page that raised none.
+   */
+  cspViolations?: RenderCspViolation[];
+}
+
 export interface RenderResultItem {
   url: string;
   status: number | null;
@@ -632,6 +740,18 @@ export interface RenderResultItem {
    * code removed after hydration, so the script rules still see them.
    */
   serverHtml?: string;
+  /**
+   * Layout measured at a mobile viewport (repo#4218, prerequisite for repo#1381). Present only when the render
+   * ran the mobile pass; absent on older results and renders without it, and then nothing changes.
+   */
+  layout?: RenderLayout;
+  /**
+   * The XHR and fetch requests the page issued while it rendered. Absent from services that do not send
+   * it, and then nothing changes: endpoint discovery stays static.
+   */
+  requests?: RenderedRequest[];
+  /** Runtime errors and failed requests recorded during the render (#704). Absent when not recorded. */
+  runtime?: RenderRuntimeDiagnostics;
   /** Browser render cost only, mirrored from crawler-worker. Absent on a render-cache hit (#826). */
   renderTimeMs?: number;
   /** Queue delivery lag + browser-pool acquisition + concurrency-slot wait before rendering started. Absent on a render-cache hit (#826). */

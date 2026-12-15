@@ -13,9 +13,16 @@ export const urlParametersRule: Rule = {
       "Excessive URL parameters can cause crawl budget waste and duplicate content. Each parameter combination creates a unique URL. Use parameter handling in Google Search Console to tell Google how to handle parameters. Consider using path segments instead of parameters for important content. Filter/sort parameters should be handled with canonical tags or robots meta.",
     category: "url",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "url-parameters", outcome: "problem" },
+      { name: "tracking-parameters", outcome: "problem" },
+      { name: "url-parameters", outcome: "clean", clears: ["url-parameters"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

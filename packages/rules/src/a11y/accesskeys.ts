@@ -1,8 +1,9 @@
 // a11y/accesskeys - Access keys are unique
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { getAttrCI, querySelectorAllByAttrCI } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const accesskeysRule: Rule = {
   meta: {
@@ -12,10 +13,19 @@ export const accesskeysRule: Rule = {
     solution:
       "Access keys provide keyboard shortcuts for elements. Duplicate access keys cause only one to work, confusing users. Ensure each accesskey value is unique. Consider whether access keys are necessary at all, as they can conflict with browser/OS shortcuts.",
     category: "a11y",
+    wcagNone:
+      "It flags two elements that share an accesskey value, which no WCAG success criterion forbids; 2.1.4 Character Key Shortcuts covers single-key shortcuts with no modifier, and an access key always has one.",
+    wcagRelated: [wcag("2.1.1"), wcag("2.1.4")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "accesskeys-unique", outcome: "problem" },
+      { name: "accesskeys", outcome: "clean", clears: ["accesskeys-unique"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

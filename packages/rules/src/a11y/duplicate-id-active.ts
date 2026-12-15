@@ -1,8 +1,8 @@
 // a11y/duplicate-id-active - No duplicate IDs on focusable elements
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
 import { getAttrCI } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 const NATIVE_FOCUSABLE_WITH_ID_SELECTOR = [
   "a[href][id]",
@@ -20,10 +20,22 @@ export const duplicateIdActiveRule: Rule = {
     solution:
       "Duplicate IDs on focusable elements (links, buttons, inputs) break keyboard navigation and label associations. Browsers only recognize the first element with a given ID, so labels, focus management, and ARIA references will target the wrong element. Ensure every focusable element with an id attribute has a unique value.",
     category: "a11y",
+    wcagNone:
+      "It flags duplicate ids on focusable elements, and the criterion that covered duplicate ids, 4.1.1 Parsing, is obsolete in WCAG 2.2 and always satisfied for HTML in WCAG 2.1.",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "duplicate-id-active", outcome: "problem" },
+      {
+        name: "duplicate-id-active",
+        outcome: "clean",
+        clears: ["duplicate-id-active"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

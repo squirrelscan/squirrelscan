@@ -71,7 +71,7 @@ enable = ["perf/duplicate-js"]
 ## Related rules
 
 - [perf/js-file-size](/rules/perf/js-file-size): the size those duplicated bytes add up to.
-- [perf/js-libraries](/rules/perf/js-libraries): which libraries the page loads and whether any version is vulnerable.
+- [perf/js-libraries](/rules/security/js-libraries): which libraries the page loads and whether any version is vulnerable.
 - [perf/legacy-js](/rules/perf/legacy-js): polyfills, another kind of code shipped more than once.
 - [perf/inp-hints](/rules/perf/inp-hints): the main-thread cost of executing all of it.
 
@@ -90,7 +90,7 @@ Glossary: [Interaction to Next Paint (INP)](/glossary/inp).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Performance section of the report. Each duplicated library is listed with its versions. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Performance section of the report. Each duplicated library is listed with its versions. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

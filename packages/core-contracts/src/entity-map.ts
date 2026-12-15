@@ -86,7 +86,9 @@ export const ENTITY_MAP_PAGE_LOCAL_TYPES = [
   "WebPage",
 ] as const;
 
-const PAGE_LOCAL_TYPE_SET: ReadonlySet<string> = new Set(ENTITY_MAP_PAGE_LOCAL_TYPES);
+const PAGE_LOCAL_TYPE_SET: ReadonlySet<string> = new Set(
+  ENTITY_MAP_PAGE_LOCAL_TYPES
+);
 
 /**
  * Whether an entity describes one page rather than the site's subject matter.
@@ -94,7 +96,10 @@ const PAGE_LOCAL_TYPE_SET: ReadonlySet<string> = new Set(ENTITY_MAP_PAGE_LOCAL_T
  * Shared by the builder (which stamps `pageLocal`) and by any consumer that has
  * to make the same call on a node it did not build, so the two can never drift.
  */
-export function isPageLocalEntity(primaryType: string, name: string | null): boolean {
+export function isPageLocalEntity(
+  primaryType: string,
+  name: string | null
+): boolean {
   if (PAGE_LOCAL_TYPE_SET.has(primaryType)) return true;
   return primaryType === "ImageObject" && !name;
 }
@@ -144,10 +149,13 @@ export const ENTITY_MAP_PUBLISH_LIMITS = {
   maxProblemShare: 0.2,
   /**
    * Byte budget for the compact per-page `declares` index (#2117). Inside
-   * `maxBytes` (512,000 for the graph plus this). Without the index the hosted side cannot prove
-   * that every page declaring a broken entity was recrawled.
+   * `maxBytes`. A fifth of the cap is only the reserve kept for the graph; the index gets whatever the graph leaves, up to this limit (#2433).
+   * Without the index the hosted side cannot prove that every page declaring a
+   * broken entity was recrawled.
    */
   maxPageIndexBytes: 128_000,
+  /** Summarize structurally identical nodes instead of sampling them (#407). */
+  summarize: { minGroupSize: 8, exemplars: 3 },
 } as const;
 
 /**
@@ -217,6 +225,16 @@ export interface EntityMapLimits {
    * drops `pages` entirely, as the viewer does.
    */
   readonly maxPageIndexBytes?: number;
+  /**
+   * Summarize before sampling (#407): structurally identical nodes (same type
+   * set, outgoing predicate set and page-local flag) in a group of at least
+   * `minGroupSize` collapse to `exemplars` real nodes plus a record in
+   * `EntityMap.groups` carrying the true count. Absent means plain sampling.
+   */
+  readonly summarize?: {
+    readonly minGroupSize: number;
+    readonly exemplars: number;
+  };
 }
 
 /** Page-local share used when a limit set does not name one. */
@@ -313,7 +331,9 @@ export const EntityMapConflictValueSchema = Type.Object({
   morePages: Type.Integer({ minimum: 0 }),
 });
 
-export type EntityMapConflictValue = Static<typeof EntityMapConflictValueSchema>;
+export type EntityMapConflictValue = Static<
+  typeof EntityMapConflictValueSchema
+>;
 
 /**
  * One property on which two occurrences of the same node disagree — the
@@ -492,6 +512,36 @@ export const EntityMapTruncationSchema = Type.Object({
 
 export type EntityMapTruncation = Static<typeof EntityMapTruncationSchema>;
 
+/**
+ * A structural group of entities, present only in a summarized projection (#407).
+ *
+ * NOT an entity: it is never in `nodes`, and a renderer must show it as "N
+ * entities of this shape", never as one entity. Members are the nodes of the full
+ * map sharing `signature` (type set, outgoing predicate set, page-local flag).
+ * `exemplars` are the members that stay in `nodes` as real entities; `omitted`
+ * members are in neither `nodes` nor `edges`. `count` is true for the full map,
+ * `count === exemplars.length + omitted`.
+ */
+export const EntityMapGroupSchema = Type.Object({
+  /** Discriminator: marks this record as a group, never an entity. */
+  kind: Type.Literal("group"),
+  signature: Type.String(),
+  types: Type.Array(Type.String()),
+  /** Outgoing predicates every member declares, sorted. */
+  predicates: Type.Array(Type.String()),
+  pageLocal: Type.Boolean(),
+  /** Members in the full map. */
+  count: Type.Integer({ minimum: 1 }),
+  /** Sum of member occurrences. */
+  occurrences: Type.Integer({ minimum: 0 }),
+  /** Keys of members kept as real nodes. */
+  exemplars: Type.Array(Type.String()),
+  /** Members not present in `nodes`. */
+  omitted: Type.Integer({ minimum: 0 }),
+});
+
+export type EntityMapGroup = Static<typeof EntityMapGroupSchema>;
+
 export const EntityMapSchema = Type.Object({
   format: Type.Literal(ENTITY_MAP_FORMAT),
   version: Type.Literal(ENTITY_MAP_VERSION),
@@ -508,6 +558,13 @@ export const EntityMapSchema = Type.Object({
    * Optional so a v1 document written before the field still validates.
    */
   truncated: Type.Optional(EntityMapTruncationSchema),
+  /**
+   * Structural groups, present only when a projection summarized (#407). Optional
+   * and additive, so no version bump: a reader that ignores it still sees valid
+   * nodes and the true `summary`, and cannot mistake a group for an entity
+   * because groups are not in `nodes`.
+   */
+  groups: Type.Optional(Type.Array(EntityMapGroupSchema)),
 });
 
 export type EntityMap = Static<typeof EntityMapSchema>;
@@ -576,7 +633,9 @@ export const EntityMapDiffOccurrenceSchema = Type.Object({
   delta: Type.Integer(),
 });
 
-export type EntityMapDiffOccurrence = Static<typeof EntityMapDiffOccurrenceSchema>;
+export type EntityMapDiffOccurrence = Static<
+  typeof EntityMapDiffOccurrenceSchema
+>;
 
 /** A conflicting property that appeared or went away. */
 export const EntityMapDiffConflictSchema = Type.Object({

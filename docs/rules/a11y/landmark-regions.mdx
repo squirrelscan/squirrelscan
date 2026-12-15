@@ -65,6 +65,16 @@ enable = ["a11y/landmark-regions"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+No WCAG success criterion: It reports pages with no main, navigation or footer landmark, and pages with several main landmarks, best practices no WCAG success criterion requires. A run narrowed with `--wcag-level` leaves this rule out.
+
+Related (not tested): [1.3.1 Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html), [2.4.1 Bypass Blocks](https://www.w3.org/WAI/WCAG22/Understanding/bypass-blocks.html).
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/landmark-one-main](/rules/a11y/landmark-one-main): the stricter check on the `<main>` count.
@@ -72,7 +82,7 @@ enable = ["a11y/landmark-regions"]
 - [a11y/heading-order](/rules/a11y/heading-order): heading levels that skip a step in the outline users navigate alongside landmarks.
 - [a11y/aria-labels](/rules/a11y/aria-labels): accessible names for buttons and interactive `<svg>` elements inside those regions.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -88,7 +98,7 @@ Glossary: [Landmark regions](/glossary#landmark).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. The three landmarks are reported as separate checks, so a missing footer does not hide a missing main. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. The three landmarks are reported as separate checks, so a missing footer does not hide a missing main. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

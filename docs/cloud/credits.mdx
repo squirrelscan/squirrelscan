@@ -1,6 +1,7 @@
 ---
-title: "Credits and pricing"
-description: "How cloud credits work, what an audit costs, and how to control spend"
+title: "Cloud credits and audit pricing"
+sidebarTitle: "Credits and pricing"
+description: "How cloud credits work, what an audit costs, and how to control your spend"
 icon: "coins"
 ---
 
@@ -11,9 +12,9 @@ Cloud audits are priced in **credits** - small integers, not dollars. A signed-i
 | Source | Credits | Notes |
 |--------|---------|-------|
 | Free plan | 500/month | One account per email inbox, no card required; resets monthly on your signup date ([details](#one-free-allowance-per-inbox)) |
-| Pro plan ($19/mo or $190/yr) | 3,000/month | Resets each billing period; unused monthly credits expire |
-| Team plan ($29/seat/mo or $290/seat/yr) | 3,000/seat/month | Pooled across the org; see [Team plan](/cloud/team) for seat billing rules |
-| Credit top-up ($10 to $5,000) | 100 per $1, plus a [bonus](#top-up-bonus) above $100 | Paid plan only; pick any amount; never expire |
+| Pro plan (\$19/mo or \$190/yr) | 3,000/month | Resets each billing period; unused monthly credits expire |
+| Team plan (\$89/mo or \$890/yr) | 15,000/month | Pooled across the org, unlimited members; see [Team plan](/cloud/team) |
+| Credit top-up (\$10 to \$5,000) | 100 per \$1, plus a [bonus](#top-up-bonus) above \$100 | Paid plan only; pick any amount; never expire |
 
 Annual billing is 12 months for the price of 10. Your monthly credits still arrive every month; you just pay once a year.
 
@@ -21,7 +22,7 @@ Monthly credits are spent before purchased top-up credits. Subscribe and top up 
 
 ### Top-up bonus
 
-A top-up of $100 or less is 100 credits per $1. Above $100 the bonus rises smoothly with the amount, to 20% at $1,000. Above $1,000 the bonus is a flat 20%, so every dollar buys 120 credits (amount x 120). The schedule is the same on Pro and Team. Up to $1,000 the bonus is `20% x ((amount - $100) / $900) ^ 0.7`, and credits are rounded down to a whole credit.
+A top-up of \$100 or less is 100 credits per \$1. Above \$100 the bonus rises smoothly with the amount, to 20% at \$1,000. Above \$1,000 the bonus is a flat 20%, so every dollar buys 120 credits (amount x 120). The schedule is the same on Pro and Team. Up to \$1,000 the bonus is `20% x ((amount - $100) / $900) ^ 0.7`, and credits are rounded down to a whole credit.
 
 | Top-up | Bonus | Credits | Credits per $1 |
 |--------|-------|---------|----------------|
@@ -36,7 +37,7 @@ A top-up of $100 or less is 100 credits per $1. Above $100 the bonus rises smoot
 | $2,500 | 20% | 300,000 | 120 |
 | $5,000 | 20% | 600,000 | 120 |
 
-Any whole-dollar amount from $10 to $5,000 works, and a larger amount never gives fewer credits than a smaller one. Plan credits are still cheaper per credit than a top-up: Pro is about 158 per $1.
+Any whole-dollar amount from \$10 to \$5,000 works, and a larger amount never gives fewer credits than a smaller one. Plan credits are still cheaper per credit than a top-up: Pro is about 158 per \$1.
 
 ### One free allowance per inbox
 
@@ -115,7 +116,7 @@ A page is charged once per audit. Rendering it, serving it from a cache, or retr
 
 The page count is the one in the report's coverage line ("Coverage: audited 12 of 12 known pages"), or its page count when there is no coverage line. A URL the crawl fetched but could not audit, such as a `404` kept for its broken-link finding or a `500`, is not an audited page. A cloud render paid for one while the audit ran is refunded when the audit completes, so an audit's page charge always matches the pages its report shows. A re-audit is only charged for the pages it fetched itself: pages a [smart audit](/configuration#smart-audits) carries forward from an earlier audit are not charged again.
 
-Internal links (on the site you are auditing: its own host and its `www` twin) are always free. A link to another of your domains, such as `example.co.uk` linking to `example.com`, is an external link and is charged like one. The external-link charge applies to any audit that sends its external links to the cloud: a [cloud audit](/guides/cloud-audits) with external link checking turned on, which every [audit level](/guides/audit-levels) does unless the website or the run switches it off, and a signed-in `squirrel audit` at surface or full. A quick `squirrel audit` checks its external links on your machine, for free.
+Internal links (on the site you are auditing: its own host and its `www` twin) are always free. A link to another of your domains, such as `example.co.uk` linking to `nutshop.squirrelscan.com`, is an external link and is charged like one. The external-link charge applies to any audit that sends its external links to the cloud: a [cloud audit](/guides/cloud-audits) with external link checking turned on, which every [audit level](/guides/audit-levels) does unless the website or the run switches it off, and a signed-in `squirrel audit` at surface or full. A quick `squirrel audit` checks its external links on your machine, for free.
 
 An external link costs a credit only when the cloud verifies it: it works, redirects or is broken. A link it cannot verify costs nothing: one behind a bot wall, a throttled one, one the run's limit on deeper checks for its site left unverified, or a 404 waiting for its confirming check. The report lists those as unverified. A link it does not answer in time costs nothing either. An audit reserves its link credits up front, and the reserve is settled down to the links the cloud verified.
 
@@ -127,7 +128,7 @@ An audit signed in with an org API key (CI) is not registered as a cloud run: it
 
 A dead-link check called directly, outside an audit (`POST /v1/services/dead-links` with no run), costs 1 credit for each distinct link it verifies, counted as an audit counts them (by scheme, host and path, so the same page with a different query string or fragment is one link). A link it cannot verify or does not answer costs nothing.
 
-The base includes everything else: AI page analysis ([`ai/llm-parsability`](/rules/ai/llm-parsability), [`ai/page-type-match`](/rules/ai/page-type-match)), [authority signals](/rules/eeat/authority-signals), the [Blocking check](/rules/adblock), [technology detection](/cloud/technologies), [site metadata](/cloud/site-metadata), the [editor's summary](/cloud/editor-summary), and publishing the report. None of these are charged separately.
+The base includes everything else: AI page analysis ([`ai/llm-parsability`](/rules/ax/llm-parsability), [`ai/page-type-match`](/rules/ax/page-type-match)), [authority signals](/rules/trust/authority-signals), the [Blocking check](/rules/reliability), [technology detection](/cloud/technologies), [site metadata](/cloud/site-metadata), the [editor's summary](/cloud/editor-summary), and publishing the report. None of these are charged separately.
 
 Rendering does not change the price. An HTTP-only (`--http`) audit costs the same per page as a rendered one, so pick the render mode for accuracy, not to save credits.
 
@@ -135,8 +136,8 @@ Opt-in add-ons are the only extra charges:
 
 | Add-on | Cost | Notes |
 |--------|------|-------|
-| Keyword gaps | 25 per audit | [`gaps/keywords`](/rules/gaps/keywords) (opt-in) |
-| Content gaps | 25 per audit | [`gaps/content`](/rules/gaps/content) (opt-in) |
+| Keyword gaps | 25 per audit | [`gaps/keywords`](/rules/content/keywords) (opt-in) |
+| Content gaps | 25 per audit | [`gaps/content`](/rules/content/content) (opt-in) |
 
 An [ephemeral run](/cli/audit#ephemeral-runs) (`squirrel audit --ephemeral`) is charged exactly like the same audit without the flag. It only skips adding the site to your dashboard, scheduling it and publishing the report. Your credit history shows it as "Ephemeral CLI run" with the domain.
 
@@ -163,9 +164,11 @@ See the [cloud configuration reference](/configuration/cloud) for all options.
 
 Nothing breaks. A signed-in audit needs at least 52 credits (the base plus one page) to start, or 53 when the cloud checks its external links (one page plus its link): below that, the CLI runs the audit locally instead and tells you so. Above that, an audit your balance can't fully cover is not refused and does not stop part-way: its page limit comes down to what the balance pays for (50 base + 2 per page, or 3 per page for an audit whose external links the cloud checks, cloud or signed-in CLI), and the run says how many pages it kept. Cloud audits started from the dashboard, the API, the MCP server, or a schedule work the same way. If credits still run out mid-audit, cloud rules report `skipped` with reason `insufficient-credits`, the audit completes with all local rules, and you see a single warning with a top-up link. If an audit fails after you were charged, the charge is automatically refunded.
 
-The audit engine can also keep cloud results it has already paid for when the cloud analysis step (AI page analysis, authority signals, gap analysis, the raw vs rendered comparison and the rest) is stopped early. A caller that runs the engine can give that step a deadline, so a slow provider cannot hold the audit up. When the deadline is reached, every result that had already come back is kept and used by the rules, rules whose results had not come back report `skipped` with reason `service-unavailable`, and no new cloud call is started. The spend lists each call known to be charged, once: every call that came back, plus any render batch the cloud had accepted. A call still running at the deadline is not listed and may still be charged, so the estimated balance after the run is marked approximate. Your balance is always the authoritative figure. The CLI does not set a deadline on this step, so a CLI audit always waits for the cloud analysis to finish.
+The audit engine can also keep cloud results it has already paid for when the cloud analysis step (AI page analysis, authority signals, gap analysis, the raw vs rendered comparison and the rest) is stopped early. A caller that runs the engine can give that step a deadline, so a slow provider cannot hold the audit up. When the deadline is reached, every result that had already come back is kept and used by the rules, rules whose results had not come back report `skipped` with reason `prefetch-out-of-time` and are listed under Not checked (never as a pass), and no new cloud call is started. The spend lists each call known to be charged, once: every call that came back, plus any render batch the cloud had accepted. A call still running at the deadline is not listed and may still be charged, so the estimated balance after the run is marked approximate. Your balance is always the authoritative figure. The CLI does not set a deadline on this step, so a CLI audit always waits for the cloud analysis to finish.
 
 Every credit warning the CLI prints states what the run would have cost, the credits you have left, the date your monthly credits reset, and an upgrade link: the notice when a low balance shrinks an audit's page limit, the out-of-credits notice when a run cannot be tracked, and the low-balance footer after one. `squirrel credits` shows the same balance, reset date and link.
+
+When the balance cannot cover the audit you asked for, the CLI also prints one line such as `Balance 40 credits, next audit needs ~64` with the top-up or upgrade link, so an agent can relay it to you. It prints at most once a day per account (the time is kept in `credit_nudge_at` in `~/.squirrel/settings.json`).
 
 That link is scoped to the organization that ran out, so it opens checkout for that organization rather than whichever one your browser used last. Credits are not shared between organizations, so the distinction matters: topping up the wrong one leaves the blocked audit blocked. The link works signed out, and carries the organization through the login. The MCP server returns the same facts as fields on its `run_audit` response, so an agent can relay them without a second call.
 

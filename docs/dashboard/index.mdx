@@ -1,7 +1,8 @@
 ---
-title: "Dashboard"
+title: "squirrelscan dashboard overview"
+sidebarTitle: "Dashboard"
 icon: "layout-dashboard"
-description: "Manage published reports and account settings"
+description: "Manage published reports, websites, and account settings in the squirrelscan dashboard"
 ---
 
 The squirrelscan dashboard at [app.squirrelscan.com](https://app.squirrelscan.com) lets you manage your published reports, change visibility settings, and delete reports.
@@ -23,7 +24,7 @@ This opens your browser to complete authentication.
 After running an audit, publish it:
 
 ```bash
-squirrel audit example.com
+squirrel audit nutshop.squirrelscan.com
 squirrel report --publish
 ```
 
@@ -62,6 +63,7 @@ Published reports show:
 - Overall health score with letter grade
 - Category-by-category breakdown
 - Page count and issue summary
+- A JavaScript shipped card (total script size, the framework runtime's share and the heaviest pages), shown only when the audit measured a script and never part of the score. See [JavaScript shipped](/reports#javascript-shipped)
 - Detailed findings by category
 
 Share the URL with clients, team members, or include in documentation.
@@ -77,6 +79,15 @@ Deleting a website is a soft delete:
 - Re-adding the same domain later creates a fresh website with a new ID. The old website's history is never merged into the new one.
 
 Agents can do the same thing through the MCP `delete_website` tool or the `DELETE /v1/websites/:id` API route. See [MCP server](/developers/mcp#tools).
+
+## Website settings
+
+Each website has its own settings tabs:
+
+- [Audit settings](/dashboard/audit-settings): which rules run
+- [Crawl settings](/dashboard/crawl-settings): audit level, scope, patterns and custom request headers
+- [Details](/dashboard/website-details): title, summary, website ID and deleting the website
+- [Integrations](/dashboard/website-integrations): linking a GitHub repository and its audit triggers
 
 ## Related
 

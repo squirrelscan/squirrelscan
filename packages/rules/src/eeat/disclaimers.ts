@@ -1,8 +1,10 @@
 // eeat/disclaimers - Checks for required disclaimers on YMYL content
 
+import { getPathname } from "@squirrelscan/utils";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { getPathname } from "@squirrelscan/utils";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const disclaimersRule: Rule = {
   meta: {
@@ -13,8 +15,19 @@ export const disclaimersRule: Rule = {
       "Disclaimers protect you legally and build trust. Health content: 'This is not medical advice. Consult a healthcare professional.' Finance: 'Not financial advice. Consult a financial advisor.' Legal: 'Not legal advice. Consult an attorney.' Affiliate: 'We may earn commissions.' Make disclaimers visible, not hidden in fine print.",
     category: "eeat",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "disclaimer-page", outcome: "problem" },
+      {
+        name: "disclaimer-page",
+        outcome: "clean",
+        clears: ["disclaimer-page"],
+      },
+      { name: "disclaimers", outcome: "skipped" },
+    ],
     // Medical / financial / legal disclaimers only matter for YMYL sites. Gate to
     // YMYL; everywhere else (and offline / no-metadata) the check would be noise.
     appliesWhen: { requiresYMYL: true },
@@ -22,7 +35,7 @@ export const disclaimersRule: Rule = {
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({

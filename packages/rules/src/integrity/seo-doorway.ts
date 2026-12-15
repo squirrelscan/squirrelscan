@@ -5,11 +5,7 @@
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import {
-  detectPageSignals,
-  detectSeoDoorway,
-  shouldEscalate,
-} from "./signals";
+import { detectPageSignals, detectSeoDoorway, shouldEscalate } from "./signals";
 
 export const seoDoorwayRule: Rule = {
   meta: {
@@ -21,6 +17,7 @@ export const seoDoorwayRule: Rule = {
       "Off-topic, thin, keyword-stuffed affiliate posts injected into a site are a parasite-SEO compromise: they hijack the domain's authority to rank spam. If you did not publish this content, treat the site as compromised: remove the injected posts, audit your CMS for unauthorized authors/plugins, and check server logs. Google penalizes doorway pages, so leaving them up risks ranking damage.",
     category: "integrity",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 6,
@@ -67,7 +64,7 @@ export const seoDoorwayRule: Rule = {
       status: escalate ? "fail" : "info",
       message: escalate
         ? `Likely injected SEO doorway page (${signals.size} corroborating integrity signals)`
-        : `Possible SEO doorway / affiliate spam page (single signal — review)`,
+        : `Possible SEO doorway / affiliate spam page (single signal, review)`,
       pageUrl: ctx.page.url,
       value: hit.reason,
       details: {

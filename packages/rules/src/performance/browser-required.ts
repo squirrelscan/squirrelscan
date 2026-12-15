@@ -11,6 +11,7 @@ export const browserRequiredRule: Rule = {
       "For complete performance analysis, run browser-based tools like Lighthouse, WebPageTest, or Chrome DevTools. These tools measure actual runtime metrics that cannot be determined through static HTML analysis alone. A cloud audit samples unused JavaScript and long tasks in its own browser (perf/unused-javascript, perf/long-tasks); the other metrics listed here still need a browser tool.",
     category: "perf",
     scope: "page",
+    findingScope: "page",
     verdictScope: "template",
     severity: "info",
     weight: 1,

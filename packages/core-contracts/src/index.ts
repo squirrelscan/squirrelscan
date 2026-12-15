@@ -5,15 +5,21 @@ export * from "./waf-block";
 // `[[ignore]]` waivers (#1262): what a waiver leaves in a check and a report.
 export * from "./ignore";
 export * from "./rule-outcome";
+export * from "./rule-categories";
 // Start URL redirects (#1281): chain, outcome and exit-code contract.
 export * from "./seed-redirect";
 export * from "./seed-verification";
+export * from "./finding-coverage";
 
 // Cache-stats aggregation helper (#108).
 export * from "./cache-stats";
 
+// "JavaScript shipped" report block (squirrelscan/repo#3397).
+export * from "./javascript-shipped";
+
 // Plans, credits, and service limits.
 export * from "./plans";
+export * from "./brand-color";
 export * from "./credits";
 // #2184: the one shape every surface reads a website's recurring audits from.
 export * from "./schedule";
@@ -28,6 +34,7 @@ export * from "./api-keys";
 
 // Cloud-service request/response contracts.
 export * from "./services";
+export * from "./render-layout";
 
 // Site-metadata cloud-service contracts (enums + SiteMetadata profile).
 export * from "./site-metadata";
@@ -71,10 +78,22 @@ export type {
   EntityMcpFindingsResult,
 } from "./entity-mcp";
 
+import type { AuditLevel, ResolvedAuditSettings } from "./audit-levels";
 // Import storage types needed locally by interfaces in this file
+import type { CacheFreshness } from "./cache-stats";
+import type { EntityMap } from "./entity-map";
+import type { AuditStatusReasonCode } from "./failure-reason";
+import type { FindingCoverage, RequestedPages } from "./finding-coverage";
 import type { IgnoreSummary } from "./ignore";
+import type { JavascriptShipped } from "./javascript-shipped";
+import type { ReportCapTier } from "./limits";
+import type { PageMap } from "./page-map";
+import type { RefusedFetch } from "./refused-fetch";
+import type { CompactResolutionSignal, ResolutionSignal } from "./resolution";
+import type { DisplayCategory } from "./rule-categories";
 import type { SeedRedirectHop, SeedRedirectRecord } from "./seed-redirect";
 import type { SeedVerification } from "./seed-verification";
+import type { SiteMetadata } from "./site-metadata";
 import type {
   AgentAccessProbe,
   CacheHitReason,
@@ -86,16 +105,14 @@ import type {
   SecurityHeaders,
   WellKnownProbe,
 } from "./storage";
-import type { SiteMetadata } from "./site-metadata";
-import type { CompactResolutionSignal, ResolutionSignal } from "./resolution";
+import type { UndecodableFetch } from "./storage";
+import type {
+  SeedTwinFallback,
+  WafBlockedSummary,
+  WafSuspectSummary,
+} from "./waf-block";
+
 import { SKIP_REASON_CLASSES } from "./rule-outcome";
-import type { AuditStatusReasonCode } from "./failure-reason";
-import type { RefusedFetch } from "./refused-fetch";
-import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
-import type { EntityMap } from "./entity-map";
-import type { PageMap } from "./page-map";
-import type { AuditLevel, ResolvedAuditSettings } from "./audit-levels";
-import type { ReportCapTier } from "./limits";
 
 export interface CheckItem {
   id: string;
@@ -392,7 +409,8 @@ export const PRIVATE_TARGET_SKIP_REASON = "private-target";
  * An evaluation gap, not a pass: the external links on the pages were never
  * requested, so "no broken external links" would be a claim nothing tested.
  */
-export const EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON = "external-links-not-checked";
+export const EXTERNAL_LINKS_NOT_CHECKED_SKIP_REASON =
+  "external-links-not-checked";
 
 /**
  * `skipReason` of a site-scope rule in a targeted run (#1777: `--target-url`, `targetUrls`). The run fetched
@@ -431,7 +449,8 @@ export const EXTERNAL_LINK_HOST_UNRESOLVED_ERROR = "domain does not exist";
  * (`.invalid`, `.test`, `.example`). A verdict without a lookup, in the cloud link checker's wording for an
  * invalid link, and a confirmed broken link for every visitor.
  */
-export const EXTERNAL_LINK_INVALID_SUFFIX_ERROR = "invalid link: no such domain suffix";
+export const EXTERNAL_LINK_INVALID_SUFFIX_ERROR =
+  "invalid link: no such domain suffix";
 
 /**
  * `skipReason` of `links/broken-links` when the crawl did not follow links
@@ -440,6 +459,29 @@ export const EXTERNAL_LINK_INVALID_SUFFIX_ERROR = "invalid link: no such domain 
  * say they are not broken. An evaluation gap, not a pass.
  */
 export const LINK_TARGETS_NOT_FETCHED_SKIP_REASON = "link-targets-not-fetched";
+
+/**
+ * `skipReason` of an E-E-A-T presence rule (`eeat/about-page`, `eeat/privacy-policy`) whose candidate path was
+ * not requested because `[crawler] exclude` (or `include`) refuses it (#2445). The page may exist, so the
+ * rule does not say it is missing.
+ */
+export const EXCLUDED_BY_CONFIG_SKIP_REASON = "excluded-by-config";
+
+/**
+ * `skipReason` of an E-E-A-T presence rule whose configured path was not requested because the crawl was
+ * stopped (a `--max-duration` or a manual stop) before the post-crawl request (#2445).
+ */
+export const CRAWL_STOPPED_SKIP_REASON = "crawl-stopped";
+
+/** `skipReason` of a rule that needs response headers the page record does not carry (repo#4641). */
+export const HEADERS_NOT_RECORDED_SKIP_REASON = "headers-not-recorded";
+
+/**
+ * `skipReason` of `reliability/js-errors` when the cloud render recorded no runtime data (page errors,
+ * console errors, failed requests) for some or all of the pages it should have judged (#704). Nothing
+ * was seen on those pages, so no error there is not a clean result: an evaluation gap, not a pass.
+ */
+export const RUNTIME_NOT_RECORDED_SKIP_REASON = "runtime-not-recorded";
 
 /**
  * `details` keys `links/broken-links` sets on every row it emits (pub#794): how
@@ -479,7 +521,8 @@ export const EXTERNAL_LINKS_OVER_CAP_SKIP_REASON = "external-links-over-cap";
  * selected to check but did not get answers for before the check's time budget
  * ran out (repo#2613). Set by a caller that gives the check a budget (the cloud).
  */
-export const EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON = "external-links-out-of-time";
+export const EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON =
+  "external-links-out-of-time";
 
 /**
  * `skipReason` of the inbound-link rules (`links/orphan-pages`,
@@ -489,7 +532,35 @@ export const EXTERNAL_LINKS_OUT_OF_TIME_SKIP_REASON = "external-links-out-of-tim
  * Prose rather than an id: published reports already carry this exact text
  * (#1144).
  */
-export const CRAWL_CAPPED_SKIP_REASON = "Crawl capped before the frontier was exhausted";
+export const CRAWL_CAPPED_SKIP_REASON =
+  "Crawl capped before the frontier was exhausted";
+
+/**
+ * `skipReason` of `crawl/server-errors` when the crawl gave up on some pages (a timeout, a refused
+ * connection, a body it could not decode: `CrawlStats.pagesFailed`) and none of the pages it did
+ * fetch answered 5xx (repo#2036). A page it failed to fetch may still answer 5xx, so the clean
+ * verdict is not given and a stored finding for that page carries.
+ */
+export const PAGES_NOT_FETCHED_SKIP_REASON = "pages-not-fetched";
+
+/**
+ * `skipReason` of `ax/markdown-response`'s `markdown-negotiation-error` check when the strict
+ * `Accept: text/markdown` request of the homepage got no answer the rule can judge (repo#1322): it
+ * was refused or throttled (401/403/429, a bot wall), timed out, cut by the probe budget, or got a
+ * 5xx while the lenient request got no answer either. A 5xx there is the defect the check looks for,
+ * so no answer is not a clean verdict: a stored finding of the check stays open.
+ */
+export const STRICT_PROBE_UNANSWERED_SKIP_REASON = "strict-probe-unanswered";
+
+/**
+ * A cloud-backed check whose service had not answered when the cloud prefetch
+ * hit its time budget (repo#2129). The prefetch keeps every result that did
+ * return; the rest read this, so the rule is "not checked", never passed and
+ * never silently missing. Prose rather than an id because cloud rules persist
+ * their skip as the operator-facing sentence (`humanizeCloudSkip`).
+ */
+export const CLOUD_PREFETCH_OUT_OF_TIME_SKIP_REASON =
+  "Cloud analysis not checked: the cloud prefetch ran out of its time budget before this result came back.";
 
 /**
  * `skipReason` of `security/tls-certificate` when no TLS handshake was made or
@@ -499,7 +570,16 @@ export const CRAWL_CAPPED_SKIP_REASON = "Crawl capped before the frontier was ex
  * not a pass: no certificate was read, so "no certificate problem" would be a
  * claim nothing tested.
  */
-export const TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON = "tls-certificate-not-checked";
+export const TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON =
+  "tls-certificate-not-checked";
+
+/**
+ * `skipReason` of a `domain-trust/*` rule when its DNS or DNS-over-HTTPS lookup gave no answer: the
+ * resolver timed out or failed, the audit may not contact other hosts (`--offline`, external link
+ * checking off), or `squirrel analyze` made no live request. An evaluation gap, not a pass and never a
+ * finding: a record that could not be looked up says nothing about whether it exists.
+ */
+export const DNS_NOT_CHECKED_SKIP_REASON = "dns-not-checked";
 
 /**
  * `skipReason` of a rule whose discovery probe gave no verdict (#1794), so a consumer that resolves findings by
@@ -512,11 +592,14 @@ export const TLS_CERTIFICATE_NOT_CHECKED_SKIP_REASON = "tls-certificate-not-chec
  * - `discovery-probe-redirect-not-followed`: the request was redirected off its approved path.
  * A probe that got an answer, a 404 included, is a verdict and is never one of these.
  */
-export const DISCOVERY_PROBE_NOT_APPROVED_SKIP_REASON = "discovery-probe-not-approved";
+export const DISCOVERY_PROBE_NOT_APPROVED_SKIP_REASON =
+  "discovery-probe-not-approved";
 export const DISCOVERY_PROBE_NOT_SENT_SKIP_REASON = "discovery-probe-not-sent";
 export const DISCOVERY_PROBE_REFUSED_SKIP_REASON = "discovery-probe-refused";
-export const DISCOVERY_PROBE_NO_ANSWER_SKIP_REASON = "discovery-probe-no-answer";
-export const DISCOVERY_PROBE_REDIRECT_NOT_FOLLOWED_SKIP_REASON = "discovery-probe-redirect-not-followed";
+export const DISCOVERY_PROBE_NO_ANSWER_SKIP_REASON =
+  "discovery-probe-no-answer";
+export const DISCOVERY_PROBE_REDIRECT_NOT_FOLLOWED_SKIP_REASON =
+  "discovery-probe-redirect-not-followed";
 export const DISCOVERY_PROBE_SKIP_REASONS = [
   DISCOVERY_PROBE_NOT_APPROVED_SKIP_REASON,
   DISCOVERY_PROBE_NOT_SENT_SKIP_REASON,
@@ -524,11 +607,17 @@ export const DISCOVERY_PROBE_SKIP_REASONS = [
   DISCOVERY_PROBE_NO_ANSWER_SKIP_REASON,
   DISCOVERY_PROBE_REDIRECT_NOT_FOLLOWED_SKIP_REASON,
 ] as const;
-export type DiscoveryProbeSkipReason = (typeof DISCOVERY_PROBE_SKIP_REASONS)[number];
+export type DiscoveryProbeSkipReason =
+  (typeof DISCOVERY_PROBE_SKIP_REASONS)[number];
 
 /** Whether `reason` is one of {@link DISCOVERY_PROBE_SKIP_REASONS}. */
-export function isDiscoveryProbeSkipReason(reason: string | undefined): reason is DiscoveryProbeSkipReason {
-  return reason !== undefined && (DISCOVERY_PROBE_SKIP_REASONS as readonly string[]).includes(reason);
+export function isDiscoveryProbeSkipReason(
+  reason: string | undefined
+): reason is DiscoveryProbeSkipReason {
+  return (
+    reason !== undefined &&
+    (DISCOVERY_PROBE_SKIP_REASONS as readonly string[]).includes(reason)
+  );
 }
 
 /**
@@ -537,8 +626,12 @@ export function isDiscoveryProbeSkipReason(reason: string | undefined): reason i
  * looking clean (repo#2729), and which never resolve an open finding.
  */
 export const NOT_CHECKED_SKIP_REASONS: ReadonlySet<string> = new Set(
-  Object.keys(SKIP_REASON_CLASSES).filter((reason) => SKIP_REASON_CLASSES[reason]!.notChecked),
+  Object.keys(SKIP_REASON_CLASSES).filter(
+    (reason) => SKIP_REASON_CLASSES[reason]!.notChecked
+  )
 );
+
+import type { WcagCriterion, WcagLevel } from "./wcag";
 
 export type RuleScope = "page" | "site";
 export type RuleSeverity = "error" | "warning" | "info";
@@ -551,9 +644,16 @@ export interface RuleMetaLite {
   category: string;
   /** Optional sub-group within a category (e.g. blocking → "ad" | "privacy"). */
   subcategory?: string;
+  /** WCAG success criteria (repo#3093); absent on rules outside a11y and on legacy reports. */
+  wcag?: WcagCriterion[];
   scope: RuleScope;
   severity: RuleSeverity;
   weight: number;
+  /**
+   * Whether a finding is about one page or something shared across pages (repo#1885). Absent on
+   * reports that predate it, and on rules that do not declare it: an absent value collapses like "resource" (grouping.ts), so only an explicit "page" is guarded.
+   */
+  findingScope?: "page" | "resource";
 }
 
 export interface ReportRuleResult {
@@ -573,11 +673,15 @@ export interface ReportRuleResult {
  * (guarded by apps/cli/tests/rules/category-alias-consistency.test.ts).
  * (Dedup into a single source is a tracked follow-up.)
  */
-const CATEGORY_ALIASES: Record<string, string> = { adblock: "blocking", ai: "ax" };
+// A Map: a category code can arrive from user config, so `constructor` or `__proto__` must miss.
+const CATEGORY_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["adblock", "blocking"],
+  ["ai", "ax"],
+]);
 
 /** Map a (possibly legacy) category code to its current canonical code. */
 export function normalizeCategoryCode(code: string): string {
-  return CATEGORY_ALIASES[code] ?? code;
+  return CATEGORY_ALIASES.get(code) ?? code;
 }
 
 /**
@@ -590,7 +694,10 @@ export function normalizeCategoryCode(code: string): string {
  */
 export function deriveBlockingSubcategory(ruleId: string): string | undefined {
   if (ruleId === "adblock/privacy-blocked") return "privacy";
-  if (ruleId === "adblock/blocked-links" || ruleId === "adblock/element-hiding") {
+  if (
+    ruleId === "adblock/blocked-links" ||
+    ruleId === "adblock/element-hiding"
+  ) {
     return "ad";
   }
   return undefined;
@@ -621,6 +728,7 @@ export type RuleCategory =
   | "blocking"
   | "gaps"
   | "reliability"
+  | "domain-trust"
   | "other";
 
 /**
@@ -632,7 +740,11 @@ export type RuleCategory =
 export type RuleGroup = "seo" | "performance" | "security" | "ai";
 
 export interface CategoryScore {
-  category: RuleCategory;
+  /**
+   * A display category (rule categories v2: `DisplayCategory`) on a score with `taxonomy: 2`; a
+   * legacy category code on a score stored before v2.
+   */
+  category: RuleCategory | DisplayCategory;
   name: string;
   score: number;
   passed: number;
@@ -657,7 +769,26 @@ export interface GroupScore {
   total: number;
 }
 
+/**
+ * A display category that does not apply to this site (Commerce on a blog): unscored and excluded
+ * from the overall score, but its findings stay visible. Counts are over its rules' checks.
+ */
+export interface NotApplicableCategory {
+  category: DisplayCategory;
+  name: string;
+  reason: string;
+  passed: number;
+  warnings: number;
+  failed: number;
+  total: number;
+}
+
 export interface HealthScore {
+  /**
+   * 2: `categories` are display categories (rule categories v2). Absent on a score stored before v2,
+   * whose `categories` are legacy category codes: renderers re-score such a report by rule id.
+   */
+  taxonomy?: 2;
   /** null when no real audit happened (0 pages / down / blocked) — N/A, not 0 (#586). */
   overall: number | null;
   categories: CategoryScore[];
@@ -667,6 +798,8 @@ export interface HealthScore {
    * `calculateHealthScore` always populates it.
    */
   groups?: GroupScore[];
+  /** Display categories that do not apply to this site (unscored, not in the overall score). */
+  notApplicable?: NotApplicableCategory[];
   errorCount: number;
   warningCount: number;
   passedCount: number;
@@ -676,6 +809,10 @@ export interface HealthScore {
     penalties: number;
     issuePenalty?: number;
     issueDensity?: number;
+    /** (#2256) Issue-density units from shared-component findings, before the cap. Absent when none. */
+    sharedComponentUnits?: number;
+    /** (#2256) Of `issueDensity` (percent points), the part the shared-component findings account for after the cap. */
+    issueDensityShared?: number;
   };
 }
 
@@ -696,7 +833,7 @@ export type AuditStatus = "completed" | "failed" | "blocked" | "partial";
  * "completed" row (#489).
  */
 export function auditStatusToLifecycle(
-  status: AuditStatus | null | undefined,
+  status: AuditStatus | null | undefined
 ): "completed" | "failed" {
   return isAuditFailed(status) ? "failed" : "completed";
 }
@@ -745,7 +882,9 @@ export const UNSTORED_PAGE_REASONS = [
   "unreadable-body",
   "request-failed",
 ] as const;
-export type UnstoredPageReason = (typeof UNSTORED_PAGE_REASONS)[number] | `http-${number}`;
+export type UnstoredPageReason =
+  | (typeof UNSTORED_PAGE_REASONS)[number]
+  | `http-${number}`;
 
 /** A URL the crawl requested but could not store a page for (#1396), listed by `--include-pages`. */
 /** A URL that redirected, in the `--include-pages` JSON `redirects` list (#1762). */
@@ -843,6 +982,25 @@ export interface ReportRender {
   pagesFetchedPlain: number;
 }
 
+/**
+ * Marks a report whose rules were narrowed with `--rule-include` / `--rule-exclude` (repo#1082) or
+ * `--wcag-level` / `[rules] wcag_level` (repo#3093). The score covers `includedCategories` only, so the
+ * report must not read as the site's full state. Absent on an unfiltered run.
+ */
+export interface PartialAudit {
+  /** Resolved `--rule-include` patterns. */
+  include: string[];
+  /** Resolved `--rule-exclude` patterns. */
+  exclude: string[];
+  /** Categories that could run under the filter (canonical codes). */
+  includedCategories: string[];
+  /**
+   * The WCAG level the run's accessibility rules were narrowed to (repo#3093): only rules mapped to a
+   * criterion at or below it ran. Absent when no level was set.
+   */
+  wcagLevel?: WcagLevel;
+}
+
 export interface AuditReport {
   crawlId?: string;
   /**
@@ -903,7 +1061,11 @@ export interface AuditReport {
   outcome?: AuditOutcome;
   /** Page bodies evicted from the local content store since this audit ran (#1667); absent when none were. */
   storeIntegrity?: StoreIntegrityEvicted;
-  /** What cloud rendering did on this audit (#1664). Set by `squirrel audit`. */
+  /**
+   * What cloud rendering did on this audit (#1664). Set by `squirrel audit` and restored by `squirrel report`
+   * (repo#3094): exactly, from the block saved with the crawl; approximately, without `fallbackReason`, for an
+   * audit stored before it was saved.
+   */
   render?: ReportRender;
   /** Short human reason shown when `status` is failed/blocked (e.g. "No pages were crawled"). */
   statusReason?: string;
@@ -960,12 +1122,21 @@ export interface AuditReport {
    */
   refusedFetches?: RefusedFetch[];
   /**
+   * Pages whose body could not be decoded (the server declared a
+   * `content-encoding` its bytes do not honour), by URL and encoding, capped at
+   * `MAX_UNDECODABLE_FETCHES` (repo#2557). The audit never saw them, so the
+   * run is `partial`. Absent when none failed.
+   */
+  undecodableFetches?: UndecodableFetch[];
+  /**
    * Pages a WAF or bot manager answered with a challenge or block page
    * (#1253). A blocked `seed` is why a `blocked` run failed
    * (`statusReason` names it); `pages` are the others, left out of rule
    * evaluation and never scored. Absent when no page was blocked.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Absent otherwise. */
+  seedTwin?: SeedTwinFallback;
   /**
    * Pages that look like a provider's refusal but carry none of its block markers
    * (#1258). They were audited like any other page, so the findings on them may
@@ -1099,6 +1270,10 @@ export interface AuditReport {
      * the run could say.
      */
     seedVerification?: SeedVerification;
+    /** The page set the caller asked this run to check, and how much of it was re-observed (#2079). */
+    requested?: RequestedPages;
+    /** Per rule check: pages held with an open finding vs pages re-checked and carried (#2079). */
+    findings?: FindingCoverage;
   };
   /**
    * Scan scope disclosure (#1180): where the audit ran and how much of the site
@@ -1108,6 +1283,14 @@ export interface AuditReport {
    * REPORT-ONLY — never feeds `healthScore`. Absent on pre-#1180 reports.
    */
   scanScope?: ScanScope;
+  /** Set when the run was narrowed by `--rule-include`/`--rule-exclude` (repo#1082). REPORT-ONLY. */
+  partialAudit?: PartialAudit;
+  /**
+   * JavaScript shipped (squirrelscan/repo#3397): the script bytes the audit
+   * measured, the framework runtime carrying them and the heaviest pages.
+   * REPORT-ONLY. Absent when no script was measured, and on older reports.
+   */
+  javascript?: JavascriptShipped;
   /**
    * Rule-result cache disclosure (#1990): how much of this audit's rules phase was
    * REPLAYED from a previous audit rather than evaluated now.
@@ -1207,6 +1390,12 @@ export interface AuditReport {
    */
   cacheStats?: CacheStats;
   /**
+   * Fresh-fetch note (#2032, schema 1.26): the crawl sent `Cache-Control: no-cache`, which pages still looked
+   * cached, and whether the caller asked for the fresh-render statement. Absent on ordinary audits.
+   * REPORT-ONLY, never scored.
+   */
+  cacheFreshness?: CacheFreshness;
+  /**
    * Resolved, absolute URL of the website's full-page screenshot in R2/assets
    * (`getScreenshotUrl(websiteId)`), injected into the rendered public HTML at
    * publish time so the report shows the screenshot ALONGSIDE the category
@@ -1275,6 +1464,11 @@ export interface AuditReport {
    * Absent when nothing was recovered.
    */
   fetchFallbacks?: { recovered: number };
+  /**
+   * The crawl ran with the honest `SquirrelScan/...` User-Agent because the site reset
+   * browser-like clients (pub#2140). Informational, REPORT-ONLY. Absent otherwise.
+   */
+  userAgentFallback?: { userAgent: string };
 }
 
 /**
@@ -1305,6 +1499,9 @@ export interface CheckTally {
   failed?: number;
   warnUnits?: number;
   failUnits?: number;
+  /** (#2256) The part of `warnUnits` / `failUnits` from shared-component findings. A subset, not extra. */
+  sharedWarnUnits?: number;
+  sharedFailUnits?: number;
   skipped?: number;
   /**
    * Of the `skipped` checks, the ones that are a gap rather than a "does not
@@ -1343,7 +1540,10 @@ export interface LinkTargetSets {
  * off, rate limited, refused, not requested).
  */
 export const LINK_TARGET_SET_RULES: Readonly<
-  Record<string, { broken: string; sitewide: string; unverified: readonly string[] }>
+  Record<
+    string,
+    { broken: string; sitewide: string; unverified: readonly string[] }
+  >
 > = {
   "links/broken-links": {
     broken: "broken-links",
@@ -1354,7 +1554,12 @@ export const LINK_TARGET_SET_RULES: Readonly<
   "links/broken-external-links": {
     broken: "broken-external-links",
     sitewide: "broken-external-links-sitewide",
+    // Every check below lists links whose status is not settled: a 5xx or timeout that may be transient
+    // (possibly-broken), a first failure still being confirmed (awaiting-confirmation), walled, throttled,
+    // refused or never requested. Pinned to the rule's emitted names by rules/tests/link-target-set-rules-3022.test.ts.
     unverified: [
+      "possibly-broken-external-links",
+      "awaiting-confirmation-external-links",
       "waf-blocked-external-links",
       "rate-limited-external-links",
       "refused-external-links",
@@ -1451,6 +1656,15 @@ export interface MaxDurationCut {
   probesSkipped?: string[];
 }
 
+export interface ScanScopeDiscovered {
+  /** Distinct in-scope URLs known to the crawl, fetched or not. `sitemap + links`. */
+  total: number;
+  /** Of `total`, URLs the sitemap contributed. */
+  sitemap: number;
+  /** Of `total`, URLs found only by following links (or the start URL, or carried over). */
+  links: number;
+}
+
 export interface ScanScopePageType {
   /** The crawler's URL-based page type, e.g. `product`, `article`, `home`, or `unknown`. */
   type: string;
@@ -1488,6 +1702,19 @@ export interface ScanScopeTargeted {
   unaudited: TargetedRunUnaudited[];
 }
 
+/**
+ * Why a cloud audit's page limit was lowered because credits could not cover every requested page (#2476).
+ * Set by the cloud from the run's recorded clamp; local audits never set it, and its absence is the normal case.
+ */
+export interface ScanScopeCreditClamp {
+  /** The page cap before the credit clamp. */
+  requestedMaxPages: number;
+  /** The page cap the run used. */
+  effectiveMaxPages: number;
+  /** What bound it: the account's credit `balance`, or the website's per-audit credit `cap`. */
+  limitedBy: "balance" | "cap";
+}
+
 /** Where an audit executed + how much of the site it crawled (#1180). */
 export interface ScanScope {
   /** "cli" = local machine, "ci" = CI runner, "cloud" = squirrelscan cloud container. */
@@ -1503,8 +1730,21 @@ export interface ScanScope {
    * would have to know.
    */
   requestedMaxPages?: number;
+  /** The credit clamp behind `requestedMaxPages`, when credits were the cause (#2476). Cloud only. */
+  creditClamp?: ScanScopeCreditClamp;
   /** Pages freshly crawled this run (the report.pages basis, before publish drops pages[]). */
   pagesCrawled: number;
+  /**
+   * Of `pagesCrawled`, the pages that answered 4xx or 5xx (repo#2404): kept as pages but never rule-audited, so the
+   * scan line says why the crawled count is larger than the audited one. Absent when none, and on older reports.
+   */
+  errorPages?: number;
+  /**
+   * The `render` block the audit wrote (repo#3094), saved with the crawl so `squirrel report` restores
+   * it exactly. Stored crawl data: a report does not carry it under `scanScope`, only as top-level
+   * `render`. Absent on a crawl stored before it was saved.
+   */
+  render?: ReportRender;
   /**
    * Whether the crawl honoured robots.txt (`[crawler] respect_robots`, #1782). robots.txt is read either
    * way: false means pages it disallows were fetched and audited. Absent on reports from before it.
@@ -1522,10 +1762,12 @@ export interface ScanScope {
    * the reason. `"time"` = the crawl time budget fired with pages already
    * collected, so the report is an audit of the pages reached in time, not of
    * the whole site. Absent on every run that finished or hit the page cap, so a
-   * caller detects a time stop by its presence. REPORT-ONLY — never feeds
-   * `healthScore`.
+   * caller detects a time stop by its presence. `"credits"` = a cloud audit
+   * reached its credit budget mid-run: pages in flight finished, the rest were
+   * not fetched, and the report is "capped by credits" (never "partial").
+   * REPORT-ONLY — never feeds `healthScore`.
    */
-  stopReason?: "time";
+  stopReason?: "time" | "credits";
   /**
    * In-scope URLs the crawl queued but never fetched: sitemap entries, links
    * and pages carried from earlier audits that passed the scope, robots and
@@ -1537,6 +1779,15 @@ export interface ScanScope {
    * when nothing was left over, and on reports from before it. REPORT-ONLY.
    */
   unfetched?: number;
+  /**
+   * Distinct in-scope URLs the crawl knew of, deduped by normalised URL: the pages it fetched plus the
+   * ones it queued and never fetched. `sitemap` counts those the sitemap put in the frontier first and
+   * `links` the rest (found by following links, the start URL, or carried from earlier audits), so
+   * `total = sitemap + links`. A URL in both the sitemap and a page's links counts under whichever the
+   * crawler queued first. A floor, like `unfetched`. REPORT-ONLY: never feeds `healthScore`. Absent on
+   * reports from before it; readers fall back to sitemap URLs plus crawled pages missing from them.
+   */
+  discovered?: ScanScopeDiscovered;
   /**
    * Discovered and audited page counts per page type (#1744), so a sampled audit can say
    * "1 of 36 product pages". `discovered >= audited` for every row, and `discovered` is
@@ -1563,6 +1814,12 @@ export interface ScanScope {
   maxDuration?: MaxDurationCut;
   /** The crawl-phase backstop cut (#1639), kept so a rebuilt report is still partial. */
   crawlPhase?: CrawlPhaseCut;
+  /**
+   * The `--rule-include` / `--rule-exclude` marker (repo#1082), kept here so a report rebuilt from the
+   * crawl later (`squirrel report`, `squirrel report --publish`) still carries `partialAudit`. The
+   * report's `partialAudit` is read from it. Absent on an unfiltered run.
+   */
+  partialAudit?: PartialAudit;
   /**
    * The config's `[[ignore]]` list as this audit ran it (#1262): each entry's rule
    * pattern and reason, in order, so a report rebuilt later can name the entries
@@ -1604,7 +1861,10 @@ export type LockedRuleReason = (typeof LOCKED_RULE_REASONS)[number];
 
 /** Whether `value` is one of {@link LOCKED_RULE_REASONS}. */
 export function isLockedRuleReason(value: unknown): value is LockedRuleReason {
-  return typeof value === "string" && (LOCKED_RULE_REASONS as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (LOCKED_RULE_REASONS as readonly string[]).includes(value)
+  );
 }
 
 /** A cloud-/Pro-gated rule that was not run — shown locked in the report upsell. */
@@ -1641,6 +1901,32 @@ export interface EditorSummary {
    * that predate it; renderers fall back to `bigTicket`.
    */
   priorities?: EditorSummaryPriority[];
+  /**
+   * The fix text per scored category, keyed by category id (`a11y`, `ax`, ...). The renderer lays out one row per
+   * category from the report's own scores and puts this text beside each; a category with no entry gets a line the
+   * renderer writes from its flagged rules. The model never writes scores. Absent on older summaries.
+   */
+  categories?: EditorSummaryCategory[];
+  /** Up to 3 top wins, worded by the model from the digest (categories scoring 85+, what the site already has). */
+  wins?: EditorSummaryWin[];
+}
+
+/** One top win in the editor's summary. */
+export interface EditorSummaryWin {
+  /** Short: what is going well. */
+  title: string;
+  /** One short sentence: why it matters. */
+  why: string;
+}
+
+/** The fix text for one category in the editor's summary. */
+export interface EditorSummaryCategory {
+  /** Category id, as `CategoryScore.category` has it. */
+  id: string;
+  /** One or two sentences: the top fixes, named after the flagged rules. No scores. */
+  text: string;
+  /** Rule ids of the category the text covers. */
+  ruleIds: string[];
 }
 
 /** One ranked next step in the editor's summary. */
@@ -1831,7 +2117,14 @@ export interface ReportTechnologies {
    */
   truncated?: {
     /** `bundle-bytes`: a script past `[tech_detect] bundle_bytes`; `page-bytes` / `audit-bytes`: a script left out by the page or audit budget; `time-budget`: the per-page time budget ran out; `script-too-large`: the crawl dropped a first-party script over its fetch cap (5 MB), so detection never saw it; `script-limit`: first-party scripts the page references were not read because the audit's script limit was reached. */
-    reasons: Array<"bundle-bytes" | "page-bytes" | "audit-bytes" | "time-budget" | "script-too-large" | "script-limit">;
+    reasons: Array<
+      | "bundle-bytes"
+      | "page-bytes"
+      | "audit-bytes"
+      | "time-budget"
+      | "script-too-large"
+      | "script-limit"
+    >;
     /** Scripts read only in part or not at all. */
     scripts: number;
   };
@@ -1861,7 +2154,12 @@ export interface ReportHost {
     address: string;
   };
   /** Time to open a TCP connection to the host, in ms. Not an ICMP ping and not a page load time. */
-  latency?: { ms: number; measure: "tcp-connect"; address: string; port: number };
+  latency?: {
+    ms: number;
+    measure: "tcp-connect";
+    address: string;
+    port: number;
+  };
   /** Month of the bundled DB-IP Lite snapshot the country came from (CC BY 4.0, DB-IP.com). */
   geoipSnapshot?: string;
   /**
@@ -1905,7 +2203,10 @@ export interface ReportHostEdge {
   /** The platform is both edge and host (Vercel, Netlify, Cloudflare Pages): there is no separate origin. */
   edgeHosted: boolean;
   /** `unknown` is reported, never the edge itself, when no origin could be told apart. */
-  origin: { status: "edge-hosted" } | { status: "unknown" } | { status: "identified"; id: string; name: string };
+  origin:
+    | { status: "edge-hosted" }
+    | { status: "unknown" }
+    | { status: "identified"; id: string; name: string };
   /** Other providers some source matched, when sources disagree. */
   alsoMatched?: Array<{ id: string; name: string; source: ReportEdgeSource }>;
 }
@@ -2273,8 +2574,16 @@ export interface AuditHistorySite {
 export interface AuditHistoryStore {
   upsertSnapshot(userId: string, snapshot: AuditHistorySnapshot): Promise<void>;
   listSites(userId: string, limit?: number): Promise<AuditHistorySite[]>;
-  listHistory(userId: string, siteKey: string, limit?: number): Promise<AuditHistorySnapshot[]>;
-  computeDelta(userId: string, siteKey: string, runId: string): Promise<AuditHistoryDelta | null>;
+  listHistory(
+    userId: string,
+    siteKey: string,
+    limit?: number
+  ): Promise<AuditHistorySnapshot[]>;
+  computeDelta(
+    userId: string,
+    siteKey: string,
+    runId: string
+  ): Promise<AuditHistoryDelta | null>;
 }
 
 export type ArtifactKind = "page" | "script" | "link-index" | "image-index";
@@ -2306,11 +2615,18 @@ export interface PageArtifactRecord {
 
 export interface ArtifactStore {
   putPageArtifact(record: PageArtifactRecord): Promise<ArtifactRef>;
-  getPageArtifactByUrl(normalizedUrl: string): Promise<PageArtifactRecord | null>;
+  getPageArtifactByUrl(
+    normalizedUrl: string
+  ): Promise<PageArtifactRecord | null>;
   getPageArtifactByRef(ref: ArtifactRef): Promise<PageArtifactRecord | null>;
 }
 
-export type CrawlFrontierStatus = "pending" | "processing" | "done" | "failed" | "skipped";
+export type CrawlFrontierStatus =
+  | "pending"
+  | "processing"
+  | "done"
+  | "failed"
+  | "skipped";
 
 export interface CrawlFrontierEntry {
   normalizedUrl: string;
@@ -2338,17 +2654,28 @@ export interface CrawlStateSnapshot {
 export interface CrawlStateStore {
   createCrawl(snapshot: CrawlStateSnapshot): Promise<void>;
   upsertFrontier(crawlId: string, entry: CrawlFrontierEntry): Promise<void>;
-  reserveNextFrontier(crawlId: string, limit: number): Promise<CrawlFrontierEntry[]>;
+  reserveNextFrontier(
+    crawlId: string,
+    limit: number
+  ): Promise<CrawlFrontierEntry[]>;
   completeFrontier(crawlId: string, normalizedUrl: string): Promise<void>;
-  failFrontier(crawlId: string, normalizedUrl: string, reason: string): Promise<void>;
+  failFrontier(
+    crawlId: string,
+    normalizedUrl: string,
+    reason: string
+  ): Promise<void>;
   updateStats(
     crawlId: string,
     patch: Partial<
       Pick<
         CrawlStateSnapshot,
-        "pagesFetched" | "pagesFailed" | "pagesSkipped" | "status" | "completedAt"
+        | "pagesFetched"
+        | "pagesFailed"
+        | "pagesSkipped"
+        | "status"
+        | "completedAt"
       >
-    >,
+    >
   ): Promise<void>;
   getCrawl(crawlId: string): Promise<CrawlStateSnapshot | null>;
 }
@@ -2437,6 +2764,25 @@ export interface MarkdownProbeData {
   // Absolute URL from a `Link: <...>; rel="alternate"; type="text/markdown"`
   // response header on the negotiated fetch, or null if none was sent.
   alternateMarkdownUrl?: string | null;
+  // HTTP status of the lenient negotiation fetch (`Accept: text/markdown,
+  // text/x-markdown, */*`), or null when it got no answer (repo#1322).
+  // Optional: undefined for storage rows persisted before these fields existed.
+  negotiatedStatus?: number | null;
+  // HTTP status and Content-Type of the strict fetch (`Accept: text/markdown`,
+  // what a Markdown-only agent sends). A 5xx here, while the lenient fetch was
+  // answered, means the site breaks agents that negotiate Markdown (repo#1322).
+  // null when the strict fetch got no answer; undefined on older rows.
+  strictNegotiatedStatus?: number | null;
+  strictNegotiatedContentType?: string | null;
+  // false when the strict fetch gave no answer the rule can judge: refused or
+  // throttled (401/403/429, a bot wall), timed out, cut by the probe budget, or a
+  // 5xx while the lenient fetch got no answer either (a site that is down). The
+  // rule then reports `markdown-negotiation-error` as not checked instead of clean,
+  // so a stored finding stays open. undefined on rows persisted before it existed.
+  strictNegotiationAnswered?: boolean;
+  // false when `/index.md` gave no answer (refused, a timeout, the budget, a 5xx):
+  // no answer is never reported as an absent `.md` variant. undefined on older rows.
+  mdVariantAnswered?: boolean;
 }
 
 // One differential cloaking probe of a suspicious path (integrity Phase 3, #118).
@@ -2551,7 +2897,9 @@ export type LinkSection =
   | "newsletter_signup";
 
 /** Links per section, unknown left out. Keys appear only when the count is above zero. */
-export type LinkSectionCounts = Partial<Record<Exclude<LinkSection, "unknown">, number>>;
+export type LinkSectionCounts = Partial<
+  Record<Exclude<LinkSection, "unknown">, number>
+>;
 
 /** Where an answer came from: the page's markup (`rules`) or the page classifier's model. */
 export type ClassifierSource = "rules" | "model";
@@ -2704,6 +3052,10 @@ export interface ResourceSizeData {
   transferBytes?: number | null;
   /** Cache-Control header verbatim. (#107) */
   cacheControl?: string | null;
+  /** Expires header verbatim, observed on this fetch (repo#4492). */
+  expires?: string | null;
+  /** Date header verbatim, the reference an Expires is judged against (repo#4492). */
+  date?: string | null;
   /** ETag validator, if present. (#107) */
   etag?: string | null;
   /** Last-Modified validator, if present. (#107) */
@@ -2772,6 +3124,17 @@ export interface ScriptContentData {
    * that as unknown, NOT as uncompressed. (#9)
    */
   contentEncoding?: string | null;
+  /**
+   * Caching headers observed on THIS fetch (repo#4492). Absent when no response
+   * was seen (a content-store hit), which perf/bad-caching reads as unknown.
+   */
+  cacheHeaders?: {
+    cacheControl: string | null;
+    expires: string | null;
+    date: string | null;
+    etag: string | null;
+    lastModified: string | null;
+  };
   /** Throttled by the origin: `status` is unverified, not a broken file (#703). */
   rateLimited?: boolean;
   /** A WAF or bot challenge answered in place of the script (#703). */
@@ -2935,6 +3298,12 @@ export interface ParsedPage {
    */
   hreflangAlternates?: HreflangAlternate[];
   /**
+   * The `lang` attribute of `<html>`, trimmed and clamped. Absent when the page declares none, and
+   * on parsed records stored before the field existed. `schema/entity-conflicts` compares an
+   * entity only between pages of one language (#2460).
+   */
+  htmlLang?: string;
+  /**
    * The page classifier's answer for this page: page type and why it degraded, when it ran. Absent
    * when it did not (`--no-classifier`, `classifier.enabled = false`, or a parse stored before it
    * existed). `pageType` above is the schema and URL based label; this is the model's.
@@ -2969,7 +3338,9 @@ export type WebsiteSortOrder = "asc" | "desc";
 export type AuditSource = "cli" | "cloud" | "scheduled" | "github";
 
 /** Map a raw `agent_runs.trigger` value to a user-facing audit source. */
-export function triggerToAuditSource(trigger: string | null | undefined): AuditSource {
+export function triggerToAuditSource(
+  trigger: string | null | undefined
+): AuditSource {
   switch (trigger) {
     case "cli":
       return "cli";
@@ -2993,7 +3364,13 @@ export function triggerToAuditSource(trigger: string | null | undefined): AuditS
  * Hosted agent-run status lifecycle. `queued` is a run waiting for a container slot that starts by
  * itself (#1665): the cloud has always stored it, but clients typed it away. It is not terminal.
  */
-export type AgentRunStatus = "queued" | "pending" | "running" | "completed" | "failed" | "cancelled";
+export type AgentRunStatus =
+  | "queued"
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
 
 /**
  * Statuses where a run is finished — it leaves live "running now" feeds and
@@ -3001,18 +3378,50 @@ export type AgentRunStatus = "queued" | "pending" | "running" | "completed" | "f
  * holding a raw status string can `.has()` without a cast; the `Set<AgentRunStatus>`
  * literal still rejects typos at the definition.
  */
-export const TERMINAL_AGENT_RUN_STATUSES: ReadonlySet<string> = new Set<AgentRunStatus>([
-  "completed",
-  "failed",
-  "cancelled",
-]);
+export const TERMINAL_AGENT_RUN_STATUSES: ReadonlySet<string> =
+  new Set<AgentRunStatus>(["completed", "failed", "cancelled"]);
 
 /**
  * The phases of an audit a person watching it sees, in the order a run goes through them. The CLI's
  * progress line and a hosted run's live progress use the same names.
  */
-export const RUN_PHASES = ["crawling", "external-links", "cloud", "rules", "walk", "complete"] as const;
+export const RUN_PHASES = [
+  "crawling",
+  "external-links",
+  "cloud",
+  "rules",
+  "walk",
+  "publishing",
+  "complete",
+] as const;
 export type RunPhase = (typeof RUN_PHASES)[number];
+
+/**
+ * Raw worker and API stage names that all mean "the audit is done and the report is being assembled
+ * and published". A hosted run shows them as the single `publishing` phase.
+ */
+export const PUBLISH_STAGE_RAW_PHASES: ReadonlySet<string> = new Set([
+  "complete",
+  "editor_summary",
+  "publish-init",
+  "publish-chunk",
+  "publish-finalize",
+  "publish-finalizing",
+]);
+
+/**
+ * The phase a person watching a hosted run sees for a raw stage name. The raw publish-stage names
+ * (`complete` included) collapse into `publishing`, `crawl` is `crawling`, any other known phase is
+ * itself, and a name this version does not know is null.
+ */
+export function visiblePhaseOf(
+  raw: string | null | undefined
+): RunPhase | null {
+  if (typeof raw !== "string") return null;
+  if (PUBLISH_STAGE_RAW_PHASES.has(raw)) return "publishing";
+  if (raw === "crawl") return "crawling";
+  return isRunPhase(raw) ? raw : null;
+}
 
 /**
  * Events a run reports that are not a phase: they say something happened (memory was tight, the crawl
@@ -3022,11 +3431,17 @@ export const RUN_NOTICES = ["memory_pressure", "crawl_scope"] as const;
 export type RunNotice = (typeof RUN_NOTICES)[number];
 
 export function isRunPhase(value: unknown): value is RunPhase {
-  return typeof value === "string" && (RUN_PHASES as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (RUN_PHASES as readonly string[]).includes(value)
+  );
 }
 
 export function isRunNotice(value: unknown): value is RunNotice {
-  return typeof value === "string" && (RUN_NOTICES as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (RUN_NOTICES as readonly string[]).includes(value)
+  );
 }
 
 /**
@@ -3034,7 +3449,10 @@ export function isRunNotice(value: unknown): value is RunNotice {
  * current one; a notice, a stage name this version does not know, an empty value or null leaves it
  * alone, so a notice cannot overwrite the phase.
  */
-export function nextVisiblePhase(current: RunPhase | null, incoming: string | null | undefined): RunPhase | null {
+export function nextVisiblePhase(
+  current: RunPhase | null,
+  incoming: string | null | undefined
+): RunPhase | null {
   return isRunPhase(incoming) ? incoming : current;
 }
 
@@ -3060,8 +3478,18 @@ export interface RunSyncDelta {
  * checkout, and never appears on pricing, marketing, docs, dashboard plan
  * pickers or CLI upsells. An admin assigns it from the admin dashboard. Public
  * surfaces must enumerate `SELF_SERVE_PLAN_IDS`, never `Object.keys(PLANS)`.
+ *
+ * `team_legacy` (squirrelscan/repo#5002) is the per-seat Team plan, kept for subscribers who bought it
+ * before Team went flat; it is not self-serve and ranks with `team`. `business` is the tier above Team,
+ * not self-serve (unlisted) until it is switched on.
  */
-export type PlanId = "free" | "starter" | "team" | "enterprise";
+export type PlanId =
+  | "free"
+  | "starter"
+  | "team"
+  | "team_legacy"
+  | "business"
+  | "enterprise";
 export type OrgRole = "owner" | "admin" | "editor" | "viewer" | "billing";
 
 /** Stripe subscription billing interval. Annual prepays 12 months at the
@@ -3085,6 +3513,12 @@ export interface PlanDefinition {
   maxOrgs: number;
   maxWebsites: number;
   maxMembers: number;
+  /**
+   * A HIDDEN abuse cap on members for a plan whose `maxMembers` is -1 (sold as unlimited), like
+   * `maxWebsites` is for websites: never surfaced in UI or marketing. Absent = no cap. Optional, so a
+   * plan arriving over the wire from an older server reads as uncapped.
+   */
+  memberAbuseCap?: number;
   /**
    * Max cloud renders in flight per audit. The hosted runner holds a cloud
    * audit's renders to it, and an all-rendered crawl also runs exactly that
@@ -3192,12 +3626,10 @@ export interface PlanDefinition {
    */
   selfServe: boolean;
   /**
-   * Per-seat pricing for seat-based plans (Team, #625). Only seat-based plans
-   * set it; `undefined` means flat subscription pricing (free/starter). At
-   * launch, the monthly credit grant is pooled into the org's monthly bucket as
-   * `seats * includedCreditsPerSeat`, and checkout uses `quantity = seats` with
-   * a `minSeats` floor.
-   * TODO(#625 Phase 2): Team's values are TBD — pricing questions still open.
+   * Per-seat pricing (#625). Since squirrelscan/repo#5002 only `team_legacy` sets it: the grandfathered
+   * per-seat Team subscription, whose monthly grant is pooled as `seats * includedCreditsPerSeat` and
+   * whose Stripe quantity tracks seats with a `minSeats` floor. `undefined` = flat pricing (every other
+   * plan, the flat Team included).
    */
   perSeat?: {
     priceMonthUsd: number;

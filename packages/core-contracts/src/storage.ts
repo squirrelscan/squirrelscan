@@ -4,10 +4,21 @@
 import type { Effect } from "effect";
 
 import type { AuditFailureDetail } from "./failure-reason";
-import type { ClassifiedPageType, LinkSection, LinkSectionCounts, ScanScope, SitemapReadState } from "./index";
+import type {
+  ClassifiedPageType,
+  LinkSection,
+  LinkSectionCounts,
+  ScanScope,
+  SitemapReadState,
+} from "./index";
+import type { JavascriptShipped } from "./javascript-shipped";
 import type { RefusedFetch } from "./refused-fetch";
-import type { WafBlockedSummary, WafSuspectSummary } from "./waf-block";
 import type { UnverifiedReason } from "./services";
+import type {
+  SeedTwinFallback,
+  WafBlockedSummary,
+  WafSuspectSummary,
+} from "./waf-block";
 
 // ============================================
 // SHARED DOMAIN TYPES (used by storage + report)
@@ -64,7 +75,10 @@ export interface RedirectChain {
  * `displayUrl` overrides the text for the URL part, for rules that show a
  * pathname instead of the whole URL.
  */
-export function formatRedirectHop(hop: RedirectHop, displayUrl?: string): string {
+export function formatRedirectHop(
+  hop: RedirectHop,
+  displayUrl?: string
+): string {
   const url = displayUrl ?? hop.url;
   return hop.statusCode > 0 ? `${url} (${hop.statusCode})` : url;
 }
@@ -109,7 +123,8 @@ export class StorageError extends Error {
   readonly cause?: unknown;
 
   constructor(operation: string, cause?: unknown) {
-    const causeText = cause instanceof Error ? cause.message : String(cause ?? "");
+    const causeText =
+      cause instanceof Error ? cause.message : String(cause ?? "");
     const lower = causeText.toLowerCase();
     const isDbLocked =
       lower.includes("database is locked") ||
@@ -202,18 +217,38 @@ export type CrawlStatus =
  * failed     running, paused   the crawl could not continue
  * ```
  */
-export const CRAWL_STATUS_TRANSITIONS: Readonly<Record<CrawlStatus, readonly CrawlStatus[]>> = {
-  running: ["running", "paused", "crawled", "analyzed", "completed", "stopped", "failed"],
+export const CRAWL_STATUS_TRANSITIONS: Readonly<
+  Record<CrawlStatus, readonly CrawlStatus[]>
+> = {
+  running: [
+    "running",
+    "paused",
+    "crawled",
+    "analyzed",
+    "completed",
+    "stopped",
+    "failed",
+  ],
   paused: ["running", "paused"],
   completed: ["running", "paused", "completed"],
   stopped: ["running", "paused", "stopped"],
   crawled: ["running", "paused", "completed", "stopped", "crawled"],
-  analyzed: ["running", "paused", "completed", "stopped", "crawled", "analyzed"],
+  analyzed: [
+    "running",
+    "paused",
+    "completed",
+    "stopped",
+    "crawled",
+    "analyzed",
+  ],
   failed: ["running", "paused", "failed"],
 };
 
 /** Whether a crawl whose status is `from` may be written `to`. */
-export function canTransitionCrawl(from: CrawlStatus, to: CrawlStatus): boolean {
+export function canTransitionCrawl(
+  from: CrawlStatus,
+  to: CrawlStatus
+): boolean {
   return CRAWL_STATUS_TRANSITIONS[to].includes(from);
 }
 
@@ -239,6 +274,15 @@ export type CacheHitReason =
 /** Per-reason hit counts. Optional keys keep persisted blobs forward-compatible. */
 export type CacheHitsByReason = Partial<Record<CacheHitReason, number>>;
 
+/** A page whose body could not be decoded: the URL and the encoding the server declared. */
+export interface UndecodableFetch {
+  url: string;
+  contentEncoding: string;
+}
+
+/** Most undecodable pages a crawl records by name; the count is never capped. */
+export const MAX_UNDECODABLE_FETCHES = 20;
+
 export interface CrawlStats {
   pagesTotal: number;
   pagesFetched: number;
@@ -261,6 +305,8 @@ export interface CrawlStats {
    * compatibility with older persisted stats blobs.
    */
   wafBlocked?: WafBlockedSummary;
+  /** Set when the crawl was re-seeded from the www/apex twin of a challenged seed host (#2257). */
+  seedTwin?: SeedTwinFallback;
   /**
    * Stored pages that look like a provider's refusal but carry no block marker (#1258).
    * Audited like any page; recorded so the report can warn. Optional for backward
@@ -289,6 +335,12 @@ export interface CrawlStats {
    * backward compatibility with older persisted stats blobs.
    */
   pagesUndecodable?: number;
+  /**
+   * The pages counted in `pagesUndecodable`: URL and declared content-encoding,
+   * capped at `MAX_UNDECODABLE_FETCHES` (repo#2557). Optional for backward
+   * compatibility with older persisted stats blobs.
+   */
+  undecodableFetches?: UndecodableFetch[];
   /**
    * Why the crawl's ENTRY url could not be audited, when it could not (#1822).
    * The crawler records the first failure it sees, preferring the seed over a
@@ -339,6 +391,11 @@ export interface CrawlStats {
    * followed, no sitemap read, no discovery probes. Site-scope rules read this and skip.
    */
   targetedRun?: boolean;
+  /**
+   * A targeted run that also fetched a comparison set (`compareUrls`, #2096). A site-scope rule that declares
+   * `comparisonSet: "listed-pages"` runs over the fetched pages instead of skipping with `targeted-run`.
+   */
+  comparisonRun?: boolean;
   /** Targeted run: URLs in the list past `MAX_TARGET_URLS`, counted and not stored (#1777). */
   targetsOverLimit?: number;
   /**
@@ -360,12 +417,20 @@ export interface CrawlStats {
     checked: number;
     cap: number;
     notRequested?: number;
-    notRequestedLinks?: Array<{ href: string; sourcePages: string[]; pageCount?: number }>;
+    notRequestedLinks?: Array<{
+      href: string;
+      sourcePages: string[];
+      pageCount?: number;
+    }>;
     /** pub#770: links never requested because the egress policy refuses their address. */
     refused?: number;
     /** Of those, the ones refused on the URL alone, before any were selected under the limit. */
     refusedByUrl?: number;
-    refusedLinks?: Array<{ href: string; sourcePages: string[]; pageCount?: number }>;
+    refusedLinks?: Array<{
+      href: string;
+      sourcePages: string[];
+      pageCount?: number;
+    }>;
     /**
      * repo#2613: of the `checked` links, the ones the check's time budget ran
      * out on before they were answered. Never requested or never waited on,
@@ -438,6 +503,12 @@ export interface CrawlMetadata {
    */
   scanScope?: ScanScope;
   /**
+   * The report's JavaScript shipped block (squirrelscan/repo#3397), stamped
+   * after the rules phase so a later `squirrel report` shows the same line.
+   * Absent on crawls written before it was stored.
+   */
+  javascript?: JavascriptShipped;
+  /**
    * When `squirrel self disk --prune` reclaimed this audit's derived data
    * (#1912). Absent for every audit that has not been reclaimed.
    *
@@ -474,11 +545,15 @@ export interface CrawlerConfigSnapshot {
   allowQueryParams: string[];
   dropQueryPrefixes: string[];
   allowedDomains: string[];
+  /** The crawl sent `Cache-Control: no-cache` on page fetches (#2032). Absent when it did not. */
+  noCache?: boolean;
   /**
    * The URL list of a targeted run (#1777), kept so a resume under another list, or a normal one, is
    * refused: it would mix two scopes in one crawl. Absent on a normal crawl.
    */
   targetUrls?: string[];
+  /** The comparison set of a targeted run (#2096), kept with `targetUrls` so a resume under another set is refused. */
+  compareUrls?: string[];
 }
 
 // ============================================
@@ -540,6 +615,14 @@ export interface ResponseHeaders {
    * records that predate it; absent reads as "none sent".
    */
   techHeaders?: Record<string, string> | null;
+  /**
+   * `false` when the response headers were NOT recorded for this page (a record
+   * stored without them, or a fetcher that did not return them), so a null
+   * header here means "unknown", not "the response had no such header". Absent
+   * or `true` reads as recorded. Rules that judge a header's absence
+   * (perf/bad-caching) report "not checked" for a page marked `false` (repo#4641).
+   */
+  recorded?: boolean;
 }
 
 export interface PageRecord {
@@ -609,7 +692,19 @@ export interface PageRecord {
 // FRONTIER RECORDS
 // ============================================
 
-export type FrontierStatus = "pending" | "fetching" | "done" | "failed" | "skipped";
+/**
+ * How every frontier `reason` written for a URL the host rate limited begins
+ * (#2419). The crawler marks such a URL `failed` and stores no page, so the
+ * engine finds it by this prefix to treat it as unverified, not missing.
+ */
+export const RATE_LIMITED_FRONTIER_REASON_PREFIX = "Rate limited";
+
+export type FrontierStatus =
+  | "pending"
+  | "fetching"
+  | "done"
+  | "failed"
+  | "skipped";
 
 /**
  * The legal moves of `frontier.status` (#1659), as "to: the statuses it may be written from". A URL
@@ -626,7 +721,9 @@ export type FrontierStatus = "pending" | "fetching" | "done" | "failed" | "skipp
  * pending   fetching       resetStaleFetching on resume
  * ```
  */
-export const FRONTIER_STATUS_TRANSITIONS: Readonly<Record<FrontierStatus, readonly FrontierStatus[]>> = {
+export const FRONTIER_STATUS_TRANSITIONS: Readonly<
+  Record<FrontierStatus, readonly FrontierStatus[]>
+> = {
   pending: ["fetching"],
   fetching: ["pending"],
   done: ["fetching"],
@@ -635,7 +732,10 @@ export const FRONTIER_STATUS_TRANSITIONS: Readonly<Record<FrontierStatus, readon
 };
 
 /** Whether a frontier entry whose status is `from` may be written `to`. */
-export function canTransitionFrontier(from: FrontierStatus, to: FrontierStatus): boolean {
+export function canTransitionFrontier(
+  from: FrontierStatus,
+  to: FrontierStatus
+): boolean {
   return FRONTIER_STATUS_TRANSITIONS[to].includes(from);
 }
 
@@ -661,7 +761,13 @@ export interface FrontierRecord {
 // LINK RECORDS
 // ============================================
 
-export type LinkPosition = "header" | "footer" | "nav" | "content" | "sidebar" | "unknown";
+export type LinkPosition =
+  | "header"
+  | "footer"
+  | "nav"
+  | "content"
+  | "sidebar"
+  | "unknown";
 
 export interface LinkRecord {
   href: string;
@@ -879,6 +985,21 @@ export interface SitePageRecord {
    * report with no variants, stay byte-identical to before.
    */
   canonical?: string | null;
+  /**
+   * (pub#2099) The page checks the run that last crawled this page did NOT evaluate there, as
+   * `${ruleId}|${checkName}`: skipped for want of data (perf/ttfb with no timing), stopped at a
+   * work cap, or not emitted while the check ran on other pages. A full audit scores such a check
+   * on the page as neither pass nor fail, so a later run that carries the page must too, rather
+   * than count it as a clean pass. Never names a check the page holds a finding row for (that row
+   * holds the verdict), so a scorer takes one pass per entry off the carried pages without reading
+   * their rows. A rule that did not run on the page at all names no check and is not recorded.
+   *
+   * Absent, null or empty: nothing recorded, and a carried page earns a pass for every check it
+   * holds no finding for, as before this field existed (a row written by an older engine or
+   * store reads that way). The row is replaced whole each time the page is crawled, so a record
+   * never outlives the crawl that wrote it.
+   */
+  notEvaluated?: string[] | null;
 }
 
 // ============================================
@@ -960,6 +1081,18 @@ export interface HreflangAlternate {
   hreflang: string;
   /** Absolute URL, resolved against the page URL. */
   href: string;
+}
+
+/**
+ * A page's navigation link set (links/nav-set-divergence): the internal links it carries in
+ * header, navigation and footer chrome, normalized and sorted, minus its own URL. `hrefs` is
+ * the full set when `count` is at most 200 and empty above that (an oversized page is not
+ * compared). `hash` identifies the full set either way.
+ */
+export interface NavLinkSet {
+  hash: string;
+  count: number;
+  hrefs: string[];
 }
 
 /**
@@ -1072,6 +1205,27 @@ export interface PageFeatureRow {
    */
   readingLevel?: number | null;
   /**
+   * Per-page counts of the spellings content/terminology-consistency compares (sign in / log in,
+   * email / e-mail, sign up / register, FAQ / Faq, product-name casing). Keys are fixed short ids
+   * such as "signin.log_in" or "brand.lower", values are capped counts: bounded by the variant
+   * table, never raw text. Null when none occur. Optional: absent on a row stored before it
+   * existed, which reads as null (the rule then has no sample for the page).
+   */
+  terminologyVariants?: Record<string, number> | null;
+  /**
+   * The page's navigation link set (see {@link NavLinkSet}); null when it has no internal
+   * chrome links. Optional: absent on a row stored before it existed, which reads as null
+   * (links/nav-set-divergence then does not compare that page).
+   */
+  navLinkSet?: NavLinkSet | null;
+  /**
+   * 64-bit simhash of the page's main text (nav, header, footer and aside dropped), 16 hex chars.
+   * Null when the main text is under 100 words, the page redirects, or it has no body. Optional:
+   * absent on a row stored before it existed, which reads as null (content/near-duplicate does
+   * not judge the page).
+   */
+  contentSimhash?: string | null;
+  /**
    * Report-only per-page scalars (#2343). Null on a row written before schema
    * v30, which is what makes the report's fallback parse reachable rather than
    * dead code.
@@ -1165,6 +1319,120 @@ export interface AnchorGraph {
   droppedPairs: number;
 }
 
+/** One internal link out of a crawled page (#1022). */
+export interface OutgoingEdge {
+  /** Graph key of the target: `normalizeUrl` of the link resolved against its source page. Always a page of the audit universe. */
+  target: string;
+  /** The link carries rel=nofollow (`LinkData.isNofollow`). */
+  nofollow: boolean;
+  /** The link sat in sitewide chrome (`LinkData.isChrome`); undefined counts as false. */
+  chrome: boolean;
+}
+
+/** A crawled page's internal links to other pages of the audit universe. */
+export interface PageOutgoingEdges {
+  /** The source page's stored (normalized) URL, its identity in findings. */
+  source: string;
+  /** Graph key of the source, `normalizeUrl(source)`. Several stored URLs (query variants) can share one key. */
+  sourceKey: string;
+  /** HTTP status of the stored response, null when unknown. */
+  status: number | null;
+  /** Every internal link with a URL whose target is in the universe, in document order. Duplicates and self-links are kept; callers filter. */
+  edges: OutgoingEdge[];
+}
+
+export interface ClickDepthOptions {
+  maxDepth: number;
+  maxNodes: number;
+}
+
+export interface ClickDepthNode {
+  depth: number;
+  status: number | null;
+}
+
+export interface ClickDepthResult {
+  /** Reached pages keyed by the stored URL of the first universe page holding each graph key, roots at depth 0. Never more than maxNodes entries. */
+  depths: Map<string, ClickDepthNode>;
+  /** Why the search stopped early, or null when it ran to completion: "maxDepth" when a page at maxDepth+1 exists but was not assigned, "maxNodes" when the node cap was hit. */
+  truncated: "maxDepth" | "maxNodes" | null;
+}
+
+/** One link of a {@link SitePageView}: the raw href as parsed, its anchor text and whether it is internal. */
+export interface SitePageViewLink {
+  url: string;
+  text: string;
+  isInternal: boolean;
+}
+
+/**
+ * The bounded scalars the sitemap, hreflang and E-E-A-T site rules read from one page
+ * (#2309): everything `site.pages[]` gave them, without the parsed page. Built by
+ * `buildSitePageView` (@squirrelscan/rules) so the streaming engine and the legacy path
+ * derive the same record from the same page.
+ */
+export interface SitePageView {
+  url: string;
+  finalUrl?: string;
+  /** HTTP status of the stored response. */
+  status: number;
+  /** A URL that redirected: kept for the redirect-aware rules, not a page. */
+  redirectSource: boolean;
+  /** The page has a parse (hreflang-targets treats a page without one as not checked). */
+  hasParsed: boolean;
+  /** `documentUrl(page)`: the stored document's URL once an observed redirect is followed. */
+  documentUrl: string;
+  /** `didRedirect(url, finalUrl, redirectChain)`. */
+  redirected: boolean;
+  /** `redirectChain.finalUrl ?? finalUrl`, for the hreflang message. */
+  redirectFinalUrl: string | null;
+  title: string | null;
+  description: string | null;
+  h1: string[];
+  wordCount: number;
+  /** Distinct `parsed.schema.types`. */
+  schemaTypes: string[];
+  /** `schemas.hasType("AboutPage")` (case-insensitive, unlike `schemaTypes`). */
+  aboutSchema: boolean;
+  /** `schemas.hasType("ContactPage")`. */
+  contactSchema: boolean;
+  /** Distinct links by (href, text, internal), in document order. */
+  links: SitePageViewLink[];
+  /** The page has a `mailto:` link. */
+  hasMailto: boolean;
+  /** The page has a `tel:` link. */
+  hasTel: boolean;
+  /** External links to an authoritative domain, duplicates counted (eeat/citations). */
+  authoritativeLinks: number;
+  /** The page is a Product or ProductGroup page (crawl/product-discovery). */
+  productPage: boolean;
+  /** The page links to a cart or checkout path. */
+  cartLink: boolean;
+  /** Some link matches an affiliate network pattern (eeat/affiliate-disclosure). */
+  affiliateLink: boolean;
+  /** `parsed.author !== null`. */
+  hasAuthor: boolean;
+  /** Some flattened JSON-LD node carries an `author`. */
+  schemaAuthor: boolean;
+  schemaDatePublished: boolean;
+  schemaDateModified: boolean;
+  /** `parsed.visibleAuthor`; null when absent (the rules tell "" from absent). */
+  visibleAuthor: string | null;
+  visibleDatePublished: string | null;
+  visibleDateModified: string | null;
+  /** `parsed.pageType`. */
+  pageType: string | null;
+  /** The page's strongest own date (sitemap-lastmod-drift), or null. */
+  pageDate: { value: string; source: "schema" | "meta" | "visible" } | null;
+  /** Where the page's noindex comes from, or null. */
+  noindex: "robots meta tag" | "X-Robots-Tag header" | null;
+  hreflang: {
+    alternates: HreflangAlternate[];
+    noindex: "robots meta tag" | "X-Robots-Tag header" | null;
+    canonical: string | null;
+  };
+}
+
 export interface SiteQuery {
   /** Number of accumulated page rows for the crawl. */
   pageCount(): number;
@@ -1194,12 +1462,46 @@ export interface SiteQuery {
    */
   inboundSectionCounts?(): Map<string, LinkSectionCounts>;
   /**
+   * Per page, how many of its internal content anchors are generic ("click here", "read more")
+   * and how many it has in all (repo#1387), for `links/generic-anchor-density`. Keyed by each
+   * crawled page's stored URL. Optional: an implementation without it makes the rule skip.
+   */
+  genericAnchorCounts?(): Map<string, { generic: number; total: number }>;
+  /**
    * The contextual (non-chrome) anchor text per (source page, target page) pair, plus each crawled
    * page's title and H1s (#110), for `links/anchor-mismatch`. Optional: an implementation without
    * it makes the rule skip. Built by the same `AnchorGraphBuilder` the legacy path uses, so both
    * paths hand the rule identical data.
    */
   anchorGraph?(): AnchorGraph;
+  /**
+   * Every crawled page's internal links to other pages of the audit universe (#1022), one page
+   * batch resident at a time, in stored normalized_url order. Sources are restricted to the audit
+   * universe, the same universe and filters as {@link incomingLinkCounts}, except that nofollow and
+   * chrome links are INCLUDED with their flags so a caller applies its own filter. Optional: an
+   * implementation without it omits it, and rules fall back to their legacy path.
+   */
+  outgoingEdges?(): AsyncIterable<PageOutgoingEdges>;
+  /**
+   * Shortest click depth over internal dofollow non-self links from `entryUrls` (#1022). Roots are
+   * normalized with `normalizeUrl` and ignored when not in the universe. Only the first stored URL
+   * per graph key is a link source, matching the legacy rule, which keeps the first page per key.
+   *
+   * Memory held is the depth map (at most `maxNodes` entries) and one frontier, plus the per-crawl
+   * key index the query already holds. It never builds an adjacency map: it makes one targeted
+   * read of the frontier pages per BFS level, parsing only those pages.
+   *
+   * Two limits, both integers >= 0. `maxDepth` caps how many levels (and so how many reads) run:
+   * pages deeper than `maxDepth` get no entry and `truncated` becomes "maxDepth" (determined by one
+   * extra scan of the last frontier). `maxNodes` caps the depth map size: the search stops as soon
+   * as it is full and `truncated` becomes "maxNodes". A `maxNodes` below 1 returns an empty map
+   * with `truncated` "maxNodes" when any root exists. Optional: rules fall back to their legacy
+   * path when absent.
+   */
+  clickDepths?(
+    entryUrls: readonly string[],
+    opts: ClickDepthOptions
+  ): Promise<ClickDepthResult>;
   /** Normalized URLs of pages classified as `type`. */
   pagesByType(type: string): string[];
   /** URL sets sharing one template fingerprint (count > 1). */
@@ -1211,7 +1513,15 @@ export interface SiteQuery {
   /** The homepage (shallowest) page-features row, or null for an empty crawl. */
   homepage(): PageFeatureRow | null;
   /** Cursor over every page row (never a full resident array), predicate-filtered. */
-  pagesMatching(pred: (row: PageFeatureRow) => boolean): AsyncIterable<PageFeatureRow>;
+  pagesMatching(
+    pred: (row: PageFeatureRow) => boolean
+  ): AsyncIterable<PageFeatureRow>;
+  /**
+   * One {@link SitePageView} per page of the audit universe, redirect sources included, in crawl
+   * order (#2309). Optional: an implementation without it omits it, and the sitemap, hreflang and
+   * E-E-A-T rules derive the same views from `site.pages`.
+   */
+  pageViews?(): readonly SitePageView[];
 }
 
 // ============================================
@@ -1278,6 +1588,13 @@ export interface MarkdownProbeRecord {
   markdownTokensHeader?: string | null;
   originalTokensHeader?: string | null;
   alternateMarkdownUrl?: string | null;
+  /** Negotiation status codes (repo#1322); undefined on rows persisted before schema v48. */
+  negotiatedStatus?: number | null;
+  strictNegotiatedStatus?: number | null;
+  strictNegotiatedContentType?: string | null;
+  /** Whether the strict and `/index.md` fetches got an answer (repo#1322); undefined on older rows. */
+  strictNegotiationAnswered?: boolean;
+  mdVariantAnswered?: boolean;
   fetchedAt: number;
 }
 
@@ -1330,7 +1647,13 @@ export type WellKnownPath = (typeof WELL_KNOWN_PATHS)[number];
  * no enabled rule reads is never sent. A probe that was not sent, or got no
  * answer, is reported "not checked" by its readers, never as a missing file.
  */
-export type DiscoveryProbe = "llms-txt" | "markdown" | "agent-access" | "rsl" | "configured-pages" | WellKnownPath;
+export type DiscoveryProbe =
+  | "llms-txt"
+  | "markdown"
+  | "agent-access"
+  | "rsl"
+  | "configured-pages"
+  | WellKnownPath;
 
 /** Every discovery probe, in the order the crawl preamble sends them. */
 export const DISCOVERY_PROBES: readonly DiscoveryProbe[] = [
@@ -1383,6 +1706,12 @@ export interface WellKnownProbe {
   configuredPage?: true;
   /** A configured-page probe that robots.txt disallows is not requested; status is 0 and this is true. */
   blockedByRobots?: boolean;
+  /**
+   * An E-E-A-T candidate path that was never requested, so the page is unverified rather than missing (#2445).
+   * `excluded-by-config`: the crawl's `[crawler] exclude` or `include` scope refuses the path. `crawl-stopped`:
+   * the crawl was stopped (a `--max-duration` or a manual stop) before the post-crawl request. Status is 0.
+   */
+  notRequested?: "excluded-by-config" | "crawl-stopped";
   /** Words of the probed page's text when it answered with HTML; null when it did not or could not be measured. */
   wordCount?: number | null;
   /** Where a configured-page probe ended up after redirects (the URL the answer came from). */
@@ -1463,8 +1792,7 @@ export const AGENT_ACCESS_BOTS = [
   {
     id: "ccbot",
     token: "CCBot",
-    userAgentString:
-      "CCBot/2.0 (https://commoncrawl.org/faq/)",
+    userAgentString: "CCBot/2.0 (https://commoncrawl.org/faq/)",
     userAction: false,
   },
   {
@@ -1528,7 +1856,10 @@ export const AGENT_ACCESS_BOTS = [
 export type AgentAccessBotId = (typeof AGENT_ACCESS_BOTS)[number]["id"];
 
 /** The bots probed when the all-token flag is off (unchanged from before #3788). */
-export const DEFAULT_AGENT_ACCESS_BOT_IDS: readonly AgentAccessBotId[] = ["gptbot", "claude-user"];
+export const DEFAULT_AGENT_ACCESS_BOT_IDS: readonly AgentAccessBotId[] = [
+  "gptbot",
+  "claude-user",
+];
 
 export type AgentAccessUserAgent = "browser" | AgentAccessBotId;
 
@@ -1581,7 +1912,8 @@ export const PROBE_PATH_NOT_APPROVED_ERROR = "path not approved";
  * or whose redirect to another path was not followed (#1655). "Not checked", never missing.
  */
 export const PROBE_STOPPED_ERROR = "stopped after a block signal";
-export const PROBE_REDIRECT_NOT_FOLLOWED_ERROR = "redirect to another path not followed";
+export const PROBE_REDIRECT_NOT_FOLLOWED_ERROR =
+  "redirect to another path not followed";
 
 /** Every `error` marker that means the request never produced an answer by design. */
 export const PROBE_NOT_SENT_ERRORS: readonly string[] = [
@@ -1599,14 +1931,18 @@ export const LLMS_TXT_PATHS = ["/llms.txt", "/llms-full.txt"] as const;
  * sweep and the two llms files. The markdown, agent-access and RSL probes are not path-shaped and
  * stay under rule selection.
  */
-export const APPROVABLE_PROBE_PATHS: readonly string[] = [...LLMS_TXT_PATHS, ...WELL_KNOWN_PATHS];
+export const APPROVABLE_PROBE_PATHS: readonly string[] = [
+  ...LLMS_TXT_PATHS,
+  ...WELL_KNOWN_PATHS,
+];
 
 /**
  * Recorded against a sitemap the walk stopped before reaching. Distinct from a
  * fetch failure: nothing was requested, so it is not evidence the sitemap is
  * broken or absent (squirrelscan/repo#1733).
  */
-export const SITEMAP_NOT_CHECKED_ERROR = "sitemap walk stopped before reaching this location";
+export const SITEMAP_NOT_CHECKED_ERROR =
+  "sitemap walk stopped before reaching this location";
 
 /**
  * Recorded against a sitemap that robots.txt names on another site when the
@@ -1614,7 +1950,8 @@ export const SITEMAP_NOT_CHECKED_ERROR = "sitemap walk stopped before reaching t
  * squirrelscan/squirrelscan#819). Like {@link SITEMAP_NOT_CHECKED_ERROR}, nothing
  * was requested, so it is no evidence the sitemap is broken or absent.
  */
-export const SITEMAP_OFF_SITE_SKIPPED_ERROR = "sitemap on another site not requested (offline audit)";
+export const SITEMAP_OFF_SITE_SKIPPED_ERROR =
+  "sitemap on another site not requested (offline audit)";
 
 export interface RslLicenseDoc {
   url: string;
@@ -1700,31 +2037,60 @@ export interface CrawlStorage {
   close(): Effect.Effect<void, StorageError, never>;
 
   // Crawl session
-  createCrawl(metadata: Omit<CrawlMetadata, "id">): Effect.Effect<string, StorageError, never>;
-  getCrawl(id: string): Effect.Effect<CrawlMetadata | null, StorageError, never>;
+  createCrawl(
+    metadata: Omit<CrawlMetadata, "id">
+  ): Effect.Effect<string, StorageError, never>;
+  getCrawl(
+    id: string
+  ): Effect.Effect<CrawlMetadata | null, StorageError, never>;
   updateCrawl(
     id: string,
-    updates: Partial<Omit<CrawlMetadata, "id">>,
+    updates: Partial<Omit<CrawlMetadata, "id">>
   ): Effect.Effect<void, StorageError, never>;
-  listCrawls(limit?: number): Effect.Effect<CrawlMetadata[], StorageError, never>;
-  getCrawlByUrl(baseUrl: string): Effect.Effect<CrawlMetadata | null, StorageError, never>;
+  listCrawls(
+    limit?: number
+  ): Effect.Effect<CrawlMetadata[], StorageError, never>;
+  getCrawlByUrl(
+    baseUrl: string
+  ): Effect.Effect<CrawlMetadata | null, StorageError, never>;
 
   // Pages
-  upsertPage(crawlId: string, page: PageRecord): Effect.Effect<void, StorageError, never>;
+  upsertPage(
+    crawlId: string,
+    page: PageRecord
+  ): Effect.Effect<void, StorageError, never>;
   getPage(
     crawlId: string,
-    normalizedUrl: string,
+    normalizedUrl: string
   ): Effect.Effect<PageRecord | null, StorageError, never>;
+  /**
+   * One page's stored `parsed_data` JSON and nothing else: a single-column read
+   * that never touches the HTML or other large columns. Null when the page is
+   * absent or has no stored parse. Same key as `getPage` (crawl id plus
+   * normalized URL).
+   */
+  getPageParsedData(
+    crawlId: string,
+    normalizedUrl: string
+  ): Effect.Effect<string | null, StorageError, never>;
   getPages(
     crawlId: string,
-    options?: PaginationOptions,
+    options?: PaginationOptions
   ): Effect.Effect<PageRecord[], StorageError, never>;
   getPageCount(crawlId: string): Effect.Effect<number, StorageError, never>;
-  hasPage(crawlId: string, normalizedUrl: string): Effect.Effect<boolean, StorageError, never>;
-  getCachedPage(normalizedUrl: string): Effect.Effect<PageRecord | null, StorageError, never>;
+  hasPage(
+    crawlId: string,
+    normalizedUrl: string
+  ): Effect.Effect<boolean, StorageError, never>;
+  getCachedPage(
+    normalizedUrl: string
+  ): Effect.Effect<PageRecord | null, StorageError, never>;
 
   // Frontier
-  upsertFrontier(crawlId: string, entry: FrontierRecord): Effect.Effect<void, StorageError, never>;
+  upsertFrontier(
+    crawlId: string,
+    entry: FrontierRecord
+  ): Effect.Effect<void, StorageError, never>;
   /**
    * Existence-only frontier lookup for the enqueue path, which asks once per
    * discovered link and only needs to know whether the URL is already known.
@@ -1732,138 +2098,197 @@ export interface CrawlStorage {
    */
   hasFrontierEntry(
     crawlId: string,
-    normalizedUrl: string,
+    normalizedUrl: string
   ): Effect.Effect<boolean, StorageError, never>;
   getFrontierEntry(
     crawlId: string,
-    normalizedUrl: string,
+    normalizedUrl: string
   ): Effect.Effect<FrontierRecord | null, StorageError, never>;
-  popNextUrl(crawlId: string): Effect.Effect<FrontierRecord | null, StorageError, never>;
+  popNextUrl(
+    crawlId: string
+  ): Effect.Effect<FrontierRecord | null, StorageError, never>;
   // perHostLimit (#440): cap URLs per host within a batch so a busy host can't
   // reserve the whole batch while its per-host throttle stalls the extra workers.
   popNextUrls(
     crawlId: string,
     count: number,
-    perHostLimit?: number,
+    perHostLimit?: number
   ): Effect.Effect<FrontierRecord[], StorageError, never>;
   getPendingCount(crawlId: string): Effect.Effect<number, StorageError, never>;
   /** Frontier URLs skipped because robots.txt disallows them (`reason = 'robots_disallowed'`, #1782). */
-  getRobotsDisallowedCount(crawlId: string): Effect.Effect<number, StorageError, never>;
+  getRobotsDisallowedCount(
+    crawlId: string
+  ): Effect.Effect<number, StorageError, never>;
   getFetchingCount(crawlId: string): Effect.Effect<number, StorageError, never>;
+  /**
+   * Frontier URLs that failed because the host rate limited them and have no
+   * stored page (#2419), at most `limit`, oldest first. `status` is the status
+   * named in the reason, 429 when it names none.
+   */
+  getRateLimitedFrontierUrls(
+    crawlId: string,
+    limit: number
+  ): Effect.Effect<Array<{ url: string; status: number }>, StorageError, never>;
   updateFrontierStatus(
     crawlId: string,
     normalizedUrl: string,
     status: FrontierStatus,
-    reason?: string,
+    reason?: string
   ): Effect.Effect<void, StorageError, never>;
-  resetStaleFetching(crawlId: string): Effect.Effect<number, StorageError, never>;
-  getAllFrontierEntries(crawlId: string): Effect.Effect<FrontierRecord[], StorageError, never>;
+  resetStaleFetching(
+    crawlId: string
+  ): Effect.Effect<number, StorageError, never>;
+  getAllFrontierEntries(
+    crawlId: string
+  ): Effect.Effect<FrontierRecord[], StorageError, never>;
   clearFrontier(crawlId: string): Effect.Effect<void, StorageError, never>;
   clearCrawlData(crawlId: string): Effect.Effect<void, StorageError, never>;
 
   // Links
-  upsertLink(crawlId: string, link: LinkRecord): Effect.Effect<void, StorageError, never>;
-  getLink(crawlId: string, href: string): Effect.Effect<LinkRecord | null, StorageError, never>;
+  upsertLink(
+    crawlId: string,
+    link: LinkRecord
+  ): Effect.Effect<void, StorageError, never>;
+  getLink(
+    crawlId: string,
+    href: string
+  ): Effect.Effect<LinkRecord | null, StorageError, never>;
   addLinkAppearance(
     crawlId: string,
-    appearance: LinkAppearanceRecord,
+    appearance: LinkAppearanceRecord
   ): Effect.Effect<void, StorageError, never>;
   addLinkAppearancesBatch(
     crawlId: string,
-    appearances: LinkAppearanceRecord[],
+    appearances: LinkAppearanceRecord[]
   ): Effect.Effect<void, StorageError, never>;
   getLinks(
     crawlId: string,
-    options?: { unchecked?: boolean },
+    options?: { unchecked?: boolean }
   ): Effect.Effect<LinkRecord[], StorageError, never>;
   getLinkAppearances(
     crawlId: string,
-    href: string,
+    href: string
   ): Effect.Effect<LinkAppearanceRecord[], StorageError, never>;
   getIncomingLinkCount(
     crawlId: string,
-    normalizedUrl: string,
+    normalizedUrl: string
   ): Effect.Effect<number, StorageError, never>;
   getAllIncomingLinkCounts(
-    crawlId: string,
+    crawlId: string
   ): Effect.Effect<Map<string, number>, StorageError, never>;
-  getLinksByPage(pageUrl: string): Effect.Effect<LinkRecord[], StorageError, never>;
+  getLinksByPage(
+    pageUrl: string
+  ): Effect.Effect<LinkRecord[], StorageError, never>;
 
   // Images
-  upsertImage(crawlId: string, image: ImageRecord): Effect.Effect<void, StorageError, never>;
-  getImage(crawlId: string, src: string): Effect.Effect<ImageRecord | null, StorageError, never>;
+  upsertImage(
+    crawlId: string,
+    image: ImageRecord
+  ): Effect.Effect<void, StorageError, never>;
+  getImage(
+    crawlId: string,
+    src: string
+  ): Effect.Effect<ImageRecord | null, StorageError, never>;
   addImageAppearance(
     crawlId: string,
-    appearance: ImageAppearanceRecord,
+    appearance: ImageAppearanceRecord
   ): Effect.Effect<void, StorageError, never>;
   getImages(crawlId: string): Effect.Effect<ImageRecord[], StorageError, never>;
   getImageAppearances(
     crawlId: string,
-    src: string,
+    src: string
   ): Effect.Effect<ImageAppearanceRecord[], StorageError, never>;
-  getImagesByPage(pageUrl: string): Effect.Effect<ImageRecord[], StorageError, never>;
+  getImagesByPage(
+    pageUrl: string
+  ): Effect.Effect<ImageRecord[], StorageError, never>;
 
   // Robots & Sitemaps
-  setRobotsTxt(crawlId: string, robots: RobotsTxtRecord): Effect.Effect<void, StorageError, never>;
-  getRobotsTxt(crawlId: string): Effect.Effect<RobotsTxtRecord | null, StorageError, never>;
-  setLlmsTxt(crawlId: string, llms: LlmsTxtRecord): Effect.Effect<void, StorageError, never>;
-  getLlmsTxt(crawlId: string): Effect.Effect<LlmsTxtRecord | null, StorageError, never>;
+  setRobotsTxt(
+    crawlId: string,
+    robots: RobotsTxtRecord
+  ): Effect.Effect<void, StorageError, never>;
+  getRobotsTxt(
+    crawlId: string
+  ): Effect.Effect<RobotsTxtRecord | null, StorageError, never>;
+  setLlmsTxt(
+    crawlId: string,
+    llms: LlmsTxtRecord
+  ): Effect.Effect<void, StorageError, never>;
+  getLlmsTxt(
+    crawlId: string
+  ): Effect.Effect<LlmsTxtRecord | null, StorageError, never>;
   setMarkdownProbe(
     crawlId: string,
-    probe: MarkdownProbeRecord,
+    probe: MarkdownProbeRecord
   ): Effect.Effect<void, StorageError, never>;
-  getMarkdownProbe(crawlId: string): Effect.Effect<MarkdownProbeRecord | null, StorageError, never>;
+  getMarkdownProbe(
+    crawlId: string
+  ): Effect.Effect<MarkdownProbeRecord | null, StorageError, never>;
   // AX prefetches — mirror the llms/markdown setter/getter shape.
   setWellKnownProbe(
     crawlId: string,
-    probe: WellKnownProbeRecord,
+    probe: WellKnownProbeRecord
   ): Effect.Effect<void, StorageError, never>;
   getWellKnownProbe(
-    crawlId: string,
+    crawlId: string
   ): Effect.Effect<WellKnownProbeRecord | null, StorageError, never>;
   setAgentAccess(
     crawlId: string,
-    access: AgentAccessRecord,
+    access: AgentAccessRecord
   ): Effect.Effect<void, StorageError, never>;
-  getAgentAccess(crawlId: string): Effect.Effect<AgentAccessRecord | null, StorageError, never>;
-  setRsl(crawlId: string, rsl: RslRecord): Effect.Effect<void, StorageError, never>;
+  getAgentAccess(
+    crawlId: string
+  ): Effect.Effect<AgentAccessRecord | null, StorageError, never>;
+  setRsl(
+    crawlId: string,
+    rsl: RslRecord
+  ): Effect.Effect<void, StorageError, never>;
   getRsl(crawlId: string): Effect.Effect<RslRecord | null, StorageError, never>;
-  addSitemap(crawlId: string, sitemap: SitemapRecord): Effect.Effect<void, StorageError, never>;
-  getSitemaps(crawlId: string): Effect.Effect<SitemapRecord[], StorageError, never>;
+  addSitemap(
+    crawlId: string,
+    sitemap: SitemapRecord
+  ): Effect.Effect<void, StorageError, never>;
+  getSitemaps(
+    crawlId: string
+  ): Effect.Effect<SitemapRecord[], StorageError, never>;
   addSitemapUrls(
     crawlId: string,
-    urls: SitemapUrlRecord[],
+    urls: SitemapUrlRecord[]
   ): Effect.Effect<void, StorageError, never>;
   getSitemapUrls(
     crawlId: string,
-    sitemapUrl: string,
+    sitemapUrl: string
   ): Effect.Effect<SitemapUrlRecord[], StorageError, never>;
 
   // Stats
   updateStats(
     crawlId: string,
-    updates: Partial<CrawlStats>,
+    updates: Partial<CrawlStats>
   ): Effect.Effect<void, StorageError, never>;
-  getStats(crawlId: string): Effect.Effect<CrawlStats | null, StorageError, never>;
+  getStats(
+    crawlId: string
+  ): Effect.Effect<CrawlStats | null, StorageError, never>;
   saveResourceSizes(
     crawlId: string,
-    records: ResourceSizeRecord[],
+    records: ResourceSizeRecord[]
   ): Effect.Effect<void, StorageError, never>;
-  getResourceSizes(crawlId: string): Effect.Effect<ResourceSizeRecord[], StorageError, never>;
+  getResourceSizes(
+    crawlId: string
+  ): Effect.Effect<ResourceSizeRecord[], StorageError, never>;
   /**
    * Most-recent sub-resource records from PRIOR crawls (excluding `crawlId`),
    * keyed by URL, for browser-like sub-resource cache reuse (#107). Each carries
    * the prior crawl's startedAt as `fetchedAt`. Empty when no prior crawl exists.
    */
   getCachedResources(
-    crawlId: string,
+    crawlId: string
   ): Effect.Effect<CachedResourceRecord[], StorageError, never>;
   saveSitemapUrlStatuses(
     crawlId: string,
-    statuses: SitemapUrlStatusRecord[],
+    statuses: SitemapUrlStatusRecord[]
   ): Effect.Effect<void, StorageError, never>;
   getSitemapUrlStatuses(
-    crawlId: string,
+    crawlId: string
   ): Effect.Effect<SitemapUrlStatusRecord[], StorageError, never>;
 
   // Rule results
@@ -1871,12 +2296,17 @@ export interface CrawlStorage {
     crawlId: string,
     pageUrl: string,
     ruleId: string,
-    checks: unknown[],
+    checks: unknown[]
   ): Effect.Effect<void, StorageError, never>;
-  getRuleResults(crawlId: string, pageUrl?: string): Effect.Effect<unknown[], StorageError, never>;
+  getRuleResults(
+    crawlId: string,
+    pageUrl?: string
+  ): Effect.Effect<unknown[], StorageError, never>;
 
   // Smart audits — site-scoped finding store (#110, gated by `smart_audits`)
-  upsertFindings(findings: PageFindingRecord[]): Effect.Effect<void, StorageError, never>;
+  upsertFindings(
+    findings: PageFindingRecord[]
+  ): Effect.Effect<void, StorageError, never>;
   /**
    * Load findings for a site. Pass `states` to restrict to those lifecycle
    * states — the merge hot-path passes `["open"]` so it never scans the
@@ -1884,16 +2314,20 @@ export interface CrawlStorage {
    */
   getFindings(
     siteKey: string,
-    states?: FindingState[],
+    states?: FindingState[]
   ): Effect.Effect<PageFindingRecord[], StorageError, never>;
   markPageRemoved(
     siteKey: string,
     normalizedUrl: string,
     crawlId: string,
-    lastStatus: number,
+    lastStatus: number
   ): Effect.Effect<void, StorageError, never>;
-  upsertSitePages(pages: SitePageRecord[]): Effect.Effect<void, StorageError, never>;
-  getSitePages(siteKey: string): Effect.Effect<SitePageRecord[], StorageError, never>;
+  upsertSitePages(
+    pages: SitePageRecord[]
+  ): Effect.Effect<void, StorageError, never>;
+  getSitePages(
+    siteKey: string
+  ): Effect.Effect<SitePageRecord[], StorageError, never>;
   /**
    * Bounded single-site hygiene for churny sites (#197). Prunes ONLY terminal
    * rows for `siteKey` — `resolved`/`stale` findings and `removed` site_pages —
@@ -1904,13 +2338,18 @@ export interface CrawlStorage {
    */
   compactFindings(
     siteKey: string,
-    opts?: CompactFindingsOptions,
+    opts?: CompactFindingsOptions
   ): Effect.Effect<number, StorageError, never>;
 
   // Project meta — cross-crawl key/value store scoped to the project database
   // (e.g. the sticky random user-agent, #875).
-  getProjectMeta(key: string): Effect.Effect<string | null, StorageError, never>;
-  setProjectMeta(key: string, value: string): Effect.Effect<void, StorageError, never>;
+  getProjectMeta(
+    key: string
+  ): Effect.Effect<string | null, StorageError, never>;
+  setProjectMeta(
+    key: string,
+    value: string
+  ): Effect.Effect<void, StorageError, never>;
 }
 
 // ============================================

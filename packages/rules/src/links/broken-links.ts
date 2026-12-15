@@ -1,13 +1,22 @@
 // links/broken-links - Broken link detection
 
-import type { CheckResult, FetchedTarget, Rule, RuleContext, RuleResult } from "../types";
-
 import {
   LINK_PROBE_HEAD_UNRELIABLE_ERROR,
   LINK_TARGETS_NOT_FETCHED_SKIP_REASON,
 } from "@squirrelscan/core-contracts";
-import { isCloudflareEmailProtectionUrl, normalizeUrl } from "@squirrelscan/utils";
+import {
+  isCloudflareEmailProtectionUrl,
+  normalizeUrl,
+} from "@squirrelscan/utils";
 import { isRateLimitStatus } from "@squirrelscan/utils/rate-limit";
+
+import type {
+  CheckResult,
+  FetchedTarget,
+  Rule,
+  RuleContext,
+  RuleResult,
+} from "../types";
 
 import {
   chromeReach,
@@ -35,8 +44,27 @@ export const brokenLinksRule: Rule = {
     // Performance; the id keeps its `links/` prefix so configs keep working.
     category: "reliability",
     scope: "site",
+    findingScope: "resource",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "broken-links", outcome: "problem" },
+      { name: "broken-links-sitewide", outcome: "problem" },
+      { name: "refused-links", outcome: "problem" },
+      { name: "rate-limited-links", outcome: "problem" },
+      {
+        name: "broken-links",
+        outcome: "clean",
+        clears: [
+          "broken-links",
+          "broken-links-sitewide",
+          "refused-links",
+          "rate-limited-links",
+        ],
+      },
+      { name: "broken-links", outcome: "skipped" },
+    ],
     // A link moves between the content check and the site-wide check as the pages that carry it change (#1772).
     // A finding stored under one name is judged by the other, so a link that only changed check is not
     // resolved (and reported fixed) under its old name: it continues under the new one.
@@ -165,12 +193,21 @@ export const brokenLinksRule: Rule = {
         const fetched = fetchedOutside.get(normalizedTarget);
         if (fetched?.rateLimited) {
           rateLimitedTargets.add(normalizedTarget);
-          rateLimitedLinks.push({ url: target, sources, statusCode: fetched.status });
+          rateLimitedLinks.push({
+            url: target,
+            sources,
+            statusCode: fetched.status,
+          });
           continue;
         }
         if (fetched?.wafChallenge) {
           refusedTargets.add(normalizedTarget);
-          refusedLinks.push({ url: target, sources, statusCode: fetched.status, wafChallenge: true });
+          refusedLinks.push({
+            url: target,
+            sources,
+            statusCode: fetched.status,
+            wafChallenge: true,
+          });
           continue;
         }
         // Not HTML, and it answered 2xx/3xx: a known status, not broken.
@@ -181,14 +218,22 @@ export const brokenLinksRule: Rule = {
         if (probe?.rateLimited) {
           probedTargets.add(normalizedTarget);
           rateLimitedTargets.add(normalizedTarget);
-          rateLimitedLinks.push({ url: target, sources, statusCode: probe.status ?? 429 });
+          rateLimitedLinks.push({
+            url: target,
+            sources,
+            statusCode: probe.status ?? 429,
+          });
           continue;
         }
         if (typeof probe?.status === "number" && probe.status > 0) {
           probedTargets.add(normalizedTarget);
           if (probe.status === 401 || probe.status === 403) {
             refusedTargets.add(normalizedTarget);
-            refusedLinks.push({ url: target, sources, statusCode: probe.status });
+            refusedLinks.push({
+              url: target,
+              sources,
+              statusCode: probe.status,
+            });
             continue;
           }
           statusCode = probe.status;
@@ -225,7 +270,8 @@ export const brokenLinksRule: Rule = {
     // fetched the targets outside the seed and the sitemaps. "No broken links"
     // would then be a pass on links nobody requested, and it resolved open
     // broken-link issues on every such run. Say they were not checked instead.
-    const notFollowed = ctx.site?.linkDiscoveryOff === true && unfetchedTargets.size > 0;
+    const notFollowed =
+      ctx.site?.linkDiscoveryOff === true && unfetchedTargets.size > 0;
 
     // What the result covers (repo#2729), on every broken-links row (pub#794):
     // comparing two audits' broken links has to tell a target that was fixed
@@ -237,7 +283,7 @@ export const brokenLinksRule: Rule = {
       unfetchedTargets.size,
       unansweredTargets.size,
       untrustedTargets.size,
-      ctx.site?.internalLinkProbe,
+      ctx.site?.internalLinkProbe
     );
     // A fresh object per row: a fail and a skip can both be emitted.
     const coverage = () => ({
@@ -253,9 +299,13 @@ export const brokenLinksRule: Rule = {
     // A broken link that sits in the header, navigation or footer of most pages is its own check (#1772): a
     // visitor meets it on every page, and one fix in the template closes it. Links in page content stay here.
     const itemOf = (b: (typeof brokenLinks)[number]) => {
-      const { sourcePages, sources, sections, regions } = tallyFields(b.sources);
+      const { sourcePages, sources, sections, regions } = tallyFields(
+        b.sources
+      );
       return {
-        reach: chromeReach(tallyFields(chromeTargets.get(b.url) ?? new Map()).sources),
+        reach: chromeReach(
+          tallyFields(chromeTargets.get(b.url) ?? new Map()).sources
+        ),
         item: {
           id: b.url,
           label: withSection(`${b.url} (${b.statusCode})`, sections),
@@ -278,7 +328,10 @@ export const brokenLinksRule: Rule = {
     const sitewideBroken: ReturnType<typeof itemOf>[] = [];
     for (const b of brokenLinks) {
       const built = itemOf(b);
-      (isSitewide(built.reach, crawledHtmlPages) ? sitewideBroken : contentBroken).push(built);
+      (isSitewide(built.reach, crawledHtmlPages)
+        ? sitewideBroken
+        : contentBroken
+      ).push(built);
     }
 
     if (contentBroken.length > 0) {
@@ -389,15 +442,19 @@ interface LinkTargetsNotFetched {
   off?: number;
   /** Past the check's per-audit limit (`internal_links.max_targets`). */
   overLimit?: number;
-  /** Never requested: outside the crawl scope, disallowed by robots.txt, or an action or token link. */
-  skipped?: number;
+  /** Never requested by design, whatever the settings: action and token links (log out, delete, one-time tokens). Stable between audits (repo#3017). */
+  action?: number;
+  /** Never requested: outside the crawl's include and exclude rules, or disallowed by robots.txt. Changes when either loosens (repo#3017). */
+  excluded?: number;
   /** Asked, but the site answers HEAD with errors on pages it serves, so no answer was trusted. */
   untrusted?: number;
   /** Asked, and no status came back. */
   noAnswer?: number;
 }
 
-type InternalLinkProbe = NonNullable<NonNullable<RuleContext["site"]>["internalLinkProbe"]>;
+type InternalLinkProbe = NonNullable<
+  NonNullable<RuleContext["site"]>["internalLinkProbe"]
+>;
 
 /**
  * Split the unfetched targets by cause. Targets the probe asked about without
@@ -413,20 +470,33 @@ function notFetchedCauses(
   unfetched: number,
   unanswered: number,
   untrusted: number,
-  probe: InternalLinkProbe | undefined,
+  probe: InternalLinkProbe | undefined
 ): LinkTargetsNotFetched {
   let causes: LinkTargetsNotFetched;
   if (!probe) {
     causes = { off: unfetched };
   } else {
     const notAsked = Math.max(0, unfetched - unanswered - untrusted);
-    const overLimit = Math.min(notAsked, Math.max(0, probe.unfetched - probe.cap));
-    const skipped = Math.min(notAsked - overLimit, probe.outOfScope ?? 0);
+    const overLimit = Math.min(
+      notAsked,
+      Math.max(0, probe.unfetched - probe.cap)
+    );
+    const left = notAsked - overLimit;
+    const outOfScope = Math.min(left, probe.outOfScope ?? 0);
+    // When the count is clipped, `excluded` keeps its targets first: `action`
+    // claims the gap is stable between audits, so it never takes a target that
+    // may be a robots or scope exclusion.
+    const excluded = Math.min(
+      outOfScope,
+      Math.max(0, (probe.outOfScope ?? 0) - (probe.actionLinks ?? 0))
+    );
+    const action = outOfScope - excluded;
     causes = {
       overLimit,
-      skipped,
+      action,
+      excluded,
       untrusted,
-      noAnswer: unanswered + (notAsked - overLimit - skipped),
+      noAnswer: unanswered + (left - outOfScope),
     };
   }
   for (const key of Object.keys(causes) as (keyof LinkTargetsNotFetched)[]) {
@@ -439,7 +509,9 @@ const targets = (n: number): string => `${n} ${n === 1 ? "target" : "targets"}`;
 
 /** The "because ..." clause for the Not checked message: one cause in words, several with a count each. */
 function notFetchedReason(causes: LinkTargetsNotFetched, cap: number): string {
-  const present = (Object.keys(causes) as (keyof LinkTargetsNotFetched)[]).filter((k) => causes[k]);
+  const present = (
+    Object.keys(causes) as (keyof LinkTargetsNotFetched)[]
+  ).filter((k) => causes[k]);
   if (present.length === 1) {
     switch (present[0]) {
       case "off":
@@ -448,8 +520,10 @@ function notFetchedReason(causes: LinkTargetsNotFetched, cap: number): string {
         return cap === 0
           ? "internal_links.max_targets is 0"
           : `its internal link checks stop at ${targets(cap)}, most-linked first`;
-      case "skipped":
-        return "its internal link checks never request targets outside the crawl scope, disallowed by robots.txt, or that look like actions (log out, unsubscribe) or carry a token";
+      case "action":
+        return "its internal link checks never request targets that look like actions (log out, unsubscribe) or carry a token";
+      case "excluded":
+        return "its internal link checks never request targets outside the crawl scope or disallowed by robots.txt";
       case "untrusted":
         return "the internal link checks could not be trusted, as the site answers status-only (HEAD) requests with errors on pages it serves";
       default:
@@ -461,17 +535,22 @@ function notFetchedReason(causes: LinkTargetsNotFetched, cap: number): string {
     parts.push(
       cap === 0
         ? `${causes.overLimit} because internal_links.max_targets is 0`
-        : `${causes.overLimit} past the limit of ${targets(cap)}`,
+        : `${causes.overLimit} past the limit of ${targets(cap)}`
     );
   }
-  if (causes.skipped) {
+  if (causes.action) {
     parts.push(
-      `${causes.skipped} skipped as outside the crawl scope, disallowed by robots.txt, or ${causes.skipped === 1 ? "an action or token link" : "action or token links"}`,
+      `${causes.action} skipped as ${causes.action === 1 ? "an action or token link" : "action or token links"}`
+    );
+  }
+  if (causes.excluded) {
+    parts.push(
+      `${causes.excluded} skipped as outside the crawl scope or disallowed by robots.txt`
     );
   }
   if (causes.untrusted) {
     parts.push(
-      `${causes.untrusted} not trusted, because the site answers HEAD requests with errors on pages it serves`,
+      `${causes.untrusted} not trusted, because the site answers HEAD requests with errors on pages it serves`
     );
   }
   if (causes.noAnswer) parts.push(`${causes.noAnswer} with no answer`);

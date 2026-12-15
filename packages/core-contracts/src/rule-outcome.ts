@@ -36,7 +36,10 @@ export interface SkipReasonClass {
   notChecked: boolean;
 }
 
-const gap = (notChecked: boolean, scope: "rule" | "check" = "check"): SkipReasonClass => ({
+const gap = (
+  notChecked: boolean,
+  scope: "rule" | "check" = "check"
+): SkipReasonClass => ({
   outcome: "coverage_gap",
   scope,
   notChecked,
@@ -48,16 +51,37 @@ export const SKIP_REASON_CLASSES: Readonly<Record<string, SkipReasonClass>> = {
   noindex: { outcome: "not_applicable", scope: "rule", notChecked: false },
   "page-type": { outcome: "not_applicable", scope: "rule", notChecked: false },
   // One check with nothing to look at on this page.
-  "not-applicable": { outcome: "not_applicable", scope: "check", notChecked: false },
+  "not-applicable": {
+    outcome: "not_applicable",
+    scope: "check",
+    notChecked: false,
+  },
   // A rule abandoned for its time budget; `details.errored` turns it into `errored`.
   "rule-timed-out": { outcome: "timed_out", scope: "rule", notChecked: true },
   // A page the parser could not read: nothing was looked at.
   "unread-page": gap(false, "rule"),
   // A rule that stopped at a work cap before it had seen the whole page.
   "scan-truncated": gap(false),
+  // A check that needs the page classifier when it did not run (repo#3364): the page was not judged.
+  "classifier-off": gap(false),
+  // The home page rule with no verdict on the entry page this audit (pub#2035): neither loaded nor a known outage.
+  "entry-not-fetched": gap(true),
+  // crawl/server-errors when the crawl failed to fetch some pages (repo#2036): one of them may still answer 5xx.
+  "pages-not-fetched": gap(true),
+  // ax/markdown-response when the strict `Accept: text/markdown` request got no answer (repo#1322): it may still 5xx.
+  "strict-probe-unanswered": gap(true),
   "tls-certificate-not-checked": gap(true),
+  // A domain-trust rule whose DNS or DNS-over-HTTPS lookup gave no answer: the record may exist.
+  "dns-not-checked": gap(true),
   "external-links-not-checked": gap(true),
   "link-targets-not-fetched": gap(true),
+  // An E-E-A-T candidate path the crawl scope excludes, or a stop that came before its request (#2445): the page may exist.
+  "excluded-by-config": gap(true),
+  "crawl-stopped": gap(true),
+  // The page record carries no response headers: a missing header proves nothing (repo#4641).
+  "headers-not-recorded": gap(true),
+  // A cloud render with no runtime data for a page reliability/js-errors had to judge (#704): nothing was seen there.
+  "runtime-not-recorded": gap(true),
   "external-links-over-cap": gap(true),
   "external-links-out-of-time": gap(true),
   // A targeted run (#1777) fetched only the URLs it was given: a whole-site rule has nothing to judge.
@@ -76,13 +100,18 @@ export const SKIP_REASON_CLASSES: Readonly<Record<string, SkipReasonClass>> = {
   "discovery-probe-redirect-not-followed": gap(true),
   // Prose rather than an id: published reports already carry this exact text.
   "Crawl capped before the frontier was exhausted": gap(true),
+  // A cloud service the prefetch had no answer from when its time budget ran out (repo#2129).
+  "Cloud analysis not checked: the cloud prefetch ran out of its time budget before this result came back.":
+    gap(true),
   // Left out on purpose.
   ignored: { outcome: "disabled", scope: "check", notChecked: false },
   "private-target": { outcome: "disabled", scope: "rule", notChecked: false },
 };
 
 /** The class of a coded skip reason, or undefined for free text, an empty reason or an unknown one. */
-export function skipReasonClass(reason: string | undefined): SkipReasonClass | undefined {
+export function skipReasonClass(
+  reason: string | undefined
+): SkipReasonClass | undefined {
   return reason !== undefined && Object.hasOwn(SKIP_REASON_CLASSES, reason)
     ? SKIP_REASON_CLASSES[reason]
     : undefined;
@@ -99,7 +128,8 @@ export function isCoverageGapCheck(check: {
   status: string;
   skipReason?: string | undefined;
 }): boolean {
-  if (check.status === "skipped") return skipReasonClass(check.skipReason)?.outcome === "coverage_gap";
+  if (check.status === "skipped")
+    return skipReasonClass(check.skipReason)?.outcome === "coverage_gap";
   return /-(unscanned|omitted|unfetched)$/.test(check.name);
 }
 
@@ -121,6 +151,7 @@ export function classifyRuleOutcome(check: ClassifiableCheck): RuleOutcome {
   if (check.status !== "skipped") return "ran";
   const cls = skipReasonClass(check.skipReason);
   if (!cls) return "not_applicable";
-  if (cls.outcome === "timed_out" && check.details?.errored === true) return "errored";
+  if (cls.outcome === "timed_out" && check.details?.errored === true)
+    return "errored";
   return cls.outcome;
 }

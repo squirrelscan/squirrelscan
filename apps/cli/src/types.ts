@@ -16,6 +16,7 @@ import type {
   SeedRedirectHop,
   SeedRedirectRecord,
 } from "@squirrelscan/core-contracts/seed-redirect";
+import type { WcagCriterion } from "@squirrelscan/core-contracts/wcag";
 
 export interface AuditResult {
   url: string;
@@ -204,6 +205,7 @@ import type {
   MaxDurationCut as _MDC,
   CrawlPhaseCut as _CPC,
   CacheStats as _CST,
+  CacheFreshness as _CFR,
   CategoryScore as _CS,
   CheckItemSource,
   ComponentOccurrence as _CO,
@@ -213,7 +215,9 @@ import type {
   EntityMap as _EM,
   GroupScore as _GS,
   HealthScore as _HS,
+  JavascriptShipped as _JS,
   RefusedFetch,
+  SeedTwinFallback,
   WafBlockedSummary,
   WafSuspectSummary,
   ReportStructure as _RST,
@@ -240,6 +244,8 @@ export type EditorSummary = _ES;
 export type EntityMap = _EM;
 export type DomainStats = _DST;
 export type CacheStats = _CST;
+export type CacheFreshness = _CFR;
+export type JavascriptShipped = _JS;
 export type ComponentOccurrence = _CO;
 export type SiteResourceOccurrence = _SRO;
 
@@ -468,14 +474,21 @@ export interface ReportRuleResult {
     solution?: string;
     category: RuleCategory;
     subcategory?: string;
+    wcag?: WcagCriterion[];
     scope: "page" | "site";
     severity: "error" | "warning" | "info";
     weight: number;
+    /** Page-scoped vs shared finding (repo#1885); absent when the rule declares none. */
+    findingScope?: "page" | "resource";
   };
   checks: CheckResult[];
 }
 
+export type PartialAudit = import("@squirrelscan/core-contracts").PartialAudit;
+
 export interface AuditReport {
+  /** Set when `--rule-include`/`--rule-exclude` narrowed the run (repo#1082). Mirrors core-contracts. */
+  partialAudit?: PartialAudit;
   /**
    * Set on a report rebuilt from a slim JSON export (`squirrel report --input`, #1748): that file carries a
    * sample of each check's pages and no passing rows, so a comparison cannot read an absent finding as fixed.
@@ -553,12 +566,16 @@ export interface AuditReport {
    * it has to be declared in both.
    */
   refusedFetches?: RefusedFetch[];
+  /** Pages whose body could not be decoded, by URL and declared content-encoding (repo#2557). */
+  undecodableFetches?: { url: string; contentEncoding: string }[];
   /**
    * Pages a WAF or bot manager answered with a challenge or block page (#1253).
    * Mirrors the field on the engine's AuditReport; the two types are
    * structurally different, so it has to be declared in both.
    */
   wafBlocked?: WafBlockedSummary;
+  /** The audit ran on the www/apex twin of a challenged seed host (#2257). Mirrors core-contracts `AuditReport`. */
+  seedTwin?: SeedTwinFallback;
   /** Pages that look like a provider's refusal without its block marker (#1258); audited. Mirrors core-contracts `AuditReport`. */
   wafSuspect?: WafSuspectSummary;
   siteChecks: CheckResult[];
@@ -601,6 +618,22 @@ export interface AuditReport {
    * audited page carries a link section or a classification.
    */
   structure?: ReportStructure;
+  /**
+   * Set when a very large crawl got a sampled local report body (repo#2352): exact score and
+   * totals, per-rule check lists folded to a cap, no per-page check lists. Absent on a full body.
+   */
+  reportBody?: {
+    mode: "sampled";
+    /** Checks stored for the crawl. */
+    totalChecks: number;
+    /** Checks left in `ruleResults` after folding. */
+    keptChecks: number;
+    /** Rules whose check list was folded to the per-rule cap. */
+    rulesFolded: number;
+    /** `pages[].checks` is empty; findings live in `ruleResults`. */
+    pageChecksOmitted: true;
+    reason: string;
+  };
   /** Query-string variants counted with their canonical page (#858). */
   canonicalVariants?: number;
   /** The folded variants and the page each is counted with (first 100) (#858). */
@@ -637,6 +670,15 @@ export interface AuditReport {
    * incremental re-audits with cache reuse; absent on a cold run.
    */
   cacheStats?: CacheStats;
+  /** Fresh-fetch note (#2032). REPORT-ONLY. */
+  cacheFreshness?: CacheFreshness;
+  /**
+   * Content-store outcomes for this run (#1914): DIAGNOSTIC / non-scoring.
+   * `stored` bodies were written fresh; `reused` were already in the global
+   * content store (shared by every project), so a high `reused` count means the
+   * run was not cold.
+   */
+  contentStore?: { stored: number; reused: number };
   /**
    * Per-phase wall-clock breakdown in ms (#857) — DEBUG/DIAGNOSTIC ONLY, never
    * rendered in the report and never scoring. Keys are a fixed, low-cardinality
@@ -688,6 +730,10 @@ export interface AuditReport {
     pagesWithStaleCarry?: number;
     /** What became of the known pages with open findings (#1759). */
     seedVerification?: import("@squirrelscan/core-contracts/seed-verification").SeedVerification;
+    /** The page set the caller asked this run to check, and how much of it was re-observed (#2079). */
+    requested?: import("@squirrelscan/core-contracts/finding-coverage").RequestedPages;
+    /** Per rule check: pages held with an open finding vs pages re-checked and carried (#2079). */
+    findings?: import("@squirrelscan/core-contracts/finding-coverage").FindingCoverage;
   };
   /**
    * Scan scope disclosure (#1180): where the audit ran and how much of the site
@@ -699,7 +745,11 @@ export interface AuditReport {
     maxPages?: number;
     /** Requested page cap, when it exceeded MAX_PAGES_CAP and was clamped (#1909). */
     requestedMaxPages?: number;
+    /** Credits lowered the page limit (#2476). */
+    creditClamp?: import("@squirrelscan/core-contracts").ScanScopeCreditClamp;
     pagesCrawled: number;
+    /** The `render` block the audit wrote, saved so a rebuilt report restores it (repo#3094). */
+    render?: import("@squirrelscan/core-contracts").ReportRender;
     /** Whether robots.txt was honoured (#1782). */
     respectRobots?: boolean;
     /** Frontier URLs skipped as robots_disallowed (#1782). */
@@ -708,9 +758,11 @@ export interface AuditReport {
     canonicalVariants?: number;
     capped: boolean;
     /** The crawl time budget ended the crawl early (the page cap was not the reason). */
-    stopReason?: "time";
+    stopReason?: "time" | "credits";
     /** In-scope URLs left queued, never fetched, when the crawl stopped. */
     unfetched?: number;
+    /** Distinct in-scope URLs the crawl knew of, split by sitemap and links (repo#3079). */
+    discovered?: { total: number; sitemap: number; links: number };
     /** Discovered and audited page counts per URL-based page type (#1744). */
     pageTypes?: Array<{ type: string; discovered: number; audited: number }>;
     /** The start URL's followed redirect (#1281), so a rebuilt report still carries it. */
@@ -719,6 +771,8 @@ export interface AuditReport {
     maxDuration?: MaxDurationCut;
     /** The crawl-phase backstop cut (#1639), so a rebuilt report is still partial. */
     crawlPhase?: CrawlPhaseCut;
+    /** The rule-filter marker (repo#1082), so a rebuilt report still carries `partialAudit`. */
+    partialAudit?: PartialAudit;
     /** The `[[ignore]]` list as this audit ran it (#1262). */
     ignore?: {
       entries: Array<{ rule: string; reason?: string }>;
@@ -728,6 +782,8 @@ export interface AuditReport {
       carriedStale?: boolean;
     };
   };
+  /** JavaScript shipped (squirrelscan/repo#3397). Mirrors core-contracts `AuditReport`. */
+  javascript?: JavascriptShipped;
   /**
    * Rule-result cache disclosure (#1990): how many pages replayed a previous
    * audit's rule results instead of being evaluated now. The findings are
@@ -789,6 +845,11 @@ export interface AuditReport {
    * `AuditReport`. REPORT-ONLY. Absent when nothing was recovered.
    */
   fetchFallbacks?: { recovered: number };
+  /**
+   * The crawl ran with the honest `SquirrelScan/...` User-Agent because the site reset
+   * browser-like clients (pub#2140). Informational, REPORT-ONLY. Absent otherwise.
+   */
+  userAgentFallback?: { userAgent: string };
 }
 
 /** The crawler's name for an audit level (see core-contracts audit-levels). */
@@ -812,9 +873,12 @@ export interface AuditOptions {
   maxDepth?: number; // optional crawl-depth ceiling (#318); unset = unlimited
   /**
    * Audit exactly these URLs and nothing else (`--target-url`, #1777): absolute, or a path on the audited
-   * site. No sitemap, discovery probes or link following; site-wide rules skip with `targeted-run`.
+   * site. No sitemap, discovery probes or link following; rules that need the whole site skip with
+   * `targeted-run` (the site rules that can be judged from the listed pages alone still run, #1778).
    */
   targetUrls?: string[];
+  /** Comparison set of a targeted run (`--compare-url`, #2096): fetched once next to `targetUrls`. */
+  compareUrls?: string[];
   /** Wall-clock budget for the whole audit, seconds (#1271); unset = no limit. */
   maxDurationSeconds?: number;
   /** Epoch ms the budget counts from (the command's start); unset = when the audit starts. */
@@ -858,12 +922,16 @@ export interface AuditOptions {
   headers?: Record<string, string>;
   /** `--header-host`: extra hosts that get the custom headers on asset requests (#732). */
   headerHosts?: string[];
+  /** `--bypass-cache`: send `Cache-Control: no-cache` on page fetches (#2032). */
+  bypassCache?: boolean;
   // --rule-include/--rule-exclude (#1066): resolved patterns from
   // parseRuleFilters, applied over config.rules by mergeOptionsToConfig via
   // resolveRulesConfig. include REPLACES config.rules.enable, exclude APPENDS
   // to config.rules.disable.
   ruleInclude?: string[];
   ruleExclude?: string[];
+  /** --wcag-level (repo#3093): overrides [rules] wcag_level for this run. */
+  wcagLevel?: "A" | "AA" | "AAA";
   // --disable-discovery-probes (#409): overrides [crawler]
   // disable_discovery_probes for this run, either way (`=false` turns the
   // probes back on). Undefined → config decides.

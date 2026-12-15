@@ -85,9 +85,9 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/redirect-chain](/rules/crawl/redirect-chain): chains longer than a configured hop count, wherever they occur.
 - [crawl/canonical-chain](/rules/crawl/canonical-chain): a canonical tag pointing into one of these chains.
 - [links/broken-links](/rules/links/broken-links): internal links whose target fails outright.
-- [url/trailing-slash](/rules/url/trailing-slash): the slash convention that produces many of these redirects.
+- [url/trailing-slash](/rules/onpage/trailing-slash): the slash convention that produces many of these redirects.
 
-Links findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -102,7 +102,7 @@ Glossary: [Crawl budget](/glossary/crawl-budget), [Redirect chain](/glossary/red
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Links section of the report. Each redirecting target is listed with its chain and the pages that link to it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Links section of the report. Each redirecting target is listed with its chain and the pages that link to it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

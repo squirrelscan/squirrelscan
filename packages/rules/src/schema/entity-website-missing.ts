@@ -56,8 +56,19 @@ export const entityWebsiteMissingRule: Rule = {
     solution: `A WebSite node is what says "these pages are one site" and what carries the site name a search engine shows above a result. Declare it once with an @id, a url, a name and a publisher, then have every WebPage and Article reference it with isPartOf: { "@id": "…" }. Without the isPartOf links the WebSite exists but nothing is attached to it, which is most of the way to not having one. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "resource",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-website-missing", outcome: "problem" },
+      {
+        name: "entity-website-missing",
+        outcome: "clean",
+        clears: ["entity-website-missing"],
+      },
+      { name: "entity-website-missing", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -88,7 +99,8 @@ export const entityWebsiteMissingRule: Rule = {
           {
             name: CHECK,
             status: "info",
-            message: "The WebSite entity has no @id, so nothing can reference it",
+            message:
+              "The WebSite entity has no @id, so nothing can reference it",
             value: entityLabel(websites[0]!),
             expected: "an absolute @id on the WebSite",
           },
@@ -101,7 +113,10 @@ export const entityWebsiteMissingRule: Rule = {
     const websiteKeys = new Set(identified.map((node) => node.key));
     const linkedSources = new Set(
       map.edges
-        .filter((edge) => edge.predicate === "isPartOf" && websiteKeys.has(edge.target))
+        .filter(
+          (edge) =>
+            edge.predicate === "isPartOf" && websiteKeys.has(edge.target)
+        )
         .map((edge) => edge.source)
     );
 

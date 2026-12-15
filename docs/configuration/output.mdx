@@ -1,7 +1,8 @@
 ---
-title: "Output Configuration"
+title: "Output configuration: [output] options in squirrel.toml"
+sidebarTitle: "Output Configuration"
 icon: "file-output"
-description: "Configure audit report format and output destinations"
+description: "Configure the audit report format and where reports are saved with the [output] section of squirrel.toml, and its options."
 ---
 
 The `[output]` section controls how squirrelscan formats and saves audit reports.
@@ -52,26 +53,37 @@ Rich terminal output optimized for human readability.
 **Example output:**
 
 ```text
-🔍 Crawling https://example.com...
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✓ Fetched 100 pages in 12.3s
+Account   not signed in: run squirrel auth login to unlock cloud features
+Dashboard https://app.squirrelscan.com
+Auditing  https://nutshop.squirrelscan.com/
+Level     quick · max 25 pages
+Probing   passive · no probe rules
+Config    defaults
 
-📊 Running audit rules...
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+...
 
-ISSUES FOUND (23)
+✓ Audited 25 pages in 8.7s
 
-❌ core/meta-title (8 pages)
-  /about - Missing page title
-  /contact - Title too short (12 chars, min 30)
+──────────────────────────────────────────────────
+SQUIRRELSCAN REPORT
+https://nutshop.squirrelscan.com • 25 pages • 94/100 (A)
+──────────────────────────────────────────────────
 
-⚠️  links/broken-links (15 links)
-  /blog/post-1 → /missing-page (404)
+...
 
-✓ All other checks passed
+ISSUES
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Health Score: 78/100 (Good)
+┌ Security (1 warning)
+│
+│  security/csp Content Security Policy (warning)
+│    ⚠ csp-unsafe-scripts: CSP allows 'unsafe-inline'
+│      → /
+│
+└────────────────────────────────────────────────
+
+...
+
+──────────────────────────────────────────────────
 ```
 
 **Configuration:**
@@ -117,7 +129,13 @@ Machine-readable JSON output for automation and integrations.
     "overall": 78,
     "grade": "C",
     "groups": [],
-    "categories": [{ "name": "Core SEO", "score": 82 }]
+    "categories": [{ "name": "On-page SEO", "score": 82 }],
+    "notApplicable": [
+      {
+        "name": "Commerce",
+        "reason": "Commerce is scored for ecommerce and marketplace sites; no site profile, and no ecommerce platform, product data or cart pages were found"
+      }
+    ]
   },
   "summary": { "passed": 1204, "warnings": 15, "failed": 8, "skipped": 2 },
   "issues": [
@@ -125,7 +143,7 @@ Machine-readable JSON output for automation and integrations.
       "ruleId": "core/meta-title",
       "name": "Meta title",
       "description": "...",
-      "category": "Core SEO",
+      "category": "On-page SEO",
       "group": "seo",
       "severity": "error",
       "checks": [
@@ -177,13 +195,13 @@ path = "reports/audit.json"  # Optional: save to file
 
 ```bash
 # Output to stdout
-squirrel audit https://example.com --format json
+squirrel audit https://nutshop.squirrelscan.com --format json
 
 # Save to file
-squirrel audit https://example.com --format json --output report.json
+squirrel audit https://nutshop.squirrelscan.com --format json --output report.json
 
 # Pipe to jq for filtering
-squirrel audit https://example.com --format json | jq '.score.overall'
+squirrel audit https://nutshop.squirrelscan.com --format json | jq '.score.overall'
 ```
 
 ---
@@ -230,10 +248,10 @@ reports/audit-{timestamp}.html
 
 ```bash
 # Generate and open in browser
-squirrel audit https://example.com --format html
+squirrel audit https://nutshop.squirrelscan.com --format html
 
 # Save to custom location
-squirrel audit https://example.com --format html --output reports/my-audit.html
+squirrel audit https://nutshop.squirrelscan.com --format html --output reports/my-audit.html
 ```
 
 ---
@@ -264,8 +282,9 @@ For a 51-page audit:
 <audit version="0.0.13">
 <site url="https://example.com" crawled="42" date="2025-01-18T10:30:00Z"/>
 <score overall="87" grade="B">
- <cat name="Core SEO" score="100"/>
- <cat name="Links" score="85"/>
+ <cat name="On-page SEO" score="100" scope="category"/>
+ <cat name="Links" score="85" scope="category"/>
+ <cat name="Commerce" applicable="false" scope="category"/>
 </score>
 <summary passed="83" warnings="13" failed="9"/>
 <issues>
@@ -290,13 +309,13 @@ For a 51-page audit:
 
 ```bash
 # Direct output during audit
-squirrel audit https://example.com --format llm
+squirrel audit https://nutshop.squirrelscan.com --format llm
 
 # Or export from stored audit
 squirrel report <audit-id> --format llm
 
 # Pipe directly to a coding agent
-squirrel audit https://example.com --format llm | claude "analyze and prioritize fixes"
+squirrel audit https://nutshop.squirrelscan.com --format llm | claude "analyze and prioritize fixes"
 ```
 
 See [OUTPUT-FORMAT.md](https://github.com/squirrelscan/skills/blob/main/skills/audit-website/references/OUTPUT-FORMAT.md) for complete format specification.
@@ -327,7 +346,8 @@ See [OUTPUT-FORMAT.md](https://github.com/squirrelscan/skills/blob/main/skills/a
     <scan-scope origin="cli" crawled="42" max-pages="100" capped="false"/>
   </site>
   <health-score overall="87" grade="B">
-    <category name="Core SEO" score="100"/>
+    <category name="On-page SEO" score="100"/>
+    <category name="Commerce" applicable="false" reason="Commerce is scored for ecommerce and marketplace sites; no site profile, and no ecommerce platform, product data or cart pages were found"/>
   </health-score>
   <summary passed="180" warnings="6" failed="2"/>
   <issues>
@@ -371,13 +391,13 @@ See [OUTPUT-FORMAT.md](https://github.com/squirrelscan/skills/blob/main/skills/a
 
 ```bash
 # Direct output during audit
-squirrel audit https://example.com --format xml --output audit.xml
+squirrel audit https://nutshop.squirrelscan.com --format xml --output audit.xml
 
 # Or export from stored audit
 squirrel report <audit-id> --format xml --output audit.xml
 
 # Validate with xmllint
-squirrel audit https://example.com --format xml | xmllint --format -
+squirrel audit https://nutshop.squirrelscan.com --format xml | xmllint --format -
 ```
 
 ---
@@ -467,7 +487,7 @@ format = "console"
 
 Run:
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 ```
 
 ---
@@ -514,13 +534,13 @@ Use CLI to generate multiple formats:
 
 ```bash
 # Console output
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 
 # JSON for automation
-squirrel audit https://example.com --format json --output reports/data.json
+squirrel audit https://nutshop.squirrelscan.com --format json --output reports/data.json
 
 # HTML for sharing
-squirrel audit https://example.com --format html --output reports/visual.html
+squirrel audit https://nutshop.squirrelscan.com --format html --output reports/visual.html
 ```
 
 ---
@@ -538,7 +558,7 @@ path = "reports/default.json"
 
 **CLI override:**
 ```bash
-squirrel audit https://example.com --format json --output custom.json
+squirrel audit https://nutshop.squirrelscan.com --format json --output custom.json
 # Uses: format=json, path=custom.json
 ```
 
@@ -607,7 +627,8 @@ Top-level keys. Keys marked optional are omitted when they do not apply.
     "groups": [
       { "group": "seo", "name": "string", "score": 0, "passed": 0, "warnings": 0, "failed": 0, "total": 0 }
     ],
-    "categories": [{ "name": "string", "score": 0 }]
+    "categories": [{ "name": "string", "score": 0 }],
+    "notApplicable": [{ "name": "string", "reason": "string" }]
   },
   "summary": { "passed": 0, "warnings": 0, "failed": 0, "skipped": 0 },
   "pages": [{ "url": "string", "finalUrl": "string", "status": 200, "outcome": "ok", "ruleCount": 0 }],
@@ -669,6 +690,7 @@ Top-level keys. Keys marked optional are omitted when they do not apply.
     }
   ],
   "editorSummary": {},
+  "javascript": {},
   "technologies": {},
   "structure": {},
   "entities": {},
@@ -678,11 +700,25 @@ Top-level keys. Keys marked optional are omitted when they do not apply.
 
 **Unreachable start URL:** when the start URL cannot be reached the audit writes `{ status: "unreachable", url, statusReasonCode, statusReason, message }` instead of a full report and exits `5` (see [Unreachable start URLs](/cli/audit#unreachable-start-urls)).
 
-**Always present:** `meta`, `status`, `score`, `summary`, `issues`. `meta.schemaVersion` is the schema version of the report, `major.minor`: `1.1` added the opt-in `pages` list, and `1.2` added the optional `meta.requestedUrl` field for a deep start URL and `finalUrl` and `outcome` to its entries, and `1.3` added `technologies.truncated` and `1.4` added `meta.ignored`, `1.5` added `executedRules` and the `skipped` and `error` rows with a `reason` in the pages list, and `1.6` added `technologies.items[].origin` (`local` marks a technology only the local scan found, in a signed-in audit's merged section), `1.7` added `meta.resume`, `1.8` added the top-level `outcome`, `1.9` added `outcome` on `skippedChecks` and `notChecked` entries, and `1.10` added `meta.storeIntegrity`, and `1.11` added the top-level `render`. A report without `meta.schemaVersion` predates 1.1 and is read as `1.0`. A new optional field bumps the minor version, and so does a change to what an existing field counts (`1.15`, below). `pages`, `pagesTotal` and `pagesTruncated` appear only with [`--include-pages`](/cli/audit#pages-list): `pages` lists every crawled page as `url` (as requested), `finalUrl` (after redirects), `status` (HTTP status), `outcome` (`ok`, `http-error`, `rate-limited` or `error`) and `ruleCount` (distinct rules that reported on it, skipped checks not counted), cut at 2,000 entries, with `pagesTotal` the real count and `pagesTruncated` `true` when the cut dropped entries. After the crawled pages, a URL the crawl requested but stored no page for is listed with `status` `0`, `ruleCount` `0`, an `outcome` of `error` or `skipped` and a `reason` (`rate-limited`, `excluded`, `not-included`, `other-site`, `robots-disallowed`, `url-too-long`, or a short code from a fixed list that never carries a URL, query string, token or response text: `http-<status>` for an HTTP error status (`http-500` for a server error that survived retries), `blocked` (a WAF or bot refusal), `timeout`, `dns`, `tls`, `connection-refused`, `connection-reset`, `too-many-redirects`, `off-site-redirect`, `unreadable-body`, or `request-failed` for a failure no other code names; a skipped URL whose recorded reason is none of the listed ones is `skipped`): a connection error, a server error that survived retries, a rate-limited request with no stored response, an excluded or out-of-scope URL, or one robots.txt blocks. `executedRules` is the sorted list of rule ids that ran on this audit: rules that produced at least one check that was not skipped in this audit (a finding a smart audit carried over from an earlier one does not make a rule executed). A rule that was fully skipped (a scan limit, a missing probe, an internal error) or disabled is not listed, so every rule in `issues`, `passedRules` and `skippedChecks` that ran is in it, and a consumer can compare it with the rule catalog without reading `squirrel.toml`. It is omitted when no rule produced a check, and on a report read back with [`squirrel report --input`](/cli/report), which carries no rule results. The rest are optional. `statusReason` and `statusReasonCode` appear when `status` is `failed` or `blocked` and on a `partial` report cut short by [`--max-duration`](/cli/audit#time-limit), where the code is `max_duration` and a `maxDuration` object (`seconds`, `unfetchedPages`, `pagesNotEvaluated`, `siteChecksCut`, `resourceChecksCut`, `probesSkipped`, `pagesTooLarge` and `tooLargePages`) says what was left. A crawl stopped by the [`crawl_timeout`](/configuration/crawler#crawl_timeout) backstop is `partial` too, with code `crawl_timeout` and a `crawlPhase` object (`seconds`, `pagesCollected`, `pageBudget`, `unfetchedPages` and `linkGraphComplete: false`, which says link and sitemap conclusions rest on an incomplete graph); `1.12` added it, and also added `details.pageEvidence` and `details.pageEvidenceOmittedPages` on a grouped `perf/lcp-hints` `lcp-preload` finding (each affected page with only its own candidates, bounded by count and bytes). `1.13` added the top-level `lockedRules` and `cause` and `causeDetail` on `notChecked` entries (the `reason` and `cause` values gained `credits` afterwards, with no version bump: a reader that does not know it treats it as no reason), `1.14` added `meta.pageTypes`, and `1.15` added `redirects` and `redirectsTotal` beside `pages` with `--include-pages`. `1.16` added `meta.targeted` on a [targeted audit](/cli/audit#targeted-audits): `requested` and `audited` URL counts, `overLimit` (URLs past the 1,000 a run takes, counted in `requested` and not audited; absent when none) and `unaudited`, each URL given that was not audited with its `reason` (and, for a `redirected` URL, the `destination` that was not audited), cut at 100 rows. `1.17` added the top-level `host` (`host`, `addresses.ipv4`, `addresses.ipv6`, `country`, `latency`, `geoipSnapshot`; see [host address, country and connect time](/cloud/technologies#host-address-country-and-connect-time)). `1.18` added `host.edge` (the edge provider, its matching sources and the origin) and `host.cloudRange`. `1.19` added `meta.respectRobots` (whether the crawl honoured robots.txt, from [`respect_robots`](/configuration/crawler#respect_robots)) and `meta.robotsBlockedPages` (the pages robots.txt kept out of the audit: URLs skipped as `robots_disallowed`, always `0` when `respectRobots` is `false`); both are absent on a report from before 1.19. `1.20` added the top-level `rules`, see [Per-rule status and deciding "fixed"](#per-rule-status-and-deciding-fixed). `1.21` added the top-level `cacheStats` (`total`, `hits`, `hitRate`, `bytesSaved`, `hitsByReason`, `pages` and `resources`), present only when the audit reused a page or sub-resource from the previous crawl, by any reason including a stale-while-revalidate skip that makes no request; it is absent on a cold audit, and a finding that vanished from a fully reused audit may be a cache artifact rather than a fix. Schema 1.15 also changes what `meta.totalPages`, `pages` and `pagesTotal` count: a URL that redirected to another page is a redirect, not a page, so it is no longer counted or listed (its destination is, once, under its own URL). A report before 1.15 counted the redirecting URL as a page with the destination's content. Compare `totalPages` across the 1.14 to 1.15 boundary with that in mind: a site with redirecting URLs reports fewer pages, and a lower audited-page count. `meta.resume` (`requested`, `resumed` and, when a requested resume started a new crawl, a `reason` code and `message`; see [resume](/cli/audit#resume-an-interrupted-crawl)), `meta.storeIntegrity` (`status: "evicted"`, `evicted` and `stored`: page bodies of the audit that the local content store has evicted since it ran, set only by `squirrel report` and absent when none are gone; the findings do not depend on them, see [Eviction is reported](/configuration/storage#content_store_max_bytes)), `meta.maxPages`, `meta.requestedMaxPages`, `meta.requestedUrl`, `meta.stopReason`, `meta.unfetched`, `meta.canonicalVariants`, `meta.ignored`, `meta.seedRedirect`, `meta.originalUrl`, `meta.redirectChain`, `meta.coverage`, `meta.auditLevel` and `meta.rulesCache` appear when they apply. `meta.requestedUrl` is the deep start URL as typed (userinfo, query and fragment removed), present only when the start URL has a path other than `/`; `baseUrl` stays the audited site. `meta.originalUrl` and `meta.redirectChain` appear when the start URL redirected to another site and the redirect was followed (see [Start URLs that redirect](/cli/audit#start-urls-that-redirect)): `baseUrl` is then the destination, and the chain lists every URL requested, each with the status it answered. `meta.coverage` (smart audits) counts `auditedPages` of `knownPages` and the `carriedFindings` kept from earlier audits; `pagesWithStaleCarry` appears when pages this run crawled still carry findings no run has re-observed, which means a rule gave no verdict on them (skipped, or inconclusive) rather than a fix; a finding the run reconfirmed but clipped from a capped report does not count. A rule whose fresh result on a re-crawled page is a plain `info` (such as `No form inputs found`) has given its verdict, so the page's earlier findings of that rule resolve; an `info` that says the rule could not judge the page (content too short, markup unreadable, page type not classified) is marked inconclusive by the rule, is not evidence the page is clean, and the earlier findings carry. `meta.canonicalVariants` counts crawled pages that are counted with their canonical page instead of as pages of their own, and `meta.canonicalVariantPages` lists the first 100 of them with the page each is counted with (see [Query-string variants](/cli/audit#query-string-variants)): `meta.totalPages`, every affected-page count and the entity map's page lists and `entities.summary.pagesTotal` are of canonical pages (a node's `morePages` count is not re-counted), and the scan line and `<scan-scope canonical-variants>` say how many were folded. `meta.unfetched` counts the in-scope URLs the crawl had queued but never fetched when it stopped. Added to the pages this run crawled (`meta.coverage.auditedPages` on a smart audit, `meta.totalPages` otherwise) it is a lower bound on the pages the crawl found. On a rate-limited run, `rateLimited.unfetched` already includes it. `meta.ignored` appears when `squirrel.toml` has [`[[ignore]]`](/configuration/ignore) entries: `items` and `pages` waived, `byRule` counts, and `entries` with each entry's `rule`, `reason` and what it waived (an entry that waived nothing has zeros); `disabled: true` marks a `--no-ignore` run and `carriedStale: true` an audit whose carried findings may still include waived items. `meta.scriptsEvaluated` is the number of first-party scripts the script rules (file size, minification, secrets, source maps) were given, counting any that failed to fetch, the same with or without [`store_scripts`](/configuration/storage#store_scripts); it is local only and not published. `meta.auditLevel` is the [audit level](/guides/audit-levels) the audit ran at: `level` (a level's name, or `custom`), `basedOn`, `changes` (the settings changed from the level) and `settings` (every setting's value: the effective settings of this run, not the level's defaults). On a targeted run `targeted` is `true` and `settings.externalLinks` is `false`, because no links are checked. On an `--offline` run `offline` is `true` and `settings` has `cloudChecks`, `externalLinks` and `render` switched off, because nothing was rendered or checked in the cloud, while `level` and `basedOn` still name the level you asked for. The text, markdown, HTML and LLM outputs say the same in their audit level line. `rateLimited`, `refusedFetches`, `wafBlocked`, `wafSuspect` (stored pages that look like a provider's refusal without a block marker; they were audited, see [blocked by a WAF](/guides/failed-audits#blocked-by-waf)), `editorSummary`, `technologies`, `structure`, `entities` and `siteProfile` appear when the audit produced that data. `render` (`requested`, `mode`, `pagesRendered`, `pagesFetchedPlain` and, when rendering fell back, `fallbackReason`) is written by `squirrel audit` and says how pages were fetched: `mode` is `all`, `auto` or `http`, and the page counts are the pages this audit fetched by whether a browser rendered them. It is absent on a report read back with [`squirrel report --input`](/cli/report). See [when rendering falls back](/cli/audit#when-rendering-falls-back). `outcome` (`exit_code`, `status` and `publish`) is written by `squirrel audit` and says what the command exits with and what publishing did: `publish.status` is `published`, `skipped` or `failed`, and `publish.reason` is why publishing was skipped (`offline`, `no-publish`, `config-off`, `signed-out`, `rule-filter`, `targeted`, `ephemeral`, `non-public-host`, `server-ignored-ephemeral`) or the error code of a failed publish. It is absent on a report read back with [`squirrel report --input`](/cli/report). See [exit codes](/cli/audit#exit-codes). `technologies.source` is `local` or `cloud`, and `technologies.truncated` (`reasons` and `scripts`) appears when a byte cap or the time budget cut script reading short: `bundle-bytes` (a script past `[tech_detect] bundle_bytes`), `page-bytes` and `audit-bytes` (a script left out by the page or audit budget), `time-budget` (the local scan's per-page time ran out), `script-too-large` (a first-party script over the crawl's 5 MB fetch cap was dropped) and `script-limit` (first-party scripts the audit's script limit left unfetched). An empty `items` list with `truncated` means nothing was detected but the scan was cut short. A signed-in audit's technologies section merges the cloud and the local scan: its `truncated` is the local scan's own cut, not the cloud payload's, and a technology only the local scan found has `origin: "local"` (`origin="local"` in the xml and llm reports, and `(local scan)` after its name in the text, markdown, console and HTML reports). `editorSummary.priorities` is the [editor's summary](/cloud/editor-summary) ranked to-do list: each entry has `title`, `why`, `action`, `effort` (`quick-win`, `moderate` or `significant`), `ruleIds` and `technologies`.
+**Always present:** `meta`, `status`, `score`, `summary`, `issues`. `meta.schemaVersion` is the schema version of the report, `major.minor`: `1.1` added the opt-in `pages` list, and `1.2` added the optional `meta.requestedUrl` field for a deep start URL and `finalUrl` and `outcome` to its entries, and `1.3` added `technologies.truncated` and `1.4` added `meta.ignored`, `1.5` added `executedRules` and the `skipped` and `error` rows with a `reason` in the pages list, and `1.6` added `technologies.items[].origin` (`local` marks a technology only the local scan found, in a signed-in audit's merged section), `1.7` added `meta.resume`, `1.8` added the top-level `outcome`, `1.9` added `outcome` on `skippedChecks` and `notChecked` entries, and `1.10` added `meta.storeIntegrity`, and `1.11` added the top-level `render`. A report without `meta.schemaVersion` predates 1.1 and is read as `1.0`. A new optional field bumps the minor version, and so does a change to what an existing field counts (`1.15`, below). `pages`, `pagesTotal` and `pagesTruncated` appear only with [`--include-pages`](/cli/audit#pages-list): `pages` lists every crawled page as `url` (as requested), `finalUrl` (after redirects), `status` (HTTP status), `outcome` (`ok`, `http-error`, `rate-limited` or `error`) and `ruleCount` (distinct rules that reported on it, skipped checks not counted), cut at 2,000 entries, with `pagesTotal` the real count and `pagesTruncated` `true` when the cut dropped entries. After the crawled pages, a URL the crawl requested but stored no page for is listed with `status` `0`, `ruleCount` `0`, an `outcome` of `error` or `skipped` and a `reason` (`rate-limited`, `excluded`, `not-included`, `other-site`, `robots-disallowed`, `url-too-long`, or a short code from a fixed list that never carries a URL, query string, token or response text: `http-<status>` for an HTTP error status (`http-500` for a server error that survived retries), `blocked` (a WAF or bot refusal), `timeout`, `dns`, `tls`, `connection-refused`, `connection-reset`, `too-many-redirects`, `off-site-redirect`, `unreadable-body`, or `request-failed` for a failure no other code names; a skipped URL whose recorded reason is none of the listed ones is `skipped`): a connection error, a server error that survived retries, a rate-limited request with no stored response, an excluded or out-of-scope URL, or one robots.txt blocks. `executedRules` is the sorted list of rule ids that ran on this audit: rules that produced at least one check that was not skipped in this audit (a finding a smart audit carried over from an earlier one does not make a rule executed). A rule that was fully skipped (a scan limit, a missing probe, an internal error) or disabled is not listed, so every rule in `issues`, `passedRules` and `skippedChecks` that ran is in it, and a consumer can compare it with the rule catalog without reading `squirrel.toml`. It is omitted when no rule produced a check, and on a report read back with [`squirrel report --input`](/cli/report), which carries no rule results. The rest are optional. `statusReason` and `statusReasonCode` appear when `status` is `failed` or `blocked` and on a `partial` report cut short by [`--max-duration`](/cli/audit#time-limit), where the code is `max_duration` and a `maxDuration` object (`seconds`, `unfetchedPages`, `pagesNotEvaluated`, `siteChecksCut`, `resourceChecksCut`, `probesSkipped`, `pagesTooLarge` and `tooLargePages`) says what was left. A crawl stopped by the [`crawl_timeout`](/configuration/crawler#crawl_timeout) backstop is `partial` too, with code `crawl_timeout` and a `crawlPhase` object (`seconds`, `pagesCollected`, `pageBudget`, `unfetchedPages` and `linkGraphComplete: false`, which says link and sitemap conclusions rest on an incomplete graph); `1.12` added it, and also added `details.pageEvidence` and `details.pageEvidenceOmittedPages` on a grouped `perf/lcp-hints` `lcp-preload` finding (each affected page with only its own candidates, bounded by count and bytes). `1.13` added the top-level `lockedRules` and `cause` and `causeDetail` on `notChecked` entries (the `reason` and `cause` values gained `credits` afterwards, with no version bump: a reader that does not know it treats it as no reason), `1.14` added `meta.pageTypes`, and `1.15` added `redirects` and `redirectsTotal` beside `pages` with `--include-pages`. `1.16` added `meta.targeted` on a [targeted audit](/cli/audit#targeted-audits): `requested` and `audited` URL counts, `overLimit` (URLs past the 1,000 a run takes, counted in `requested` and not audited; absent when none) and `unaudited`, each URL given that was not audited with its `reason` (and, for a `redirected` URL, the `destination` that was not audited), cut at 100 rows. `1.17` added the top-level `host` (`host`, `addresses.ipv4`, `addresses.ipv6`, `country`, `latency`, `geoipSnapshot`; see [host address, country and connect time](/cloud/technologies#host-address-country-and-connect-time)). `1.18` added `host.edge` (the edge provider, its matching sources and the origin) and `host.cloudRange`. `1.19` added `meta.respectRobots` (whether the crawl honoured robots.txt, from [`respect_robots`](/configuration/crawler#respect_robots)) and `meta.robotsBlockedPages` (the pages robots.txt kept out of the audit: URLs skipped as `robots_disallowed`, always `0` when `respectRobots` is `false`); both are absent on a report from before 1.19. `1.20` added the top-level `rules`, see [Per-rule status and deciding "fixed"](#per-rule-status-and-deciding-fixed). `1.21` added the top-level `cacheStats` (`total`, `hits`, `hitRate`, `bytesSaved`, `hitsByReason`, `pages` and `resources`), present only when the audit reused a page or sub-resource from the previous crawl, by any reason; it is absent on a cold audit, and a finding that vanished from a fully reused audit may be a cache artifact rather than a fix. Schema 1.15 also changes what `meta.totalPages`, `pages` and `pagesTotal` count: a URL that redirected to another page is a redirect, not a page, so it is no longer counted or listed (its destination is, once, under its own URL). A report before 1.15 counted the redirecting URL as a page with the destination's content. Compare `totalPages` across the 1.14 to 1.15 boundary with that in mind: a site with redirecting URLs reports fewer pages, and a lower audited-page count. `meta.resume` (`requested`, `resumed` and, when a requested resume started a new crawl, a `reason` code and `message`; see [resume](/cli/audit#resume-an-interrupted-crawl)), `meta.storeIntegrity` (`status: "evicted"`, `evicted` and `stored`: page bodies of the audit that the local content store has evicted since it ran, set only by `squirrel report` and absent when none are gone; the findings do not depend on them, see [Eviction is reported](/configuration/storage#content_store_max_bytes)), `meta.maxPages`, `meta.requestedMaxPages`, `meta.requestedUrl`, `meta.stopReason` (`time`, or `credits` when a cloud audit reached its credit budget), `meta.unfetched`, `meta.canonicalVariants`, `meta.ignored`, `meta.seedRedirect`, `meta.originalUrl`, `meta.redirectChain`, `meta.coverage`, `meta.auditLevel` and `meta.rulesCache` appear when they apply. `meta.requestedUrl` is the deep start URL as typed (userinfo, query and fragment removed), present only when the start URL has a path other than `/`; `baseUrl` stays the audited site. `meta.originalUrl` and `meta.redirectChain` appear when the start URL redirected to another site and the redirect was followed (see [Start URLs that redirect](/cli/audit#start-urls-that-redirect)): `baseUrl` is then the destination, and the chain lists every URL requested, each with the status it answered. `meta.coverage` (smart audits) counts `auditedPages` of `knownPages` and the `carriedFindings` kept from earlier audits; `pagesWithStaleCarry` appears when pages this run crawled still carry findings no run has re-observed, which means a rule gave no verdict on them (skipped, or inconclusive) rather than a fix; a finding the run reconfirmed but clipped from a capped report does not count. A rule whose fresh result on a re-crawled page is a plain `info` (such as `No form inputs found`) has given its verdict, so the page's earlier findings of that rule resolve; an `info` that says the rule could not judge the page (content too short, markup unreadable, page type not classified) is marked inconclusive by the rule, is not evidence the page is clean, and the earlier findings carry. `meta.canonicalVariants` counts crawled pages that are counted with their canonical page instead of as pages of their own, and `meta.canonicalVariantPages` lists the first 100 of them with the page each is counted with (see [Query-string variants](/cli/audit#query-string-variants)): `meta.totalPages`, every affected-page count and the entity map's page lists and `entities.summary.pagesTotal` are of canonical pages (a node's `morePages` count is not re-counted), and the scan line and `<scan-scope canonical-variants>` say how many were folded. `meta.discovered` (`total`, `sitemap`, `links`; added in `1.24`) counts the distinct in-scope URLs the crawl knew of, fetched or not: `sitemap` is the URLs the sitemap queued first and `links` the rest (found by following links, the start URL, or carried from an earlier audit), so `total` is their sum. It is a floor, report-only, never changes the score, and is absent on a report from before 1.24. `1.25` added `meta.partialAudit` (`include`, `exclude` and `includedCategories`) on a run narrowed by `--rule-include` or `--rule-exclude`: the score covers those categories only, so it is not the site's full state. It is saved with the audit, so `squirrel report` rebuilding that audit later carries it too. It is absent on an unfiltered run and on an audit stored before schema 1.25. A report read back with `squirrel report --input <file>` carries the marker the file has, validated (bounded lists of short strings and a valid WCAG level), and none when the file has none. The text, markdown, xml and llm reports carry the same marker, and so does the payload that `squirrel audit --publish` or `squirrel report --publish` sends for a marked audit.  Schema `1.26` adds `cacheFreshness`, the no-cache fetch note on an audit run with `--bypass-cache` (see [`no_cache`](/configuration/crawler)): pages whose response still looked cached, absent on an ordinary audit. `meta.unfetched` counts the in-scope URLs the crawl had queued but never fetched when it stopped. Added to the pages this run crawled (`meta.coverage.auditedPages` on a smart audit, `meta.totalPages` otherwise) it is a lower bound on the pages the crawl found. On a rate-limited run, `rateLimited.unfetched` already includes it. `meta.ignored` appears when `squirrel.toml` has [`[[ignore]]`](/configuration/ignore) entries: `items` and `pages` waived, `byRule` counts, and `entries` with each entry's `rule`, `reason` and what it waived (an entry that waived nothing has zeros); `disabled: true` marks a `--no-ignore` run and `carriedStale: true` an audit whose carried findings may still include waived items. `meta.scriptsEvaluated` is the number of first-party scripts the script rules (file size, minification, secrets, source maps) were given, counting any that failed to fetch, the same with or without [`store_scripts`](/configuration/storage#store_scripts); it is local only and not published. `meta.auditLevel` is the [audit level](/guides/audit-levels) the audit ran at: `level` (a level's name, or `custom`), `basedOn`, `changes` (the settings changed from the level) and `settings` (every setting's value: the effective settings of this run, not the level's defaults). On a [targeted run](/cli/audit#targeted-audits) `targeted` is `true`; `settings` are the run's own, `externalLinks` included, because the links on the listed pages are checked. On an `--offline` run `offline` is `true` and `settings` has `cloudChecks`, `externalLinks` and `render` switched off, because nothing was rendered or checked in the cloud, while `level` and `basedOn` still name the level you asked for. The text, markdown, HTML and LLM outputs say the same in their audit level line. `rateLimited`, `refusedFetches`, `wafBlocked`, `wafSuspect` (stored pages that look like a provider's refusal without a block marker; they were audited, see [blocked by a WAF](/guides/failed-audits#blocked-by-waf)), `editorSummary`, `javascript`, `technologies`, `structure`, `entities` and `siteProfile` appear when the audit produced that data. `javascript` is the [JavaScript shipped](/reports#javascript-shipped) line as data: `bytes`, `scripts`, `thirdPartyBytes`, `unmeasured`, `framework` (`id`, `name`, `bytes`, when a runtime was recognised) and `heaviestPages` (`url`, `bytes`, `scripts`). `render` (`requested`, `mode`, `pagesRendered`, `pagesFetchedPlain` and, when rendering fell back, `fallbackReason`) is written by `squirrel audit` and says how pages were fetched: `mode` is `all`, `auto` or `http`, and the page counts are the pages this audit fetched by whether a browser rendered them. The audit saves the block with the crawl, so `squirrel report` rebuilding that audit prints the block the audit wrote, fallback reason included. An audit stored before that was saved gets an approximate block rebuilt from what served each stored page when a stored page was rendered, and none otherwise: `mode` and the counts may differ from the audit's, and there is no `fallbackReason`. The shape and what the fields count are unchanged. It is absent on a report read back with [`squirrel report --input`](/cli/report). See [when rendering falls back](/cli/audit#when-rendering-falls-back). `outcome` (`exit_code`, `status` and `publish`) is written by `squirrel audit` and says what the command exits with and what publishing did: `publish.status` is `published`, `skipped` or `failed`, and `publish.reason` is why publishing was skipped (`offline`, `no-publish`, `config-off`, `signed-out`, `rule-filter`, `targeted`, `ephemeral`, `non-public-host`, `server-ignored-ephemeral`) or the error code of a failed publish. It is absent on a report read back with [`squirrel report --input`](/cli/report). See [exit codes](/cli/audit#exit-codes). `technologies.source` is `local` or `cloud`, and `technologies.truncated` (`reasons` and `scripts`) appears when a byte cap or the time budget cut script reading short: `bundle-bytes` (a script past `[tech_detect] bundle_bytes`), `page-bytes` and `audit-bytes` (a script left out by the page or audit budget), `time-budget` (the local scan's per-page time ran out), `script-too-large` (a first-party script over the crawl's 5 MB fetch cap was dropped) and `script-limit` (first-party scripts the audit's script limit left unfetched). An empty `items` list with `truncated` means nothing was detected but the scan was cut short. A signed-in audit's technologies section merges the cloud and the local scan: its `truncated` is the local scan's own cut, not the cloud payload's, and a technology only the local scan found has `origin: "local"` (`origin="local"` in the xml and llm reports, and `(local scan)` after its name in the text, markdown, console and HTML reports). `editorSummary.priorities` is the [editor's summary](/cloud/editor-summary) ranked to-do list: each entry has `title`, `why`, `action`, `effort` (`quick-win`, `moderate` or `significant`), `ruleIds` and `technologies`.
 
 **Issues:** `issues` holds findings only. Every check in it has status `fail` or `warn`. `affectedPages` is a sample, and `affectedPagesCount` is the true total, so compare the two (or read `affectedPagesHasMore`) before treating the list as complete.
 
-Schema `1.22` adds optional `observation` metadata to issue checks. It records the evidence `mode`, whether the check was `applicable`, and any `uncertainty` that qualifies the result.
+Schema `1.24` adds optional `meta.discovered`, the distinct URLs the crawl knew of split by sitemap and links.
+
+Schema `1.27` adds `wcag` (the success criteria, each with `sc`, `level` and `version`) and `wcagLevel` (the easiest level among them) to accessibility issues, and a top-level `wcagByLevel` that groups those rule ids by level. It also adds `meta.partialAudit.wcagLevel`: a run narrowed by [`--wcag-level`](/cli/audit) or [`[rules] wcag_level`](/configuration/rules#wcag_level) carries `meta.partialAudit` (even with no `--rule-include` or `--rule-exclude`) with the level it ran, because only the accessibility rules mapped to a criterion at or below that level ran.
+
+Schema `1.28` adds the top-level `javascript`, the [JavaScript shipped](/reports#javascript-shipped) block. It is absent when the audit measured no script.
+
+Schema `1.29` adds the top-level `userAgentFallback` (`{ userAgent }`). It is present only when the site reset the browser-like reachability probe and the crawl ran as the honest `SquirrelScan/...` user agent instead; see [`user_agent`](/configuration/crawler#user_agent).
+
+Schema `1.30` adds two optional fields to `meta.coverage` on a smart audit, so a consumer can decide whether an issue can resolve after a partial re-audit. `findings.rows` has one row per rule check that held open findings going into the run: `ruleId`, `checkName`, `pagesHeld` (pages with an open finding of that check), `pagesRechecked` (of those, pages this run looked at again, whether the finding was re-observed or resolved) and `pagesCarried` (the rest, left carried from an earlier audit). Rows are ordered by `pagesCarried`, most first, and cut at 100 with `findings.truncated` set. `requested` appears when the caller named the pages to check: `pages` (how many), `rechecked` (how many of them this run re-observed), `urls` (listed, cut at 100, with `urlsTruncated` set). Both carry counts only. The report applies no threshold: how many pages must be re-checked before an issue may resolve is the consumer's decision. `findings` is absent on a first audit, when no open findings entered the run.
+
+Schema `1.31` adds the top-level `seedTwin` (`fromHost`, `toHost`, `status`, `provider`, `signal`, `reason`). It is present only when the host you asked for served a bot challenge and the crawl re-seeded from its `www` or apex twin; see [the www or apex twin](/guides/failed-audits#blocked-by-waf). It is absent otherwise.
+
+Schema `1.32` adds `pageShare` to every fix-once unit on an issue: each entry of `componentFixGroups`, `componentFixRollups` and `siteResourceFixGroups`. It has `share` (the unit's `affectedPageCount` divided by the crawled pages, from 0 to 1), `crawledPages` (the `meta.totalPages` it is a share of) and `label`: `site-wide` (90% or more of the crawled pages), `template` (50 to 89%), `some pages` (less than 50%) or `single page` (one page, whatever the share). The text, markdown, HTML and LLM reports print the same `label` at the end of each fix-once line, never the ratio. `pageShare` is a label only: it never changes which issues exist or the health score. It is absent when the report has no page count. The stored report's rule `meta` also carries an optional `findingScope` (`page` or `resource`) when the rule declares it. It is additive metadata: a rule declared `page` is never merged into a fix-once unit.
+
+Schema `1.22` adds optional `observation` metadata to issue checks. It records the evidence `mode`, whether the check was `applicable`, and any `uncertainty` that qualifies the result. `1.23` added the top-level `reportBody`, present only when a very large crawl got a sampled report body (see [large crawls](/cli/audit#large-crawls)).
 
 **Skipped checks:** `skippedChecks` lists checks a rule could not finish evaluating, so an absence of issues on those pages does not mean they are clean. It appears only when at least one check was skipped. Skipped checks are never part of `issues`, and do not count toward `passed`, `warnings`, `failed` or the score.
 
@@ -711,7 +747,7 @@ A rule that did not give a verdict on a page is one of these, and `outcome` on `
 |-----------|---------|------------------------|
 | `ran` | The check ran and said something: a pass, a warning, a failure or a note. Never on a skipped entry | none |
 | `not_applicable` | There was nothing for the check to look at (a `noindex` page, a contact page, no images). Clean, not a gap | `noindex`, `page-type`, `not-applicable`, and any free-text reason |
-| `coverage_gap` | The check did not look at all of what it should have, so no finding proves nothing | `scan-truncated`, `unread-page`, `tls-certificate-not-checked`, `external-links-not-checked`, `external-links-over-cap`, `external-links-out-of-time`, `link-targets-not-fetched`, `analyze-offline` (`squirrel analyze` makes no live request, so `security/http-to-https` is not probed), the five `discovery-probe-*` reasons below, and a crawl stopped at its page cap |
+| `coverage_gap` | The check did not look at all of what it should have, so no finding proves nothing | `scan-truncated`, `unread-page`, `tls-certificate-not-checked`, `external-links-not-checked`, `external-links-over-cap`, `external-links-out-of-time`, `link-targets-not-fetched`, `analyze-offline` (`squirrel analyze` makes no live request, so `security/http-to-https` is not probed), `excluded-by-config` (an E-E-A-T candidate path that `[crawler] exclude` or `include` refuses), `crawl-stopped` (a configured E-E-A-T path the crawl never requested because it was stopped by `--max-duration` or a manual stop; the page limit does not cause it), the five `discovery-probe-*` reasons below, and a crawl stopped at its page cap |
 | `timed_out` | The rule ran past its time budget | `rule-timed-out` |
 | `errored` | The rule hit an internal squirrelscan error: a defect in squirrel, not a problem with your pages | `rule-timed-out` with `details.errored`, listed as `rule-errored` in `skippedChecks` |
 | `disabled` | It was left out on purpose: a waived page, a private target the run never probes | `ignored`, `private-target` |
@@ -742,7 +778,7 @@ Many rules record an info check on every page where they had nothing to check, s
 | `reason` | `discovery-probe-not-approved` (the path is not in [`discovery_probe_paths`](/configuration/crawler#discovery_probe_paths), so it was never requested), `discovery-probe-not-sent` (probes are off, no enabled rule read the probe, or the preamble time budget ran out first), `discovery-probe-refused` (the site refused or throttled the request: a bot wall, HTTP 429, or a status that does not say whether the file exists), `discovery-probe-no-answer` (the request went out and nothing answered) and `discovery-probe-redirect-not-followed` (the request was redirected off its approved path): a rule that reads a discovery probe could not look, so the file may exist. A probe that was sent and answered, a 404 included, is a verdict and is never one of these. Unlike other rules of info severity, which are left out, a rule skipped for one of these is always listed, so a consumer that resolves findings by absence keeps them open. `external-links-not-checked`: external link checking was off (`--offline`, `--no-external-links`, `[external_links] enabled = false`, or switched off for the website or run). `external-links-over-cap`: more external links than the audit's limit (`[external_links] max_links`, by default the page budget or 200, whichever is more); the most-linked were checked. `external-links-out-of-time`: a cloud audit's link check ran out of time, or waited too long on one request, before these links were answered. `link-targets-not-fetched`: the crawl did not follow links (Quick level, Sitemap crawl strategy) and some internal link targets were fetched neither by the crawl nor by the internal link check (one `HEAD` per target, on by default; `[internal_links] enabled = false` or `--no-internal-links` turns it off). `Crawl capped before the frontier was exhausted`: the crawl stopped at its page cap with pages still queued, so `links/orphan-pages`, `links/weak-internal-links` and `links/no-contextual-inbound` could not count every inbound link (`--max-pages` or `[crawler] max_pages` raises the cap) |
 | `message` | The line every report format shows, e.g. `Not checked: Broken External Links. External link checking was off for this audit, so 12 external link(s) on the audited pages were not checked. Turn external link checks on to check them: in the CLI pass --external-links (or drop --no-external-links, --offline, or external_links.enabled = false); in the cloud they are a website setting.` |
 
-The console, text and Markdown reports list each notice, without the `Not checked:` lead-in, under a Not checked heading in [Report detail](#report-detail) at the end of the report. The HTML report shows each one, with the `Not checked:` lead-in, among the dismissible notices at the top of the page. The LLM report has a `<not-checked>` element with one `<rule>` per entry inside its `<report-detail>` element, and the XML report has the same element at the top level of the document. A consumer that closes a finding when a rule stops reporting it should leave findings for these rules open.
+The console, text and Markdown reports list each notice, without the `Not checked:` lead-in, under a Not checked heading in [Report detail](#report-detail) at the end of the report. The HTML report does not show them. The LLM report has a `<not-checked>` element with one `<rule>` per entry inside its `<report-detail>` element, and the XML report has the same element at the top level of the document. A consumer that closes a finding when a rule stops reporting it should leave findings for these rules open.
 
 **Blocked pages:** `wafBlocked` appears when a WAF or bot manager answered a page with a challenge or block page. `total` counts every blocked page, `providers` names the providers, and `pages` lists up to 50 of the pages that were not the audited one, each with `url`, `status`, `provider`, `signal` (what matched) and `code`. When the audited page itself was blocked, `status` is `blocked` and `seed` carries the same fields; its `code` is `blocked_by_<provider>` (`blocked_by_cloudflare`, `blocked_by_aws_waf`, or `blocked_by_waf` when no provider was named). Blocked pages are never audited or scored. See [blocked by a WAF or bot manager](/guides/failed-audits#blocked-by-waf).
 
@@ -827,7 +863,7 @@ A check that names a classifier page type in `details.pageType` (with `details.p
 
 ### Report detail
 
-The console, text, Markdown and LLM reports end with a Report detail section (the HTML report keeps its notices at the top of the page and shows the page structure as its own section after the site details). It holds the notes about the audit itself, so the top of the report stays the title, URL, date, page count and version, then the score, the summary and the issues. It leaves out whatever it has nothing to say about, and is absent when it has nothing at all. In order, it has:
+The console, text, Markdown and LLM reports end with a Report detail section (the HTML report leaves these notes out and shows the page structure as its own section after the site details). It holds the notes about the audit itself, so the top of the report stays the title, URL, date, page count and version, then the score, the summary and the issues. It leaves out whatever it has nothing to say about, and is absent when it has nothing at all. In order, it has:
 
 - **Not checked**: one list item per check this audit did not run, so a skipped check never reads as clean. See `notChecked` in the JSON schema above.
 - **Page structure**: where the links on the audited pages sit, below.
@@ -860,6 +896,8 @@ Page types: 20 product pages, 6 blog posts, 2 contact pages; 30 not classified.
 
 - Scan: 100 pages crawled from the CLI v0.0.76 (page limit 100 reached)
 ```
+
+When some crawled pages answered with an error status (4xx or 5xx), the scan line counts them: `Scan: 4 pages crawled (2 returned errors) from the CLI`. Those pages are kept, and they show in broken-link findings, but page rules do not run on them, so the audited page count is lower. The LLM and XML reports carry the same count as an `error-pages` attribute on `<scan-scope>`. A crawl with no error pages prints the line as before.
 
 The JSON and XML reports keep every one of these as data fields where they were: `notChecked`, `structure`, `meta` and the rest. The LLM report ends with a `<report-detail>` element that holds `<not-checked>` and `<page-structure>`. Its scan notes stay where they were, as the `<rate-limited>`, `<seed-redirect>`, `<start-redirect>`, `<ignored>`, `<scan-scope>`, `<coverage>` and `<audit-level>` elements, because an agent needs them before it reads the issues.
 
@@ -962,12 +1000,12 @@ Compare two audits using JSON:
 
 ```bash
 # Before changes
-squirrel audit https://example.com --format json --output before.json
+squirrel audit https://nutshop.squirrelscan.com --format json --output before.json
 
 # Make changes...
 
 # After changes
-squirrel audit https://example.com --format json --output after.json
+squirrel audit https://nutshop.squirrelscan.com --format json --output after.json
 
 # Compare scores
 echo "Before: $(cat before.json | jq '.score.overall')"
@@ -1004,7 +1042,7 @@ squirrel audit $URL > "logs/$DATE.log"
 **Solution:** Open manually:
 
 ```bash
-squirrel audit https://example.com --format html --output report.html
+squirrel audit https://nutshop.squirrelscan.com --format html --output report.html
 open report.html  # macOS
 xdg-open report.html  # Linux
 ```
@@ -1019,10 +1057,10 @@ xdg-open report.html  # Linux
 
 ```bash
 # Get only the score block
-squirrel audit https://example.com --format json | jq '.score'
+squirrel audit https://nutshop.squirrelscan.com --format json | jq '.score'
 
 # Get only error-severity issues
-squirrel audit https://example.com --format json | jq '.issues[] | select(.severity == "error")'
+squirrel audit https://nutshop.squirrelscan.com --format json | jq '.issues[] | select(.severity == "error")'
 ```
 
 ---

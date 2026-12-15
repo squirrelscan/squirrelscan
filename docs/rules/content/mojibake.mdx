@@ -11,7 +11,7 @@ Two other shapes appear alongside it. The replacement character, U+FFFD, is what
 
 ## What squirrel checks
 
-The rule runs on every crawled page over the rendered prose in `<body>`, the same text [content/placeholder-text](/rules/content/placeholder-text) reads. It leaves out `<script>`, `<style>`, `<noscript>`, the code-like elements `<code>`, `<pre>`, `<samp>` and `<kbd>`, `<template>` content the browser never renders, and the containers of in-page code editors and syntax highlighters (classes `hljs`, `shiki`, `prism`, `torchlight`, `codeblock`, `code-block`, `cm-editor`, `monaco-editor`, and any class starting `language-`, `cm-` or `monaco-`). Every block boundary, such as one table cell to the next, counts as a line break, so adjacent blocks do not fuse into one sequence. Attributes and raw HTML are not read, since a reader never sees them. It emits a single check named `encoding-corruption`:
+The rule runs on every crawled page over the rendered prose in `<body>`, the same text [content/placeholder-text](/rules/content/placeholder-text) reads. It leaves out `<script>`, `<style>`, `<noscript>`, the code-like elements `<code>`, `<pre>`, `<samp>` and `<kbd>`, `<template>` content the browser never renders, and the containers of in-page code editors and syntax highlighters (classes `hljs`, `shiki`, `prism`, `torchlight`, `codeblock`, `code-block`, `cm-editor`, `monaco-editor`, and any class starting `language-`, `cm-` or `monaco-`). Every element boundary, block or inline, counts as a line break (never a space, since a space after `Ã` or `Â` can itself form a sequence), so `<span>Ã</span><span>©</span>` is two clean characters and not `Ã©`. Real mojibake corrupts a single string, so it never spans two elements. Attributes and raw HTML are not read, since a reader never sees them. It emits a single check named `encoding-corruption`:
 
 - Skipped when there is no parsed document. Message: `No document available`.
 - Skipped when there is no `<body>`. Message: `No body element to read visible text from`.
@@ -65,14 +65,28 @@ enable = ["content/mojibake"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `encoding-corruption` | Problem |  |
+| `encoding-corruption` | Clean | `encoding-corruption` |
+| `encoding-corruption` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [content/unrendered-markup](/rules/content/unrendered-markup): literal markdown or escaped HTML reaching the reader.
 - [content/placeholder-text](/rules/content/placeholder-text): template leftovers in the same body copy.
-- [core/charset](/rules/core/charset): whether the page declares an encoding at all.
+- [core/charset](/rules/onpage/charset): whether the page declares an encoding at all.
 - [content/mime-type](/rules/content/mime-type): the header that carries the same charset parameter.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -87,7 +101,7 @@ Glossary: [Character encoding](/glossary/character-encoding).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Content section of the report. Each page is listed with the corruption families found, a sample and a count. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Content section of the report. Each page is listed with the corruption families found, a sample and a count. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

@@ -8,6 +8,7 @@ import type {
   PageRecord,
   ResponseHeaders,
 } from "../src/storage/types";
+
 import { StorageCacheStore } from "../src/cache-store";
 
 const now = 1_000_000_000_000;
@@ -187,12 +188,14 @@ describe("StorageCacheStore.lookup", () => {
     expect(res.freshness?.state).toBe("fresh");
   });
 
-  // Crawler SWR branch relies on the seam surfacing a "revalidate" verdict (#147).
-  test("stale-while-revalidate entry returns revalidate verdict (SWR branch)", async () => {
+  // A stale-while-revalidate entry is revalidated by conditional GET, never reused (#2229).
+  test("stale-while-revalidate entry returns a stale verdict", async () => {
     const { storage } = fakeStorage(
       page({
         fetchedAt: now - 120 * 1000,
-        headers: headers({ cacheControl: "max-age=60, stale-while-revalidate=600" }),
+        headers: headers({
+          cacheControl: "max-age=60, stale-while-revalidate=600",
+        }),
       })
     );
     const store = new StorageCacheStore(storage);
@@ -200,7 +203,8 @@ describe("StorageCacheStore.lookup", () => {
       store.lookup("https://example.com/", ctx, { now })
     );
     expect(res.entry).not.toBeNull();
-    expect(res.freshness?.state).toBe("revalidate");
+    expect(res.freshness?.state).toBe("stale");
+    expect(res.freshness?.reason).toBe("stale-while-revalidate");
   });
 
   // Crawler passes maxStalenessSeconds; the seam must honor it — verdict flips (#147).
@@ -213,13 +217,19 @@ describe("StorageCacheStore.lookup", () => {
     );
     const store = new StorageCacheStore(storage);
     const wideCap = await Effect.runPromise(
-      store.lookup("https://example.com/", ctx, { now, maxStalenessSeconds: 30 * 24 * 3600 })
+      store.lookup("https://example.com/", ctx, {
+        now,
+        maxStalenessSeconds: 30 * 24 * 3600,
+      })
     );
     expect(wideCap.freshness?.state).toBe("fresh");
     const tightCap = await Effect.runPromise(
-      store.lookup("https://example.com/", ctx, { now, maxStalenessSeconds: 3600 })
+      store.lookup("https://example.com/", ctx, {
+        now,
+        maxStalenessSeconds: 3600,
+      })
     );
-    // No stale-while-revalidate directive → the cap surfaces "stale", not "revalidate".
+    // No stale-while-revalidate directive → the cap surfaces the "staleness-cap" reason.
     expect(tightCap.freshness?.state).toBe("stale");
   });
 });

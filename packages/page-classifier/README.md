@@ -1,6 +1,6 @@
 # @squirrelscan/page-classifier
 
-Names the parts of a parsed page: the region of each DOM node, the page type, and the purpose of each section. One featurizer feeds up to three gradient-boosted heads held in one artifact. A deterministic markup path answers whenever the model cannot.
+The runtime for Treetop, squirrelscan's DOM classifier. Names the parts of a parsed page: the region of each DOM node, the page type, and the purpose of each section. One featurizer feeds up to three gradient-boosted heads held in one artifact. A deterministic markup path answers whenever the model cannot.
 
 ## Use
 
@@ -30,6 +30,10 @@ A result:
 ```
 
 Options (all optional): `model`, `budgetMs` (per page, default 500), `scoringBatch`, `siteFeatures`, `html`, `platform`, `elementsOut`, `timingsOut`.
+
+## Main text
+
+`extractPageMainText(document, url, { model })` returns the page's main text, markdown and labelled blocks (`{ text, markdown, proseText, blocks[], placer }`). It classifies the document, builds an `elementPlacer` and hands it to `extractMainText` from `@squirrelscan/parser`, which keeps `main_content` and `content_block` regions and drops the site header, navigation, footer, sidebar, dialogs, search, forms and article chrome, plus the `ad`, `cookie_consent`, `chat_widget`, `newsletter_signup`, `social_share` and `promo_banner` sections. Each block carries its region and section label with the node id that answered. Where the classifier abstains (or with no model) the parser's markup rules decide: landmarks, then class and id tokens for cookie banners, ad slots, chat widgets, newsletter boxes and share bars. Code blocks are marked (`code: true`) and left out of `proseText`. The exact sets are exported from the parser as `MAIN_TEXT_KEPT_REGIONS`, `MAIN_TEXT_DROPPED_REGIONS` and `MAIN_TEXT_DROPPED_SECTIONS`. `apps/cli/scripts/bench-main-text.ts` scores it against a gold set.
 
 ## Three heads
 
@@ -73,7 +77,7 @@ Since v2.3.0 the featurizer emits two node token streams in the same hash bucket
 
 The weights are `treetop-pagetype-v1`, MIT licensed like the rest of this repository. They are the file `assets/classifier-v2.json`.
 
-See [MODEL.md](./MODEL.md) for what the heads are, what they read, the precision per class and the known limitations.
+See [MODEL.md](./MODEL.md), the Treetop model card, for what the heads are, what they read, the precision per class and the known limitations.
 
 `assets/classifier-v2.json` is weights and thresholds. It holds no vocabulary: tokens are hashed into buckets before scoring, so the only strings in it are the format name, the featurizer version and class names. `assets/classifier-v2.manifest.json` records its sha256, size and featurizer version. `tests/artifact-contents.test.ts` fails if any other string appears.
 

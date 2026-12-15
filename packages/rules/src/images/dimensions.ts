@@ -11,9 +11,19 @@ export const dimensionsRule: Rule = {
       "Specifying width and height attributes prevents Cumulative Layout Shift (CLS) by reserving space before images load. Add width and height attributes to img tags matching the image's intrinsic dimensions. Use CSS for responsive sizing if needed. For responsive images, the aspect ratio from width/height prevents layout shifts even when CSS overrides the actual size.",
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "image-dimensions", outcome: "problem" },
+      {
+        name: "image-dimensions",
+        outcome: "clean",
+        clears: ["image-dimensions"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

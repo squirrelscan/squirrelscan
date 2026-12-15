@@ -48,7 +48,7 @@ What a probe sends and where it can go:
 - The response body is never read, and it is fetched without decompression, so a compressed body is never inflated.
 - A third-party action is requested only on a public address: never a private, loopback, link-local or cloud metadata address, or a name that resolves to one, unless the audited site is itself on a private network (and never link-local or metadata even then). A same-site action is requested only on the site's own host or a subdomain of it, and a subdomain of a public site, or another port on its host, only on a public address. The request goes to the exact address that was checked.
 
-On an `https:` site, a plain `http:` action is left to [security/form-https](/rules/security/form-https), which reports insecure submission. On an `http:` site (a local dev server, for example) a same-site `http:` action is judged from the crawl's status when the crawl fetched it, and is not probed otherwise.
+On an `https:` site, a plain `http:` action is left to [security/form-https](/rules/reliability/form-https), which reports insecure submission. On an `http:` site (a local dev server, for example) a same-site `http:` action is judged from the crawl's status when the crawl fetched it, and is not probed otherwise.
 
 ## How to fix it
 
@@ -97,9 +97,31 @@ enable = ["reliability/broken-forms"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `dead-form-action` | Problem |  |
+| `form-action-not-found-to-probe` | Problem |  |
+| `non-production-form-action` | Problem |  |
+| `mailto-form-action` | Problem |  |
+| `unreachable-form-action` | Problem |  |
+| `unnamed-form-fields` | Problem |  |
+| `unnamed-form-fields-no-action` | Problem |  |
+| `broken-forms` | Clean | `dead-form-action`, `form-action-not-found-to-probe`, `non-production-form-action`, `mailto-form-action`, `unreachable-form-action`, `unnamed-form-fields`, `unnamed-form-fields-no-action` |
+| `broken-forms` | Not checked |  |
+| `unverified-form-actions` | Not checked |  |
+| `unchecked-form-actions` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
-- [security/form-https](/rules/security/form-https): forms that submit over plain `http:`.
+- [security/form-https](/rules/reliability/form-https): forms that submit over plain `http:`.
 - [a11y/form-labels](/rules/a11y/form-labels): fields that have no accessible label.
 - [content/dev-leakage](/rules/content/dev-leakage): staging and localhost hosts in links and images.
 - [links/broken-links](/rules/links/broken-links): the same idea for anchor targets.
@@ -111,7 +133,7 @@ enable = ["reliability/broken-forms"]
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Reliability section of the report. Each unnamed field is listed with its form and page, and each action with its status. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Reliability section of the report. Each unnamed field is listed with its form and page, and each action with its status. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

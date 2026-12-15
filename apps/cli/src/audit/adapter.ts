@@ -1,9 +1,22 @@
 // Audit Adapter - bridges the new crawler to the audit workflow
 // Converts crawler storage data to the format expected by rules and reports
+//
+// Everything duplicated in @squirrelscan/audit-engine is re-exported from it.
+// Deliberately CLI-only, and why: the logger injection (CLI logger), the
+// legacy Page/SiteLink/SiteImage converters (pageRecordToPage,
+// linkRecordToSiteLink, imageRecordToSiteImage: the engine has no legacy
+// `@/infra/context` shapes), and the crawler event subscription.
+
+import type {
+  RenderedRequest,
+  RenderRuntimeDiagnostics,
+} from "@squirrelscan/core-contracts";
 
 import {
   fetchResourceAssets as fetchResourceAssetsCore,
   generateReportFromStorage as generateReportFromStorageCore,
+  hasAuditableHtmlBody,
+  parsePageRecord,
   resolveStreamBatch,
   runRulesOnStorage as runRulesOnStorageCore,
   runStreamingPreRules as runStreamingPreRulesCore,
@@ -18,6 +31,7 @@ import {
   type RuleCacheStats,
   type RuleCacheStore,
   type RuleTally,
+  type SiteContextPage,
   type StreamingRulePhase,
 } from "@squirrelscan/audit-engine";
 import {
@@ -66,6 +80,7 @@ import type { ParsedPage, RuleRunResult } from "@/rules/types";
 import type {
   AuditReport,
   CheckResult,
+  JavascriptShipped,
   ResourceSizeData,
   SitemapUrlStatusData,
 } from "@/types";
@@ -99,92 +114,6 @@ setAdapterLogger(cliAdapterLogger);
 // ============================================
 
 /**
- * Site context page - pairs a PageRecord with its parsed data
- * This allows us to parse each page once and reuse across workflows
- */
-export interface SiteContextPage {
-  page: PageRecord;
-  parsed: ParsedPage | null;
-}
-
-/**
- * Build site context by parsing all pages once
- * This eliminates redundant parsing across external link checking and rule execution
- */
-export function buildSiteContext(
-  pages: PageRecord[],
-  parsedCache?: ParsedPageCache
-): Effect.Effect<SiteContextPage[], never, never> {
-  return Effect.sync(() => {
-    const contextPages: SiteContextPage[] = [];
-
-    for (const page of pages) {
-      // Skip non-HTML pages by content type
-      if (!isHtmlContentType(page.contentType)) {
-        contextPages.push({ page, parsed: null });
-        continue;
-      }
-
-      // An empty body is a document only when the response status permits one.
-      // Error pages still join site.pages through the status-only path, while
-      // 204/205 responses have no representation to parse by definition.
-      if (page.html === "" && !isAuditableEmptyBodyStatus(page.status)) {
-        contextPages.push({ page, parsed: null });
-        continue;
-      }
-
-      let parsed: ParsedPage | null = null;
-
-      // Reuse stored parsed data if available
-      if (page.parsedData) {
-        try {
-          const stored = JSON.parse(page.parsedData);
-
-          // Handle corrupted state: parsedData exists but html is null
-          if (page.html === null) {
-            logger.error(
-              `Cannot recreate document for ${page.url}: HTML is null but parsedData exists (corrupted state)`
-            );
-            contextPages.push({ page, parsed: null });
-            continue;
-          }
-
-          // Reuse the crawl-time DOM when present, else re-parse (#267)
-          const doc =
-            parsedCache?.get(page.normalizedUrl)?.document ??
-            parseDocument(page.html);
-          // Rehydrate SchemaCollection (getters lost during JSON serialization)
-          parsed = {
-            document: doc,
-            ...stored,
-            schemas: schemaCollectionFromJSON(stored.schemas),
-          };
-        } catch (e) {
-          logger.error(`Failed to deserialize parsedData for ${page.url}:`, e);
-          // Fall through to re-parsing
-        }
-      }
-
-      // Fallback: parse from HTML if no stored data (old crawls)
-      if (!parsed) {
-        // Skip pages without HTML and no stored data
-        if (page.html === null) {
-          contextPages.push({ page, parsed: null });
-          continue;
-        }
-
-        logger.trace(`Re-parsing HTML for ${page.url} (no stored data)`);
-        parsed = parsePageRecord(page);
-      }
-
-      contextPages.push({ page, parsed });
-    }
-
-    return contextPages;
-  });
-}
-
-/**
  * DOM working-set controls (#858) — the engine implementations are the source
  * of truth; the fork's SiteContextPage is structurally identical, so re-export
  * for the controller. Release before long DOM-free waits (cloud prefetch),
@@ -200,120 +129,15 @@ export {
 export { resolveStreamBatch, STREAM_BATCH_BYTES };
 export type { StreamPreRulesResult } from "@squirrelscan/audit-engine";
 
-// ============================================
-// PARSED PAGE CONVERSION
-// ============================================
-
-/**
- * Parse a page record to extract structured data for rules
- */
-export function parsePageRecord(
-  page: PageRecord,
-  options?: ParsePageOptions
-): ParsedPage | null {
-  if (page.html === null) return null;
-
-  return logger.withTrace(
-    "parsePageRecord",
-    () => {
-      const html = page.html!;
-      const doc = parseDocument(html);
-      const baseUrl = page.url;
-      // The page classifier, when the caller supplied one (#2307).
-      const classified = runClassifier(options?.classify, doc, baseUrl, html);
-
-      const meta = extractMeta(doc);
-      const og = extractOG(doc);
-      const twitter = extractTwitter(doc);
-      const headings = extractHeadings(doc);
-      const content = extractContent(doc, html);
-      const links = extractLinks(doc, baseUrl, classified?.placeLink);
-      const images = extractImages(doc, baseUrl);
-
-      // Parse schemas (new rich collection)
-      const schemas = parseSchemas(doc);
-      const author = extractAuthorFromSchema(schemas);
-      const visibleMeta = extractVisibleMeta(doc);
-      const pageType = detectPageType(baseUrl, schemas);
-
-      // Legacy schema format (backwards compat)
-      const schema = {
-        types: schemas.types,
-        valid: schemas.valid,
-        errors: schemas.errors,
-        raw: schemas.raw,
-      };
-
-      return {
-        document: doc,
-        meta,
-        og,
-        twitter,
-        headings,
-        content,
-        h1: { count: headings.h1Count, texts: headings.h1Texts },
-        links: links.map(toLinkData),
-        // tel:/mailto: anchors, which `extractLinks` drops as non-crawlable.
-        // This is the THIRD ParsedPage producer (see @squirrelscan/parser's
-        // `parsePage` and audit-engine's `parseHtmlForRules`); a field set on
-        // only some of them is undefined at runtime with every test still green.
-        contactLinks: extractContactLinks(doc, classified?.placeLink),
-        images: images.map((i) => ({
-          src: i.src,
-          alt: i.alt,
-          width: i.width,
-          height: i.height,
-        })),
-        // New schema data
-        schemas,
-        author,
-        pageType,
-        // Visible (non-schema) author/date markup
-        visibleAuthor: visibleMeta.visibleAuthor,
-        visibleDatePublished: visibleMeta.visibleDatePublished,
-        visibleDateModified: visibleMeta.visibleDateModified,
-        // Set when the markup had to be degraded to be read (an oversized class attribute cut, or an empty document): the
-        // third producer carries it too, so `crawl/html-size` reports it on every path (#1557, #1570).
-        ...(parseNotices(doc).length > 0
-          ? { parseNotices: parseNotices(doc) }
-          : {}),
-        // Present only when the classifier ran (#2307).
-        ...(classified ? { classification: classified.classification } : {}),
-        // Legacy (deprecated)
-        schema,
-      };
-    },
-    () => ({ url: page.url, htmlLen: page.html!.length })
-  );
-}
-
-/**
- * Get parsed pages from storage for rule execution
- */
-export function getParsedPages(
-  storage: CrawlStorage,
-  crawlId: string
-): Effect.Effect<Array<{ url: string; parsed: ParsedPage }>, never, never> {
-  return Effect.gen(function* () {
-    const pages = yield* storage
-      .getPages(crawlId)
-      .pipe(Effect.catchAll(() => Effect.succeed([])));
-
-    const result: Array<{ url: string; parsed: ParsedPage }> = [];
-
-    for (const page of pages) {
-      if (!hasAuditableHtmlBody(page) || !isHtmlContentType(page.contentType))
-        continue;
-
-      const parsed = parsePageRecord(page);
-      if (parsed) {
-        result.push({ url: page.url, parsed });
-      }
-    }
-
-    return result;
-  });
-}
+// Page parsing and site-context building live ONLY in the engine (repo#1415):
+// one implementation, so the CLI cannot drift from the cloud again.
+export {
+  buildSiteContext,
+  hasAuditableHtmlBody,
+  isAuditableEmptyBodyStatus,
+  parsePageRecord,
+} from "@squirrelscan/audit-engine";
+export type { SiteContextPage } from "@squirrelscan/audit-engine";
 
 // ============================================
 // CONTEXT CONVERSION
@@ -369,21 +193,6 @@ export function pageRecordToPage(
     depth: record.depth,
     parentUrl: record.parentUrl,
   };
-}
-
-/** Whether an empty successful response is allowed to carry a document body. */
-export function isAuditableEmptyBodyStatus(status: number): boolean {
-  return status >= 200 && status < 300 && status !== 204 && status !== 205;
-}
-
-/** A captured body, including an empty one when its status permits content. */
-export function hasAuditableHtmlBody(
-  page: Pick<PageRecord, "html" | "status">
-): page is Pick<PageRecord, "status"> & { html: string } {
-  return (
-    page.html !== null &&
-    (page.html.length > 0 || isAuditableEmptyBodyStatus(page.status))
-  );
 }
 
 /**
@@ -467,6 +276,8 @@ export interface RuleExecutionResult {
     images: ResourceSizeData[];
   };
   sitemapUrlStatuses: SitemapUrlStatusData[];
+  /** squirrelscan/repo#3397: from the measured scripts; absent when none was. */
+  javascript?: JavascriptShipped;
 }
 
 // The asset phase lives once in @squirrelscan/audit-engine: the same fetchers,
@@ -499,6 +310,10 @@ export function runStreamingRules(
   scope?: RunnerScope,
   opts?: {
     batchSize?: number;
+    /** Requests rendered pages issued, for endpoint discovery (repo#4188). */
+    renderedRequests?: ReadonlyMap<string, readonly RenderedRequest[]>;
+    /** What the browser recorded while each page rendered (#425), for the page rules. */
+    renderRuntime?: ReadonlyMap<string, RenderRuntimeDiagnostics>;
     onPhase?: (phase: StreamingRulePhase, boundary: "start" | "end") => void;
     /** Per-page rule-result cache (#1990); omitted → every page runs. */
     ruleCache?: {

@@ -1,5 +1,7 @@
 // a11y/table-headers - Data tables have proper headers
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import { ownTableCells, type OwnTable } from "../shared/own-table-cells";
@@ -12,7 +14,9 @@ export const tableHeadersRule: Rule = {
     solution:
       "Data tables need proper headers for screen reader users to understand relationships. Use <th> for header cells, not styled <td>. Add scope='col' or scope='row' to clarify header direction. For complex tables, use id and headers attributes to associate data cells with headers. Include a <caption> to describe the table's purpose. Layout tables should have role='presentation'.",
     category: "a11y",
+    wcag: [wcag("1.3.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
@@ -50,7 +54,10 @@ export const tableHeadersRule: Rule = {
     const owned = [...own.values()];
     for (let i = owned.length - 1; i >= 0; i--) {
       const t = owned[i]!;
-      if (withHeaders.has(t) || t.cells.some((cell) => cell.localName === "th")) {
+      if (
+        withHeaders.has(t) ||
+        t.cells.some((cell) => cell.localName === "th")
+      ) {
         withHeaders.add(t);
         if (t.parent) withHeaders.add(t.parent);
       }

@@ -44,6 +44,16 @@ export const ASSET_COMPRESSION_LIMITS = {
 } as const;
 
 /**
+ * perf/bad-caching judges the caching headers of at most this many crawled
+ * same-site sub-resources (CSS, scripts, fonts, images), taken in URL order so
+ * the CLI and the cloud audit pick the same sample (repo#4492). Tunable per
+ * rule via `max_subresources`.
+ */
+export const SUBRESOURCE_CACHING_LIMITS = {
+  MAX_SAMPLE: 50,
+} as const;
+
+/**
  * A render-blocking `<script src>` that took longer than this to answer is reported by
  * perf/render-blocking as a slow blocking script (#1751). One second is where a
  * synchronous head script alone puts First Contentful Paint past a "good" score.
@@ -62,7 +72,10 @@ export const SLOW_BLOCKING_SCRIPT_HARD_MS = 2000;
  * close the same issue: over 2000 ms always counts; over 1000 ms counts only when the script was not the
  * first one fetched from its host, since that request also pays for DNS and the TLS handshake.
  */
-export function isSlowBlockingScript(responseMs: number | undefined, hostFirst: boolean | undefined): boolean {
+export function isSlowBlockingScript(
+  responseMs: number | undefined,
+  hostFirst: boolean | undefined
+): boolean {
   if (responseMs === undefined) return false;
   if (responseMs > SLOW_BLOCKING_SCRIPT_HARD_MS) return true;
   return responseMs > SLOW_BLOCKING_SCRIPT_MS && hostFirst !== true;
@@ -76,6 +89,24 @@ export const SCRIPT_FETCH_LIMITS = {
   FETCH_TIMEOUT_MS: 15000,
   RETRY_DELAY_MS: 1000,
   MAX_RETRIES: 1,
+} as const;
+
+// security/leaked-secrets extra fetches (#362): same-origin source maps and config
+// endpoints the fetched scripts reference. One request per URL (no retry, no
+// redirect followed), on the asset phase's shared budget, at most MAX_FETCHES per
+// audit; each body under the script size cap.
+export const SECRET_SOURCE_FETCH_LIMITS = {
+  MAX_FETCHES: 10,
+} as const;
+
+// Stylesheet body fetch limits (repo#1374). Bodies are read in-process by rules
+// (ctx.site.stylesheets) and never published. Same-site only; the fetch shares the
+// script fetcher's FetchBudget, egress policy and concurrency.
+export const STYLESHEET_FETCH_LIMITS = {
+  /** Most same-site stylesheets read per crawl, the most widely linked first. */
+  MAX_STYLESHEETS_TO_FETCH: 20,
+  /** A stylesheet over this many decoded bytes is not read (no `content`). */
+  MAX_STYLESHEET_SIZE_BYTES: 1024 * 1024, // 1MB
 } as const;
 
 // HTTP to HTTPS probe limits
@@ -99,7 +130,8 @@ export const HTTP_PROBE_LIMITS = {
 } as const;
 
 // User agent for external checks
-export const SQUIRRELSCAN_USER_AGENT = "SquirrelScan/2.0 (+https://squirrelscan.com)";
+export const SQUIRRELSCAN_USER_AGENT =
+  "SquirrelScan/2.0 (+https://squirrelscan.com)";
 
 // Leaked secrets scanning window
 export const SECRET_CONTEXT_WINDOW_SIZE = 500;
@@ -143,7 +175,8 @@ export const KEY_SEPARATOR = "\x00";
 export const CHROME_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 export const CHROME_VERSION = "120";
-export const CHROME_SEC_CH_UA = '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"';
+export const CHROME_SEC_CH_UA =
+  '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"';
 
 // Sitemap coverage rule thresholds
 export const SITEMAP_COVERAGE_WARN_PERCENT = 10;
@@ -467,6 +500,13 @@ export const ISSUE_PENALTY_MAX = 0.45;
 // So 200 contrast errors on one page count as this, not 200 — one page can't
 // zero a group. (#683)
 export const ISSUE_PENALTY_ITEM_CAP = 20;
+// (#2256) Most weighted issue units that findings marked as ONE shared component
+// (observed, groupable component evidence: a header logo link or footer icon
+// repeated on every page) can add to a bucket's density penalty, pooled. Equal to
+// one failing element (ISSUE_PENALTY_FAIL_WEIGHT). The cap is on the bucket's
+// pool, not per finding: one shared defect weighs the same on 2 pages as on 200,
+// and several shared defects together weigh no more than one.
+export const ISSUE_PENALTY_SHARED_CAP = 2.0;
 
 // Default exclude patterns
 export const DEFAULT_EXCLUDE_PATTERNS = [
@@ -495,19 +535,25 @@ export const DEMO_REPORT_URL = `https://reports.squirrelscan.com/${DEMO_REPORT_I
 // Org logo upload (#807): allowed image types + max size, shared by the API
 // upload validation and the dashboard upload UI so they can't drift.
 export const ORG_LOGO_MAX_BYTES = 1024 * 1024; // 1MB
-export const ORG_LOGO_CONTENT_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export const ORG_LOGO_CONTENT_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
 export type OrgLogoContentType = (typeof ORG_LOGO_CONTENT_TYPES)[number];
 
 // Public rule/category counts for marketing and doc copy that can't read the
 // live catalog (MDX, plugin manifests, skill files, MCP tool descriptions).
-// PUBLIC_RULE_COUNT_FLOOR is deliberately rounded DOWN to the nearest 50 from the
-// live total (currently 332 enabled rules) so copy doesn't need a bump on every
-// rule add/remove. PUBLIC_CATEGORY_COUNT tracks exactly since categories change
-// far less often. The rule-count-consistency guard fails if the floor exceeds the
-// live count or the live count reaches floor + 50. Bump both by hand when the
-// live count moves meaningfully past the floor. #1019 #986 #981
-export const PUBLIC_RULE_COUNT_FLOOR = 300;
-export const PUBLIC_CATEGORY_COUNT = 22;
+// PUBLIC_RULE_COUNT_FLOOR is the live total (`loadAllRules().size`) rounded DOWN
+// to the nearest 10, so copy says "380+" and needs a bump only when the count
+// crosses the next multiple of 10. PUBLIC_CATEGORY_COUNT tracks exactly since
+// categories change far less often. The rule-count guards (public
+// packages/rules/tests/rule-count-docs-2139.test.ts, private
+// rule-count-consistency) derive the floor from the registry and fail when this
+// constant, or any copy, disagrees. #1019 #986 #981
+// Currently 382 enabled rules.
+export const PUBLIC_RULE_COUNT_FLOOR = 380;
+export const PUBLIC_CATEGORY_COUNT = 15;
 
 // Hosted MCP (#113). These appear in the well-known manifests, the /add/<agent>
 // install redirects, and every /for/<tool> setup snippet — a stale copy in a
@@ -532,7 +578,13 @@ export const FEEDBACK_CATEGORIES = [
 ] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
-export const FEEDBACK_SOURCES = ["website", "dashboard", "cli", "api", "mcp"] as const;
+export const FEEDBACK_SOURCES = [
+  "website",
+  "dashboard",
+  "cli",
+  "api",
+  "mcp",
+] as const;
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number];
 
 // Response headers technology detection reads (pub#871): the tech-detect

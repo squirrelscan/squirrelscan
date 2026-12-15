@@ -130,7 +130,7 @@ describe("calculateHealthScore", () => {
     ]);
     const score = calculateHealthScore({ results });
     expect(score.categories.length).toBe(2);
-    expect(score.categories.some((c) => c.name === "Core SEO")).toBe(true);
+    expect(score.categories.some((c) => c.name === "On-page SEO")).toBe(true);
     expect(score.categories.some((c) => c.name === "Accessibility")).toBe(true);
   });
 
@@ -647,9 +647,9 @@ describe("calculateHealthScore", () => {
 
     const score = calculateHealthScore({ results });
 
-    // Only Core SEO should appear, Video should be filtered
+    // Only On-page SEO should appear, Video should be filtered
     expect(score.categories.length).toBe(1);
-    expect(score.categories[0].name).toBe("Core SEO");
+    expect(score.categories[0].name).toBe("On-page SEO");
     expect(score.categories.find((c) => c.name === "Video")).toBeUndefined();
   });
 
@@ -692,7 +692,7 @@ describe("calculateHealthScore", () => {
 
     // Should be sorted by error count: Core (2 errors) > Links (1 error)
     expect(score.categories.length).toBe(2);
-    expect(score.categories[0].name).toBe("Core SEO");
+    expect(score.categories[0].name).toBe("On-page SEO");
     expect(score.categories[0].failed).toBe(2);
     expect(score.categories[1].name).toBe("Links");
     expect(score.categories[1].failed).toBe(1);
@@ -737,7 +737,7 @@ describe("calculateHealthScore", () => {
     const score = calculateHealthScore({ results });
 
     // Same errors (1 each), but Core has more warnings (2 vs 1)
-    expect(score.categories[0].name).toBe("Core SEO");
+    expect(score.categories[0].name).toBe("On-page SEO");
     expect(score.categories[0].warnings).toBe(2);
     expect(score.categories[1].name).toBe("Links");
     expect(score.categories[1].warnings).toBe(1);
@@ -971,7 +971,7 @@ describe("group scores (#626)", () => {
     const score = calculateHealthScore({ results });
     const seo = (score.groups ?? []).find((g) => g.group === "seo");
     const seoCats = score.categories.filter((c) =>
-      ["core", "a11y"].includes(c.category)
+      ["onpage", "a11y"].includes(c.category)
     );
     const sum = (k: "passed" | "warnings" | "failed") =>
       seoCats.reduce((n, c) => n + c[k], 0);
@@ -1076,7 +1076,7 @@ describe("item-aware group/category density penalty (#683)", () => {
     ]);
     const score = calculateHealthScore({ results });
     expect(seoGroup(score)!.score).toBe(100);
-    expect(cat(score, "core")!.score).toBe(100);
+    expect(cat(score, "onpage")!.score).toBe(100);
   });
 
   test("1-2 trivial warnings stay green", () => {

@@ -1,5 +1,6 @@
 ---
-title: "Link checking"
+title: "Link checking: broken versus blocked links"
+sidebarTitle: "Link checking"
 icon: "link"
 description: "What squirrelscan checks about your links, how it tells a broken link from a blocked one, what Not checked means, and what is coming"
 ---
@@ -65,6 +66,18 @@ Many sites refuse automated requests. A refusal says nothing about whether a per
 - **A page that answers 200 but whose title is just "404" or "Page not found"** (a soft 404) counts as broken.
 - **A link that still cannot be verified is listed as status unverifiable, never as broken.** This covers firewall challenges, bot walls and CDN error pages. A rate limit is listed as rate-limited, never as broken.
 
+### The shared cache
+
+Perch keeps one answer per link, shared by every audit that links to it, whoever ran it. The answer is stored under a normalised form of the URL: the scheme and host lowercased, the fragment and tracking parameters (such as `utm_*` and `fbclid`) dropped, credential parameters never kept, the remaining query parameters sorted. `?id=1` and `?id=2` stay two links. An answer is reused until it expires, and how long that is depends on the verdict and on the caching headers the site sent. So a second audit of the same site soon after the first answers most of its external links from the cache instead of fetching them again.
+
+### Why a link can come back unverified
+
+A link is listed as **unverified** when Perch could not get an answer a person would also get. A bot wall or challenge, a throttle, a site that answers automated requests differently, or a certificate error that only a browser can settle all give unverified, not broken. Unverified links cost nothing, and the next audit tries again.
+
+### The two-failures rule for a 404
+
+A page that answers 404 once may be a glitch or a page mid-deploy. Perch reports a link as broken only after it has failed twice, at least ten minutes apart. After the first failure the link is listed as unverified: awaiting confirmation. A later check supplies the second one, and a later audit counts. A domain that does not exist is the exception and is reported as broken straight away.
+
 ### The first check of a new link
 
 Perch's first answer for a link it has never seen can take a while. A cloud audit hands its external links to Perch early, so most are answered by the time the audit needs them. Any link Perch has not answered in time gets a quicker single check instead, and that check can still report a blocked link as broken. The next audit gets Perch's answer.
@@ -95,6 +108,17 @@ When a check did not run, squirrelscan says so rather than reporting the rule as
 | `link-targets-not-fetched` | The audit did not follow links, and some internal link targets were fetched neither by the crawl nor by the status-only check: it was off, over its limit, skipped the targets, got no answer, or could not be trusted because the site answers status-only requests with errors. |
 
 In the cloud's issue tracker, an open broken-link issue stays open while an audit could not check links for one of the reasons above.
+
+## Archived copies of dead links
+
+When a link is confirmed broken (a 404, a 410, or a domain that does not resolve) and the Wayback Machine holds a copy, the report shows the archived URL beside the link. Your coding agent can swap it in. This is a suggestion only: squirrelscan never rewrites your pages.
+
+- The suggestion is the latest capture of that exact URL that answered 2xx, taken before the link died. An archived error page, a redirect to one, or a later capture is never suggested.
+- A confirmed-broken link with no usable capture says "no archived copy found". Links that are unverified, blocked, rate limited or not requested get no suggestion.
+- Action and token links (unsubscribe links, magic sign-in links, signed downloads, URLs with a credential in the query) are never looked up, because a lookup gives the URL to a third party.
+- Lookups are cached and shared across audits. A slow, failing or rate-limited archive never delays or fails an audit: the link is reported without a suggestion.
+- Plans: included on Pro and up. On Free, each suggestion costs 1 credit, or is hidden.
+- The Wayback Machine is the only archive used.
 
 ## Coming soon: getting past the last walls
 

@@ -2,8 +2,9 @@
 
 import type { CheckItem } from "@squirrelscan/core-contracts";
 
-import { fieldSnippet, formSelector } from "../shared/form-fields";
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import { fieldSnippet, formSelector } from "../shared/form-fields";
 
 /** `javascript:`, `mailto:` and friends never travel over the network. */
 const NON_NETWORK_SCHEMES = /^(?:javascript|mailto|tel|sms|data|blob|about):/i;
@@ -39,11 +40,18 @@ export const formHttpsRule: Rule = {
       "Forms should always submit to HTTPS URLs to protect user data in transit. Update form action attributes from http:// to https://, and check formaction on any submit button that overrides the form. A form on an HTTPS page that posts to http:// is the worst case: the padlock tells the user they are safe while the submission itself travels in the clear, and browsers block or interstitial it. Be especially careful with login forms, payment forms, and any forms collecting personal data. For relative URLs, ensure the page itself is on HTTPS.",
     category: "security",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     // A fail only happens on the insecure-submission-from-a-secure-page case;
     // the report degrades this to "warning" when every check merely warned.
     severity: "error",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "form-https", outcome: "problem" },
+      { name: "form-https", outcome: "clean", clears: ["form-https"] },
+      { name: "form-https", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -65,7 +73,8 @@ export const formHttpsRule: Rule = {
 
     forms.forEach((form, index) => {
       const raw = form.getAttribute("action");
-      if (raw !== null) submitters.push({ el: form, raw, attribute: "action", index });
+      if (raw !== null)
+        submitters.push({ el: form, raw, attribute: "action", index });
     });
     for (const el of doc.querySelectorAll(FORMACTION_SUBMITTERS)) {
       const raw = el.getAttribute("formaction");
@@ -93,7 +102,8 @@ export const formHttpsRule: Rule = {
       }
       // An unparseable action still submits in the clear when it literally
       // starts with http:// — the old rule caught those and so must this one.
-      if (resolved ? resolved.protocol !== "http:" : !LITERAL_HTTP.test(value)) continue;
+      if (resolved ? resolved.protocol !== "http:" : !LITERAL_HTTP.test(value))
+        continue;
       const target = resolved?.href ?? value;
 
       if (!pageIsHttps) onInsecurePage++;

@@ -11,9 +11,20 @@ export const specialCharsRule: Rule = {
       "Avoid special characters in URL paths. Characters like %, &, #, ?, = have special meanings and can cause issues. Spaces should be avoided (they become %20). Use only lowercase letters, numbers, and hyphens. Special characters can break links when copied, cause encoding issues, and look unprofessional. URL-encode if unavoidable.",
     category: "url",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "url-special-chars", outcome: "problem" },
+      { name: "url-double-slash", outcome: "problem" },
+      {
+        name: "url-special-chars",
+        outcome: "clean",
+        clears: ["url-special-chars"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

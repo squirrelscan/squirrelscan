@@ -11,7 +11,7 @@ Almost always this means the table is being used for layout. The `<th>` came fro
 
 ## What squirrel checks
 
-One check, `th-has-data-cells`, at severity warning. For each table that is not `role="presentation"` or `role="none"`, it builds a two-dimensional grid, expanding `colspan` and `rowspan` so every grid slot maps to the cell that occupies it. Both span attributes are read case-insensitively. A span that is not a number of at least 1, `Infinity` included, counts as 1. A span past the HTML limits (1,000 columns, 65,534 rows) counts as the limit, and a table whose grid would pass 1,000,000 slots is judged on the cells placed before that.
+One check, `th-has-data-cells`, at severity warning. For each table that is not `role="presentation"` or `role="none"`, it builds a two-dimensional grid, expanding `colspan` and `rowspan` so every grid slot maps to the cell that occupies it. Both span attributes are read case-insensitively. A span that is not a number of at least 1, `Infinity` included, counts as 1. A span past the HTML limits (1,000 columns, 65,534 rows) counts as the limit. A row span stops at the last row of its row group (`thead`, `tbody`, `tfoot`, or the table), as a browser cuts it off, so the grid has no rows past the table's own. A table whose grid would pass 1,000,000 slots is judged on the cells placed before that.
 
 The grid holds the table's own rows and cells. A table nested in one of its cells has a grid of its own, so its `<td>` cells never count as data for the outer table's headers.
 
@@ -70,6 +70,18 @@ enable = ["a11y/th-has-data-cells"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 1.3.1 Info and Relationships | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/table-headers](/rules/a11y/table-headers): data tables with no `<th>` at all.
@@ -77,7 +89,7 @@ enable = ["a11y/th-has-data-cells"]
 - [a11y/table-duplicate-name](/rules/a11y/table-duplicate-name): unique accessible names for the tables that survive this check.
 - [a11y/aria-required-parent](/rules/a11y/aria-required-parent): rows and cells sitting outside the structure they need.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 ## References
 
@@ -87,7 +99,7 @@ Accessibility findings ship in every audit next to the SEO, performance and agen
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Each orphaned header is quoted by its text, or located by row and column. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Each orphaned header is quoted by its text, or located by row and column. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

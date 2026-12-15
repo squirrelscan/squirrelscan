@@ -8,14 +8,19 @@
 
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Effect } from "effect";
-
-import { SCHEMA_VERSION, SQLiteStorage } from "../src/storage/sqlite";
 import type { CrawlMetadata } from "../src/storage/types";
+
+import {
+  MAX_STORED_EDGES_PER_SOURCE,
+  MAX_STORED_PAGE_REFS,
+  SCHEMA_VERSION,
+  SQLiteStorage,
+} from "../src/storage/sqlite";
 
 const STATS = {
   pagesTotal: 0,
@@ -42,7 +47,10 @@ const run = <A, E>(e: Effect.Effect<A, E, never>) => Effect.runPromise(e);
 async function withStorage<T>(
   fn: (s: SQLiteStorage, crawlId: string) => Promise<T>
 ): Promise<T> {
-  const dir = join(mkdtempSync(join(tmpdir(), "squirrelscan-em-")), "store.sqlite");
+  const dir = join(
+    mkdtempSync(join(tmpdir(), "squirrelscan-em-")),
+    "store.sqlite"
+  );
   const storage = new SQLiteStorage(dir);
   try {
     await run(storage.init());
@@ -59,14 +67,26 @@ const ORG = {
   id: "http://x.test/#org",
   types: ["Organization", "Brand"],
   name: "Acme",
-  properties: { name: "Acme", logo: "http://x.test/a.png", sameAs: ["http://x.test/s"] },
+  properties: {
+    name: "Acme",
+    logo: "http://x.test/a.png",
+    sameAs: ["http://x.test/s"],
+  },
   occurrences: 3,
   conflicts: [
     {
       property: "logo",
       values: [
-        { value: "http://x.test/a.png", pages: ["http://x.test/a"], morePages: 0 },
-        { value: "http://x.test/b.png", pages: ["http://x.test/b"], morePages: 0 },
+        {
+          value: "http://x.test/a.png",
+          pages: ["http://x.test/a"],
+          morePages: 0,
+        },
+        {
+          value: "http://x.test/b.png",
+          pages: ["http://x.test/b"],
+          morePages: 0,
+        },
       ],
     },
   ],
@@ -116,7 +136,10 @@ describe("entity map storage", () => {
             { key: "id:http://x.test/#org", normalizedUrl: "http://x.test/a" },
             { key: "id:http://x.test/#org", normalizedUrl: "http://x.test/b" },
             { key: "id:http://x.test/#org", normalizedUrl: "http://x.test/c" },
-            { key: "syn:BreadcrumbList|name:home", normalizedUrl: "http://x.test/a" },
+            {
+              key: "syn:BreadcrumbList|name:home",
+              normalizedUrl: "http://x.test/a",
+            },
           ],
         })
       );
@@ -207,7 +230,13 @@ describe("entity map storage", () => {
           occurrences: [{ key: ORG.key, normalizedUrl: "http://x.test/a" }],
         })
       );
-      await run(storage.saveEntityMap(crawlId, { nodes: [], edges: [], occurrences: [] }));
+      await run(
+        storage.saveEntityMap(crawlId, {
+          nodes: [],
+          edges: [],
+          occurrences: [],
+        })
+      );
 
       const rows = await run(storage.getEntityMapRows(crawlId));
       expect(rows.nodes).toHaveLength(0);
@@ -270,8 +299,13 @@ describe("entity edge pages across a schema upgrade (#492)", () => {
     morePages: 0,
   };
 
-  async function storeWithoutEdgePages(version: number): Promise<{ path: string; crawlId: string }> {
-    const path = join(mkdtempSync(join(tmpdir(), "squirrelscan-em-")), "store.sqlite");
+  async function storeWithoutEdgePages(
+    version: number
+  ): Promise<{ path: string; crawlId: string }> {
+    const path = join(
+      mkdtempSync(join(tmpdir(), "squirrelscan-em-")),
+      "store.sqlite"
+    );
     const storage = new SQLiteStorage(path);
     await run(storage.init());
     const crawlId = await run(storage.createCrawl(crawlMeta(1_000)));
@@ -318,4 +352,193 @@ describe("entity edge pages across a schema upgrade (#492)", () => {
       }
     });
   }
+});
+
+describe("entity map presence and per-page figures (repo#2105)", () => {
+  test("a crawl that never wrote a map is not written; an empty map is", async () => {
+    await withStorage(async (storage, crawlId) => {
+      const before = await run(storage.getEntityMapRows(crawlId));
+      expect(before.written).toBe(false);
+
+      await run(
+        storage.saveEntityMap(crawlId, {
+          nodes: [],
+          edges: [],
+          occurrences: [],
+        })
+      );
+      const after = await run(storage.getEntityMapRows(crawlId));
+      expect(after.nodes).toHaveLength(0);
+      expect(after.written).toBe(true);
+    });
+  }, 30_000);
+
+  test("round-trips per-page counts and references, skipping empty pages", async () => {
+    await withStorage(async (storage, crawlId) => {
+      await run(
+        storage.saveEntityMap(crawlId, {
+          nodes: [ORG],
+          edges: [],
+          occurrences: [{ key: ORG.key, normalizedUrl: "http://x.test/a" }],
+          pages: [
+            { url: "http://x.test/a", entityCount: 2, references: [CRUMB.key] },
+            { url: "http://x.test/empty", entityCount: 0, references: [] },
+          ],
+        })
+      );
+      const rows = await run(storage.getEntityMapRows(crawlId));
+      expect(rows.pages).toEqual([
+        {
+          url: "http://x.test/a",
+          entityCount: 2,
+          references: [CRUMB.key],
+          referencesTotal: 1,
+        },
+      ]);
+    });
+  }, 30_000);
+
+  test("a rewrite replaces the pages of the previous write", async () => {
+    await withStorage(async (storage, crawlId) => {
+      const first = {
+        nodes: [ORG],
+        edges: [],
+        occurrences: [],
+        pages: [{ url: "http://x.test/a", entityCount: 1, references: [] }],
+      };
+      await run(storage.saveEntityMap(crawlId, first));
+      await run(storage.saveEntityMap(crawlId, { ...first, pages: [] }));
+      expect((await run(storage.getEntityMapRows(crawlId))).pages).toEqual([]);
+    });
+  }, 30_000);
+
+  test("a store stamped version 41 opens, reads as not written, then records a map", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "squirrelscan-em42-"));
+    const path = join(dir, "store.sqlite");
+    const first = new SQLiteStorage(path);
+    let crawlId = "";
+    try {
+      await run(first.init());
+      crawlId = await run(first.createCrawl(crawlMeta(1_000)));
+      await run(first.close());
+
+      const raw = new Database(path);
+      raw.exec("DROP TABLE entity_map_runs; DROP TABLE entity_map_pages;");
+      raw.exec("UPDATE schema_version SET version = 41");
+      raw.close();
+
+      const storage = new SQLiteStorage(path);
+      await run(storage.init());
+      try {
+        expect((await run(storage.getEntityMapRows(crawlId))).written).toBe(
+          false
+        );
+        await run(
+          storage.saveEntityMap(crawlId, {
+            nodes: [],
+            edges: [],
+            occurrences: [],
+          })
+        );
+        expect((await run(storage.getEntityMapRows(crawlId))).written).toBe(
+          true
+        );
+      } finally {
+        await run(storage.close());
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+describe("entity map storage caps (#2135)", () => {
+  const manyRefs = (n: number) =>
+    Array.from(
+      { length: n },
+      (_, i) => `id:http://x.test/${"p".repeat(1800)}#n${i}`
+    );
+
+  test("a page with 20k expanded refs stores a bounded, sorted row with the total", async () => {
+    await withStorage(async (storage, crawlId) => {
+      const refs = manyRefs(20_000);
+      await run(
+        storage.saveEntityMap(crawlId, {
+          nodes: [],
+          edges: [],
+          occurrences: [],
+          pages: [
+            { url: "http://x.test/big", entityCount: 1, references: refs },
+            {
+              url: "http://x.test/small",
+              entityCount: 1,
+              references: ["id:a"],
+            },
+          ],
+        })
+      );
+      const rows = await run(storage.getEntityMapRows(crawlId));
+      expect(rows.written).toBe(true);
+      const big = rows.pages.find((p) => p.url === "http://x.test/big")!;
+      expect(big.references).toHaveLength(MAX_STORED_PAGE_REFS);
+      expect(big.referencesTotal).toBe(20_000);
+      expect(big.references).toEqual([...big.references].sort());
+      const small = rows.pages.find((p) => p.url === "http://x.test/small")!;
+      expect(small.references).toEqual(["id:a"]);
+      expect(small.referencesTotal).toBe(1);
+    });
+  });
+
+  test("edges are capped per source and the rest of the map still writes", async () => {
+    await withStorage(async (storage, crawlId) => {
+      const edges = Array.from(
+        { length: MAX_STORED_EDGES_PER_SOURCE + 50 },
+        (_, i) => ({
+          source: "id:s",
+          predicate: "mentions",
+          target: `id:t${String(i).padStart(5, "0")}`,
+          dangling: true,
+          occurrences: 1,
+          pages: ["http://x.test/a"],
+          morePages: 0,
+        })
+      );
+      await run(
+        storage.saveEntityMap(crawlId, {
+          nodes: [CRUMB],
+          edges,
+          occurrences: [],
+        })
+      );
+      const rows = await run(storage.getEntityMapRows(crawlId));
+      expect(rows.edges).toHaveLength(MAX_STORED_EDGES_PER_SOURCE);
+      expect(rows.nodes).toHaveLength(1);
+    });
+  });
+
+  test("a corrupt refs row is skipped with a warning, not a failed read", async () => {
+    await withStorage(async (storage, crawlId) => {
+      await run(
+        storage.saveEntityMap(crawlId, {
+          nodes: [],
+          edges: [],
+          occurrences: [],
+          pages: [
+            { url: "http://x.test/ok", entityCount: 1, references: ["id:a"] },
+            { url: "http://x.test/bad", entityCount: 1, references: ["id:b"] },
+          ],
+        })
+      );
+      (storage as unknown as { getDb(): Database })
+        .getDb()
+        .prepare(
+          "UPDATE entity_map_pages SET refs = ? WHERE normalized_url = ?"
+        )
+        .run("{not json", "http://x.test/bad");
+      const rows = await run(storage.getEntityMapRows(crawlId));
+      expect(rows.pages.map((p) => p.url)).toEqual(["http://x.test/ok"]);
+      expect(rows.warnings).toHaveLength(1);
+      expect(rows.warnings[0]).toContain("http://x.test/bad");
+    });
+  });
 });

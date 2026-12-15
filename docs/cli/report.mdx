@@ -1,7 +1,8 @@
 ---
-title: "report"
+title: "squirrel report command: view stored reports"
+sidebarTitle: "report"
 icon: "file-text"
-description: "View and query stored audit reports"
+description: "View and query stored audit reports from the local database with squirrel report, including formats, filters and diffs."
 ---
 
 The `report` command lets you view and query audit reports from the local database.
@@ -32,6 +33,7 @@ squirrel report [id] [options]
 | `--input` | `-i` | Load from JSON file (fallback mode) | - |
 | `--severity` | | Filter by severity: `error`, `warning`, `all` | `all` |
 | `--category` | | Filter by categories (comma-separated) | all |
+| `--group` | | Filter by rule groups: `seo`, `performance`, `security`, `ai` (comma-separated). Combines with `--category`: an issue must match both | all |
 | `--diff` | | Compare current report against baseline (audit ID or domain) | - |
 | `--regression-since` | | Compare against baseline and show regressions | - |
 | `--allow-cross-site` | | Allow diff across different base URLs | `false` |
@@ -39,7 +41,9 @@ squirrel report [id] [options]
 | `--visibility` | | Visibility: `public`, `unlisted`, `private` | `unlisted` |
 | `--summary` | | Print only the score, category breakdown, and issue counts — no per-issue detail. Console format only | `false` |
 | `--include-passed` | | Also list the rules that passed, with how many pages each passed on. See [List what passed](#list-what-passed) | `false` |
+| `--wcag-checklist` | | Print only the accessibility checklist (what the rules found for each WCAG 2.2 A and AA criterion) instead of the report: `markdown` (the default for a bare flag) or `csv`. Not a conformance claim. See [Accessibility checklist](/guides/accessibility-coverage#accessibility-checklist) | |
 | `--include-info` | | Also list info checks (notes that are not findings) in the `llm` format. The `json` format always has them under `infoChecks`. See [Info checks](/configuration/output#json) Not available with `--input`: a JSON file does not carry them back, so the flag prints a note and lists nothing | `false` |
+| `--full-report` | | Build the whole report body for a very large crawl instead of a sampled one. See [Large crawls](#large-crawls) | `false` |
 | `--include-pages` | | JSON only: list every crawled page with its HTTP status and how many rules reported on it. See [Pages list](#pages-list) | `false` |
 
 ## Publishing
@@ -112,16 +116,17 @@ squirrel report --list
 
 Output:
 ```text
-Recent Audits:
-================================================================================
-ID                                     Date                   Pages    Status
---------------------------------------------------------------------------------
-a7b3c2d1                              1/17/2026, 10:30 AM    42       complete
-  https://example.com
-5e9f1a3b                              1/16/2026, 3:45 PM     38       complete
-  https://test.com
+Recent Audits:
+==========================================================================================
+ID         Date                  Pages   Status      Published
+------------------------------------------------------------------------------------------
+985ac861   11/17/2026, 10:32:20 AM25      analyzed    -
+  https://nutshop.squirrelscan.com
+a85d0a3b   11/17/2026, 10:32:08 AM25      analyzed    -
+  https://nutshop.squirrelscan.com
 
 Total: 2 audits
+Use "squirrel report <audit-id>" to view a specific audit.
 ```
 
 ### View specific audit by ID
@@ -133,13 +138,13 @@ squirrel report a7b3c2d1
 ### View latest audit for domain
 
 ```bash
-squirrel report example.com
+squirrel report nutshop.squirrelscan.com
 ```
 
 or with full URL:
 
 ```bash
-squirrel report https://example.com
+squirrel report https://nutshop.squirrelscan.com
 ```
 
 ### Export as JSON
@@ -174,6 +179,16 @@ Show only warnings:
 ```bash
 squirrel report --severity warning
 ```
+
+### Filter by group
+
+```bash
+squirrel report --group security
+squirrel report --group security,performance
+squirrel report --group seo --category a11y
+```
+
+An unknown group exits with an error that lists the valid groups. `--group` applies before `--wcag-checklist`, so `squirrel report --group performance --wcag-checklist` reads every criterion whose rules sit outside the group as `Rules did not run`. Accessibility rules are in the `seo` group.
 
 ### Filter by category
 
@@ -224,7 +239,7 @@ squirrel report --diff a7b3c2d1 --format json
 Compare the latest report for a domain against a baseline audit:
 
 ```bash
-squirrel report --regression-since example.com --format llm
+squirrel report --regression-since nutshop.squirrelscan.com --format llm
 ```
 
 #### What counts as fixed
@@ -243,8 +258,10 @@ An issue that is gone from the current report is **not compared** when:
 | `rule-timed-out` | The rule ran past its time budget in the current audit |
 | `rule-not-run-in-baseline` | The rule judged nothing in the baseline either: the finding there was only carried from an older audit |
 | `page-not-crawled` | The issue's page (or one of an item's source pages) is not among the pages the current audit crawled. `detail` is the page |
+| `targeted-run` | The current audit was a [targeted audit](/cli/audit#targeted-audits) and the issue names no page, so no listed page speaks for it (a header a full audit read from the home page, for example). `crawl/robots-txt` findings are still compared, because every audit fetches the file |
 | `rule-skipped-on-page` | The rule skipped the issue's page in the current audit, for example a `noindex` page. `detail` is the page |
 | `sampled-report` | The current report was rebuilt from a slim JSON export (`squirrel report --input`), which keeps a sample of each check's pages and no passing rows. A finding is fixed only when the export's `rules` list says the rule ran and the check's page list is complete; an older export without `rules`, or a check whose pages were cut (`affectedPagesHasMore`), is never read as fixed |
+| `items-capped` | The rule capped its own item list in the current audit (`details.additional` is above zero), so an item missing from the list may still be failing past the cap |
 | `not-evaluated` | The rule answered with a check its metadata declares as "not checked" and no clean check that supersedes the problem |
 
 A clean check that supersedes the problem check is the evidence of a fix: on a rule that declares its check names (the **Check names by outcome** table on its [rule page](/rules)), `security/leaked-secrets` reporting `leaked-secrets` where it reported `leaked-secrets-critical` is a fix. An issue stored under a retired check name is judged by the checks that replaced it: fixed when they all passed, and not compared when one was not checked. The statuses come from the [per-rule status](/configuration/output#per-rule-status-and-deciding-fixed) of each report.
@@ -279,19 +296,22 @@ squirrel report -f llm | claude "analyze this SEO report"
 Human-readable colored output for terminal:
 
 ```text
-SquirrelScan Report
-========================================
-Site: https://example.com
-Audited: 42 pages
+──────────────────────────────────────────────────
+SQUIRRELSCAN REPORT
+https://nutshop.squirrelscan.com • 25 pages • 94/100 (A)
+──────────────────────────────────────────────────
+
+...
 
 ISSUES
 
-[high] Missing meta description
-  → /about
-  → /contact
-
-[medium] Image missing alt text
-  → /images/hero.png on /
+┌ Security (1 warning)
+│
+│  security/csp Content Security Policy (warning)
+│    ⚠ csp-unsafe-scripts: CSP allows 'unsafe-inline'
+│      → /
+│
+└────────────────────────────────────────────────
 ```
 
 ### text
@@ -353,26 +373,23 @@ Opens in browser with interactive filtering and sorting.
 
 Filter reports by these categories:
 
-- `core` - Core SEO elements
-- `content` - Content quality
-- `links` - Link analysis
-- `images` - Image optimization
-- `schema` - Structured data
-- `security` - Security headers
 - `a11y` - Accessibility
-- `i18n` - Internationalization
+- `security` - Security: HTTPS, headers, third-party scripts and trackers, outdated software
 - `perf` - Performance
-- `reliability` - Reliability (broken links, resources and forms)
-- `social` - Social media
-- `crawl` - Crawlability
-- `url` - URL structure
-- `mobile` - Mobile optimization
-- `legal` - Legal compliance
-- `local` - Local SEO
-- `video` - Video optimization
-- `analytics` - Analytics
-- `eeat` - E-E-A-T signals
-- `blocking` - Ad-blocker & privacy-filter impact (`adblock` still accepted)
+- `ax` - Agent experience (AX)
+- `onpage` - On-page SEO: titles, meta, canonicals, URLs, social tags, local SEO
+- `crawl` - Crawling and indexing: robots, sitemaps, indexability, hreflang
+- `schema` - Structured data
+- `links` - Links
+- `content` - Content
+- `trust` - Trust: authors, policies, disclosures
+- `media` - Images and media
+- `mobile` - Mobile
+- `reliability` - Reliability: failed resources, broken forms, compromise signals, content blocked by filters
+- `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
+- `domain-trust` - Domain and email trust: TLS certificate, DNS records
+
+The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ## Retired audits
 
@@ -417,3 +434,7 @@ falls out of the window.
 - [analyze](/cli/analyze) - Re-analyze crawl
 - [Dashboard](/dashboard) - Manage published reports
 - [Configuration](/configuration) - Config file options
+
+## Large crawls
+
+A crawl with more than 250,000 stored checks (about 1,200 pages) gets a sampled report body, so the report phase does not hold every check of the crawl in memory at once. The score, the passed, warning and failed totals, and every issue class are the same as the full body. What is left out is stated in the JSON report under `reportBody` (`mode`, `totalChecks`, `keptChecks`, `rulesFolded`, `pageChecksOmitted`, `reason`): per-page check lists are empty, and a rule with more than 500 checks keeps one folded entry per issue class with its page count. A crawl under the limit, and any smart audit, is unchanged. Pass `--full-report` to build the whole body whatever its size, at the cost of memory.

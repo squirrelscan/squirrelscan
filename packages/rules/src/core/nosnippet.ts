@@ -17,9 +17,15 @@ This is almost always unintentional. Remove unless you specifically need to hide
 Note: max-snippet:N where N > 0 is fine (sets snippet character limit).`,
     category: "core",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "nosnippet", outcome: "problem" },
+      { name: "nosnippet", outcome: "clean", clears: ["nosnippet"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

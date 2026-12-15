@@ -25,6 +25,13 @@ export interface LinkTargetMatcher {
   text?: (text: string) => boolean;
 }
 
+/** The slice of a page view the search reads: where it is and the links it carries. */
+export interface LinkSourcePage {
+  url: string;
+  finalUrl?: string;
+  links: ReadonlyArray<{ url: string; text: string }>;
+}
+
 export interface LinkedUncrawledPage {
   /** Resolved URL of the link target. */
   url: string;
@@ -66,8 +73,10 @@ function sameSiteUrl(href: string, pageUrl: string): string | null {
  * own page test already judged it.
  */
 export function findLinkedUncrawledPage(
-  site: Pick<SiteData, "pages" | "linkTargetStatuses">,
-  matcher: LinkTargetMatcher,
+  site: Pick<SiteData, "linkTargetStatuses"> & {
+    pages: readonly LinkSourcePage[];
+  },
+  matcher: LinkTargetMatcher
 ): LinkedUncrawledPage | null {
   const crawled = new Set<string>();
   for (const page of site.pages) {
@@ -76,13 +85,14 @@ export function findLinkedUncrawledPage(
   }
 
   const find = (
-    accepts: (link: { url: string; text: string }, resolved: string) => boolean,
+    accepts: (link: { url: string; text: string }, resolved: string) => boolean
   ): { url: string; linkedFrom: string } | null => {
     for (const page of site.pages) {
-      for (const link of page.parsed?.links ?? []) {
+      for (const link of page.links) {
         const resolved = sameSiteUrl(link.url, page.url);
         if (!resolved || crawled.has(normalizeUrl(resolved))) continue;
-        if (accepts(link, resolved)) return { url: resolved, linkedFrom: page.url };
+        if (accepts(link, resolved))
+          return { url: resolved, linkedFrom: page.url };
       }
     }
     return null;
@@ -98,8 +108,11 @@ export function findLinkedUncrawledPage(
   if (!hit) return null;
 
   const key = normalizeUrl(hit.url);
-  const probe = (site.linkTargetStatuses ?? []).find((p) => normalizeUrl(p.url) === key);
-  const probedStatus = typeof probe?.status === "number" && probe.status > 0 ? probe.status : null;
+  const probe = (site.linkTargetStatuses ?? []).find(
+    (p) => normalizeUrl(p.url) === key
+  );
+  const probedStatus =
+    typeof probe?.status === "number" && probe.status > 0 ? probe.status : null;
   // A 401/403 is a bot wall or an auth wall refusing a status-only request, and
   // a 429/430 is throttling: neither says the page is missing (see links/broken-links).
   const broken =
@@ -121,11 +134,13 @@ export function findLinkedUncrawledPage(
 export function linkedUncrawledCheck(
   name: string,
   label: string,
-  target: LinkedUncrawledPage,
+  target: LinkedUncrawledPage
 ): CheckResult {
   const details = {
     linkedFrom: target.linkedFrom,
-    ...(target.probedStatus !== null ? { probedStatus: target.probedStatus } : {}),
+    ...(target.probedStatus !== null
+      ? { probedStatus: target.probedStatus }
+      : {}),
   };
   if (target.broken) {
     return {

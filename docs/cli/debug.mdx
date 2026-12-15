@@ -1,7 +1,8 @@
 ---
-title: "Debug and tracing"
+title: "Debug logging and tracing for the squirrel CLI"
+sidebarTitle: "Debug and tracing"
 icon: "bug"
-description: "Configure debug logging and performance tracing"
+description: "Configure debug log levels and performance tracing for squirrel, and find the logs it writes to diagnose problems."
 ---
 
 SquirrelScan writes debug logs to `~/.squirrel/logs/` for diagnosing issues. By default, only errors are logged. Increase the log level for more detail.
@@ -30,7 +31,7 @@ Valid values: `error`, `warn`, `info`, `debug`
 Override the setting for a single run:
 
 ```bash
-SQUIRREL_LOG_LEVEL=debug squirrel audit https://example.com
+SQUIRREL_LOG_LEVEL=debug squirrel audit https://nutshop.squirrelscan.com
 ```
 
 The environment variable takes precedence over the settings file.
@@ -40,7 +41,7 @@ The environment variable takes precedence over the settings file.
 The `--debug` flag shows debug messages in the console, independent of file logging:
 
 ```bash
-squirrel audit https://example.com --debug
+squirrel audit https://nutshop.squirrelscan.com --debug
 ```
 
 This is useful for real-time debugging without changing your log level setting.
@@ -58,8 +59,9 @@ Logs are written to `~/.squirrel/logs/`:
 ### Log format
 
 ```text
-2025-01-10T14:30:45.123Z [debug] [request] url="https://example.com" status=200 loadTimeMs=120
-2025-01-10T14:30:45.200Z [info] ========== COMMAND END: audit (success, 5432ms) ==========
+2026-11-16T23:32:51.084Z [debug] request {"url":"http://nutshop.squirrelscan.com/","method":"HEAD","status":301,"ttfb":28}
+2026-11-16T23:32:51.128Z [debug] request {"url":"https://nutshop.squirrelscan.com/","method":"HEAD","status":200,"ttfb":44}
+2026-11-16T23:32:52.093Z [info] ========== COMMAND END: audit (success, 5698ms) ==========
 ```
 
 ## Log rotation
@@ -85,14 +87,15 @@ squirrel config set log_delete_after_days 30
 For performance analysis, enable tracing:
 
 ```bash
-squirrel audit https://example.com --trace
+squirrel audit https://nutshop.squirrelscan.com --trace
 ```
 
 This writes timing data to `~/.squirrel/logs/trace.log`:
 
 ```text
-2025-01-10T14:30:45.123Z [trace] [fetch:https://example.com] duration=145.32ms
-2025-01-10T14:30:45.300Z [trace] [rule:meta/title] duration=2.15ms {"checks":1}
+2026-11-16T23:32:59.678Z [trace] [resource checks] {"css":1,"images":62,"fonts":0,"scripts":1,"preloads":10,"pdfs":0,"sitemap":25,"elapsed":"994ms"}
+2026-11-16T23:32:59.681Z [trace] [fetchResourceAssets] duration=997.55ms {"cssCount":1,"imageCount":62,"scriptCount":1,"pdfCount":0}
+2026-11-16T23:33:01.961Z [trace] [phase timings] {"crawl":3204.132542,"pre_rules":1105.4106660000002,"rules":2072.884167,"report":189.2417919999998}
 ```
 
 Traces include:
@@ -139,6 +142,33 @@ resident figure stops tracking what the process actually holds. `heapUsed` is
 printed too, but on Bun it lags or misses string memory, and retained page text
 is usually what you are looking for.
 
+The same setting prints a `[phase]` line at the end of each audit phase (crawl,
+rules, report and the rest). On Linux every line also carries `peakRss=`, the
+highest resident size since the previous line, so you can see which stretch of
+the run set the peak even when a forced collection has already cleared it:
+
+```text
+[phase] rules end heapSize=128MB heapUsed=128MB external=40MB rss=1223MB peakRss=1799MB
+[phase] report end heapSize=1032MB heapUsed=1032MB external=271MB rss=2500MB peakRss=3167MB
+```
+
+To see what the heap holds rather than how big it is, set
+`SQUIRREL_HEAP_SNAPSHOT_DIR` to a directory. Each of those boundaries then writes
+a heap snapshot there (`01-crawl.heapsnapshot`, `02-pre_rules.heapsnapshot` and
+so on) that Chrome DevTools can open. `SQUIRREL_HEAP_SNAPSHOT_PHASES=rules,report`
+limits it to the phases you name; sub-phases of the rules pass are named
+`stream-page-rules`, `stream-site-rules` and so on.
+
+```bash
+SQUIRREL_HEAP_SNAPSHOT_DIR=./heap SQUIRREL_HEAP_SNAPSHOT_PHASES=report \
+  squirrel audit https://nutshop.squirrelscan.com
+```
+
+Both settings force collections and a snapshot takes seconds and roughly the
+heap's size again in memory, so neither belongs in a run whose speed or peak
+memory you are measuring. A snapshot is diagnostic output only: it holds page
+text and URLs from your site, so treat it like the project database.
+
 ## Rules that run once per template
 
 Most of a large site is a handful of templates repeated: a real storefront of 247
@@ -156,7 +186,7 @@ If you suspect a finding that looks copied from a sibling page, turn it off and
 compare:
 
 ```bash
-SQUIRREL_TEMPLATE_FANOUT=0 squirrel audit https://example.com
+SQUIRREL_TEMPLATE_FANOUT=0 squirrel audit https://nutshop.squirrelscan.com
 ```
 
 `0`, `false`, `off` and `no` all disable it; anything else, including leaving it
@@ -201,7 +231,7 @@ For full context, attach the log file to your GitHub issue.
 
 ```bash
 # Run with debug logging
-SQUIRREL_LOG_LEVEL=debug squirrel audit https://example.com
+SQUIRREL_LOG_LEVEL=debug squirrel audit https://nutshop.squirrelscan.com
 
 # Check what happened
 cat ~/.squirrel/logs/debug.log | grep -i error
@@ -211,7 +241,7 @@ cat ~/.squirrel/logs/debug.log | grep -i error
 
 ```bash
 # Enable tracing
-squirrel audit https://example.com --trace
+squirrel audit https://nutshop.squirrelscan.com --trace
 
 # Find slow requests
 grep "duration=" ~/.squirrel/logs/trace.log | sort -t= -k2 -rn | head
@@ -221,7 +251,7 @@ grep "duration=" ~/.squirrel/logs/trace.log | sort -t= -k2 -rn | head
 
 ```bash
 # One-off debug session
-SQUIRREL_LOG_LEVEL=debug squirrel audit https://example.com --debug
+SQUIRREL_LOG_LEVEL=debug squirrel audit https://nutshop.squirrelscan.com --debug
 ```
 
 ## Related

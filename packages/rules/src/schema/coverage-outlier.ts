@@ -44,12 +44,13 @@
 // is byte-identical by construction (same shape as content/duplicate-title,
 // #1021/#1022). No storage schema change: all three columns already exist.
 
+import type { CheckItem, SiteQuery } from "@squirrelscan/core-contracts";
+
 import { getRichResultTypes } from "@squirrelscan/utils";
 
-import { noindexSource } from "../shared/noindex";
-
-import type { CheckItem, SiteQuery } from "@squirrelscan/core-contracts";
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
+import { noindexSource } from "../shared/noindex";
 
 /** Crawl-wide page floor: below this there is no site norm to judge against. */
 export const SCHEMA_NORM_MIN_PAGES = 10;
@@ -147,7 +148,13 @@ function accumulatePage(rollup: SchemaRollup, record: SchemaPageRecord): void {
   rollup.sampleCount += 1;
   let group = rollup.groups.get(pageType);
   if (!group) {
-    group = { pageType, urls: [], typeKeys: [], display: new Map(), richKeys: new Set() };
+    group = {
+      pageType,
+      urls: [],
+      typeKeys: [],
+      display: new Map(),
+      richKeys: new Set(),
+    };
     rollup.groups.set(pageType, group);
   }
 
@@ -183,7 +190,10 @@ function byString(a: string, b: string): number {
  * `siteQuery.pageCount()` (which includes rows this rule cannot sample), so the
  * site floor is judged on the crawl, not on the sampled subset.
  */
-function buildChecks(rollup: SchemaRollup, crawlPageCount: number): CheckResult[] {
+function buildChecks(
+  rollup: SchemaRollup,
+  crawlPageCount: number
+): CheckResult[] {
   if (crawlPageCount > 0 && rollup.noindexCount >= crawlPageCount) {
     return [
       skip(
@@ -361,10 +371,21 @@ export const schemaCoverageOutlierRule: Rule = {
       "These pages break your own site's pattern: most pages of the same type emit this schema @type and these do not. That is almost always a template or CMS gap rather than a deliberate choice - a product without its Product markup, an article without its Article markup - and it costs those pages the rich results their siblings are eligible for. Find where the working pages get their JSON-LD and make sure the listed pages run through the same path. If a page genuinely should not carry the markup (a discontinued product stub, a landing page filed under the same type), leave it: the point is that it is currently the exception.",
     category: "schema",
     scope: "site",
+    findingScope: "resource",
     severity: "warning",
     // Deliberately light, and one site-wide check with capped items rather than a
     // per-page finding, so this rule cannot dominate the schema category score.
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "coverage-outlier", outcome: "problem" },
+      {
+        name: "coverage-outlier",
+        outcome: "clean",
+        clears: ["coverage-outlier"],
+      },
+      { name: "coverage-outlier", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult | Promise<RuleResult> {

@@ -3,25 +3,51 @@
 // assertions that group scores + group labels actually surface.
 
 import { describe, expect, test } from "bun:test";
+
 import type { AuditReport, ReportRuleResult } from "../src/types";
 
-import { groupIssuesByCategory, groupCategoriesByGroup } from "../src/grouping";
 import { GROUP_CODES } from "../src/categories";
-import { GROUP_COLORS, SCORE_INK_COLORS, getGroupColor, getScoreInkColor } from "../src/scoring";
-import { renderJson } from "../src/output/json";
-import { renderText } from "../src/output/text";
+import { groupIssuesByCategory, groupCategoriesByGroup } from "../src/grouping";
 import { renderHtml } from "../src/output/html";
+import { renderJson } from "../src/output/json";
 import { renderMarkdown } from "../src/output/markdown";
+import { renderText } from "../src/output/text";
+import {
+  GROUP_COLORS,
+  SCORE_INK_COLORS,
+  getGroupColor,
+  getScoreInkColor,
+} from "../src/scoring";
 
-function rule(id: string, category: string, checks: ReportRuleResult["checks"]): ReportRuleResult {
+function rule(
+  id: string,
+  category: string,
+  checks: ReportRuleResult["checks"]
+): ReportRuleResult {
   return {
-    meta: { id, name: id, description: "", category, scope: "page", severity: "error", weight: 5 },
+    meta: {
+      id,
+      name: id,
+      description: "",
+      category,
+      scope: "page",
+      severity: "error",
+      weight: 5,
+    },
     checks,
   };
 }
 
-const fail = (msg: string) => ({ name: "c", status: "fail" as const, message: msg });
-const warn = (msg: string) => ({ name: "c", status: "warn" as const, message: msg });
+const fail = (msg: string) => ({
+  name: "c",
+  status: "fail" as const,
+  message: msg,
+});
+const warn = (msg: string) => ({
+  name: "c",
+  status: "warn" as const,
+  message: msg,
+});
 
 // Categories spanning all four groups: core+links -> seo, perf -> performance,
 // security -> security, ax -> ai.
@@ -41,23 +67,37 @@ describe("groupCategoriesByGroup (#626)", () => {
     const groups = groupCategoriesByGroup(categories);
 
     // Only groups with ≥1 category, emitted in canonical display order.
-    expect(groups.map((g) => g.code)).toEqual(["seo", "performance", "security", "ai"]);
+    expect(groups.map((g) => g.code)).toEqual([
+      "seo",
+      "performance",
+      "security",
+      "ai",
+    ]);
     expect(groups.map((g) => g.code)).toEqual(
-      GROUP_CODES.filter((c) => groups.some((g) => g.code === c)),
+      GROUP_CODES.filter((c) => groups.some((g) => g.code === c))
     );
 
     const seo = groups.find((g) => g.code === "seo")!;
-    expect(seo.categories.map((c) => c.code).sort()).toEqual(["core", "links"]);
-    expect(groups.find((g) => g.code === "performance")!.categories.map((c) => c.code)).toEqual([
-      "perf",
+    expect(seo.categories.map((c) => c.code).sort()).toEqual([
+      "links",
+      "onpage",
     ]);
-    expect(groups.find((g) => g.code === "ai")!.categories.map((c) => c.code)).toEqual(["ax"]);
+    expect(
+      groups
+        .find((g) => g.code === "performance")!
+        .categories.map((c) => c.code)
+    ).toEqual(["perf"]);
+    expect(
+      groups.find((g) => g.code === "ai")!.categories.map((c) => c.code)
+    ).toEqual(["ax"]);
   });
 
   test("places every category exactly once", () => {
     const categories = groupIssuesByCategory(issuesAcrossGroups());
     const groups = groupCategoriesByGroup(categories);
-    const placed = groups.flatMap((g) => g.categories.map((c) => c.code)).sort();
+    const placed = groups
+      .flatMap((g) => g.categories.map((c) => c.code))
+      .sort();
     expect(placed).toEqual(categories.map((c) => c.code).sort());
     expect(placed.length).toBe(categories.length); // no category in two groups
   });
@@ -94,7 +134,15 @@ function reportWithGroups(): AuditReport {
       overall: 56,
       categories: [],
       groups: [
-        { group: "seo", name: "SEO", score: 49, passed: 0, warnings: 1, failed: 1, total: 2 },
+        {
+          group: "seo",
+          name: "SEO",
+          score: 49,
+          passed: 0,
+          warnings: 1,
+          failed: 1,
+          total: 2,
+        },
         {
           group: "performance",
           name: "Performance",
@@ -147,7 +195,9 @@ describe("renderers surface groups (#626)", () => {
     for (const issue of parsed.issues) {
       expect(["seo", "performance", "security", "ai"]).toContain(issue.group);
     }
-    expect(parsed.issues.find((i: { ruleId: string }) => i.ruleId === "ax/x").group).toBe("ai");
+    expect(
+      parsed.issues.find((i: { ruleId: string }) => i.ruleId === "ax/x").group
+    ).toBe("ai");
   });
 
   test("json: groups is [] when the report has no group scores", () => {
@@ -163,53 +213,11 @@ describe("renderers surface groups (#626)", () => {
     // the group breakdown up in the score section is unaffected.
     expect(out).toContain("=== ERRORS ===");
     expect(out).toContain("=== WARNINGS ===");
-    expect(out).toContain("[CORE SEO]");
+    expect(out).toContain("[ON-PAGE SEO]");
     expect(out).toContain("[PERFORMANCE]");
-    expect(out).toContain("Group Breakdown:");
-    // Breakdown name derives from the group code, not the stored name.
-    expect(out).toContain("Agents");
+    // Presentation is by display category: no group breakdown on the page, the groups stay in the data.
+    expect(out).not.toContain("Group Breakdown");
     expect(out).not.toContain("AI Readiness");
-  });
-
-  test("html: renders the 4 group score circles linking to their issues section", () => {
-    const html = renderHtml(reportWithGroups());
-    expect((html.match(/data-group-score="/g) || []).length).toBe(4);
-    // Every group has issues in this fixture, so every circle links to its
-    // Findings filter, and the filter anchor exists.
-    for (const code of ["seo", "performance", "security", "ai"]) {
-      expect(html).toContain(`href="#g-${code}"`);
-      expect(html).toContain(`id="g-${code}"`);
-    }
-    // Short name from the group code (stored name says "AI Readiness"),
-    // full title on the hover tooltip.
-    expect(html).toContain('title="Agent Experience">Agents</span>');
-    expect(html).toContain('title="Agent Experience"');
-    expect(html).not.toContain("AI Readiness");
-    // Circle names carry the per-group accent from GROUP_COLORS.
-    expect(html).toContain(GROUP_COLORS.ai.text);
-    // No terminal command strip in the header. (The copy fix prompts carry a
-    // verify command on purpose, so "squirrel audit" itself is not pinned here.)
-    expect(html).not.toContain("terminal-cmd");
-    // Footer draws a single rule (border-top) — no extra divider div.
-    expect(html).not.toContain('class="divider"');
-  });
-
-  test("html: group score rings, numbers and grades use the score color; the card keeps the group color", () => {
-    const r = reportWithGroups();
-    const html = renderHtml(r);
-    for (const g of r.healthScore!.groups!) {
-      const at = html.indexOf(`data-group-score="${g.group}"`);
-      const next = html.indexOf("data-group-score=", at + 1);
-      const card = html.slice(html.lastIndexOf("<", at), next === -1 ? undefined : next);
-      const ink = getScoreInkColor(g.score);
-      // Ring stroke, score number and grade letter: the score band (red to green).
-      expect(card).toContain(`stroke="${ink}"`);
-      expect(card.split(`fill:${ink}`).length - 1).toBe(2);
-      // The group's own color is never on the score itself.
-      expect(card).not.toContain(`stroke="${getGroupColor(g.group).base}"`);
-      // ...but stays on the card's identity (border and badge).
-      expect(card).toContain(getGroupColor(g.group).base);
-    }
   });
 
   test("score ink colors read on the white card: AA text (4.5:1) and ring (3:1)", () => {
@@ -218,23 +226,16 @@ describe("renderers surface groups (#626)", () => {
       return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     };
     const luminance = (hex: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => channel(parseInt(hex.slice(i, i + 2), 16)));
+      const [r, g, b] = [1, 3, 5].map((i) =>
+        channel(parseInt(hex.slice(i, i + 2), 16))
+      );
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     };
     for (const color of Object.values(SCORE_INK_COLORS)) {
-      expect((1 + 0.05) / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(4.5);
+      expect((1 + 0.05) / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(
+        4.5
+      );
     }
-  });
-
-  test("html: a group with a score but no issues renders a non-link circle", () => {
-    const r = reportWithGroups();
-    delete (r.ruleResults as Record<string, unknown>)["ax/x"];
-    const html = renderHtml(r);
-    expect((html.match(/data-group-score="/g) || []).length).toBe(4);
-    expect(html).not.toContain('href="#g-ai"');
-    expect(html).not.toContain('id="g-ai"');
-    // The other three still link.
-    expect(html).toContain('href="#g-seo"');
   });
 });
 
@@ -251,7 +252,7 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(out).toContain("=== WARNINGS ===");
     expect(out).toContain("[PERFORMANCE]");
     expect(out).toContain("[SECURITY]");
-    expect(out).toContain("[CORE SEO]");
+    expect(out).toContain("[ON-PAGE SEO]");
     expect(out).toContain("[LINKS]");
     // One label per category (5 categories in this fixture, one rule each).
     expect((out.match(/^\[[A-Z]/gm) || []).length).toBe(5);
@@ -267,12 +268,14 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(html).toContain('<section id="findings">');
     expect(html).not.toContain('class="category-header"');
     expect(html).not.toContain('class="group-heading"');
-    // 5 rules → 5 tags; the seo group's two categories both label as "SEO".
+    // 5 rules → 5 tags, each named by its display category (never the parent group's name), tinted by the group.
     expect((html.match(/class="gtag"/g) || []).length).toBe(5);
-    expect((html.match(/data-g="seo" title="SEO">SEO<\/span>/g) || []).length).toBe(2);
-    // Each pill is tinted with its group's accent (inline from GROUP_COLORS).
+    expect(html).toContain(">On-page SEO</span>");
+    expect(html).not.toContain(">SEO</span>");
+    // Categories carry no colour: the group is data on the pill, not a tint.
     for (const code of ["seo", "performance", "security", "ai"] as const) {
-      expect(html).toContain(GROUP_COLORS[code].text);
+      expect(html).toContain(`data-g="${code}"`);
+      expect(html).not.toContain(GROUP_COLORS[code].text);
     }
   });
 
@@ -284,7 +287,7 @@ describe("severity headings replace the group headings (#1536)", () => {
     expect(md).not.toMatch(/^### SEO$/m);
     // Every category gets an h4 now, single-category groups included.
     expect(md).toContain("#### Performance");
-    expect(md).toContain("#### Core SEO");
+    expect(md).toContain("#### On-page SEO");
     expect(md).toContain("#### Links");
     expect(md).toContain("##### core/x");
     expect(md).toContain("##### perf/x");
@@ -313,7 +316,10 @@ describe("severity headings replace the group headings (#1536)", () => {
       warnings: 0,
       failed: 2,
       ruleResults: {
-        "blocking/tracker": { meta: meta("blocking/tracker", "ad"), checks: [fail("ad tracker")] },
+        "blocking/tracker": {
+          meta: meta("blocking/tracker", "ad"),
+          checks: [fail("ad tracker")],
+        },
         "blocking/pixel": {
           meta: meta("blocking/pixel", "privacy"),
           checks: [fail("privacy pixel")],
@@ -345,24 +351,25 @@ describe("severity headings replace the group headings (#1536)", () => {
     // The flat redesign has no subcategory headers in HTML (text/md keep them);
     // both blocking rules sit in the security group section with its label.
     expect(html).not.toContain("subcategory-header");
-    expect(html).toContain('id="g-security"');
-    expect((html.match(/data-g="security" title="Security">Security<\/span>/g) || []).length).toBe(
-      2,
-    );
+    expect(html).toContain('id="g-reliability"');
+    expect(html).not.toContain('id="g-security"');
+    // Blocking rules sit in Reliability (v2) but still score under Security: badged by category, tinted by the score group.
+    expect(
+      (html.match(/data-g="security"[^>]*>Reliability<\/span>/g) || []).length
+    ).toBe(2);
   });
 
   test("markdown: subcategories nest under the category (### sev → #### cat → ##### sub → ###### rule)", () => {
     const md = renderMarkdown(reportBlockingOnly());
     expect(md).toContain("### Errors"); // severity heading (h3), #1536
-    expect(md).toContain("#### Blocking"); // category heading (h4)
+    expect(md).toContain("#### Reliability"); // category heading (h4)
     // Levels stay contiguous: subcategory at h5, rule demoted to h6 beneath it.
     expect(md).toContain("##### Ad blocking");
     expect(md).toContain("###### blocking/tracker");
   });
 
-  test("html: rules from multiple categories share one group section and label", () => {
-    // A second security category joins blocking in the same #g-security
-    // filter; all three rules carry the same "Security" label.
+  test("html: the findings filter has one tab per display category, most findings first", () => {
+    // A second category joins blocking: Reliability (2 findings) then Security (1), each its own tab and badge.
     const r = reportBlockingOnly();
     (r.ruleResults as Record<string, unknown>)["security/https"] = {
       meta: {
@@ -377,9 +384,18 @@ describe("severity headings replace the group headings (#1536)", () => {
       checks: [fail("no https")],
     };
     const html = renderHtml(r);
+    expect((html.match(/id="g-reliability"/g) || []).length).toBe(1);
     expect((html.match(/id="g-security"/g) || []).length).toBe(1);
-    expect((html.match(/data-g="security" title="Security">Security<\/span>/g) || []).length).toBe(
-      3,
+    expect(html).toMatch(
+      /href="#g-reliability"[^>]*>[^<]*Reliability <b>2<\/b>/
     );
+    expect(html).toMatch(/href="#g-security"[^>]*>[^<]*Security <b>1<\/b>/);
+    const tab = (c: string) => html.indexOf(`chip-group" href="#g-${c}"`);
+    expect(tab("reliability")).toBeGreaterThan(-1);
+    expect(tab("reliability")).toBeLessThan(tab("security"));
+    expect(html).not.toContain("SEO <b>");
+    expect(
+      (html.match(/data-g="security"[^>]*>Security<\/span>/g) || []).length
+    ).toBe(1);
   });
 });

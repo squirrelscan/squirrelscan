@@ -31,10 +31,7 @@ export { findingFingerprint } from "./fingerprint";
 // (#1350) The report fold the API applies after scoring, and the map the merge returns for it.
 export { canonicalVariantMap, foldChecksToCanonical } from "./canonical-fold";
 
-export {
-  mergeFindingsPromise,
-  runCloudSmartAudits,
-} from "./merge-promise";
+export { mergeFindingsPromise, runCloudSmartAudits } from "./merge-promise";
 export type {
   CloudSmartAuditsInput,
   CloudSmartAuditsResult,
@@ -76,7 +73,10 @@ export type {
   ScoringContext,
 } from "./scoring";
 
-export { reconstructCompleteResults, reconstructPageRuleChecks } from "./reconstruct";
+export {
+  reconstructCompleteResults,
+  reconstructPageRuleChecks,
+} from "./reconstruct";
 export type { ReconstructCompleteInput } from "./reconstruct";
 
 export {
@@ -103,5 +103,16 @@ export type {
   UntouchedSamplePage,
 } from "./complete-store-fold";
 
-export { buildStreamFindings, buildSkippedPassCounts } from "./stream-findings";
-export type { StreamFindingLine, SkippedPassCounts } from "./stream-findings";
+export {
+  buildStreamFindings,
+  buildSkippedPassCounts,
+  buildGroupedStreamFindings,
+  expandGroupedStreamFinding,
+  summarizeGroupedStream,
+  GROUPED_STREAM_MAX_LINE_CHARS,
+} from "./stream-findings";
+export type {
+  StreamFindingLine,
+  SkippedPassCounts,
+  GroupedStreamFindingLine,
+} from "./stream-findings";

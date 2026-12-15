@@ -1,7 +1,8 @@
 ---
-title: "audit"
+title: "squirrel audit command: options and examples"
+sidebarTitle: "audit"
 icon: "scan-search"
-description: "Run an audit on a website"
+description: "Crawl a website and run audit rules to generate a report with squirrel audit, including its options, formats and examples."
 ---
 
 The `audit` command crawls a website and runs SEO rules to generate a report.
@@ -10,13 +11,14 @@ The `audit` command crawls a website and runs SEO rules to generate a report.
 
 ```bash
 squirrel audit <url> [options]
+squirrel audit --urls-file <file> --out-dir <dir> [options]
 ```
 
 ## Arguments
 
 | Argument | Description |
 |----------|-------------|
-| `url` | The URL to audit (required). Without a scheme, `https://` is assumed, or `http://` for a local or private host such as `localhost:3000`, `192.168.1.10` or `myapp.test` (see [local audits](/guides/local-audits-cli#local-and-private-hosts-stay-local)) |
+| `url` | The URL to audit (required unless you use [`--urls-file`](#batch-audits)). Without a scheme, `https://` is assumed, or `http://` for a local or private host such as `localhost:3000`, `192.168.1.10` or `myapp.test` (see [local audits](/guides/local-audits-cli#local-and-private-hosts-stay-local)) |
 
 ## Options
 
@@ -25,6 +27,14 @@ squirrel audit <url> [options]
 | `--max-pages` | `-m` | Maximum pages to crawl | the [level's](/guides/audit-levels) page budget |
 | `--max-depth` | | Maximum crawl depth from the seed (start page = 0) | unlimited |
 | `--max-duration` | | Wall-clock budget for the whole audit, in seconds. At the limit the audit stops launching new work and writes a `partial` report (see [Time limit](#time-limit)) | no limit |
+| `--urls-file` | | [Batch mode](#batch-audits): audit every URL in this file, one per line (`-` reads stdin) | |
+| `--out-dir` | | Batch mode: directory for the reports and `results.jsonl` (required with `--urls-file`) | |
+| `--concurrency` | | With `--urls-file`: audits run at once (1 to 16). Without it, the crawl worker pool size | batch: up to 4, at most half the cores |
+| `--retry-failed` | | Batch mode: run the URLs that failed earlier again | off |
+| `--restart` | | Batch mode: move the old results file aside and audit every URL again | off |
+| `--url-timeout` | | Batch mode: hard time limit per URL, in seconds | `--max-duration` x 1.5 + 60, else none |
+| `--max-urls` | | Batch mode: most URLs in the file | 100000 |
+| `--allow-private-hosts` | | Batch mode: audit loopback and private hosts, which are refused by default | off |
 | `--crawl-timeout` | | Wall-clock backstop for the crawl phase alone, in seconds (max 21600). A long value weakens the wedge backstop. At the limit the crawl stops and the audit writes a `partial` report with reason code `crawl_timeout` and a `crawlPhase` object. See [`crawl_timeout`](/configuration/crawler#crawl_timeout) | derived from pages and per-host rate, at most 60 min |
 | `--concurrency` | | Global crawl worker pool size (overrides `[crawler] concurrency`) | `5` |
 | `--per-host` | | Max concurrent requests per host (overrides `[crawler] per_host_concurrency`) | `5` |
@@ -33,11 +43,13 @@ squirrel audit <url> [options]
 | `--format` | `-f` | Output format: `console`, `text`, `json`, `html`, `markdown`, `xml`, `llm` | `console` |
 | `--output` | `-o` | Output file path | auto |
 | `--refresh` | `-r` | Ignore cache, fetch all pages fresh (full re-scan) | `false` |
+| `--bypass-cache` |  | Send `Cache-Control: no-cache` on page fetches so a CDN revalidates; the report notes pages that still look cached (see [`no_cache`](/configuration/crawler#no_cache)) | `false` |
 | `--store-scripts` | | Keep every fetched first-party script in the content store for this run, for corpus and research runs (see [`store_scripts`](/configuration/storage#store_scripts)) | `false` |
 | `--no-store-scripts` | | Turn [`[storage] store_scripts`](/configuration/storage#store_scripts) off for this run | config |
 | `--fresh-ua` | | Re-roll the project's pinned random user-agent (the new one is pinned for later runs) | `false` |
 | `--incremental` | | Re-scan only changed pages via conditional GET (the default; overrides `[crawler] incremental = false`) | `true` |
 | `--no-incremental` | | Fetch every page in full, disabling conditional GET | `false` |
+| `--content-store` | | Use this file as the content store for the run (same as `SQUIRREL_CONTENT_STORE_PATH`). Point it at a new path for a cold run, see [Storage](/configuration/storage) | `~/.squirrel/content-store.db` |
 | `--resume` | | Resume interrupted crawl for this domain | `false` |
 | `--verbose` | `-v` | Verbose output | `false` |
 | `--debug` | | Enable debug logging | `false` |
@@ -61,9 +73,11 @@ squirrel audit <url> [options]
 | `--no-classifier` | | Do not run the bundled page classifier: link sections in findings come from page markup only. Same as `[classifier] enabled = false`. See [Page Classifier](/configuration/classifier) | on |
 | `--header` | `-H` | Custom HTTP header on every crawl request, `Name: Value` (repeatable). Merges over `[crawler] headers`; values are redacted in output. See [Web Bot Auth](/guides/web-bot-auth) | none |
 | `--fail-on` | | Exit `2` when a threshold trips, for CI gating (repeatable / comma-separated) | none |
+| `--compare-url` | | With `--target-url`: also fetch this URL (repeatable) as the comparison set, so site rules that judge only the pages fetched can run. See [Comparison set](#comparison-set) | none |
 | `--target-url` | | Audit exactly this URL and nothing else (repeatable), absolute or a path on the audited site such as `/pricing`. No sitemap, probes or link following. See [Targeted audits](#targeted-audits) | none |
-| `--rule-include` | | Only run these rule categories or rules, e.g. `ax,perf` or `core/meta-title` (repeatable / comma-separated). Replaces `[rules] enable` for this run | none |
-| `--rule-exclude` | | Skip these rule categories or rules, e.g. `images,social` (repeatable / comma-separated). Adds to `[rules] disable` for this run | none |
+| `--rule-include` | | Only run these rule categories or rules, e.g. `ax,perf`, `core/meta-title` or a rule group such as `group:security` (repeatable / comma-separated). Replaces `[rules] enable` for this run | none |
+| `--rule-exclude` | | Skip these rule categories or rules, e.g. `images,social` or `group:performance` (repeatable / comma-separated). Adds to `[rules] disable` for this run | none |
+| `--wcag-level` | | Only run the accessibility rules mapped to a WCAG success criterion at or below this level: `A`, `AA` or `AAA` (`AA` keeps Level A and AA). These automated checks cover part of WCAG; passing them does not mean a site conforms. Rules with no WCAG criterion are not run under it, at any level including `AAA`. The report is marked as a partial audit and is not auto-published (only an explicit `--publish` sends it). Overrides `[rules] wcag_level` for this run | all levels |
 | `--disable-discovery-probes` | | Skip the pre-crawl discovery probes (`llms.txt`, `/.well-known/*`, `/swagger.json` and the rest) for this run. Overrides `[crawler] disable_discovery_probes`; `=false` sends them even when the config turns them off, and a space before the value (`--disable-discovery-probes false`) is refused. See [Discovery probes](/configuration/crawler#discovery-probes) | `false` |
 | `--discovery-probe-path` | | Only send the discovery probe for this path (repeatable / comma-separated), e.g. `/llms.txt` or `/AGENTS.md`. A probe for any other path is not sent and reports not checked, and a redirect from it may not change the path. Replaces `[crawler] discovery_probe_paths`. See [`discovery_probe_paths`](/configuration/crawler#discovery_probe_paths) | none |
 | `--probe` | `-P` | Probing intensity: `passive`, `active` or `aggressive`. Overrides `[security] probe`. See [Probing intensity](#probing-intensity) | the level's: `passive` for quick, `active` for surface and full |
@@ -74,6 +88,7 @@ squirrel audit <url> [options]
 | `--summary` | | Print only the score, category breakdown, and issue counts — no per-issue detail. Console format only | `false` |
 | `--include-passed` | | Also list the rules that passed, with how many pages each passed on | `false` |
 | `--include-info` | | Also list info checks (notes that are not findings) in the `llm` format. The `json` format always has them under `infoChecks`. See [Info checks](/configuration/output#json) | `false` |
+| `--full-report` | | Build the whole report body for a very large crawl instead of a sampled one. See [Large crawls](#large-crawls) | `false` |
 | `--include-pages` | | JSON only: list every crawled page with its HTTP status and how many rules reported on it. See [Pages list](#pages-list) | `false` |
 
 ### Audit levels
@@ -127,7 +142,7 @@ Two settings control what an audit sends, and they are independent:
 
 | | Passive | Active (the default at `surface` and `full`) |
 |---|---|---|
-| **Offline** (`--offline`) | The crawl of the audited site, no cloud, no other host. No probe rules, but the 28 [discovery probes](/configuration/crawler#discovery-probes) still run unless disabled | The same, plus the probe rules: GraphQL `GET` requests and, for form actions, `HEAD` then `GET`, all to the audited site |
+| **Offline** (`--offline`) | The crawl of the audited site, no cloud, no other host. No probe rules, but the 28 [discovery probes](/configuration/crawler#discovery-probes) still run unless disabled | The same, plus the probe rules: GraphQL and open redirect `GET` requests and, for form actions, `HEAD` then `GET`, all to the audited site |
 | **Online** (signed in or out) | The crawl, plus other sites (external link checks) and, signed in, the cloud: rendering, cloud checks and publishing. No probe rules, discovery probes still run unless disabled | Everything above, plus the probe rules |
 
 So `squirrel audit <url> -C surface --offline` is offline and **active**: it keeps
@@ -143,7 +158,7 @@ to `passive`, so `-C surface --offline --disable-discovery-probes` runs passive.
 To keep the traffic to the crawl itself, with no probes and no cloud:
 
 ```bash
-squirrel audit https://example.com --offline --passive --disable-discovery-probes
+squirrel audit https://nutshop.squirrelscan.com --offline --passive --disable-discovery-probes
 ```
 
 That still sends the crawl's own requests: the pages and their scripts,
@@ -198,8 +213,8 @@ purpose. Only use them on websites you own or are authorized to test.
 </Warning>
 
 ```bash
-squirrel audit https://example.com --aggressive --probe-budget 1m
-squirrel audit https://example.com --pentest
+squirrel audit https://nutshop.squirrelscan.com --aggressive --probe-budget 1m
+squirrel audit https://nutshop.squirrelscan.com --pentest
 ```
 
 To pick which rule families run, use `--rule-include` and `--rule-exclude`. See
@@ -211,55 +226,55 @@ To pick which rule families run, use `--rule-include` and `--rule-exclude`. See
 ### Basic audit
 
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 ```
 
 ### Quick health check
 
 ```bash
-squirrel audit https://example.com --level quick
+squirrel audit https://nutshop.squirrelscan.com --level quick
 ```
 
 ### Full comprehensive audit
 
 ```bash
-squirrel audit https://example.com --level full
+squirrel audit https://nutshop.squirrelscan.com --level full
 ```
 
 ### Crawl more pages
 
 ```bash
-squirrel audit https://example.com -m 200
+squirrel audit https://nutshop.squirrelscan.com -m 200
 ```
 
 ### Cap the run time
 
 ```bash
-squirrel audit https://example.com --max-duration 240
+squirrel audit https://nutshop.squirrelscan.com --max-duration 240
 ```
 
 ### Export to JSON
 
 ```bash
-squirrel audit https://example.com -f json -o report.json
+squirrel audit https://nutshop.squirrelscan.com -f json -o report.json
 ```
 
 ### Generate HTML report
 
 ```bash
-squirrel audit https://example.com -f html -o report.html
+squirrel audit https://nutshop.squirrelscan.com -f html -o report.html
 ```
 
 ### Fresh crawl (ignore cache)
 
 ```bash
-squirrel audit https://example.com --refresh
+squirrel audit https://nutshop.squirrelscan.com --refresh
 ```
 
 ### Resume an interrupted crawl
 
 ```bash
-squirrel audit https://example.com --resume
+squirrel audit https://nutshop.squirrelscan.com --resume
 ```
 
 Resume continues the latest crawl of the site only when it can: the crawl must still be unfinished (`running`, `paused` or `stopped`), the include, exclude and URL settings must match the crawl's, `--refresh` must not be set, its data must not have been reclaimed, and this process must be able to claim it. When any of these fails, the audit starts a new crawl and says why on stderr, for example `--resume requested but not resuming (crawl-finished): previous crawl 3f2a finished (analyzed), nothing left to resume; starting a new crawl`. The reason is one of `no-prior-crawl`, `refresh-requested`, `reclaimed`, `crawl-finished`, `crawl-failed`, `config-changed`, `lease-held` or `lease-unavailable`. With `--format json` the report carries `meta.resume`: `requested` (always `true` when present), `resumed`, and, when `resumed` is `false`, the `reason` code and the `message` printed on stderr. `meta.resume` is absent when `--resume` was not passed. `squirrel crawl --resume` makes the same decision and prints the same line.
@@ -281,13 +296,13 @@ Publishing and tracking the run in the dashboard need a [role](/cloud/team#roles
 
 ```bash
 # logged in → auto-publishes (unlisted) and prints the URL
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 ```
 
 Override the visibility for a run:
 
 ```bash
-squirrel audit https://example.com --visibility public
+squirrel audit https://nutshop.squirrelscan.com --visibility public
 ```
 
 Once a website has been audited successfully, squirrelscan re-audits it on a weekly [schedule](/cloud/scheduled-audits) by itself. From then on every publish prints one more line saying so, with the link that turns it off:
@@ -310,7 +325,7 @@ Every other state prints nothing, and so does a run that published nothing.
 Skip publishing for a single run (still runs online):
 
 ```bash
-squirrel audit https://example.com --no-publish
+squirrel audit https://nutshop.squirrelscan.com --no-publish
 ```
 
 Turn auto-publish off for the project in `squirrel.toml`:
@@ -337,13 +352,13 @@ When you're **logged in, audits render every page in a cloud browser by default*
 Force plain HTTP for a run (no cloud browser):
 
 ```bash
-squirrel audit https://example.com --http
+squirrel audit https://nutshop.squirrelscan.com --http
 ```
 
 Force rendering for a run even if your config disables it:
 
 ```bash
-squirrel audit https://example.com --render
+squirrel audit https://nutshop.squirrelscan.com --render
 ```
 
 Rendering is the only part that runs in the cloud: with `--render` or any `--render-mode` other than `off`, your machine still fetches the site (the pages, `robots.txt`, sitemaps, scripts and assets, link checks), so the site still sees your IP address. See [what still comes from your machine](/cloud/rendering#what-still-comes-from-your-machine).
@@ -429,15 +444,15 @@ The hops are requested before the credit check and before the run is registered:
 
 ### Deep start URLs
 
-`squirrel audit https://example.com/blog/post` audits the whole site at
-`https://example.com`, not only `/blog/`. Before crawling, the CLI names both
+`squirrel audit https://nutshop.squirrelscan.com/blog/raw-vs-roasted-nuts` audits the whole site at
+`https://nutshop.squirrelscan.com`, not only `/blog/`. Before crawling, the CLI names both
 the requested page and the site-wide origin. The requested page is placed first
 in the crawl frontier, ahead of sitemap pages, so it is included even with a
 small `--max-pages` value. JSON reports keep the distinction as
 `meta.requestedUrl` alongside `meta.baseUrl`. If the requested URL redirects,
 its resolved destination receives that frontier priority. A root URL that
 redirects to a deep page keeps root-start reporting and frontier order: the order follows the URL you typed, not where it redirects. An origin-only start URL
-such as `https://example.com/` has the existing behavior and prints no notice.
+such as `https://nutshop.squirrelscan.com/` has the existing behavior and prints no notice.
 
 ### Fully offline audit
 
@@ -465,7 +480,7 @@ subdomains of all of them. Nothing goes to any other host:
 Results are stored in the local database as usual:
 
 ```bash
-squirrel audit https://example.com --offline
+squirrel audit https://nutshop.squirrelscan.com --offline
 ```
 
 `--offline` cannot be combined with `--publish` or `--render` (both require
@@ -479,7 +494,7 @@ cloud access and login).
 A signed-in `squirrel audit` does more than use the cloud. It adds the site to your dashboard (or reuses it), turns on [recurring audits](/cloud/scheduled-audits#when-a-schedule-turns-itself-on) after the site's first successful audit, and publishes the report. `--ephemeral` keeps the cloud features and drops all of that:
 
 ```bash
-squirrel audit https://example.com --ephemeral
+squirrel audit https://nutshop.squirrelscan.com --ephemeral
 ```
 
 An ephemeral run:
@@ -496,6 +511,73 @@ Use it for sites you do not own or manage (prospects, clients, competitors), one
 
 The server has to support the option. If it does not confirm the run as ephemeral (an older server that ignores the field), the CLI prints a warning that the site may have been added and scheduled, so you can remove it from the dashboard, and it publishes nothing, even with `--publish`.
 
+### Batch audits
+
+`--urls-file` audits a list of sites in one command. Each URL runs as its own `squirrel audit` process, so one site that hangs or crashes cannot take the batch down.
+
+```bash
+squirrel audit --urls-file urls.txt --out-dir reports/ --concurrency 4 --max-pages 25 --offline
+```
+
+The file has one URL per line. Blank lines and lines that start with `#` are ignored, and a URL without a scheme is read as `https://`. Only `http` and `https` URLs are accepted, a URL with a username or password is refused, and so is a host on a private network, loopback or link-local address unless you pass `--allow-private-hosts`. The file may be 64 MB, each line 2048 characters, and list up to `--max-urls` URLs (100000 by default). The file is treated as untrusted: a refused line is recorded with its reason, with any password and query values masked.
+
+Every other audit option is passed to each audit. `-o/--output`, `--resume`, `--project-name` and `--summary` are refused with `--urls-file`: a batch writes one report per URL, and resumes on its own. `-f/--format` applies to every report and defaults to `json`. `--concurrency` sets how many audits run at once, not the crawl worker pool of each one (use `--per-host` or `[crawler] concurrency` for that). Two URLs on the same host never run at the same time. Batch mode is local only for now: signed-in runs must pass `--offline`.
+
+Each URL's report is `<out-dir>/<key>.<ext>`, where `key` is the first 16 hex characters of the SHA-256 of the URL, so a name never comes from a path or query. A lock file `<out-dir>/.batch.lock` stops two batches on one directory; it is taken over when its process is gone.
+
+#### Results file
+
+`<out-dir>/results.jsonl` has one JSON object per line, appended as each URL starts and finishes. A later line for the same `key` replaces an earlier one. Treat every field as data: URLs and messages come from the list and the sites.
+
+| Field | Meaning |
+|-------|---------|
+| `v` | Record format, `1` |
+| `url` | The URL as audited |
+| `key` | Stable name of the URL's report and record |
+| `status` | `running`, `completed`, `partial`, `blocked`, `unreachable`, `redirected`, `failed`, `timeout`, `crashed`, `rejected` or `skipped-budget` |
+| `reason` | Why: the audit's reason code (`dns`, `max_duration`, ...), `url_timeout`, `signal_<name>` or the refusal for a `rejected` line |
+| `exitCode` | The audit's [exit code](#exit-codes); absent when it was killed by a signal |
+| `attempt` | `1`, plus one for each `--retry-failed` run |
+| `startedAt`, `finishedAt`, `durationMs` | Timings |
+| `report` | The report file, relative to `--out-dir` |
+| `score`, `pages` | Overall score and pages crawled |
+| `finalUrl` | The site that was audited |
+| `error` | A short one-line message for a failed URL |
+
+`blocked`, `unreachable` and `redirected` come from exit codes `3`, `5` and `4`. A `running` line with nothing after it means the batch died while auditing that URL, and it is read as `crashed`.
+
+#### Resume and retry
+
+Run the same command again to resume, after a crash, a reboot or Ctrl-C. URLs that are `completed` or `partial` are skipped, and new URLs in the file run. URLs that failed are skipped too, so a resume does not hammer a dead site: add `--retry-failed` to run them again (`attempt` goes up). A URL the batch itself stopped (`crashed` with reason `interrupted`) is not a failure of the site: it runs again on a plain resume, as the next attempt. `--restart` moves `results.jsonl` to `results.<timestamp>.jsonl` and starts over. Changing `--max-pages` or `--level` does not invalidate completed URLs: use `--restart`. A `SIGINT`, `SIGTERM` or `SIGHUP` stops starting new audits, asks the running ones to stop, and exits `130`. A second one kills the running audits, still recording each as `interrupted`, and a third exits at once.
+
+`--max-duration` applies to each URL, not to the batch, so 500 URLs with `--max-duration 60` can still take hours. `--url-timeout` is the hard kill per URL and defaults to `--max-duration` x 1.5 + 60 when `--max-duration` is set.
+
+#### Batch exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Every URL ended `completed` or `partial` and no `--fail-on` gate tripped |
+| `1` | The batch could not run: bad arguments, an unreadable or oversized file, an out-dir that cannot be written, or another batch holds the lock |
+| `2` | No URL failed, but a `--fail-on` gate tripped for at least one |
+| `6` | At least one URL ended `failed`, `blocked`, `unreachable`, `redirected`, `timeout`, `crashed`, `rejected` or `skipped-budget` (outranks `2`). `--retry-failed` runs exactly these again |
+| `130` | Stopped by `SIGINT` or `SIGTERM`; run it again to resume |
+
+A summary with the count per status goes to stderr in every case, so `-f json` leaves stdout alone.
+
+#### Batch and corpus retention
+
+The defaults are tuned for one site: a project keeps `keep_audits = 3` audits and the content store is capped at 1 GB (least recently used pages go first). Hundreds of sites in one batch change the picture:
+
+```toml
+[storage]
+keep_audits = 1                      # 0 for report-only corpora: nothing to resume or diff from
+content_store_max_bytes = 21474836480 # 20 GB, sized to the corpus if you analyse stored HTML later
+```
+
+`SQUIRREL_CONTENT_STORE_MAX_BYTES` sets the cap for a single run. Fetched HTML lives only in the content store, so once it is evicted it is gone: keep the JSON reports, which hold the findings. Every audit in a batch is a normal audit, so `squirrel report <domain>` works for the kept audits afterwards.
+
+Plan roughly 600 MB of memory per concurrent audit, and prefer a lower `--concurrency` on a laptop.
+
 ### Gate CI on audit results
 
 Use `--fail-on` to fail a CI build when an audit crosses a threshold you set.
@@ -506,10 +588,10 @@ with code `2` when **any** threshold trips (vs `1` for operational errors and
 ```bash
 # Fail if the overall score drops below 90, or any error-severity issue is found.
 # Quote each expression — shells treat bare < and > as redirection.
-squirrel audit https://example.com --fail-on 'score<90' --fail-on 'severity>=error'
+squirrel audit https://nutshop.squirrelscan.com --fail-on 'score<90' --fail-on 'severity>=error'
 
 # Comma-separated form, plus a per-category threshold
-squirrel audit https://example.com --fail-on 'score<90,score:perf<80,warnings>0'
+squirrel audit https://nutshop.squirrelscan.com --fail-on 'score<90,score:perf<80,warnings>0'
 ```
 
 Supported metrics:
@@ -568,13 +650,13 @@ category (`ax` → `ax/*`); exact rules also work (`core/meta-title`):
 
 ```bash
 # Only run agent-experience and performance rules
-squirrel audit https://example.com --rule-include ax,perf
+squirrel audit https://nutshop.squirrelscan.com --rule-include ax,perf
 
 # Run everything except images and social
-squirrel audit https://example.com --rule-exclude images,social
+squirrel audit https://nutshop.squirrelscan.com --rule-exclude images,social
 
 # Repeatable or comma-separated, same as --fail-on
-squirrel audit https://example.com --rule-include ax --rule-include perf
+squirrel audit https://nutshop.squirrelscan.com --rule-include ax --rule-include perf
 ```
 
 `--rule-include` replaces the categories that run for this audit;
@@ -585,9 +667,14 @@ Excluding rules also skips the pre-crawl requests that only those rules read:
 `--rule-exclude` skips categories on top of whatever would normally run. When
 either flag is set, the report is **partial**: the health score is recomputed
 from only the included categories and the console output prints a
-`partial audit: ...` notice in its Report detail section at the end. Only console output carries that
-notice: other formats (json, text, markdown, xml, llm) print a warning to
-stderr instead, so the report body itself is unchanged. An unknown category
+`partial audit: ...` notice in its Report detail section at the end.
+The json, html, text, markdown, xml and llm formats carry the same marker
+(`meta.partialAudit` in json, with the included categories). The marker is saved
+with the audit, so `squirrel report` rebuilding it later prints it too, and the
+payload of `squirrel audit --publish` or `squirrel report --publish` carries it. A
+filtered run, or one narrowed by `--wcag-level` or `[rules] wcag_level`, is still
+not auto-published: only an explicit `--publish` sends it, on either command. An unfiltered run carries no marker. A Pro-gated rule you excluded with `--rule-exclude` is
+not listed as a locked rule. An unknown category
 errors before crawling, listing the valid category codes. `--fail-on score:<category>`
 referencing an excluded category also errors up front, since it could never
 trip.
@@ -597,14 +684,19 @@ trip.
 Use `--target-url` to audit exactly the pages you name, for a quick re-check of the pages a change touched. Repeat the flag for each URL. A URL is absolute, or a path on the site you are auditing:
 
 ```bash
-squirrel audit https://example.com --target-url /pricing --target-url https://example.com/blog/launch
+squirrel audit https://nutshop.squirrelscan.com --target-url /shop --target-url https://nutshop.squirrelscan.com/blog/raw-vs-roasted-nuts
 ```
 
-A targeted audit fetches `robots.txt` (and honours it) and then those URLs, and no other page: no sitemap, no discovery probes, no link following, and no request for the start URL itself unless you list it. Links on the listed pages are not status-checked: internal and external link checks are off for a targeted audit, because the link rules judge the whole site and skip, so no request goes to a link target. The report's audit level records this (`targeted: true`, external link checks off), and `--external-links` on a targeted audit prints a note that it is ignored. Pass the site's final host as the start URL, because its redirect is not resolved, and the first listed URL stands in for it in the reachability check. Each listed URL goes through the same scope, robots and length checks as any page, and `--max-pages` caps the list. A list is cut at 1,000 URLs: the rest are counted in `overLimit` and not audited.
+A targeted audit fetches `robots.txt` (and honours it) and then those URLs, and no other page: no sitemap, no discovery probes, no link following, and no request for the start URL itself unless you list it. The links on the listed pages are status-checked as in any audit, and only those: each link target is checked once, internal ones with a status-only request (the [`[internal_links]`](/configuration/external-links#internal-links) check, its HEAD control sent to a listed page) and external ones when external link checks are on for the run (the level's setting, or `--external-links` and `--no-external-links`). A link that only appears on a page you did not list is never requested. The report's audit level records the run as targeted (`targeted: true`). Pass the site's final host as the start URL, because its redirect is not resolved, and the first listed URL stands in for it in the reachability check. Each listed URL goes through the same scope, robots and length checks as any page, and `--max-pages` caps the list. A list is cut at 1,000 URLs: the rest are counted in `overLimit` and not audited.
 
 How a targeted audit differs from a full one:
 
-- **Whole-site rules do not run.** Rules that judge the whole site (inbound links, sitemap coverage, discovery probes, security headers read from the entry page) are skipped with the reason `targeted-run`: they report **Not checked**, never a pass or a finding. `crawl/robots-txt` still runs, because the file is always fetched. A finding from an earlier audit that depends on a skipped rule is not resolved by the targeted run.
+- **Site rules run when the listed pages are enough to judge them.** These run on a targeted audit, over the listed pages only:
+  - `crawl/robots-txt`, because the file is always fetched.
+  - [`links/broken-links`](/rules/links/broken-links), [`links/broken-anchors`](/rules/links/broken-anchors) and [`links/broken-external-links`](/rules/links/broken-external-links): broken links and anchors on the listed pages. A link target that was not checked (over the check's limit, or link checks turned off) is reported as not checked, never as fine, and an anchor into a page you did not list is not judged.
+  - [`security/leaked-secrets`](/rules/security/leaked-secrets): the listed pages and the scripts they load.
+  - [`security/csp`](/rules/security/csp), [`security/hsts`](/rules/security/hsts) and [`security/x-frame-options`](/rules/security/x-frame-options): each listed page that answered is judged on its own response headers, and each finding names the pages it was read from. A full audit reads them from the entry page.
+- **Rules that need the whole site do not run, unless they have a [comparison set](#comparison-set).** Every other site rule (orphan pages, inbound links, sitemap coverage, duplicate content and titles across pages, discovery probes) is skipped with the reason `targeted-run`: it reports **Not checked**, never a pass or a finding. A finding from an earlier audit that depends on a skipped rule is not resolved by the targeted run, and [`squirrel report --diff`](/cli/report#what-counts-as-fixed) never counts a site finding that names no page (such as a header the full audit read from the home page) as fixed by a targeted run.
 - **It is not published on its own.** A signed-in targeted audit does not auto-publish, because a report of a few pages would replace the site's latest audit (and the baseline a CI gate compares against). Pass `--publish` to publish it anyway. The outcome's `publish.reason` is `targeted`.
 - **The score covers what ran.** Without smart audits, the health score is computed from the listed pages and the rules that ran, so it is not comparable with a full audit's score. With [smart audits](/configuration#smart-audits) on, the run is merged over the union of the pages known from earlier audits, so the score covers that union: the listed pages are fresh, the rest keep their earlier findings, carried and marked as such, and nothing is resolved by a rule that did not run.
 - **Every URL is accounted for.** The report's `scanScope.targeted` says how many URLs were requested and audited, and lists each one that was not, with its reason, up to 100: `robots_disallowed`, `over_max_pages` (past the `--max-pages` cap), `url_too_long`, `invalid_url`, `email_protection` (a Cloudflare email-protection link is an address, not a page), `failed`, a scope reason for a URL on another site, or `redirected`. A URL over 2,048 characters is stored cut short with `url_too_long`.
@@ -622,7 +714,27 @@ How a targeted audit differs from a full one:
 }
 ```
 
-The JSON report carries the same as `meta.targeted` (schema 1.16), and the console scan line adds `Targeted run: 2 of 3 URLs given were audited; site-wide rules were not run.`
+The JSON report carries the same as `meta.targeted` (schema 1.16), and the console scan line adds `Targeted run: 2 of 3 URLs given were audited; rules that need the whole site were not run.`
+
+
+#### Comparison set
+
+A site rule such as `content/duplicate-description` compares pages with each other, so on its own a targeted audit has nothing to compare. Add `--compare-url` (repeatable, same URL forms as `--target-url`) to hand it the other pages:
+
+```bash
+squirrel audit https://nutshop.squirrelscan.com --target-url /shop --compare-url /shop/almonds --compare-url /shop/cashews
+```
+
+Comparison URLs are fetched once each, like targets, through the same scope, robots and length checks, and count against `--max-pages` together with the targets (they appear in `scanScope.targeted` as requested and audited URLs, and page rules run on them). `--compare-url` without `--target-url` is an error.
+
+Two rules declare a bounded comparison set (`comparisonSet: "listed-pages"`: their verdict depends only on the pages fetched) and run over the targets plus the comparison set:
+
+- `content/duplicate-description`
+- `crawl/schema-noindex-conflict`
+
+Every other site rule judges the whole site or a probe a targeted audit never sends, so it stays **Not checked** with the reason `targeted-run`, never a pass. A rule with a comparison set but no `--compare-url` is Not checked too. To verify a fix for a duplicate cluster, pass every URL of the cluster from the earlier report as a `--compare-url`.
+
+A finding from an earlier audit counts as fixed only when its pages were fetched again: `squirrel report diff` lists a finding whose pages were not among the targets and the comparison set as not compared, never as fixed.
 
 ### Summary output
 
@@ -630,7 +742,7 @@ Use `--summary` for a quick score check without the per-issue detail — useful
 in CI logs or a fast re-check:
 
 ```bash
-squirrel audit https://example.com --summary
+squirrel audit https://nutshop.squirrelscan.com --summary
 ```
 
 This prints the header, health score, category breakdown, editor's summary
@@ -643,7 +755,7 @@ non-console `--format` and the command errors up front.
 Use `--include-passed` to list the rules that passed after the issues, with how many pages each passed on:
 
 ```bash
-squirrel audit https://example.com --include-passed
+squirrel audit https://nutshop.squirrelscan.com --include-passed
 ```
 
 It works with every `--format`. To list them for an audit you already ran, use [`squirrel report --include-passed`](/cli/report#list-what-passed).
@@ -653,7 +765,7 @@ It works with every `--format`. To list them for an audit you already ran, use [
 `--include-pages` adds the crawled pages to the JSON report, for a pipeline that tracks which pages a run actually covered:
 
 ```bash
-squirrel audit https://example.com -f json --include-pages
+squirrel audit https://nutshop.squirrelscan.com -f json --include-pages
 ```
 
 It is off by default, so the report and its size are unchanged unless you ask. Each entry is `{ "url", "finalUrl", "status", "outcome", "ruleCount" }` (plus `reason` on a URL with no stored page, see below): the URL the crawl requested, where it was served from (`url` again when it did not redirect, which is the case for every listed page: a URL that redirected is recorded as a redirect, not a page, and is listed in `redirects` instead, see below), the HTTP status it answered with, how it answered (`outcome`: `ok` for any status under 400, redirects included; `rate-limited` for 429; `http-error` for any other 4xx or 5xx; `error` without a usable status). `rate-limited` is rare in this list: a request the host rate-limited usually stores no response and is counted in `rateLimited` instead, so a row carries it only when a 429 response was stored. `ruleCount` is how many distinct rules reported on the page (a skipped check does not count, and neither do site-wide rules). `url` and `finalUrl` are written as the crawl stored them: a URL that carries credentials appears with them, so treat the file as you would the crawl. The list is cut at 2,000 pages; `pagesTotal` is the real count and `pagesTruncated` is `true` when entries were dropped. A URL the crawl requested but stored no page for (a connection error, a server error that survived retries, a rate-limited request, an excluded or out-of-scope URL, one robots.txt blocks) is listed after the crawled pages with `status` `0`, `ruleCount` `0`, an `outcome` of `error` (the request failed) or `skipped` (the crawl chose not to request it) and a `reason`: `rate-limited`, `excluded`, `not-included`, `other-site`, `robots-disallowed`, `url-too-long`, or a short code from a fixed list that never carries a URL, query string, token or response text: `http-<status>` for an HTTP error status (`http-500` for a server error that survived retries), `blocked` (a WAF or bot refusal), `timeout`, `dns`, `tls`, `connection-refused`, `connection-reset`, `too-many-redirects`, `off-site-redirect`, `unreadable-body`, or `request-failed` for a failure no other code names; a skipped URL whose recorded reason is none of the listed ones is `skipped`. Failed requests are listed before skipped URLs, so the 2,000-entry cut never drops an error to keep a skipped URL, and a listed `url` is cut at 2,048 characters. Those rows count toward `pagesTotal` and the 2,000-entry cut; rate-limited pages are also counted in `rateLimited`. To get the list for an audit you already ran, use [`squirrel report --include-pages`](/cli/report#pages-list). In any other format the flag does nothing and the command says so on stderr. See the [JSON output schema](/configuration/output#json-output-schema).
@@ -663,7 +775,7 @@ A URL that redirected to another page is not a page (see [redirecting URLs are n
 ### Verbose output
 
 ```bash
-squirrel audit https://example.com -v
+squirrel audit https://nutshop.squirrelscan.com -v
 ```
 
 ## Output formats
@@ -673,28 +785,37 @@ squirrel audit https://example.com -v
 Human-readable output with colored issue severity:
 
 ```text
-squirrelscan v0.1.0
-========================================
-Auditing  https://example.com
-Level     surface · max 100 pages
-Config    defaults
-Account   you@example.com · 500 credits
-Cloud     checks on · 50 credits + 2 per audited page (--offline runs local-only for free)
+Account   not signed in: run squirrel auth login to unlock cloud features
 Dashboard https://app.squirrelscan.com
+Auditing  https://nutshop.squirrelscan.com/
+Level     quick · max 25 pages
+Probing   passive · no probe rules
+Config    defaults
 
-Crawled 12 pages
+...
+
+✓ Audited 25 pages in 8.7s
+
+──────────────────────────────────────────────────
+SQUIRRELSCAN REPORT
+https://nutshop.squirrelscan.com • 25 pages • 94/100 (A)
+──────────────────────────────────────────────────
+
+...
 
 ISSUES
 
-[high] Missing meta description
-  → /about
-  → /contact
+┌ Security (1 warning)
+│
+│  security/csp Content Security Policy (warning)
+│    ⚠ csp-unsafe-scripts: CSP allows 'unsafe-inline'
+│      → /
+│
+└────────────────────────────────────────────────
 
-[medium] Image missing alt text
-  → /images/hero.png on /
+...
 
-[low] Non-HTTPS link
-  → http://oldsite.com on /links
+──────────────────────────────────────────────────
 ```
 
 ### json
@@ -702,7 +823,7 @@ ISSUES
 Machine-readable JSON for CI/CD pipelines and AI processing:
 
 ```bash
-squirrel audit https://example.com -f json -o report.json
+squirrel audit https://nutshop.squirrelscan.com -f json -o report.json
 ```
 
 ```json
@@ -723,7 +844,7 @@ squirrel audit https://example.com -f json -o report.json
 Visual report you can open in a browser:
 
 ```bash
-squirrel audit https://example.com -f html -o report.html
+squirrel audit https://nutshop.squirrelscan.com -f html -o report.html
 open report.html
 ```
 
@@ -775,6 +896,8 @@ squirrelscan caches page content locally. On subsequent audits:
 - **200 OK**: Fetches fresh content (slower)
 
 Use `--refresh` to bypass the cache entirely.
+
+The scripts an audit fetches are cached for 24 hours, so a re-audit within a day reads them from the cache instead of requesting them again. Each cached script keeps its content type, compression, caching headers and response time, so the caching, compression and render-blocking checks judge it as they did on the run that fetched it. `--refresh` (or `--no-incremental`) turns this cache off for the run: every script is requested and nothing is cached. A script that redirects or sends a `SourceMap` header is never cached, so its redirect and source map findings stay accurate on every run.
 
 ### Rule results
 
@@ -841,6 +964,7 @@ Change the window, or turn it off, with
 | `3` | The audited page was blocked, so nothing was audited: a WAF or bot manager challenge or block page, or a bare 403 or 429 from the server (see [blocked by a WAF or bot manager](/guides/failed-audits#blocked-by-waf)). Every report with `status: "blocked"` exits `3` |
 | `4` | The start URL redirected to another site and the run was not told to follow it (or the chain looped, passed 5 hops, or reached a refused hop), so nothing was audited. See [Start URLs that redirect](#start-urls-that-redirect) |
 | `5` | The start URL could not be reached (DNS failure, connect timeout, connection reset or refused, a TLS error), so nothing was audited. With `-f json`, `-f xml` or `-f llm` the run still writes a report with `status: "unreachable"` (see [Unreachable start URLs](#unreachable-start-urls)) |
+| `6` | Batch mode only (`--urls-file`): at least one URL failed. See [batch exit codes](#batch-exit-codes) |
 
 ### Which code wins
 
@@ -917,7 +1041,7 @@ See [Configuration](/configuration) for all options.
 Pipe JSON output to your LLM:
 
 ```bash
-squirrel audit https://example.com -f json | claude "analyze this SEO report"
+squirrel audit https://nutshop.squirrelscan.com -f json | claude "analyze this SEO report"
 ```
 
 Or use with Claude Code's MCP integration for interactive auditing.
@@ -927,3 +1051,7 @@ Or use with Claude Code's MCP integration for interactive auditing.
 - [Crawling](/crawl) - How the crawler works
 - [Configuration](/configuration) - Config file options
 - [squirrel report](/cli/report) - View stored audit reports
+
+## Large crawls
+
+A crawl with more than 250,000 stored checks (about 1,200 pages) gets a sampled report body, so the report phase does not hold every check of the crawl in memory at once. The score, the passed, warning and failed totals, and every issue class are the same as the full body. What is left out is stated in the JSON report under `reportBody` (`mode`, `totalChecks`, `keptChecks`, `rulesFolded`, `pageChecksOmitted`, `reason`): per-page check lists are empty, and a rule with more than 500 checks keeps one folded entry per issue class with its page count. A crawl under the limit, and any smart audit, is unchanged. Pass `--full-report` to build the whole body whatever its size, at the cost of memory.

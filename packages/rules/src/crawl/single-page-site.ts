@@ -10,9 +10,9 @@
 
 import type { CheckItem } from "@squirrelscan/core-contracts";
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
 import { normalizeUrl } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { anchorLookup } from "../links/broken-anchors";
 import { decodeFragment, isJudgeableFragment } from "../links/page-anchors";
@@ -67,9 +67,19 @@ export const singlePageSiteRule: Rule = {
       "Search engines index URLs, not fragments, so a section such as #services cannot rank, show up in results or be linked to from a search result on its own. The whole site also shares one title, one meta description and one topic signal, and AI agents and answer engines cite URLs, so there is one thing to cite. If any section is something you want found in search or cited by agents, give it its own page with its own title and description. If the single page is deliberate, nothing needs to change: this note never affects your score.",
     category: "crawl",
     scope: "site",
+    findingScope: "page",
     // Advisory and weightless: see the header. Score-neutral by construction.
     severity: "info",
     weight: 1,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "single-page-site", outcome: "problem" },
+      {
+        name: "single-page-site",
+        outcome: "clean",
+        clears: ["single-page-site"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -87,7 +97,8 @@ export const singlePageSiteRule: Rule = {
     if ((site.unfetchedPages ?? 0) > 0) return NOT_APPLICABLE;
 
     const page = pages[0]!;
-    if (page.statusCode < 200 || page.statusCode >= 300 || !page.parsed) return NOT_APPLICABLE;
+    if (page.statusCode < 200 || page.statusCode >= 300 || !page.parsed)
+      return NOT_APPLICABLE;
 
     if (inScopeSitemapUrls(ctx, site.baseUrl) > 1) return NOT_APPLICABLE;
 
@@ -113,7 +124,8 @@ export const singlePageSiteRule: Rule = {
     const found = new Set<string>();
     for (const raw of record.selfFragments) {
       const fragment = decodeFragment(raw);
-      if (isJudgeableFragment(fragment) && ids.has(fragment)) found.add(fragment);
+      if (isJudgeableFragment(fragment) && ids.has(fragment))
+        found.add(fragment);
     }
     const sections = [...found];
     if (sections.length < MIN_SECTION_LINKS) return NOT_APPLICABLE;
@@ -129,7 +141,9 @@ export const singlePageSiteRule: Rule = {
       items,
       details: {
         sections: sections.length,
-        ...(sections.length > listed.length ? { additional: sections.length - listed.length } : {}),
+        ...(sections.length > listed.length
+          ? { additional: sections.length - listed.length }
+          : {}),
       },
     };
     return { checks: [check] };

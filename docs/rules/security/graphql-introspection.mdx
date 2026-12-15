@@ -1,6 +1,7 @@
 ---
-title: "GraphQL introspection in production: what an open schema exposes"
-description: "Open introspection hands anyone a map of every type in your API. squirrel sends one read-only introspection query per endpoint and counts the types it gets back."
+title: "GraphQL introspection: why an open schema is risky"
+sidebarTitle: "GraphQL introspection in production: what an open schema exposes"
+description: "Open introspection hands anyone a map of every type in your API. squirrel sends one read-only introspection query per endpoint and counts the types."
 ---
 
 ## What open introspection is
@@ -18,7 +19,7 @@ This is a probing rule. It sends requests beyond the crawl, so it runs only when
 - GraphQL endpoints the audit found in your pages and scripts, such as a `fetch("/graphql")` call site: a URL with a `graphql` or `gql` path segment. Finding them sends no request.
 - The conventional paths `/graphql` and `/api/graphql`.
 
-Every endpoint must have the same origin as the audited URL (scheme, host and port). An endpoint on another host, such as a vendor API, is never probed. An endpoint whose path names a state-changing action, such as `logout`, `delete`, `update` or `reset`, is never probed either, and neither is a call site that declares `PUT`, `PATCH` or `DELETE`. Below `aggressive`, a path that `robots.txt` disallows is skipped. At most five endpoints are probed.
+Every endpoint must have the same origin as the audited URL (scheme, host and port). An endpoint on another host, such as a vendor API, is never probed. An endpoint whose path names a state-changing action, such as `logout`, `delete`, `update` or `reset`, is never probed either, and neither is a call site that declares `PUT`, `PATCH` or `DELETE`. Below `aggressive`, a path that `robots.txt` disallows is skipped, read as the crawl's robots group ([`robots_user_agent`](/configuration/crawler#robots_user_agent), default `SquirrelScan`, or `User-agent: *` when the file has no group for it; a crawl with `respect_robots` off reads the `*` group). At most five endpoints are probed.
 
 ### What is sent
 
@@ -28,7 +29,7 @@ One request per endpoint, a `GET` with the read-only introspection query in the 
 GET /graphql?query={__schema{types{name}}}
 ```
 
-The query asks for type names only. It carries no cookies and does not follow redirects, and at most 1 MB of the answer is read. The limit counts the answer after decompression, and a compressed answer is decompressed no further than the limit, so a gzip or brotli bomb is cut at the limit rather than decompressed in full.
+The query asks for type names only. It carries no cookies and does not follow redirects, and at most 1 MB of the answer is read. The limit counts the answer after decompression, and a compressed answer is decompressed no further than the limit, so a gzip or brotli bomb is cut at the limit rather than decompressed in full. On the CLI, with the site's own hostnames checked (see [`follow_redirects`](/configuration/crawler#follow_redirects)), the probe connects to the address the endpoint's name was checked on, and a name that resolves to a link-local or cloud metadata address is not requested: the probe counts as failed.
 
 On an `aggressive` run only, one `POST` of the same query follows when the `GET` answer shows a GraphQL server but no schema, for example a server that blocks `GET` requests or asks for a JSON content type. The body is `{"query":"{__schema{types{name}}}"}` and nothing else. No `POST` is sent when the `GET` answer is not GraphQL, or when it already says introspection is disabled.
 
@@ -99,6 +100,20 @@ enable = ["security/graphql-introspection"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `graphql-introspection` | Problem |  |
+| `graphql-introspection` | Clean | `graphql-introspection` |
+| `graphql-introspection` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 

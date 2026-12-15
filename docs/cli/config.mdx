@@ -1,7 +1,8 @@
 ---
-title: "config"
+title: "squirrel config command: view and edit settings"
+sidebarTitle: "config"
 icon: "settings-2"
-description: "View and modify squirrelscan configuration"
+description: "View and modify your squirrel.toml configuration from the terminal with the squirrel config subcommands, without hand editing."
 ---
 
 The `config` command lets you inspect and modify your `squirrel.toml` configuration file without editing it manually.
@@ -134,6 +135,16 @@ squirrel config set crawler.concurrency 10 --dry-run
 ```bash
 squirrel config set rules.disable '["ai/*"]'
 ```
+
+### Disable a whole rule group
+
+`rules.enable` and `rules.disable` accept `group:<id>` (`seo`, `performance`, `security`, `ai`). It expands to every member category's `category/*` when the config loads, so `group:performance` disables the `perf` category. An unknown group id is a config error.
+
+```bash
+squirrel config set rules.disable '["group:performance"]'
+```
+
+`--rule-include` and `--rule-exclude` accept `group:<id>` too.
 
 ### Verify config before deploy
 
