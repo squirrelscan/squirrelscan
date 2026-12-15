@@ -275,6 +275,7 @@
               "rules/a11y/object-alt",
               "rules/a11y/paste-inputs",
               "rules/a11y/reduced-motion",
+              "rules/a11y/rendered-layout",
               "rules/a11y/select-name",
               "rules/a11y/skip-link",
               "rules/a11y/svg-img-alt",
