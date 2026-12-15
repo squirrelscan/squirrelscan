@@ -351,6 +351,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "perf/lcp-fetchpriority",
     "perf/lcp-hints",
     "perf/legacy-js",
+    "perf/long-tasks",
     "perf/preconnect",
     "perf/render-blocking",
     "perf/source-maps",
@@ -358,6 +359,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "perf/ttfb",
     "perf/unminified-css",
     "perf/unminified-js",
+    "perf/unused-javascript",
   ],
   ax: [
     "ai/ai-content",

@@ -368,13 +368,15 @@
               "rules/perf/lcp-fetchpriority",
               "rules/perf/lcp-hints",
               "rules/perf/legacy-js",
+              "rules/perf/long-tasks",
               "rules/perf/preconnect",
               "rules/perf/render-blocking",
               "rules/perf/source-maps",
               "rules/perf/total-byte-weight",
               "rules/perf/ttfb",
               "rules/perf/unminified-css",
-              "rules/perf/unminified-js"
+              "rules/perf/unminified-js",
+              "rules/perf/unused-javascript"
             ]
           },
           {
