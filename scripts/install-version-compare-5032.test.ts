@@ -24,6 +24,8 @@ function bash(script: string): string {
   if (out.exitCode !== 0) throw new Error(out.stderr.toString());
   return out.stdout.toString();
 }
+// One bash spawn per table row is slow on a loaded CI runner, so the table cases get a long timeout.
+const SPAWN_TIMEOUT_MS = 30_000;
 const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 
 describe("install.sh version comparison (repo#5032)", () => {
@@ -39,7 +41,7 @@ describe("install.sh version comparison (repo#5032)", () => {
     const script = fixture.compare.map((c) => `echo "$(version_cmp ${q(c.a)} ${q(c.b)})"`).join("\n");
     const got = bash(script).trim().split("\n").map(Number);
     expect(got).toEqual(fixture.compare.map((c) => c.cmp));
-  });
+  }, SPAWN_TIMEOUT_MS);
 
   test("release_signed_era matches the shared table", () => {
     const script = fixture.era
@@ -47,5 +49,5 @@ describe("install.sh version comparison (repo#5032)", () => {
       .join("\n");
     const got = bash(script).trim().split("\n");
     expect(got).toEqual(fixture.era.map((c) => String(c.era)));
-  });
+  }, SPAWN_TIMEOUT_MS);
 });

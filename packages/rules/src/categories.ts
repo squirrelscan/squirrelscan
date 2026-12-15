@@ -211,6 +211,13 @@ export const CATEGORIES = {
     priority: 72,
     group: "performance",
   },
+  "domain-trust": {
+    code: "domain-trust",
+    name: "Domain and email trust",
+    description: "TLS certificate, DNS records for mail and the domain",
+    priority: 89,
+    group: "security",
+  },
   other: {
     code: "other",
     name: "Other",
@@ -237,7 +244,21 @@ export const CATEGORY_CODES = Object.keys(CATEGORIES) as RuleCategory[];
 /**
  * Valid category values for CLI arguments and shell completions
  */
-export const RULE_CATEGORY_VALUES = CATEGORY_CODES;
+/**
+ * Display categories with no legacy meaning (rule categories v2): no rule's `meta.category` or id
+ * prefix is one of these, but a filter or `fail-on` may name them.
+ */
+const DISPLAY_ONLY_CATEGORY_CODES = [
+  "onpage",
+  "trust",
+  "media",
+  "commerce",
+  "domain-trust",
+] as const;
+
+export const RULE_CATEGORY_VALUES: readonly string[] = [
+  ...new Set<string>([...CATEGORY_CODES, ...DISPLAY_ONLY_CATEGORY_CODES]),
+];
 
 /**
  * Code → display name lookup
@@ -286,8 +307,11 @@ export function getCategoriesSortedByPriority(): RuleCategory[] {
 /**
  * Check if a string is a valid category code
  */
-export function isValidCategory(code: string): code is RuleCategory {
-  return code in CATEGORIES;
+export function isValidCategory(code: string): boolean {
+  return (
+    code in CATEGORIES ||
+    (DISPLAY_ONLY_CATEGORY_CODES as readonly string[]).includes(code)
+  );
 }
 
 /**
@@ -372,3 +396,26 @@ export function getSubcategoryPriority(code: string): number {
     (SUBCATEGORIES as Record<string, { priority: number }>)[code]?.priority ?? 0
   );
 }
+
+// ── Rule categories v2 (display taxonomy) ───────────────────────────────────
+// Canonical data lives in core-contracts (shared with the dep-free report
+// package, so the two cannot drift). Re-exported here: this is where rule
+// consumers look for categories.
+export {
+  ACCEPTED_CATEGORY_CODES,
+  DISPLAY_CATEGORIES,
+  DISPLAY_CATEGORY_IDS,
+  LEGACY_ONLY_CATEGORY_CODES,
+  RULE_DISPLAY_CATEGORY,
+  displayCategoriesInOrder,
+  displayCategoryOf,
+  groupOverrideOf,
+  isDisplayCategory,
+  legacyNameToDisplay,
+  ruleMatchesCategoryFilter,
+} from "@squirrelscan/core-contracts";
+export type {
+  DisplayCategory,
+  DisplayCategoryInfo,
+  DisplayGroup,
+} from "@squirrelscan/core-contracts";

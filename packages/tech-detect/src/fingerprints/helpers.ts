@@ -14,7 +14,7 @@ export const STYLE_BODY = String.raw`(?:(?!<\/?style)[\s\S])*?`;
  * would also fire on a code sample or a link in prose; both forms here need a
  * script tag or a whole script URL. `\s` before `src` rules out `data-src`.
  */
-export function scriptSrc(urlSource: string): Detector[] {
+export function scriptSrc(urlSource: string, requires?: string): Detector[] {
   return [
     { type: "script-url", pattern: new RegExp(`^${urlSource}`, "i") },
     // The `src` of a real `<script>` tag, from the page's one parsed list of tags (not a scan of the HTML per signature).
@@ -23,6 +23,7 @@ export function scriptSrc(urlSource: string): Detector[] {
       tags: ["script"],
       attrs: ["src"],
       pattern: new RegExp(`^${urlSource}`, "i"),
+      ...(requires ? { requires } : {}),
     },
   ];
 }
@@ -111,7 +112,8 @@ export function inStyle(bodySource: string, requires: string): Detector {
 export function resourceAttr(
   tags: string,
   attrs: string,
-  urlSource: string
+  urlSource: string,
+  requires?: string
 ): Detector {
   assertCollectedTags(tags.split("|"));
   return {
@@ -120,5 +122,6 @@ export function resourceAttr(
     attrs: attrs.split("|"),
     pattern: new RegExp(`^${urlSource}`, "i"),
     tokens: true,
+    ...(requires ? { requires } : {}),
   };
 }

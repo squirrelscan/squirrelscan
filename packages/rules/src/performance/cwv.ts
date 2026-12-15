@@ -14,6 +14,7 @@ import {
   collectImagePreloadKeys,
   collectImagePreloadUrls,
   findLcpCandidates,
+  hasBackgroundHeroPreload,
   isImagePreloaded,
 } from "../shared/lcp-candidate";
 
@@ -346,7 +347,11 @@ function analyzeCWVHints(
   const anyPreloaded = candidates.some((img) =>
     isImagePreloaded(img, preloadKeys, pageUrl)
   );
-  if (first && !anyPreloaded) {
+  if (
+    first &&
+    !anyPreloaded &&
+    !hasBackgroundHeroPreload(doc, candidates, pageUrl)
+  ) {
     // Candidates always have a src (findLcpCandidates skips images without one).
     hints.largeImagesWithoutPreload.push(first.getAttribute("src") as string);
   }

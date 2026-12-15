@@ -101,6 +101,95 @@ function count(re: RegExp, text: string): number {
   return (text.match(re) ?? []).length;
 }
 
+// Text inside quotation marks is quoted, not the page's own voice. Bounded so a stray
+// quote cannot make the scan quadratic.
+const QUOTED_RE =
+  /(?<!\d)"[^"\n]{1,200}"|\u201C[^\u201D\n]{1,200}\u201D|\u2018[^\u2019\n]{1,200}\u2019/g;
+const SENTENCE_RE = /[^.!?\n]{1,1000}[.!?]?/g;
+const SPELLING_TALK_RE = /\b(?:spell(?:ing|ings|ed)?|spelt)\b/i;
+// Words that make a capitalized string UI copy ("Shop By Colour", "Pick Colour", "The
+// Centre") rather than a name ("Rogers Centre"). "of" is left out: names contain it.
+const UI_WORDS = new Set(
+  (
+    "a an and as at but by for in on or the to with our your my this that these those " +
+    "what which who how why when where should can will i we you it is are shop pick " +
+    "choose find select view visit see browse explore discover get buy sign learn read " +
+    "click tap use try add new yes no please welcome all more best top favourite favorite"
+  ).split(" ")
+);
+const TITLE_SMALL_WORDS = new Set(
+  "a an and as at but by for in on or the to with".split(" ")
+);
+const WORD_RE = /[\p{L}][\p{L}'\u2019-]{0,40}/gu;
+
+/** A heading-style string: every word capitalized bar the small ones. */
+function isTitleCase(sentence: string): boolean {
+  // Headings end in ?, ! or . and may carry a "Sale: " prefix; a comma or a further
+  // stop means a sentence ("Venue: Northside Sports Centre, Leeds.").
+  const body = sentence.trim().replace(/[.!?]$/, "");
+  const label = body.slice(body.lastIndexOf(":") + 1);
+  if (/[.!?,:;]/.test(label)) return false;
+  const words = label.match(WORD_RE) ?? [];
+  return (
+    words.length >= 2 &&
+    words.every((w) => /^\p{Lu}/u.test(w) || UI_WORDS.has(w.toLowerCase()))
+  );
+}
+
+/** Title case made of common UI words: copy that follows the page locale. */
+function isUiLabel(sentence: string): boolean {
+  return (
+    isTitleCase(sentence) &&
+    (sentence.match(WORD_RE) ?? []).some((w) => {
+      const l = w.toLowerCase();
+      return UI_WORDS.has(l) && !TITLE_SMALL_WORDS.has(l);
+    })
+  );
+}
+const CAP_WORD_AFTER_RE = /^\s{1,3}\p{Lu}/u;
+const WORD_BEFORE_RE =
+  /(^|\S[^\n]{0,40}?\s)(\p{Lu}[\p{L}'\u2019-]{0,40})\s{1,3}$/u;
+
+/** A capitalized word just before the variant counts as part of a name, unless it only starts the sentence as a UI word. */
+function capBefore(before: string): boolean {
+  const m = WORD_BEFORE_RE.exec(before.trimStart());
+  if (!m) return false;
+  const atStart = (m[1] ?? "").trim() === "";
+  return !atStart || !UI_WORDS.has((m[2] ?? "").toLowerCase());
+}
+
+/**
+ * Counts a spelling form, ignoring the uses that cannot follow the page locale: a variant
+ * capitalized inside a multi-word proper noun ("Sports Centre") and a sentence that names
+ * both forms as spellings ("Center is the American spelling of centre").
+ */
+function countSpelling(p: SpellingPair, form: RegExp, text: string): number {
+  let n = 0;
+  for (const sentence of text.match(SENTENCE_RE) ?? []) {
+    if (
+      SPELLING_TALK_RE.test(sentence) &&
+      count(p.us, sentence) > 0 &&
+      count(p.uk, sentence) > 0
+    ) {
+      continue;
+    }
+    const label = isUiLabel(sentence);
+    for (const m of sentence.matchAll(form)) {
+      const last = m[0].split(/\s+/).pop() ?? "";
+      if (!label && /^\p{Lu}/u.test(last)) {
+        const at = (m.index ?? 0) + m[0].length - last.length;
+        const before = sentence.slice(Math.max(0, at - 60), at);
+        const after = sentence.slice(at + last.length, at + last.length + 4);
+        if (capBefore(before) || CAP_WORD_AFTER_RE.test(after)) {
+          continue;
+        }
+      }
+      n++;
+    }
+  }
+  return n;
+}
+
 const skipped = (message: string, skipReason: string): RuleResult => ({
   checks: [
     { name: "locale-mixing-skipped", status: "skipped", message, skipReason },
@@ -160,9 +249,10 @@ export const localeMixingRule: Rule = {
     const mixed: Array<{ word: string; us: number; uk: number }> = [];
     let ukOnly: string[] = [];
     let usOnly: string[] = [];
+    const spellingText = text.replace(QUOTED_RE, " ");
     for (const p of SPELLING_PAIRS) {
-      const us = count(p.us, text);
-      const uk = count(p.uk, text);
+      const us = countSpelling(p, p.us, spellingText);
+      const uk = countSpelling(p, p.uk, spellingText);
       if (us > 0 && uk > 0) mixed.push({ word: p.word, us, uk });
       else if (!p.oxford && uk > 0) ukOnly = [...ukOnly, p.word.split("/")[1]!];
       else if (!p.oxford && us > 0) usOnly = [...usOnly, p.word.split("/")[0]!];

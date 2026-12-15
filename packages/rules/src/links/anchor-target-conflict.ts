@@ -39,7 +39,12 @@ import {
 } from "../shared/conventional-link-labels";
 import { frontDoorTest } from "../shared/front-door";
 import { isGenericInPageLanguage } from "../shared/generic-link-phrases";
-import { AnchorGraphBuilder, meaningfulTokens } from "./anchor-mismatch";
+import { localeKey } from "../shared/locale-segment";
+import {
+  AnchorGraphBuilder,
+  hasForeignScript,
+  meaningfulTokens,
+} from "./anchor-mismatch";
 
 const CHECK_NAME = "anchor-target-conflict";
 
@@ -122,6 +127,7 @@ function isGenericAnchor(text: string): boolean {
 
 interface AnchorUse {
   text: string;
+  language: string;
   // target -> source pages (insertion order is graph order: sorted by target, then source)
   targets: Map<string, Set<string>>;
   sources: Set<string>;
@@ -147,9 +153,40 @@ function isJudgeableTarget(graph: AnchorGraph, target: string): boolean {
   return !page.contentType || /html/i.test(page.contentType);
 }
 
+// The anchor graph carries no `<html lang>`, so the page language is the leading locale segment of
+// the source URL (`/nb-no/`, `/da/`, `/nb-no` for a locale root), reduced to its primary subtag: `da-dk` and `da-eu` are one
+// language. Pages without a locale segment share one bucket, as before.
+function sourceLanguage(source: string): string {
+  return localeKey(source).split("-")[0] ?? "";
+}
+
 function clipPath(url: string): string {
   const path = getPathname(url);
   return path === "" ? url : path;
+}
+
+// Japanese, Chinese and Thai are written without spaces between words, so `meaningfulTokens`
+// yields no words for them and every variant of one label looked unrelated (#2481). Their words
+// come from the ICU word segmenter instead. A one-character or hiragana-only word is a particle or
+// an inflection ("の", "ため"), not a topic, so it never relates two anchors. The locale is pinned:
+// "und" or no locale falls back to the runtime default, which would let the verdict vary by machine.
+const WORD_SEGMENTER = new Intl.Segmenter("en", { granularity: "word" });
+const HIRAGANA_ONLY = /^\p{Script=Hiragana}+$/u;
+
+function relatednessWords(text: string): string[] {
+  const words = meaningfulTokens(text);
+  if (!hasForeignScript(text)) return words;
+  const folded = text.normalize("NFKC").toLowerCase();
+  for (const { segment, isWordLike } of WORD_SEGMENTER.segment(folded)) {
+    if (
+      isWordLike &&
+      segment.length >= 2 &&
+      hasForeignScript(segment) &&
+      !HIRAGANA_ONLY.test(segment)
+    )
+      words.push(segment);
+  }
+  return words;
 }
 
 /** Group texts that share a word; returns the clusters as lists of anchor keys. */
@@ -164,7 +201,7 @@ function clusterByWord(
   };
   const byWord = new Map<string, string>();
   for (const { key, text } of texts) {
-    for (const word of meaningfulTokens(text)) {
+    for (const word of relatednessWords(text)) {
       const seen = byWord.get(word);
       if (seen === undefined) byWord.set(word, key);
       else parent.set(find(key), find(seen));
@@ -198,11 +235,19 @@ export function evaluateAnchorConflicts(
       const text = pair.texts[i]!;
       if (isGenericAnchor(text)) continue;
       const key = pair.textKeys[i]!;
-      let use = byAnchor.get(key);
+      // A word two languages share is two anchors: each language is judged on its own links.
+      const language = sourceLanguage(pair.source);
+      const anchorKey = JSON.stringify([language, key]);
+      let use = byAnchor.get(anchorKey);
       if (!use) {
         byAnchor.set(
-          key,
-          (use = { text, targets: new Map(), sources: new Set() })
+          anchorKey,
+          (use = {
+            text,
+            language,
+            targets: new Map(),
+            sources: new Set(),
+          })
         );
         judgedAnchors += 1;
       }
@@ -245,8 +290,12 @@ export function evaluateAnchorConflicts(
     );
     conflicts.push({
       kind: "anchor",
-      id: `anchor: ${use.text}`,
-      label: `"${use.text}" points at ${use.targets.size} URLs: ${clipPath(norm)} (${normSources.size} of ${use.sources.size} pages) but also ${deviants
+      // Ids stay `anchor: <text>` without a locale; a locale bucket adds its language so the same
+      // text conflicting in two languages stays two items in the grouped report.
+      id: use.language
+        ? `anchor: [${use.language}] ${use.text}`
+        : `anchor: ${use.text}`,
+      label: `"${use.text}"${use.language ? ` (${use.language})` : ""} points at ${use.targets.size} URLs: ${clipPath(norm)} (${normSources.size} of ${use.sources.size} pages) but also ${deviants
         .map(([t, s]) => `${clipPath(t)} (${s.size})`)
         .join(", ")}`,
       sourcePages: examples,

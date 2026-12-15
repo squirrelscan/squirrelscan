@@ -1,7 +1,8 @@
 ---
-title: "Reports and scoring"
+title: "Audit reports and health score calculation"
+sidebarTitle: "Reports and scoring"
 icon: "file-text"
-description: "Understanding audit reports and health score calculation"
+description: "Understand squirrelscan audit reports and how the health score is calculated"
 ---
 
 squirrelscan generates comprehensive audit reports with a health score and detailed issue breakdown.
@@ -77,13 +78,13 @@ The most visible case is a local or private-network host such as `localhost` or 
 
 ### Group scores
 
-Every category rolls up into one of four top-level groups, and each group gets its own 0-100 score. These are the four scores shown on reports and in the dashboard alongside the overall health score:
+Underneath the 15 categories, every rule counts toward one of four top-level groups, and each group gets its own 0-100 score. These are the four scores shown on reports and in the dashboard alongside the overall health score:
 
 | Group | What it covers |
 |-------|----------------|
-| **SEO** | Crawlability, core SEO, content, links, structured data, images, social, accessibility, mobile, URLs, internationalization, E-E-A-T, local, video, analytics |
-| **Performance** | Page speed and loading performance, and reliability: broken links, scripts, stylesheets, fonts and forms |
-| **Security** | HTTPS and headers, site integrity, legal compliance, blocked content |
+| **SEO** | Crawling and indexing, on-page SEO, content, links, structured data, images and media, trust, accessibility, mobile, commerce |
+| **Performance** | Page speed and loading performance, and the resource and script failures in Reliability |
+| **Security** | HTTPS and headers, third-party scripts, domain and email trust, plus the compromise signals and form rules that sit in Reliability |
 | **Agents** | Agent experience: how ready the site is for AI agents to read, discover, and operate on it. The Agents score covers the scored agent experience rules; it does not include `llms.txt`, Markdown response or `AGENTS.md`, which are shown separately as site-level signals and never move the score. |
 
 Group scores use the same weighted formula and scoring curve as the health score. The crawlability penalties apply only to the overall health score.
@@ -289,8 +290,8 @@ Category Breakdown:
 ──────────────────────────────────────────────────
 Content                ███████████████░░░░░   76%   ✓ 341  ⚠26  ✗0
 Performance            ████████████████░░░░   80%   ✓ 481  ⚠26  ✗0
-Agent Experience       ███████████████████░   96%   ✓  67  ⚠ 9  ✗0
-E-E-A-T                ██████████████████░░   90%   ✓   7  ⚠ 1  ✗0
+Agent experience (AX)  ███████████████████░   96%   ✓  67  ⚠ 9  ✗0
+Trust                  ██████████████████░░   90%   ✓   7  ⚠ 1  ✗0
 Security               ████████████████████   98%   ✓ 185  ⚠ 1  ✗0
 ...
 
@@ -355,8 +356,8 @@ squirrel report -f json -o report.json
     ],
     "categories": [
       {
-        "category": "core",
-        "name": "Core SEO",
+        "category": "onpage",
+        "name": "On-page SEO",
         "score": 100,
         "passed": 45,
         "warnings": 0,
@@ -410,7 +411,7 @@ The local file and the published report are the same page. [See a live one](<htt
 Top to bottom:
 
 - **Overview:** the health score, the four group scores (SEO, Performance, Security, Agents) and the pass, warning and fail counts. Each group score links to its findings. Score rings, numbers and grades are colored by score, red to green, like the health score; each group keeps its own color on its card and label.
-- **Coverage notice:** when the crawl hit its page limit, ran out of time or found more pages than it scanned, one line at the top of the report says it may not cover the whole site, with how many more pages are known when there are any. Raise the audit depth with `--level full` or `--max-pages N` in the CLI, or in the website settings for a cloud audit; the line links to [Audit levels](/guides/audit-levels). Dismiss it with its close button: it stays hidden for that report in that browser. The other notice lines under it (checks that did not run, a refused seed redirect and similar) dismiss the same way, each on its own. A published report notes in its footer that it lists sample pages.
+- **Coverage:** the header says how many of the discovered pages were scanned. When the crawl hit its page limit, ran out of time or found more pages than it scanned, the report covers only part of the site: raise the audit depth with `--level full` or `--max-pages N` in the CLI, or in the website settings for a cloud audit (see [Audit levels](/guides/audit-levels)). The console, text, Markdown, LLM and XML reports also list the notes about coverage and the checks that did not run; the HTML page leaves them out. A published report notes in its footer that it lists sample pages.
 - **Summary** (cloud audits): the [editor's summary](/cloud/editor-summary) of the audit.
 - **Issues:** what to fix, in order. Cloud audits rank the fixes for the detected stack, each with the rules it clears. A local audit lists its most widespread errors and warnings instead.
 - **Findings:** every flagged rule, banded by severity (errors, recommendations, warnings) and filterable by group. Each one opens to its checks, affected pages, the fix and a link to the rule docs.
@@ -436,7 +437,7 @@ A signed-out local audit also shows a **Get the full audit with squirrelscan clo
 
 #### White-label reports
 
-A report from a Team or Enterprise organization with white-label reports turned on carries its brand instead of squirrelscan's. The header shows the organization's logo, or its brand name when there is no logo, linked to its website when one is set. The footer shows its footer text and a link to its website where the "Generated by squirrelscan.com" credit was, and the squirrelscan sign-up and upgrade prompts are left out. The Markdown and text reports end with the same footer text and website. Only an `https://` website is linked. To set it up, see [Team plan](/cloud/team).
+A report from a Team or Enterprise organization with white-label reports turned on carries its brand instead of squirrelscan's. The header shows the organization's logo, or its brand name when there is no logo, linked to its website when one is set. The footer shows its footer text and a link to its website where the "Generated by squirrelscan.com" credit was, and the squirrelscan sign-up and upgrade prompts are left out. The Markdown and text reports end with the same footer text and website. Only an `https://` website is linked. An optional brand colour (`#rrggbb`) accents the HTML report, with black or white text chosen to keep at least 4.5:1 contrast; a colour that cannot pass is ignored and the default theme stays. The Markdown and text reports list a valid colour as a `Brand colour` line under the title, and the XML report as a `brand-color` attribute on its root element. To set it up, see [Team plan](/cloud/team).
 
 ### markdown
 
@@ -464,7 +465,7 @@ Overall: **87/100** (B)
 
 | Category | Score | Passed | Warnings | Errors |
 |----------|-------|--------|----------|--------|
-| Core SEO | 100% | 45 | 0 | 0 |
+| On-page SEO | 100% | 45 | 0 | 0 |
 | Links | 85% | 23 | 5 | 3 |
 | Images | 72% | 15 | 8 | 6 |
 
@@ -526,7 +527,7 @@ squirrel report -f llm | claude "analyze this audit and prioritize fixes"
 <site url="https://example.com" crawled="42" date="2025-01-18T10:30:00Z"/>
 <score overall="87" grade="B">
  <group name="SEO" score="91" scope="group" errors="2" warnings="5"/>
- <cat name="Core SEO" score="100" scope="category"/>
+ <cat name="On-page SEO" score="100" scope="category"/>
  <cat name="Links" score="85" scope="category"/>
  <cat name="Images" score="72" scope="category"/>
 </score>
@@ -621,7 +622,7 @@ squirrel report -f xml -o report.xml
     <page-type name="product" discovered="36" audited="1"/>
   </site>
   <health-score overall="87" grade="B">
-    <category name="Core SEO" score="100"/>
+    <category name="On-page SEO" score="100"/>
   </health-score>
   <summary passed="180" warnings="6" failed="2"/>
   <issues>
@@ -693,32 +694,27 @@ squirrel report --category core
 
 Filter by multiple categories:
 ```bash
-squirrel report --category core,links,images
+squirrel report --category onpage,links,media
 ```
 
 **Available categories:**
-- `core` - Core SEO elements (title, meta, canonical)
-- `content` - Content quality (word count, headings, duplicates)
-- `links` - Link analysis (internal, external, redirects, anchor text)
-- `images` - Image optimization (alt text, formats, dimensions)
-- `schema` - Structured data (JSON-LD validation)
-- `security` - Security headers (HTTPS, CSP, HSTS)
-- `a11y` - Accessibility (ARIA, contrast, focus)
-- `i18n` - Internationalization (lang, hreflang)
-- `perf` - Performance (LCP, CLS, lazy loading)
-- `reliability` - Reliability (broken internal, external and anchor links, scripts, stylesheets and fonts that fail to load, broken forms)
-- `social` - Social media (Open Graph, Twitter Cards)
-- `crawl` - Crawlability (robots, sitemaps, indexability)
-- `url` - URL structure (length, keywords, parameters)
-- `mobile` - Mobile optimization (viewport, tap targets)
-- `legal` - Legal compliance (privacy, cookies, terms)
-- `local` - Local SEO (NAP, geo tags)
-- `video` - Video optimization (schema, thumbnails)
-- `analytics` - Analytics tracking (GTM, consent)
-- `eeat` - E-E-A-T signals (author, expertise, trust)
-- `blocking` - Ad-blocker & privacy-filter impact (`adblock` still accepted)
+- `a11y` - Accessibility
+- `security` - Security: HTTPS, headers, third-party scripts and trackers, outdated software
+- `perf` - Performance
+- `ax` - Agent experience (AX)
+- `onpage` - On-page SEO: titles, meta, canonicals, URLs, social tags, local SEO
+- `crawl` - Crawling and indexing: robots, sitemaps, indexability, hreflang
+- `schema` - Structured data
+- `links` - Links
+- `content` - Content
+- `trust` - Trust: authors, policies, disclosures
+- `media` - Images and media
+- `mobile` - Mobile
+- `reliability` - Reliability: failed resources, broken forms, compromise signals, content blocked by filters
+- `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
+- `domain-trust` - Domain and email trust: TLS certificate, DNS records
 
-A report keeps the categories its rules had when it was stored. The broken-link rules (`links/broken-links`, `links/broken-external-links`, `links/broken-anchors`) moved from `links` to `reliability`, so `--category links` still finds them in a report stored before the move, and `--category reliability` finds them in newer ones.
+The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ### Combined filters
 

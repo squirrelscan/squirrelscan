@@ -159,6 +159,51 @@ describe("links/anchor-target-conflict: URL with divergent anchors", () => {
   });
 });
 
+describe("links/anchor-target-conflict: scripts written without spaces (#2481)", () => {
+  const variants = (texts: readonly string[]): PageSpec[] =>
+    site(12, (i) => [body("/ja-jp/guide", texts[i % 4]!)], ["/ja-jp/guide"]);
+
+  test("Japanese variants of one label are one variant", async () => {
+    const c = await check(
+      variants([
+        "初心者向けガイド",
+        "初心者向けランニングガイド",
+        "初心者のためのランニングガイド",
+        "初心者のためのランニング",
+      ])
+    );
+    expect(c.status).toBe("pass");
+  });
+
+  test("Chinese variants of one label are one variant", async () => {
+    const c = await check(
+      variants(["新手指南", "跑步新手指南", "新手跑步指南", "跑步入门指南"])
+    );
+    expect(c.status).toBe("pass");
+  });
+
+  test("unrelated Japanese anchors are still reported", async () => {
+    const c = await check(
+      variants(["返品方法", "配送日数", "支払手順", "保証期間"])
+    );
+    expect(c.status).toBe("warn");
+    expect(c.items![0]!.label).toContain("4 unrelated anchor texts");
+  });
+
+  test("a shared particle does not make Japanese anchors related", async () => {
+    const c = await check(
+      variants([
+        "返品のための手順",
+        "配送のための日数",
+        "支払のための方法",
+        "保証のための期間",
+      ])
+    );
+    expect(c.status).toBe("warn");
+    expect(c.items![0]!.label).toContain("4 unrelated anchor texts");
+  });
+});
+
 describe("links/anchor-target-conflict: no false positives", () => {
   test("generic anchors pointing everywhere never produce a finding", async () => {
     const c = await check(
@@ -234,5 +279,102 @@ describe("links/anchor-target-conflict: bounded graph", () => {
     const a = run();
     expect(a.details?.droppedPairs).toBeGreaterThan(0);
     expect(run()).toEqual(a);
+  });
+});
+
+describe("links/anchor-target-conflict: page language", () => {
+  const NB = "/nb-no/collections/bowlingsko";
+  const DA = "/da-dk/collections/bowlingsko-i-laeder";
+  const DA_EU = "/da-eu/collections/bowlingsko-i-laeder";
+  const link = (href: string) => [body(href, "Bowlingsko fra BRAND")];
+
+  function localized(daEuLinks: string): PageSpec[] {
+    const pages: PageSpec[] = [{ url: BASE }];
+    for (const t of [NB, DA, DA_EU])
+      pages.push({ url: `https://example.com${t}` });
+    for (let i = 0; i < 12; i++)
+      pages.push({
+        url: `https://example.com/nb-no/a${i}`,
+        links: link(NB),
+      });
+    pages.push({ url: "https://example.com/da-dk/a", links: link(DA) });
+    pages.push({ url: "https://example.com/da-eu/a", links: link(daEuLinks) });
+    return pages;
+  }
+
+  test("a word shared by Danish and Norwegian pages is not a conflict (#2483)", async () => {
+    const c = await check(localized(DA_EU));
+    expect(c.status).toBe("pass");
+  });
+
+  test("a real conflict inside one language is still reported", async () => {
+    const pages = localized(DA_EU);
+    for (let i = 0; i < 12; i++)
+      pages.push({
+        url: `https://example.com/nb-no/b${i}`,
+        links: link(i < 10 ? NB : DA_EU),
+      });
+    const c = await check(pages);
+    expect(c.status).toBe("warn");
+  });
+
+  test("the same text conflicting in two languages renders both conflicts", async () => {
+    const pages: PageSpec[] = [{ url: BASE }];
+    for (const l of ["da", "nb"])
+      for (const t of ["x", "y"])
+        pages.push({ url: `https://example.com/${l}/${t}` });
+    for (const l of ["da", "nb"])
+      for (let i = 0; i < 10; i++)
+        pages.push({
+          url: `https://example.com/${l}/p${i}`,
+          links: [body(i < 8 ? `/${l}/x` : `/${l}/y`, "Bowlingsko")],
+        });
+    const c = await check(pages);
+    expect(c.status).toBe("warn");
+    const ids = (c.items ?? []).map((i) => i.id);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids.length).toBe(2);
+  });
+
+  test("a locale root page is bucketed by its language (#2483)", async () => {
+    const pages: PageSpec[] = [{ url: BASE }, { url: "https://example.com/x" }];
+    pages.push({ url: "https://example.com/nb-no/x" });
+    for (let i = 0; i < 10; i++)
+      pages.push({
+        url: `https://example.com/a${i}`,
+        links: [body("/x", "Bowlingsko")],
+      });
+    pages.push({
+      url: "https://example.com/nb-no",
+      links: [body("/nb-no/x", "Bowlingsko")],
+    });
+    const c = await check(pages);
+    expect(c.status).toBe("pass");
+  });
+
+  test("es-419 and pt_BR segments are locales", async () => {
+    const pages: PageSpec[] = [{ url: BASE }, { url: "https://example.com/x" }];
+    pages.push({ url: "https://example.com/es-419/x" });
+    for (let i = 0; i < 10; i++)
+      pages.push({
+        url: `https://example.com/a${i}`,
+        links: [body("/x", "Bowlingsko")],
+      });
+    pages.push({
+      url: "https://example.com/es-419/a",
+      links: [body("/es-419/x", "Bowlingsko")],
+    });
+    const c = await check(pages);
+    expect(c.status).toBe("pass");
+  });
+
+  test("pages without a locale segment are still compared together", async () => {
+    const c = await check(
+      site(11, (i) => [body(i < 9 ? "/pricing" : "/plans", "Pricing")], [
+        "/pricing",
+        "/plans",
+      ])
+    );
+    expect(c.status).toBe("warn");
   });
 });

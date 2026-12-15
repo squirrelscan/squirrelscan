@@ -28,7 +28,10 @@
 //   2. Group floor (TERM_MIN_OCCURRENCES uses on TERM_MIN_GROUP_PAGES pages): too little text to vote.
 //   3. Agreement (TERM_MIN_AGREEMENT): the dominant spelling needs 70% of the group's uses. A site
 //      that splits its wording has no norm, and nothing in the group is a deviant.
-//   4. Error pages and noindex pages on an indexable site do not vote, as in the other site rules.
+//   4. Language: a page votes only with pages of the same `<html lang>` primary subtag ("E-mail" is
+//      the normal German spelling, so German pages are never measured against English ones). Each
+//      language gets its own floors, norm and verdict; pages with no usable lang vote together.
+//   5. Error pages and noindex pages on an indexable site do not vote, as in the other site rules.
 //
 // Scoring: one site check, weight 2, at most TERM_MAX_ITEMS items. warn when one or two groups have
 // minority spellings; fail when TERM_FAIL_GROUPS or more groups do (the site has no single voice for
@@ -63,6 +66,12 @@ export const TERM_FAIL_GROUPS = 3;
 
 /** Per-page cap on one variant's stored count. */
 export const TERM_COUNT_CAP = 255;
+
+/** Language bucket of a page with no usable `<html lang>`. */
+const NO_LANG = "und";
+/** Storage key prefix for the page's language inside the variants map (`lang.de`). */
+const LANG_PREFIX = "lang.";
+const LANG_SUBTAG = /^[a-z]{2,3}$/u;
 
 const TERM_MAX_ITEMS = 8;
 const TERM_MAX_URLS = 10;
@@ -245,6 +254,7 @@ export function pageTerminologyVariants(
   );
   const text = raw.replace(URL_LIKE, " ");
   const out: Record<string, number> = {};
+  const lang = primaryLang(parsed?.document);
   const add = (key: string, n: number): void => {
     if (n > 0) out[key] = Math.min(TERM_COUNT_CAP, n);
   };
@@ -279,7 +289,24 @@ export function pageTerminologyVariants(
     for (const [shape, n] of Object.entries(shapes)) add(`brand.${shape}`, n);
   }
 
-  return Object.keys(out).length > 0 ? out : null;
+  if (Object.keys(out).length === 0) return null;
+  // Not a variant: the language the counts belong to, so the site rule compares like with like.
+  if (lang) out[`${LANG_PREFIX}${lang}`] = 1;
+  return out;
+}
+
+/** The primary subtag of `<html lang>` (`de-AT` gives `de`), or null when absent or malformed. */
+function primaryLang(doc: Document | null | undefined): string | null {
+  const raw = doc?.documentElement?.getAttribute("lang");
+  if (!raw) return null;
+  const primary = raw.trim().slice(0, 16).split(/[-_]/u)[0]!.toLowerCase();
+  return LANG_SUBTAG.test(primary) ? primary : null;
+}
+
+function recordLang(variants: Record<string, number>): string {
+  for (const key of Object.keys(variants))
+    if (key.startsWith(LANG_PREFIX)) return key.slice(LANG_PREFIX.length);
+  return NO_LANG;
 }
 
 interface TermPageRecord {
@@ -294,20 +321,20 @@ interface VariantTally {
   urls: string[];
 }
 
-interface TermRollup {
-  pageCount: number;
-  skippedNoindexPages: number;
+/** The votes of the pages in one language. */
+interface LangRollup {
   tallies: Map<string, VariantTally>;
   groupPages: Map<string, number>;
 }
 
+interface TermRollup {
+  pageCount: number;
+  skippedNoindexPages: number;
+  langs: Map<string, LangRollup>;
+}
+
 function emptyRollup(): TermRollup {
-  return {
-    pageCount: 0,
-    skippedNoindexPages: 0,
-    tallies: new Map(),
-    groupPages: new Map(),
-  };
+  return { pageCount: 0, skippedNoindexPages: 0, langs: new Map() };
 }
 
 function accumulatePage(rollup: TermRollup, record: TermPageRecord): void {
@@ -317,21 +344,27 @@ function accumulatePage(rollup: TermRollup, record: TermPageRecord): void {
     return;
   }
   if (record.status < 200 || record.status >= 300 || !record.variants) return;
+  const lang = recordLang(record.variants);
+  let bucket = rollup.langs.get(lang);
+  if (!bucket) {
+    bucket = { tallies: new Map(), groupPages: new Map() };
+    rollup.langs.set(lang, bucket);
+  }
   const seenGroups = new Set<string>();
   for (const group of ALL_GROUPS) {
     for (const v of group.variants) {
       const key = `${group.id}.${v.key}`;
       const n = record.variants[key];
       if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) continue;
-      const tally = rollup.tallies.get(key) ?? { uses: 0, urls: [] };
+      const tally = bucket.tallies.get(key) ?? { uses: 0, urls: [] };
       tally.uses += n;
       tally.urls.push(record.url);
-      rollup.tallies.set(key, tally);
+      bucket.tallies.set(key, tally);
       seenGroups.add(group.id);
     }
   }
   for (const id of seenGroups)
-    rollup.groupPages.set(id, (rollup.groupPages.get(id) ?? 0) + 1);
+    bucket.groupPages.set(id, (bucket.groupPages.get(id) ?? 0) + 1);
 }
 
 function skip(message: string, rollup?: TermRollup): CheckResult {
@@ -349,6 +382,7 @@ type GroupState = "insufficient" | "no-norm" | "consistent" | "deviant";
 
 interface GroupVerdict {
   group: TermGroup;
+  lang: string;
   state: GroupState;
   uses: number;
   pages: number;
@@ -359,13 +393,18 @@ interface GroupVerdict {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function judgeGroup(rollup: TermRollup, group: TermGroup): GroupVerdict {
+function judgeGroup(
+  rollup: LangRollup,
+  lang: string,
+  group: TermGroup
+): GroupVerdict {
   let uses = 0;
   for (const v of group.variants)
     uses += rollup.tallies.get(`${group.id}.${v.key}`)?.uses ?? 0;
   const pages = rollup.groupPages.get(group.id) ?? 0;
   const base = {
     group,
+    lang,
     uses,
     pages,
     minorities: [] as GroupVerdict["minorities"],
@@ -416,7 +455,11 @@ function buildChecks(rollup: TermRollup, sitePageCount: number): CheckResult[] {
     ];
   }
 
-  const verdicts = ALL_GROUPS.map((g) => judgeGroup(rollup, g));
+  const langs = [...rollup.langs.keys()].sort(cmp);
+  const multiLang = langs.length > 1;
+  const verdicts = langs.flatMap((lang) =>
+    ALL_GROUPS.map((g) => judgeGroup(rollup.langs.get(lang)!, lang, g))
+  );
   const judged = verdicts.filter((v) => v.state !== "insufficient");
   if (judged.length === 0) {
     return [
@@ -439,6 +482,7 @@ function buildChecks(rollup: TermRollup, sitePageCount: number): CheckResult[] {
   const details: Record<string, unknown> = {
     groups: verdicts.map((v) => ({
       group: v.group.id,
+      ...(multiLang ? { lang: v.lang } : {}),
       state: v.state,
       uses: v.uses,
       pages: v.pages,
@@ -468,13 +512,15 @@ function buildChecks(rollup: TermRollup, sitePageCount: number): CheckResult[] {
   const flagged = new Set<string>();
   for (const v of deviants) {
     const pct = Math.round((v.share ?? 0) * 100);
+    const inLang = multiLang ? ` in ${v.lang} pages` : "";
     for (const m of v.minorities) {
       for (const url of m.urls) flagged.add(url);
       items.push({
-        id: `${v.group.id}.${m.variant.key}`,
-        label: `Uses "${m.variant.label}" where the site mostly says "${v.dominant!.label}" (${pct}% of ${v.uses} uses)`,
+        id: `${v.group.id}.${m.variant.key}${multiLang ? `.${v.lang}` : ""}`,
+        label: `Uses "${m.variant.label}" where the site mostly says "${v.dominant!.label}"${inLang} (${pct}% of ${v.uses} uses)`,
         sourcePages: m.urls.slice(0, TERM_MAX_URLS),
         meta: {
+          ...(multiLang ? { lang: v.lang } : {}),
           dominant: v.dominant!.label,
           minority: m.variant.label,
           pages: m.urls.length,
@@ -483,15 +529,16 @@ function buildChecks(rollup: TermRollup, sitePageCount: number): CheckResult[] {
       });
     }
   }
+  const deviantGroups = new Set(deviants.map((v) => v.group.id)).size;
   const first = deviants[0]!;
   const firstMinor = first.minorities[0]!;
   const more =
-    deviants.length > 1 ? ` and ${deviants.length - 1} more concept(s)` : "";
+    deviantGroups > 1 ? ` and ${deviantGroups - 1} more concept(s)` : "";
   return [
     {
       name: CHECK_NAME,
-      status: deviants.length >= TERM_FAIL_GROUPS ? "fail" : "warn",
-      message: `${flagged.size} page(s) use different words for the same thing: "${firstMinor.variant.label}" where the site mostly says "${first.dominant!.label}"${more}`,
+      status: deviantGroups >= TERM_FAIL_GROUPS ? "fail" : "warn",
+      message: `${flagged.size} page(s) use different words for the same thing: "${firstMinor.variant.label}" where the site mostly says "${first.dominant!.label}"${multiLang ? ` in ${first.lang} pages` : ""}${more}`,
       value: flagged.size,
       items: items.slice(0, TERM_MAX_ITEMS),
       details: { ...details, flaggedPages: flagged.size },
@@ -528,6 +575,16 @@ export const terminologyConsistencyRule: Rule = {
     findingScope: "page",
     severity: "warning",
     weight: 2,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "terminology-consistency", outcome: "problem" },
+      {
+        name: "terminology-consistency",
+        outcome: "clean",
+        clears: ["terminology-consistency"],
+      },
+      { name: "terminology-consistency", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult | Promise<RuleResult> {

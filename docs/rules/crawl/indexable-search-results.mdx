@@ -1,5 +1,6 @@
 ---
-title: "Indexable internal search results: thin pages and a spam route"
+title: "Indexable internal search results: thin pages, spam route"
+sidebarTitle: "Indexable internal search results: thin pages and a spam route"
 description: "Internal search result pages are thin, endless in number and open to anyone who links to a query. squirrel finds the ones search engines can index."
 ---
 
@@ -47,7 +48,7 @@ A robots.txt block stops crawling, so a search URL that is already indexed and b
 | | |
 |---|---|
 | **Rule ID** | `crawl/indexable-search-results` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 4/10 |
@@ -61,7 +62,7 @@ A robots.txt block stops crawling, so a search URL that is already indexed and b
 disable = ["crawl/indexable-search-results"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -97,7 +98,7 @@ Each check name this rule can emit, by what it means to a tool comparing two aud
 - [crawl/all-noindex-pages](/rules/crawl/all-noindex-pages): every page blocked from indexing.
 - [crawl/indexability-conflicts](/rules/crawl/indexability-conflicts): pages robots.txt blocks that carry no noindex.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -110,13 +111,13 @@ Crawlability findings ship in every audit next to the SEO, performance and agent
 
 ## Check your site
 
-Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawlability section of the report. The finding lists the indexable search URLs. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. The finding lists the indexable search URLs. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>
