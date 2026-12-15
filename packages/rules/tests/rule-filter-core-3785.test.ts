@@ -43,6 +43,9 @@ describe("rule-filter core (shared by the CLI and the cloud API, private#3785)",
         // `ax` is a display code (#2515): the display category, not the id prefix.
         (r) =>
           knownDisplayCategoryOf(r.meta.id, r.meta.category) === "ax" ||
+          // A code that is also an id prefix keeps its id-prefix meaning (union, no regression):
+          // ax/commerce-readiness is displayed elsewhere but `ax/*` always selected it.
+          r.meta.id.startsWith("ax/") ||
           r.meta.id === "core/robots-meta"
       )
       .map((r) => r.meta.id);

@@ -101,7 +101,10 @@ describe("matchesRulePattern display categories (#2515)", () => {
   test("disabling every display code leaves zero rules enabled", async () => {
     const { DISPLAY_CATEGORY_IDS, RULE_DISPLAY_CATEGORY } =
       await import("@squirrelscan/core-contracts");
-    const ids = [...RULE_DISPLAY_CATEGORY.keys()];
+    // opt-in rules are deliberately unreachable through a display code
+    const ids = [...RULE_DISPLAY_CATEGORY.keys()].filter(
+      (id) => !id.startsWith("gaps/") && !id.startsWith("third-party/")
+    );
     expect(ids.length).toBeGreaterThan(0);
     const left = ids.filter(
       (id) =>
@@ -113,5 +116,26 @@ describe("matchesRulePattern display categories (#2515)", () => {
   test("a legacy prefix that is not a display code keeps its id-prefix meaning", () => {
     expect(matchesRulePattern("core/meta-title", "core/*")).toBe(true);
     expect(matchesRulePattern("eeat/about-page", "core/*")).toBe(false);
+  });
+});
+
+describe("display-category patterns never reach opt-in rules (#2515)", () => {
+  test("content/* does not select gaps/content or gaps/keywords", () => {
+    expect(matchesRulePattern("gaps/content", "content/*")).toBe(false);
+    expect(matchesRulePattern("gaps/keywords", "content/*")).toBe(false);
+  });
+
+  test("an opt-in rule is still selected by its own prefix or exact id", () => {
+    expect(matchesRulePattern("gaps/content", "gaps/*")).toBe(true);
+    expect(matchesRulePattern("gaps/content", "gaps/content")).toBe(true);
+  });
+
+  test("a code prefix still matches by id prefix (perf/* covers perf/js-libraries)", () => {
+    expect(matchesRulePattern("perf/js-libraries", "perf/*")).toBe(true);
+  });
+
+  test("exact rule ids are not display codes", () => {
+    expect(matchesRulePattern("i18n/hreflang", "crawl/hreflang")).toBe(false);
+    expect(matchesRulePattern("i18n/hreflang", "crawl/*")).toBe(true);
   });
 });

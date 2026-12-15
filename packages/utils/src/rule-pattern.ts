@@ -26,6 +26,9 @@ function canonicalCategory(code: string): string {
   return Object.hasOwn(CATEGORY_ALIASES, code) ? CATEGORY_ALIASES[code] : code;
 }
 
+// Id prefixes of opt-in rules that a display-category pattern must never select.
+const OPT_IN_PREFIXES = ["gaps/", "third-party/"];
+
 /** Split a rule id / pattern into `{ category, rest }` at the first `/`. */
 function splitCategory(value: string): { category: string; rest: string } {
   const slash = value.indexOf("/");
@@ -57,9 +60,15 @@ export function matchesRulePattern(ruleId: string, pattern: string): boolean {
     // A display category code (`crawl`, `trust`, `perf`, any code GET /v1/rules lists) selects every
     // rule in that display category, whatever the id prefix: `crawl/*` matches `i18n/hreflang`.
     // A rule no display map knows falls through to the id-prefix meaning below.
-    if (isDisplayCategory(patternCategory)) {
-      const display = knownDisplayCategoryOf(ruleId);
-      if (display !== undefined) return display === patternCategory;
+    // Expansion never reaches opt-in/paid rules (`gaps/*`, `third-party/*`): those are selected only
+    // by a pattern naming their own id prefix or exact id. A display match adds to, and never
+    // replaces, the id-prefix meaning, so `perf/*` still covers `perf/js-libraries`.
+    if (
+      isDisplayCategory(patternCategory) &&
+      !OPT_IN_PREFIXES.some((p) => ruleId.startsWith(p)) &&
+      knownDisplayCategoryOf(ruleId) === patternCategory
+    ) {
+      return true;
     }
     const { category: idCategory } = splitCategory(ruleId);
     // A bare id with no child (no `/`) is not a category member.
