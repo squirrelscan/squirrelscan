@@ -576,6 +576,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "images/optimized",
     "images/picture-element",
     "images/responsive-size",
+    "images/sitemap-missing",
     "images/srcset",
     "images/svg-inline",
     "video/video-accessible",

@@ -189,6 +189,9 @@
 /rules/images/responsive-size /rules/media/responsive-size 301
 /rules/images/responsive-size.md /rules/media/responsive-size.md 301
 /og/rules/images/responsive-size.png /og/rules/media/responsive-size.png 301
+/rules/images/sitemap-missing /rules/media/sitemap-missing 301
+/rules/images/sitemap-missing.md /rules/media/sitemap-missing.md 301
+/og/rules/images/sitemap-missing.png /og/rules/media/sitemap-missing.png 301
 /rules/images/srcset /rules/media/srcset 301
 /rules/images/srcset.md /rules/media/srcset.md 301
 /og/rules/images/srcset.png /og/rules/media/srcset.png 301

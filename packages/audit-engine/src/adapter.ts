@@ -16,6 +16,8 @@ import type {
   RenderRuntimeDiagnostics,
   ResourceSizeData,
   ScriptContentData,
+  SitemapUrl,
+  SitemapUrlRecord,
   SitemapUrlStatusData,
   SiteQuery,
   UnverifiedReason,
@@ -227,6 +229,21 @@ import {
   type FetchedWebAppManifests,
   type WebAppManifestOccurrences,
 } from "./web-app-manifest";
+
+/**
+ * A stored sitemap URL as the rules read it. Every field the record carries, image entries included
+ * (pub#2093): a field-by-field copy here once dropped the image entries before any rule saw them.
+ */
+function sitemapUrlFromRecord(u: SitemapUrlRecord): SitemapUrl {
+  return {
+    loc: u.loc,
+    lastmod: u.lastmod,
+    changefreq: u.changefreq,
+    priority: u.priority,
+    ...(u.images && u.images.length > 0 ? { images: u.images } : {}),
+    ...(u.imagesTruncated ? { imagesTruncated: true } : {}),
+  };
+}
 export {
   buildHeadersMap,
   buildSiteContext,
@@ -871,28 +888,12 @@ export function fetchAssetsFromOccurrences(
       .getSitemaps(crawlId)
       .pipe(Effect.catchAll(() => Effect.succeed([])));
 
-    const sitemapUrlsMap = new Map<
-      string,
-      Array<{
-        loc: string;
-        lastmod?: string;
-        changefreq?: string;
-        priority?: number;
-      }>
-    >();
+    const sitemapUrlsMap = new Map<string, SitemapUrl[]>();
     for (const sitemap of sitemaps) {
       const urls = yield* storage
         .getSitemapUrls(crawlId, sitemap.url)
         .pipe(Effect.catchAll(() => Effect.succeed([])));
-      sitemapUrlsMap.set(
-        sitemap.url,
-        urls.map((u) => ({
-          loc: u.loc,
-          lastmod: u.lastmod,
-          changefreq: u.changefreq,
-          priority: u.priority,
-        }))
-      );
+      sitemapUrlsMap.set(sitemap.url, urls.map(sitemapUrlFromRecord));
     }
 
     const sitemapDiscovery = {
@@ -2299,28 +2300,12 @@ export function runRulesOnStorage(
     const rslData = buildRslData(rslProbe);
 
     // Load sitemap URLs for each sitemap
-    const sitemapUrlsMap = new Map<
-      string,
-      Array<{
-        loc: string;
-        lastmod?: string;
-        changefreq?: string;
-        priority?: number;
-      }>
-    >();
+    const sitemapUrlsMap = new Map<string, SitemapUrl[]>();
     for (const sitemap of sitemaps) {
       const urls = yield* storage
         .getSitemapUrls(crawlId, sitemap.url)
         .pipe(Effect.catchAll(() => Effect.succeed([])));
-      sitemapUrlsMap.set(
-        sitemap.url,
-        urls.map((u) => ({
-          loc: u.loc,
-          lastmod: u.lastmod,
-          changefreq: u.changefreq,
-          priority: u.priority,
-        }))
-      );
+      sitemapUrlsMap.set(sitemap.url, urls.map(sitemapUrlFromRecord));
     }
 
     const sitemapDiscovery = {
@@ -3413,28 +3398,12 @@ function buildStreamingSiteData(
     const agentAccessData = buildAgentAccessData(agentAccessProbe);
     const rslData = buildRslData(rslProbe);
 
-    const sitemapUrlsMap = new Map<
-      string,
-      Array<{
-        loc: string;
-        lastmod?: string;
-        changefreq?: string;
-        priority?: number;
-      }>
-    >();
+    const sitemapUrlsMap = new Map<string, SitemapUrl[]>();
     for (const sitemap of sitemaps) {
       const urls = yield* storage
         .getSitemapUrls(crawlId, sitemap.url)
         .pipe(Effect.catchAll(() => Effect.succeed([])));
-      sitemapUrlsMap.set(
-        sitemap.url,
-        urls.map((u) => ({
-          loc: u.loc,
-          lastmod: u.lastmod,
-          changefreq: u.changefreq,
-          priority: u.priority,
-        }))
-      );
+      sitemapUrlsMap.set(sitemap.url, urls.map(sitemapUrlFromRecord));
     }
 
     const sitemapDiscovery = {

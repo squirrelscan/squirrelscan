@@ -625,6 +625,7 @@
               "rules/media/optimized",
               "rules/media/picture-element",
               "rules/media/responsive-size",
+              "rules/media/sitemap-missing",
               "rules/media/srcset",
               "rules/media/svg-inline",
               "rules/media/video-accessible",
@@ -1884,6 +1885,21 @@
     {
       "source": "/og/rules/images/responsive-size.png",
       "destination": "/og/rules/media/responsive-size.png",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/sitemap-missing",
+      "destination": "/rules/media/sitemap-missing",
+      "permanent": true
+    },
+    {
+      "source": "/rules/images/sitemap-missing.md",
+      "destination": "/rules/media/sitemap-missing.md",
+      "permanent": true
+    },
+    {
+      "source": "/og/rules/images/sitemap-missing.png",
+      "destination": "/og/rules/media/sitemap-missing.png",
       "permanent": true
     },
     {
