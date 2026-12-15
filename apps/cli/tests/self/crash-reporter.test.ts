@@ -30,9 +30,10 @@ import { isolateSquirrelHome } from "../helpers/scratch-squirrel-home";
 // Bun reads os.homedir() once: settings writes go to a scratch store, never ~/.squirrel.
 const scratch = isolateSquirrelHome("squirrel-crash");
 
+const SAMPLE_MESSAGE =
+  "fetch https://secret.example/private?token=abc failed for a@b.co\n  second message line /Users/alice/site/page.html";
 const SAMPLE_STACK = [
-  "TypeError: fetch https://secret.example/private?token=abc failed for a@b.co",
-  "  second message line /Users/alice/site/page.html",
+  `TypeError: ${SAMPLE_MESSAGE}`,
   "    at runAudit (/$bunfs/root/squirrel-abc123.js:1200:15)",
   "    at async crawl (/Users/alice/dev/squirrel/src/crawl.ts:42:7)",
   "    at load (https://cdn.example/x.js:1:2)",
@@ -42,28 +43,61 @@ const SAMPLE_STACK = [
 ].join("\n");
 
 describe("scrubStack", () => {
-  test("keeps code locations and drops the message, URLs, emails and directories", () => {
-    const out = scrubStack(SAMPLE_STACK, "/Users/alice") ?? "";
+  test("keeps function, file basename and line:col only", () => {
+    const out = scrubStack(SAMPLE_STACK, SAMPLE_MESSAGE) ?? "";
     expect(out.split("\n")).toEqual([
-      "at runAudit (squirrel-abc123.js:1200:15)",
-      "at async crawl (crawl.ts:42:7)",
-      "at load (<url>)",
-      "at notify (<email>)",
-      "at chunk.js:9:1",
-      "at <anonymous>",
+      "runAudit squirrel-abc123.js:1200:15",
+      "crawl crawl.ts:42:7",
+      "load x.js:1:2",
+      "chunk.js:9:1",
     ]);
     for (const leak of [
-      "secret.example",
+      "secret",
       "token",
       "a@b.co",
       "alice",
       "Users",
-      "page.html",
-      "cdn.example",
       "bob@",
     ]) {
       expect(out).not.toContain(leak);
     }
+  });
+
+  test("message lines that start with 'at ' are never sent", () => {
+    const message =
+      "boom\nat sk_live_abcdefghijklmnop1234 (/etc/passwd:1:1)\n   at Bearer eyJhbGciOi.payload.sig (x.ts:1:1)\nat free text secret";
+    const stack = `Error: ${message}\n    at real (/a/b/real.ts:3:4)`;
+    expect(scrubStack(stack, message)).toBe("real real.ts:3:4");
+  });
+
+  test("an unlocatable message sends nothing", () => {
+    expect(scrubStack("Error: x\n  at a (b.ts:1:1)", "other")).toBeUndefined();
+  });
+
+  test("tokens in function names are replaced", () => {
+    const out = scrubStack(
+      [
+        "Error: m",
+        "    at sk_live_abcdefghijklmnop1234 (f.ts:1:2)",
+        "    at handler.ghp_abcdefghijklmnopqrstuvwxyz0123 (g.ts:3:4)",
+        "    at fn.token (h.ts:5:6)",
+        "    at okName (i.ts:7:8)",
+      ].join("\n"),
+      "m"
+    );
+    expect(out?.split("\n")).toEqual([
+      "<fn> f.ts:1:2",
+      "<fn> g.ts:3:4",
+      "<fn> h.ts:5:6",
+      "okName i.ts:7:8",
+    ]);
+  });
+
+  test("a huge hostile message line stays fast", () => {
+    const message = `x\nat ${"a@".repeat(100_000)}`;
+    const start = performance.now();
+    scrubStack(`Error: ${message}\n    at f (a.ts:1:1)`, message);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   test("caps the stack below the API's anonymous body limit", () => {
@@ -71,13 +105,15 @@ describe("scrubStack", () => {
       { length: 500 },
       (_, i) => `    at fn${i}${"x".repeat(400)} (file.js:${i}:1)`
     );
-    const out = scrubStack(`Error: boom\n${frames.join("\n")}`) ?? "";
+    const out = scrubStack(`Error: boom\n${frames.join("\n")}`, "boom") ?? "";
     expect(out.length).toBeLessThanOrEqual(CRASH_STACK_MAX_BYTES);
     expect(out.split("\n").length).toBeLessThanOrEqual(50);
   });
 
   test("a stack with no frames reports none", () => {
-    expect(scrubStack("Error: only a message")).toBeUndefined();
+    expect(
+      scrubStack("Error: only a message", "only a message")
+    ).toBeUndefined();
     expect(scrubStack(undefined)).toBeUndefined();
   });
 });
@@ -189,7 +225,7 @@ describe("sendCrashReport", () => {
     expect(body.reference).toBe("cli_abcdefabcdef");
     expect(body.command).toBe("audit");
     expect(body.source).toBe("uncaught_exception");
-    expect(String(body.stack)).toContain("at ");
+    expect(String(body.stack)).toContain("crash-reporter.test.ts");
     expect(body.install_id).toMatch(/[0-9a-f-]{36}/i);
     expect(JSON.stringify(body)).not.toContain("secret");
     expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(

@@ -10,14 +10,12 @@
 // imported only once a crash actually happens.
 
 import { randomBytes } from "node:crypto";
-import { homedir } from "node:os";
 
 /** Crash events must fit the API's 16 KB anonymous body cap with room to spare. */
 export const CRASH_STACK_MAX_BYTES = 8 * 1024;
 const MAX_FRAMES = 50;
-const MAX_FRAME_CHARS = 300;
 /** How long a crash waits for its report before exiting anyway. */
-const CRASH_SEND_TIMEOUT_MS = 2_000;
+const CRASH_SEND_TIMEOUT_MS = 1_500;
 
 const REPO_ISSUES_URL = "https://github.com/squirrelscan/squirrelscan/issues";
 
@@ -53,35 +51,81 @@ function errorName(error: unknown): string {
   return `NonError:${error === null ? "null" : typeof error}`;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Only the head of a stack is parsed: a hostile message cannot make scrubbing slow. */
+const MAX_STACK_SCAN_CHARS = 64 * 1024;
+const MAX_FRAME_LINE_CHARS = 512;
+const FUNCTION_NAME = /^[A-Za-z_$][\w$]{0,63}(?:\.[A-Za-z_$][\w$]{0,63}){0,3}$/;
+const FILE_BASENAME = /^[\w.$-]{1,64}$/;
+const FRAME_LOCATION = /^(.{1,400}):(\d{1,7}):(\d{1,7})$/;
+
+/** A name carrying a long opaque run (a token, a key, an id) is not a function name worth sending. */
+function safeFunctionName(name: string): string {
+  const trimmed = name.trim();
+  if (
+    trimmed.length > 48 ||
+    !FUNCTION_NAME.test(trimmed) ||
+    /[A-Za-z0-9]{20,}|\d{6,}/.test(trimmed) ||
+    /(?:^|[._$])(?:sk|pk|rk|tok|token|key|secret|bearer|password|pass)(?:[._$]|$)/i.test(
+      trimmed
+    )
+  ) {
+    return "<fn>";
+  }
+  return trimmed;
+}
+
+/** `function`, file basename and `line:col` from one real frame line, or undefined. */
+function parseFrame(line: string): string | undefined {
+  if (line.length > MAX_FRAME_LINE_CHARS || !line.startsWith("at ")) {
+    return undefined;
+  }
+  let rest = line.slice(3).trim();
+  if (rest.startsWith("async ")) rest = rest.slice(6).trim();
+  if (rest.startsWith("new ")) rest = rest.slice(4).trim();
+  let fn = "";
+  let loc = rest;
+  if (rest.endsWith(")")) {
+    const open = rest.lastIndexOf(" (");
+    if (open === -1) return undefined;
+    fn = rest.slice(0, open);
+    loc = rest.slice(open + 2, -1);
+  }
+  const match = FRAME_LOCATION.exec(loc);
+  if (!match) return undefined;
+  const file = match[1] ?? "";
+  const base = file.slice(
+    Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1
+  );
+  if (!FILE_BASENAME.test(base)) return undefined;
+  const name = fn ? safeFunctionName(fn) : "";
+  return `${name ? `${name} ` : ""}${base}:${match[2]}:${match[3]}`;
 }
 
 /**
- * Reduce a stack to code locations: the message line(s) are dropped (an error
- * message can carry a URL, a path or page content), and what remains is
- * scrubbed of URLs, emails and directories, then capped.
+ * Reduce a stack to code locations, structurally: the message block (which
+ * can span lines, including lines that start with "at ") is cut off using the
+ * error's own message, and every remaining line must parse as a real frame.
+ * Only function, file basename and line:col are kept; nothing else survives.
  */
 export function scrubStack(
   stack: string | undefined,
-  home: string = homedir()
+  message?: string
 ): string | undefined {
   if (!stack) return undefined;
-  const homePattern =
-    home && home.length > 1 ? new RegExp(escapeRegExp(home), "g") : null;
+  let body = stack.slice(0, MAX_STACK_SCAN_CHARS);
+  if (message) {
+    // The header is "<name>: <message>": anchoring on ": " keeps a short
+    // message from matching inside the name.
+    const needle = `: ${message.slice(0, MAX_STACK_SCAN_CHARS)}`;
+    const at = body.indexOf(needle);
+    if (at === -1) return undefined; // not locatable: send nothing rather than guess
+    body = body.slice(at + needle.length);
+  }
   const frames: string[] = [];
   let bytes = 0;
-  for (const raw of stack.split("\n")) {
-    const line = raw.trim();
-    if (!line.startsWith("at ")) continue;
-    let frame = line
-      .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s)]+/gi, "<url>")
-      .replace(/[^\s@()]+@[^\s@()]+\.[a-z]{2,}/gi, "<email>");
-    if (homePattern) frame = frame.replace(homePattern, "~");
-    // Directories go too: only the file name and line:col are kept, which is
-    // all a release sourcemap needs and never names a local path.
-    frame = frame.replace(/[^\s()]*[\\/]/g, "");
-    frame = frame.slice(0, MAX_FRAME_CHARS);
+  for (const raw of body.split("\n")) {
+    const frame = parseFrame(raw.trim());
+    if (!frame) continue;
     if (bytes + frame.length + 1 > CRASH_STACK_MAX_BYTES) break;
     frames.push(frame);
     bytes += frame.length + 1;
@@ -104,11 +148,10 @@ export function buildCrashReport(
     reference: string;
     source: CrashSource;
     args?: string[];
-    home?: string;
   }
 ): CrashReport {
   const stack =
-    error instanceof Error ? scrubStack(error.stack, options.home) : undefined;
+    error instanceof Error ? scrubStack(error.stack, error.message) : undefined;
   const command = commandFromArgs(options.args ?? process.argv.slice(2));
   return {
     reference: options.reference,
@@ -193,6 +236,11 @@ export async function handleFatalError(
 ): Promise<never> {
   if (crashing) process.exit(1);
   crashing = true;
+  // Other code may call process.exit(0) while the report is in flight: a crash
+  // always exits non-zero.
+  process.exitCode = 1;
+  const realExit = process.exit.bind(process);
+  process.exit = ((_code?: number) => realExit(1)) as typeof process.exit;
   const reference = newCrashReference();
   try {
     process.stderr.write(formatCrashMessage(error, reference));
