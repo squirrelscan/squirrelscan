@@ -83,10 +83,10 @@ enable = ["perf/animated-content"]
 
 ## Related rules
 
-- [images/modern-format](/rules/images/modern-format): WebP and AVIF for still images.
-- [images/image-file-size](/rules/images/image-file-size): the size of those files once fetched.
+- [images/modern-format](/rules/media/modern-format): WebP and AVIF for still images.
+- [images/image-file-size](/rules/media/image-file-size): the size of those files once fetched.
 - [perf/total-byte-weight](/rules/perf/total-byte-weight): the total those bytes feed into.
-- [video/video-schema](/rules/video/video-schema): the markup a real video should carry.
+- [video/video-schema](/rules/media/video-schema): the markup a real video should carry.
 
 Performance findings ship in every audit next to the SEO, security and agent experience rules. See [Core Web Vitals](https://squirrelscan.com/learn/core-web-vitals) for how an agent works through a report.
 
@@ -103,7 +103,7 @@ Glossary: [Modern image formats](/glossary#modern-image-formats).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Performance section of the report. Every GIF is listed by filename, with the pages that use it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Performance section of the report. Every GIF is listed by filename, with the pages that use it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

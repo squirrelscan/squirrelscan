@@ -43,7 +43,7 @@ JSON-LD wrapped in an `@graph` array, which is what Yoast, Rank Math and several
 | | |
 |---|---|
 | **Rule ID** | `schema/faq` |
-| **Category** | [Structured Data](/rules/schema) |
+| **Category** | [Structured data](/rules/schema) |
 | **Scope** | Per-page |
 | **Severity** | warning |
 | **Weight** | 4/10 |
@@ -57,7 +57,7 @@ JSON-LD wrapped in an `@graph` array, which is what Yoast, Rank Math and several
 disable = ["schema/faq"]
 ```
 
-### Disable all Structured Data rules
+### Disable all Structured data rules
 
 ```toml squirrel.toml
 [rules]
@@ -73,6 +73,21 @@ enable = ["schema/faq"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `faq-schema` | Problem |  |
+| `faq-mainEntity` | Problem |  |
+| `faq-questions` | Problem |  |
+| `faq-valid` | Clean | `faq-schema`, `faq-mainEntity`, `faq-questions` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [schema/json-ld-valid](/rules/schema/json-ld-valid): whether the JSON-LD parses and passes schema.org validation at all.
@@ -80,7 +95,7 @@ enable = ["schema/faq"]
 - [ax/llms-txt](/rules/ax/llms-txt): the plain-text summary agents read, which often covers the same ground as an FAQ.
 - [schema/article](/rules/schema/article): the type to use when the page is a written article rather than a question list.
 
-Structured data findings ship in every audit next to the core SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Structured data findings ship in every audit next to the on-page SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -96,13 +111,13 @@ Glossary: [FAQ schema](/glossary#faq-schema).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Structured Data section of the report. Each FAQ page shows how many questions validated. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Structured data section of the report. Each FAQ page shows how many questions validated. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Structured Data section looks like on a real site.
+    What the Structured data section looks like on a real site.
   </Card>
 </CardGroup>

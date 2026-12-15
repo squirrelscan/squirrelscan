@@ -64,14 +64,30 @@ enable = ["content/author-info"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `visible-author` | Problem |  |
+| `author-info` | Problem |  |
+| `author-schema` | Clean | `visible-author`, `author-info` |
+| `author-links` | Clean | `visible-author`, `author-info` |
+| `og-author` | Clean | `author-info` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
-- [eeat/author-byline](/rules/eeat/author-byline): the same signal judged as a trust requirement.
-- [eeat/author-expertise](/rules/eeat/author-expertise): author pages and Person schema as expertise indicators.
+- [eeat/author-byline](/rules/trust/author-byline): the same signal judged as a trust requirement.
+- [eeat/author-expertise](/rules/trust/author-expertise): author pages and Person schema as expertise indicators.
 - [schema/article](/rules/schema/article): the structured data the author node belongs in.
-- [eeat/ymyl-detection](/rules/eeat/ymyl-detection): the topics where this matters most.
+- [eeat/ymyl-detection](/rules/trust/ymyl-detection): the topics where this matters most.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -86,7 +102,7 @@ Glossary: [Author byline](/glossary#author-byline).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Content section of the report. Each page is listed with the author signals it carries. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Content section of the report. Each page is listed with the author signals it carries. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

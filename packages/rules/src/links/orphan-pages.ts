@@ -1,14 +1,15 @@
-import { logger } from "../logger";
+import {
+  CRAWL_CAPPED_SKIP_REASON,
+  type SiteQuery,
+} from "@squirrelscan/core-contracts";
 // links/orphan-pages - Pages with no internal links
-
+import { matchesExcludePattern } from "@squirrelscan/utils";
+import { getPathname, normalizeUrl } from "@squirrelscan/utils";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-import { CRAWL_CAPPED_SKIP_REASON, type SiteQuery } from "@squirrelscan/core-contracts";
 
-import { matchesExcludePattern } from "@squirrelscan/utils";
-import { getPathname, normalizeUrl } from "@squirrelscan/utils";
-
+import { logger } from "../logger";
 import { frontDoorTest } from "../shared/front-door";
 import { excludesNoindexPage, skipsNoindexPages } from "../shared/noindex";
 
@@ -19,14 +20,35 @@ const SKIP_CHECK: CheckResult = {
   observation: {
     mode: "crawl",
     applicability: "unknown",
-    uncertainty: "The observed crawl graph is incomplete, so missing inbound links cannot be established.",
+    uncertainty:
+      "The observed crawl graph is incomplete, so missing inbound links cannot be established.",
   },
 };
 
 // Shared result builder — both the legacy `site.pages` path and the streaming
 // `siteQuery` path feed it the SAME `orphans` list, so the emitted check is
 // byte-identical regardless of how the incoming-link counts were sourced.
-function buildOrphanCheck(orphans: string[], minLinks: number): CheckResult {
+function buildOrphanCheck(
+  orphans: string[],
+  minLinks: number,
+  rateLimitedPages = 0
+): CheckResult {
+  // A rate-limited page was never read, so any link it carries is unknown, not
+  // missing: a page below the threshold may be linked from it (#2419).
+  if (orphans.length > 0 && rateLimitedPages > 0) {
+    return {
+      name: "orphan-pages",
+      status: "skipped",
+      message: `${rateLimitedPages} page(s) were rate limited, so an inbound link may sit on a page that was not read`,
+      skipReason: "Rate-limited pages hide possible inbound links",
+      observation: {
+        mode: "crawl",
+        applicability: "unknown",
+        uncertainty:
+          "Rate-limited pages were not read, so missing inbound links cannot be established.",
+      },
+    };
+  }
   if (orphans.length > 0) {
     const pathList = orphans
       .slice(0, 5)
@@ -44,7 +66,8 @@ function buildOrphanCheck(orphans: string[], minLinks: number): CheckResult {
       observation: {
         mode: "crawl",
         applicability: "applicable",
-        uncertainty: "Inbound links are counted only in the observed crawl graph.",
+        uncertainty:
+          "Inbound links are counted only in the observed crawl graph.",
       },
       value: pathList + suffix,
     };
@@ -56,7 +79,8 @@ function buildOrphanCheck(orphans: string[], minLinks: number): CheckResult {
     observation: {
       mode: "crawl",
       applicability: "applicable",
-      uncertainty: "Inbound links are counted only in the observed crawl graph.",
+      uncertainty:
+        "Inbound links are counted only in the observed crawl graph.",
     },
   };
 }
@@ -97,7 +121,9 @@ function collectOrphans(
 }
 
 // Stored urls of the noindex pages, from the page_features rows (streaming path).
-async function noindexUrlsViaSiteQuery(siteQuery: SiteQuery): Promise<Set<string>> {
+async function noindexUrlsViaSiteQuery(
+  siteQuery: SiteQuery
+): Promise<Set<string>> {
   const urls = new Set<string>();
   for await (const row of siteQuery.pagesMatching((r) => r.robotsNoindex)) {
     urls.add(row.normalizedUrl);
@@ -114,8 +140,15 @@ export const orphanPagesRule: Rule = {
       "Orphan pages have no internal links and are hard for search engines to discover. They may not get indexed or rank well. Add internal links from relevant pages. Include in navigation or sidebar. Add to sitemap. Create contextual links from related content. If intentionally orphaned (e.g., landing pages), ensure they're accessible via sitemap.",
     category: "links",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "orphan-pages", outcome: "problem" },
+      { name: "orphan-pages", outcome: "clean", clears: ["orphan-pages"] },
+      { name: "orphan-pages", outcome: "skipped" },
+    ],
     optionsSchema: z.object({
       minInboundLinks: z
         .number()
@@ -150,11 +183,16 @@ export const orphanPagesRule: Rule = {
         observation: {
           mode: "crawl",
           applicability: "unknown",
-          uncertainty: "The observed crawl graph is incomplete, so missing inbound links cannot be established.",
+          uncertainty:
+            "The observed crawl graph is incomplete, so missing inbound links cannot be established.",
         },
       });
       return { checks };
     }
+
+    const rateLimitedCount = (ctx.site?.fetchedTargets ?? []).filter(
+      (target) => target.rateLimited === true
+    ).length;
 
     // Streaming path (#1022): read pre-materialized incoming-link counts instead
     // of holding every parsed page resident. `incomingLinkCounts()` is keyed by
@@ -176,7 +214,7 @@ export const orphanPagesRule: Rule = {
           noindexUrls,
           ctx.site?.entryUrls ?? []
         );
-        checks.push(buildOrphanCheck(orphans, minLinks));
+        checks.push(buildOrphanCheck(orphans, minLinks, rateLimitedCount));
         return { checks };
       };
       if (!skipsNoindexPages(ctx.site)) return finish(new Set());
@@ -238,16 +276,18 @@ export const orphanPagesRule: Rule = {
     // Phase 3: Find orphan pages (use cached normalized URLs)
     const noindexUrls = new Set(
       pages
-        .filter((page) => excludesNoindexPage(ctx.site, page.parsed, page.headers))
+        .filter((page) =>
+          excludesNoindexPage(ctx.site, page.parsed, page.headers)
+        )
         .map((page) => page.url)
     );
     const orphans = collectOrphans(
       pages.map(
         (page) =>
-          [page.url, incomingLinkCount.get(normalizedCache.get(page.url)!) ?? 0] as [
-            string,
-            number,
-          ]
+          [
+            page.url,
+            incomingLinkCount.get(normalizedCache.get(page.url)!) ?? 0,
+          ] as [string, number]
       ),
       minLinks,
       excludePatterns,
@@ -257,7 +297,7 @@ export const orphanPagesRule: Rule = {
     );
 
     // Report results
-    checks.push(buildOrphanCheck(orphans, minLinks));
+    checks.push(buildOrphanCheck(orphans, minLinks, rateLimitedCount));
 
     return { checks };
   },

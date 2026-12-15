@@ -1,5 +1,5 @@
 ---
-title: "The entity map"
+title: "The entity map: your site's JSON-LD identity"
 sidebarTitle: "Overview"
 icon: "map"
 description: "Every audit collapses your site's JSON-LD into one graph, so you can see whether your site declares one identity for itself or a new one on every page."
@@ -24,7 +24,7 @@ The entity map makes that visible. It reads the JSON-LD from every crawled page,
 ## See yours in one command
 
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 ```
 
 The terminal report has an Entities block just above the issues: how many entities the site declares, how many references join them, the share with a stable `@id`, any conflicting or dangling ones, and up to three of the entities declared most often. Page furniture, like each page's own `WebPage` and `BreadcrumbList`, only fills that list when the site declares nothing else.
@@ -65,7 +65,7 @@ The map itself is informational and never changes the health score. What is wron
 
 ## The rules
 
-Thirteen site-wide rules read the map and report what is wrong with it, from identity failures down to tidiness. They are listed under [Structured Data](/rules/schema), and every one of them links back to [fixing structured data identity](/guides/entity-map/fixing), which has the change to make in each generator.
+Thirteen site-wide rules read the map and report what is wrong with it, from identity failures down to tidiness. They are listed under [Structured data](/rules/schema), and every one of them links back to [fixing structured data identity](/guides/entity-map/fixing), which has the change to make in each generator.
 
 ## Monitor with squirrelscan, fix with an agent
 

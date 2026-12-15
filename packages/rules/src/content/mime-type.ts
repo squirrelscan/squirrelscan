@@ -1,7 +1,8 @@
 // content/mime-type - Validates Content-Type header matches file extension
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // Expected MIME types by extension
 const MIME_TYPE_MAP: Record<string, string[]> = {
@@ -49,9 +50,16 @@ export const mimeTypeRule: Rule = {
       "Incorrect MIME types break resource loading and waste crawl budget. Common issues include .js files served as text/html, images without image/* type, CSS without text/css. Fix server configuration to serve correct Content-Type headers. For Apache use .htaccess, for nginx use mime.types config.",
     category: "content",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "mime-type", outcome: "problem" },
+      { name: "mime-type", outcome: "clean", clears: ["mime-type"] },
+      { name: "mime-type", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

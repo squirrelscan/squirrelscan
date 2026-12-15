@@ -6,6 +6,7 @@ import {
   formatRetentionNotice,
   type RetentionOutcome,
 } from "@/audit/retention";
+import { configSourceLine } from "@/config";
 import { runAnalyze } from "@/controllers/analyze";
 import { warnIfSessionUnreadable } from "@/self/credentials";
 import { loadUserSettings, updateSettings } from "@/self/settings";
@@ -14,6 +15,7 @@ import { setLogInterceptor } from "@/utils/logger";
 
 import {
   printHeader,
+  printSupportNudge,
   printUpdateNotification,
   shouldShowAutoUpdateDisabledReminder,
   printAutoUpdateDisabledReminder,
@@ -40,6 +42,7 @@ export const analyze = defineCommand({
     printHeader(settings.ok ? settings.data.channel : "stable");
     if (settings.ok) {
       printUpdateNotification(settings.data);
+      printSupportNudge(settings.data);
       if (shouldShowAutoUpdateDisabledReminder(settings.data)) {
         updateSettings({
           auto_update_disabled_reminder: new Date().toISOString(),
@@ -54,6 +57,7 @@ export const analyze = defineCommand({
     } else {
       console.log("Analyzing latest crawl...");
     }
+    console.log(configSourceLine());
     console.log("");
 
     const startTime = Date.now();
@@ -65,6 +69,7 @@ export const analyze = defineCommand({
     let retention: RetentionOutcome | undefined;
     const result = await runAnalyze({
       crawlId: args.id,
+      silentConfig: true,
       onRetention: (outcome) => {
         retention = outcome;
       },
@@ -96,6 +101,9 @@ export const analyze = defineCommand({
     console.log(`  Site: ${result.data.baseUrl}`);
     console.log(
       `  Passed: ${result.data.passed} | Warnings: ${result.data.warnings} | Failed: ${result.data.failed}`
+    );
+    console.log(
+      "  Totals can differ slightly from the audit run: live-request rules are not checked here and the TLS check reads the certificate served now."
     );
     console.log("");
     console.log("Run 'squirrel report' to view results.");

@@ -1,14 +1,15 @@
 ---
-title: "Crawling"
+title: "How the squirrelscan crawler works"
+sidebarTitle: "Crawling"
 icon: "waypoints"
-description: "How squirrelscan crawls websites efficiently and intelligently"
+description: "How squirrelscan crawls websites efficiently and intelligently, and what controls the crawl"
 ---
 
 squirrelscan uses a smart crawling system that balances thoroughness with efficiency. This page explains how crawling works under the hood.
 
 ## How it works
 
-When you run `squirrel audit https://example.com`, the crawler:
+When you run `squirrel audit https://nutshop.squirrelscan.com`, the crawler:
 
 1. **Fetches robots.txt** to discover sitemaps (enforcing its rules is opt-in, see below)
 2. **Sends discovery probes** for the files agents look for, such as `llms.txt` and `/.well-known/mcp.json` (see [Discovery probes](/configuration/crawler#discovery-probes); `--disable-discovery-probes` turns them off)
@@ -18,7 +19,7 @@ When you run `squirrel audit https://example.com`, the crawler:
 6. **Stores everything** in a local SQLite database
 
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 ```
 
 ## Audit levels
@@ -35,14 +36,14 @@ A level also decides the cloud checks, rendering, external link checks and probi
 
 ```bash
 # Signed-in default: surface. Signed-out default: quick.
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 
 # Pick a level
-squirrel audit https://example.com --level surface
-squirrel audit https://example.com --level full
+squirrel audit https://nutshop.squirrelscan.com --level surface
+squirrel audit https://nutshop.squirrelscan.com --level full
 
 # Change the page budget of any level (the audit becomes custom)
-squirrel audit https://example.com --level surface -m 200
+squirrel audit https://nutshop.squirrelscan.com --level surface -m 200
 ```
 
 ### Surface pattern detection
@@ -74,7 +75,7 @@ A **hard cap of 10,000 pages** applies on top: any higher value is clamped down 
 When the limit is the reason a crawl stopped, the CLI says so and tells you how to scan more:
 
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 # ✓ Audited 100 pages in 42.3s
 # ⚠ Reached max pages (100). Raise with --max-pages <N> or [crawler] max_pages (cap 10000); use --level full for a full audit.
 ```
@@ -85,10 +86,10 @@ To scan a larger site, raise the limit or switch to the `full` level:
 
 ```bash
 # Raise just this run
-squirrel audit https://example.com --max-pages 1000
+squirrel audit https://nutshop.squirrelscan.com --max-pages 1000
 
 # Use the full level (500 pages)
-squirrel audit https://example.com --level full
+squirrel audit https://nutshop.squirrelscan.com --level full
 
 # Or set it permanently in squirrel.toml
 ```
@@ -167,7 +168,7 @@ If a fetch fails on a **TLS / SSL / client-certificate error** (for example a st
 TLS failures and fallbacks are logged with context. Run with `--debug` (or `squirrel config set log_level debug`) to see them (the exact line format depends on your log level):
 
 ```bash
-squirrel audit example.com --debug
+squirrel audit nutshop.squirrelscan.com --debug
 # tls fetch event { kind: 'fallback', url: '...', message: '... — falling back to standard fetch' }
 ```
 
@@ -199,9 +200,11 @@ any request headers the response's `Vary` header depends on.
 When re-fetching a URL, the crawler walks three levels, cheapest first:
 
 1. **Freshness skip (no request at all).** If the origin's `Cache-Control: max-age`
-   (or `s-maxage`, or a future `Expires` date) says the cached copy is still
+   (or a future `Expires` date) says the cached copy is still
    fresh, SquirrelScan reuses it **without making any HTTP request**. `immutable`
-   and `stale-while-revalidate` are honored too. A configurable **staleness cap**
+   is honored too. The crawler is a private client, so `s-maxage` (a shared-cache
+   directive) is ignored, and a copy past `max-age` is revalidated with a
+   conditional request even inside a `stale-while-revalidate` window. A configurable **staleness cap**
    (`max_staleness_seconds`, default 24h) bounds how long an absurd `max-age` can
    keep a page out of revalidation within a single audit.
 2. **Conditional GET (304).** If the cached copy is stale, the crawler sends
@@ -226,10 +229,10 @@ fetched ones.
 
 ```bash
 # First crawl: fetches all pages fresh
-squirrel audit https://example.com -m 50
+squirrel audit https://nutshop.squirrelscan.com -m 50
 
 # Second crawl: fresh pages skipped entirely, stale pages 304'd — much faster
-squirrel audit https://example.com -m 100
+squirrel audit https://nutshop.squirrelscan.com -m 100
 ```
 
 <Note>
@@ -242,7 +245,7 @@ can't serve the wrong variant.
 
 The same freshness logic applies to **sub-resources** (CSS, images), not just
 pages. On a re-audit, a sub-resource the origin still declares fresh
-(`Cache-Control: max-age`/`s-maxage`/`immutable`) is reused **without any
+(`Cache-Control: max-age`/`immutable`) is reused **without any
 request**, and one with only a validator is revalidated with a conditional GET
 (a **304** reuses the prior size). Any sub-resource whose response carried a
 content-negotiating `Vary` (e.g. `User-Agent`, `Accept`) is always re-fetched,
@@ -363,6 +366,8 @@ Set a custom `user_agent` if you need to:
 - Identify squirrelscan requests in your server logs
 </Tip>
 
+If the site resets the connection for browser-like clients, the CLI retries once as the honest `SquirrelScan/2.0` agent when no `user_agent` is set. See [a site that resets browser-like clients](/guides/firewall-and-bot-protection#resets-browser-like-clients), and [Firewalls, bot protection and custom headers](/guides/firewall-and-bot-protection) for letting the crawler through a WAF.
+
 ## Rate limiting
 
 SquirrelScan is polite by default:
@@ -423,11 +428,11 @@ If a crawl is interrupted (Ctrl+C, crash, etc.), it can be resumed:
 
 ```bash
 # Interrupted at 30/100 pages
-squirrel audit https://example.com -m 100
+squirrel audit https://nutshop.squirrelscan.com -m 100
 # ^C
 
 # Resume - continues from page 31
-squirrel audit https://example.com -m 100
+squirrel audit https://nutshop.squirrelscan.com -m 100
 ```
 
 The crawler detects the incomplete session and picks up where it left off.
@@ -437,7 +442,7 @@ The crawler detects the incomplete session and picks up where it left off.
 To ignore the cache and fetch all pages fresh:
 
 ```bash
-squirrel audit https://example.com --refresh
+squirrel audit https://nutshop.squirrelscan.com --refresh
 ```
 
 This skips all caching (freshness, conditional GET, and content-hash) and

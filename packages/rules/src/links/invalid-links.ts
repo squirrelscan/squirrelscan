@@ -19,9 +19,15 @@ export const invalidLinksRule: Rule = {
       "Invalid links (malformed URLs, javascript: links, or broken references) harm user experience and can indicate code issues. Fix or remove invalid links. Replace javascript:void(0) with proper href values or button elements. Ensure all links have valid URL formats. Check for typos in URLs and verify links work correctly. Remove empty href attributes.",
     category: "links",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 2,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "invalid-links", outcome: "problem" },
+      { name: "invalid-links", outcome: "clean", clears: ["invalid-links"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -46,7 +52,11 @@ export const invalidLinksRule: Rule = {
           return {
             id: link.url,
             label: withSection(link.error ?? "Invalid format", sections),
-            meta: { text: link.text, error: link.error, ...sectionMeta(sections) },
+            meta: {
+              text: link.text,
+              error: link.error,
+              ...sectionMeta(sections),
+            },
             // pub#846: the page's sections, so the report can scope a repeated link to one.
             ...pageRegionsField(sections),
           };

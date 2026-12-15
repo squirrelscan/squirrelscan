@@ -11,9 +11,19 @@ export const horizontalScrollRule: Rule = {
       "Horizontal scrolling on mobile is a poor user experience and fails Google's mobile-friendly test. Common causes: fixed-width elements, images without max-width, wide tables. Use max-width: 100% on images, responsive tables, and avoid fixed pixel widths. Test on mobile devices.",
     category: "mobile",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "horizontal-scroll", outcome: "problem" },
+      {
+        name: "horizontal-scroll",
+        outcome: "clean",
+        clears: ["horizontal-scroll"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

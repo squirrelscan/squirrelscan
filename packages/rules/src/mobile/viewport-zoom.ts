@@ -1,7 +1,8 @@
 // mobile/viewport-zoom - Viewport zoom check
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const viewportZoomRule: Rule = {
   meta: {
@@ -12,9 +13,16 @@ export const viewportZoomRule: Rule = {
       "Never disable user zoom with maximum-scale=1, user-scalable=no, or user-scalable=0. Users with visual impairments need to zoom. This is an accessibility violation (WCAG 1.4.4). It also harms usability for all users. Remove these properties from your viewport meta tag.",
     category: "mobile",
     scope: "page",
+    findingScope: "page",
     verdictScope: "template",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "viewport-zoom", outcome: "problem" },
+      { name: "viewport-zoom", outcome: "clean", clears: ["viewport-zoom"] },
+      { name: "viewport-zoom", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

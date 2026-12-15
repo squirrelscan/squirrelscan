@@ -1,9 +1,11 @@
 ---
-title: "squirrelscan for Windsurf"
+title: "Website audits in Windsurf: MCP and skills"
 sidebarTitle: "Windsurf"
-description: "Add the squirrelscan MCP server to Windsurf (Devin Desktop): mcp_config.json setup, Cascade authorization, and the audit-and-fix loop."
+description: "Run a website audit in Windsurf (Devin Desktop): add the squirrelscan MCP server to mcp_config.json, authorize it, and ask Cascade to audit."
 icon: "wind"
 ---
+
+To run a website audit in Windsurf, add the squirrelscan MCP server to `mcp_config.json`, authorize it, and ask Cascade to audit your site. For a step-by-step walkthrough, see the [Windsurf guide](https://squirrelscan.com/for/windsurf).
 
 Windsurf's Cascade agent runs terminal commands and acts on what comes back, so it can drive the `squirrel` CLI with no setup at all. Connecting the hosted MCP server goes further: audits, rules, issues, and reports arrive as native tools instead of terminal output Cascade has to parse.
 
@@ -73,19 +75,19 @@ Windsurf uses `serverUrl` for a remote server, not `url`. Create the file if it 
 With the MCP server connected, ask Cascade in plain language and it calls the tools directly:
 
 ```text
-Audit example.com with squirrelscan, then fix the high-severity SEO issues in this repo.
+Audit nutshop.squirrelscan.com with squirrelscan, then fix the high-severity SEO issues in this repo.
 ```
 
 Without the MCP server, Cascade can still run the CLI for you. The `llm` output format is compact and structured, so it works from the report without you summarizing it first:
 
 ```bash
-squirrel audit https://example.com --format llm
+squirrel audit https://nutshop.squirrelscan.com --format llm
 ```
 
 Scope large sites so runs stay fast and cheap:
 
 ```text
-Audit only /blog/* on example.com, cap it at 20 pages, and list the SEO regressions.
+Audit only /blog/* on nutshop.squirrelscan.com, cap it at 20 pages, and list the SEO regressions.
 ```
 
 <Tip>Windsurf does not implement the [Agent Skills](https://agentskills.io) standard, so `squirrel skills install` has no effect here, unlike Cursor or Claude Code. The MCP tools and the CLI are the two supported paths.</Tip>
@@ -102,7 +104,7 @@ Re-auditing matters: a fix that looks right in the diff can still fail the rule,
 
 ## What squirrelscan checks, and what it does not
 
-The audit covers 300+ rules, rolling up into four scores: **SEO**, **Performance**, **Security**, and **Agents** (how well AI crawlers and agents can consume the site).
+The audit covers 380+ rules, rolling up into four scores: **SEO**, **Performance**, **Security**, and **Agents** (how well AI crawlers and agents can consume the site).
 
 Two limits worth knowing before you point Cascade at a site:
 
@@ -123,5 +125,8 @@ Two limits worth knowing before you point Cascade at a site:
   </Card>
   <Card title="Rules reference" icon="list-checks" href="/rules">
     Every audit rule and how it's fixed.
+  </Card>
+  <Card title="Agent skills" icon="brain" href="/developers/skills/overview">
+    The squirrelscan skills: what each one does and how to install it.
   </Card>
 </CardGroup>

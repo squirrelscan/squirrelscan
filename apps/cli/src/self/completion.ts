@@ -9,9 +9,12 @@ import { PAGES_FORMATS } from "@/cli/commands/pages";
 import { OUTPUT_FORMATS } from "@/constants";
 import { ok, err, commandError } from "@/controllers/types";
 import { ENTITY_PROBLEMS } from "@/entities/filters";
-import { RULE_CATEGORY_VALUES } from "@/rules/categories";
+import { TICKET_STATUSES, TICKET_TYPES } from "@/lib/support";
+import { ACCEPTED_CATEGORY_CODES, GROUP_CODES } from "@/rules/categories";
 
-const categoryValues = RULE_CATEGORY_VALUES.join(" ");
+// Display categories first, then the old names (still accepted as aliases).
+const categoryValues = ACCEPTED_CATEGORY_CODES.join(" ");
+const groupValues = GROUP_CODES.join(" ");
 const entityFormatValues = ENTITY_FORMATS.join(" ");
 const entityProblemValues = ENTITY_PROBLEMS.join(" ");
 const pagesFormatValues = PAGES_FORMATS.join(" ");
@@ -20,6 +23,137 @@ const pagesDuplicateValues = PAGE_MAP_DUPLICATE.join(" ");
 const formatValues = OUTPUT_FORMATS.join(" ");
 const feedbackCategoryValues = FEEDBACK_CATEGORIES.join(" ");
 const levelValues = AUDIT_LEVELS.join(" ");
+const ticketTypeValues = TICKET_TYPES.join(" ");
+const ticketStatusValues = TICKET_STATUSES.join(" ");
+
+/** audit flags for bash completion, one per line so PRs adding a flag never conflict. */
+const auditBashFlags = [
+  "--max-pages",
+  "-m",
+  "--max-depth",
+  "--concurrency",
+  "--per-host",
+  "--level",
+  "--coverage",
+  "-C",
+  "--format",
+  "-f",
+  "--output",
+  "-o",
+  "--refresh",
+  "-r",
+  "--fresh-ua",
+  "--store-scripts",
+  "--no-store-scripts",
+  "--content-store",
+  "--incremental",
+  "--no-incremental",
+  "--resume",
+  "--verbose",
+  "-v",
+  "--debug",
+  "--trace",
+  "--project-name",
+  "-n",
+  "--publish",
+  "-p",
+  "--no-publish",
+  "--ephemeral",
+  "--no-ephemeral",
+  "--visibility",
+  "--follow-redirect",
+  "--no-follow-redirect",
+  "--yes",
+  "-y",
+  "--render",
+  "--render-mode",
+  "--http",
+  "--offline",
+  "--external-links",
+  "--no-external-links",
+  "--no-internal-links",
+  "--no-classifier",
+  "--fail-on",
+  "--header",
+  "-H",
+  "--header-host",
+  "--bypass-cache",
+  "--rule-include",
+  "--rule-exclude",
+  "--wcag-level",
+  "--target-url",
+  "--compare-url",
+  "--disable-discovery-probes",
+  "--discovery-probe-path",
+  "--crawl-timeout",
+  "--probe",
+  "-P",
+  "--passive",
+  "--aggressive",
+  "--probe-budget",
+  "--pentest",
+  "--summary",
+  "--include-passed",
+  "--help",
+  "--include-info",
+  "--include-pages",
+  "--full-report",
+  "--max-duration",
+  "--no-ignore",
+  "--urls-file",
+  "--out-dir",
+  "--retry-failed",
+  "--restart",
+  "--url-timeout",
+  "--max-urls",
+  "--allow-private-hosts",
+].join(" ");
+
+/** crawl flags for bash completion, one per line so PRs adding a flag never conflict. */
+const crawlBashFlags = [
+  "--max-pages",
+  "-m",
+  "--concurrency",
+  "--per-host",
+  "--level",
+  "--coverage",
+  "-C",
+  "--refresh",
+  "-r",
+  "--fresh-ua",
+  "--resume",
+  "--disable-discovery-probes",
+  "--discovery-probe-path",
+  "--help",
+].join(" ");
+
+/** report flags for bash completion, one per line so PRs adding a flag never conflict. */
+const reportBashFlags = [
+  "--list",
+  "-l",
+  "--severity",
+  "--category",
+  "--group",
+  "--format",
+  "-f",
+  "--diff",
+  "--regression-since",
+  "--allow-cross-site",
+  "--output",
+  "-o",
+  "--input",
+  "-i",
+  "--publish",
+  "-p",
+  "--visibility",
+  "--summary",
+  "--include-passed",
+  "--include-info",
+  "--help",
+  "--include-pages",
+  "--full-report",
+  "--wcag-checklist",
+].join(" ");
 
 export type Shell = "bash" | "zsh" | "fish";
 
@@ -53,10 +187,13 @@ _squirrel_completions() {
   local global_opts="--config-file -c"
 
   # Top-level commands
-  local commands="setup audit auth crawl ci credits analyze entities pages init config report feedback keys mcp channel self skills"
+  local commands="setup audit auth crawl ci credits analyze entities pages evidence init config report feedback support keys mcp channel self skills"
 
   # Auth subcommands
   local auth_commands="login logout status whoami"
+
+  # Support subcommands
+  local support_commands="new list view reply"
 
   # Keys subcommands
   local keys_commands="create list revoke"
@@ -138,7 +275,7 @@ _squirrel_completions() {
     skills)
       case "\${prev}" in
         skills)
-          COMPREPLY=( $(compgen -W "install update status uninstall" -- "\${cur}") )
+          COMPREPLY=( $(compgen -W "list install update status uninstall" -- "\${cur}") )
           return 0
           ;;
         --agent)
@@ -148,12 +285,12 @@ _squirrel_completions() {
       esac
       case "\${COMP_WORDS[2]}" in
         install)
-          COMPREPLY=( $(compgen -W "squirrelscan audit-website --agent --project --dry-run" -- "\${cur}") )
+          COMPREPLY=( $(compgen -W "squirrelscan audit-website --all --agent --project --dry-run" -- "\${cur}") )
           ;;
         update)
-          COMPREPLY=( $(compgen -W "squirrelscan audit-website --check --force --dry-run --json" -- "\${cur}") )
+          COMPREPLY=( $(compgen -W "squirrelscan audit-website --all --check --force --dry-run --json" -- "\${cur}") )
           ;;
-        status)
+        list|status)
           COMPREPLY=( $(compgen -W "--json" -- "\${cur}") )
           ;;
         uninstall)
@@ -177,6 +314,40 @@ _squirrel_completions() {
           return 0
           ;;
       esac
+      ;;
+    support)
+      case "\${prev}" in
+        support)
+          COMPREPLY=( $(compgen -W "\${support_commands}" -- "\${cur}") )
+          return 0
+          ;;
+        --type)
+          COMPREPLY=( $(compgen -W "${ticketTypeValues}" -- "\${cur}") )
+          return 0
+          ;;
+        --status)
+          COMPREPLY=( $(compgen -W "${ticketStatusValues}" -- "\${cur}") )
+          return 0
+          ;;
+        --subject|-s|--message|-m|--run-id|--rule-id|--report-id|--limit)
+          return 0
+          ;;
+      esac
+      case "\${COMP_WORDS[2]}" in
+        new)
+          COMPREPLY=( $(compgen -W "--type --subject -s --message -m --run-id --rule-id --report-id --attach-doctor --json" -- "\${cur}") )
+          ;;
+        list)
+          COMPREPLY=( $(compgen -W "--status --limit --json" -- "\${cur}") )
+          ;;
+        view)
+          COMPREPLY=( $(compgen -W "--markdown --json" -- "\${cur}") )
+          ;;
+        reply)
+          COMPREPLY=( $(compgen -W "--message -m --json" -- "\${cur}") )
+          ;;
+      esac
+      return 0
       ;;
     keys)
       case "\${prev}" in
@@ -220,16 +391,24 @@ _squirrel_completions() {
           COMPREPLY=( $(compgen -W "passive active aggressive" -- "\${cur}") )
           return 0
           ;;
+        --wcag-level)
+          COMPREPLY=( $(compgen -W "A AA AAA" -- "\${cur}") )
+          return 0
+          ;;
         --format|-f)
           COMPREPLY=( $(compgen -W "${formatValues}" -- "\${cur}") )
           return 0
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--max-pages -m --max-depth --concurrency --per-host --level --coverage -C --format -f --output -o --refresh -r --fresh-ua --store-scripts --no-store-scripts --incremental --no-incremental --resume --verbose -v --debug --trace --project-name -n --publish -p --no-publish --ephemeral --no-ephemeral --visibility --follow-redirect --no-follow-redirect --yes -y --render --render-mode --http --offline --external-links --no-external-links --no-internal-links --no-classifier --fail-on --header -H --header-host --rule-include --rule-exclude --target-url --disable-discovery-probes --discovery-probe-path --crawl-timeout --probe -P --passive --aggressive --probe-budget --pentest --summary --include-passed --help --include-info --include-pages --max-duration --no-ignore" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "${auditBashFlags}" -- "\${cur}") )
       return 0
       ;;
     entities)
       COMPREPLY=( $(compgen -W "--list -l --crawl --type --page --problem --format -f --output -o --input -i --diff --help" -- "\${cur}") )
+      return 0
+      ;;
+    evidence)
+      COMPREPLY=( $(compgen -W "export verify replay --crawl --output -o --shareable --json --help" -- "\${cur}") )
       return 0
       ;;
     pages)
@@ -257,7 +436,7 @@ _squirrel_completions() {
           return 0
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--max-pages -m --concurrency --per-host --level --coverage -C --refresh -r --fresh-ua --resume --disable-discovery-probes --discovery-probe-path --help" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "${crawlBashFlags}" -- "\${cur}") )
       return 0
       ;;
     ci)
@@ -292,6 +471,10 @@ _squirrel_completions() {
           COMPREPLY=( $(compgen -W "${categoryValues}" -- "\${cur}") )
           return 0
           ;;
+        --group)
+          COMPREPLY=( $(compgen -W "${groupValues}" -- "\${cur}") )
+          return 0
+          ;;
         --severity)
           COMPREPLY=( $(compgen -W "error warning all" -- "\${cur}") )
           return 0
@@ -304,8 +487,12 @@ _squirrel_completions() {
           COMPREPLY=( $(compgen -W "public unlisted private" -- "\${cur}") )
           return 0
           ;;
+        --wcag-checklist)
+          COMPREPLY=( $(compgen -W "markdown csv" -- "\${cur}") )
+          return 0
+          ;;
       esac
-      COMPREPLY=( $(compgen -W "--list -l --severity --category --format -f --diff --regression-since --allow-cross-site --output -o --input -i --publish -p --visibility --summary --include-passed --include-info --help --include-pages" -- "\${cur}") )
+      COMPREPLY=( $(compgen -W "${reportBashFlags}" -- "\${cur}") )
       return 0
       ;;
     feedback)
@@ -357,10 +544,12 @@ _squirrel() {
     'credits:Show cloud credit balance and pricing'
     'analyze:Run audit rules on stored crawl'
     'pages:List the pages of a stored audit as a table'
+    'evidence:Export, verify and replay an audit evidence bundle'
     'init:Initialize squirrel.toml'
     'config:Manage configuration'
     'report:Generate report from audit results'
     'feedback:Send feedback to the team'
+    'support:Open and follow support tickets'
     'keys:Manage org API keys'
     'mcp:Run the local MCP server (stdio)'
     'channel:Run the Claude Code channel (stdio)'
@@ -373,6 +562,13 @@ _squirrel() {
     'logout:Sign out and revoke token'
     'status:Show authentication status'
     'whoami:Show the active credential (source, scopes, org)'
+  )
+
+  support_commands=(
+    'new:Open a support ticket'
+    'list:List your support tickets'
+    'view:Show a ticket thread and mark it read'
+    'reply:Add a message to a ticket'
   )
 
   keys_commands=(
@@ -405,6 +601,7 @@ _squirrel() {
   )
 
   skills_commands=(
+    'list:List every skill in the catalog and where it is installed'
     'install:Install squirrelscan skills for coding agents'
     'update:Update the installed squirrelscan skills'
     'status:Show installed skill versions and locations'
@@ -480,6 +677,7 @@ _squirrel() {
                 '*--agent[Agent to install for]:agent:(claude agents all)' \\
                 '--project[Install into this repo]' \\
                 '--dry-run[Show what would change]' \\
+                '--all[Install every skill in the catalog]' \\
                 '*:skill:(squirrelscan audit-website)'
               ;;
             update)
@@ -487,10 +685,11 @@ _squirrel() {
                 '--check[Only report; exit 1 when an update is available]' \\
                 '--force[Also replace locally edited files]' \\
                 '--dry-run[Show what would change]' \\
+                '--all[Also install catalog skills not installed yet]' \\
                 '--json[Output JSON]' \\
                 '*:skill:(squirrelscan audit-website)'
               ;;
-            status)
+            list|status)
               _arguments '--json[Output JSON]'
               ;;
             uninstall)
@@ -522,6 +721,42 @@ _squirrel() {
           _arguments \\
             '--interval[Seconds between polls of the cloud feed]:seconds' \\
             '--categories[Comma-separated categories to deliver]:categories'
+          ;;
+        support)
+          case $words[2] in
+            new)
+              _arguments \\
+                '--type[Ticket type]:type:(${ticketTypeValues})' \\
+                '(-s --subject)'{-s,--subject}'[Short summary]:subject:' \\
+                '(-m --message)'{-m,--message}'[What happened]:message:' \\
+                '--run-id[Audit run the ticket is about]:run-id:' \\
+                '--rule-id[Rule the ticket is about]:rule-id:' \\
+                '--report-id[Report the ticket is about]:report-id:' \\
+                '--attach-doctor[Attach self doctor output as diagnostics]' \\
+                '--json[Print the result as JSON]'
+              ;;
+            list)
+              _arguments \\
+                '--status[Only tickets in this status]:status:(${ticketStatusValues})' \\
+                '--limit[How many tickets to show]:limit:' \\
+                '--json[Output as JSON]'
+              ;;
+            view)
+              _arguments \\
+                '1:ticket ref:' \\
+                '--markdown[Print the thread as markdown]' \\
+                '--json[Output as JSON]'
+              ;;
+            reply)
+              _arguments \\
+                '1:ticket ref:' \\
+                '(-m --message)'{-m,--message}'[Your message]:message:' \\
+                '--json[Print the result as JSON]'
+              ;;
+            *)
+              _describe 'support command' support_commands
+              ;;
+          esac
           ;;
         keys)
           case $words[2] in
@@ -569,6 +804,7 @@ _squirrel() {
             '--store-scripts[Keep fetched first-party scripts in the content store]' \\
             '--no-store-scripts[Turn [storage] store_scripts off for this run]' \\
             '--incremental[Re-scan only changed pages via conditional GET (default on)]' \\
+            '--content-store[Use this content store file (default is shared by every project)]:file:_files' \\
             '--no-incremental[Fetch every page in full, disabling conditional GET]' \\
             '--resume[Resume interrupted crawl]' \\
             '(-v --verbose)'{-v,--verbose}'[Verbose output]' \\
@@ -580,6 +816,13 @@ _squirrel() {
             '--ephemeral[Use cloud features for this run only: no dashboard site, no schedule, no publish]' \\
             '--no-ephemeral[Override [cloud] ephemeral = true for this run]' \\
             '--no-ignore[Run without applying the [[ignore]] entries in squirrel.toml]' \\
+            '--urls-file[Batch mode: audit every URL in this file (- for stdin)]:file:_files' \\
+            '--out-dir[Batch mode: directory for the reports and results.jsonl]:dir:_files -/' \\
+            '--retry-failed[Batch mode: run the URLs that failed earlier again]' \\
+            '--restart[Batch mode: move the old results.jsonl aside and start over]' \\
+            '--url-timeout[Batch mode: hard time limit per URL, in seconds]:seconds' \\
+            '--max-urls[Batch mode: most URLs in the file]:count' \\
+            '--allow-private-hosts[Batch mode: audit loopback and private hosts]' \\
             '--visibility[Visibility for published reports]:visibility:(public unlisted private)' \\
             '--follow-redirect[Audit where the start URL redirects when that is another site]' \\
             '--no-follow-redirect[Turn [crawler] follow_redirect off for this run]' \\
@@ -594,10 +837,13 @@ _squirrel() {
             '--no-classifier[Do not run the page classifier (markup-only link sections)]' \\
             '*--fail-on[Exit 2 when a threshold trips (e.g. score<90, severity>=error)]:expr' \\
             '*'{-H,--header}'[Custom HTTP header on every crawl request, format "Name: Value" (repeatable)]:header' \\
+            '--bypass-cache[Send Cache-Control: no-cache on page fetches]' \\
             '*--header-host[Host that also gets the custom headers on page and asset requests (repeatable)]:host' \\
             '*--target-url[Audit exactly this URL and nothing else (repeatable)]:url' \\
+            '*--compare-url[With --target-url, also fetch this URL as the comparison set (repeatable)]:url' \\
             '*--rule-include[Only run these rule categories or rules]:pattern' \\
             '*--rule-exclude[Skip these rule categories or rules]:pattern' \\
+            '--wcag-level[Only run accessibility rules mapped to a WCAG criterion at or below this level]:level:(A AA AAA)' \\
             '--disable-discovery-probes[Skip the pre-crawl discovery probes (llms.txt, well-known files, swagger.json)]' \\
             '*--discovery-probe-path[Only send the discovery probe for this path (repeatable)]:path' \\
             '(-P --probe)'{-P,--probe}'[Probing intensity]:level:(passive active aggressive)' \\
@@ -608,6 +854,7 @@ _squirrel() {
             '--summary[Print score, category breakdown, and issue counts only]' \\
             '--include-passed[Also list the rules that passed]' \\
             '--include-info[Also list info checks in the llm format]' \\
+            '--full-report[Build the whole report body for a very large crawl]' \\
             '--include-pages[JSON only: list every crawled page with its status and rule count]'
           ;;
         entities)
@@ -622,6 +869,14 @@ _squirrel() {
             '(-o --output)'{-o,--output}'[Write to a file instead of stdout]:file:_files' \\
             '*'{-i,--input}'[Read an exported entity map JSON]:file:_files' \\
             '--diff[Compare two audits]'
+          ;;
+        evidence)
+          _arguments \\
+            '1:action:(export verify replay)' \\
+            '--crawl[Audit id or prefix to export]:id' \\
+            '(-o --output)'{-o,--output}'[Directory to write the bundle to]:dir:_files -/' \\
+            '--shareable[Redact credentials, cookies and sensitive URL parameters]' \\
+            '--json[replay: print the full result as JSON]'
           ;;
         pages)
           _arguments \\
@@ -693,6 +948,7 @@ _squirrel() {
             '(-l --list)'{-l,--list}'[List recent audits]' \\
             '--severity[Filter by severity]:severity:(error warning all)' \\
             '--category[Filter by categories]:category:(${categoryValues})' \\
+            '--group[Filter by rule groups]:group:(${groupValues})' \\
             '(-f --format)'{-f,--format}'[Output format]:format:(${formatValues})' \\
             '--diff[Compare against baseline audit]:audit-id:' \\
             '--regression-since[Compare against baseline and show regressions]:audit-id:' \\
@@ -703,7 +959,9 @@ _squirrel() {
             '--visibility[Visibility when publishing]:visibility:(public unlisted private)' \\
             '--summary[Print score, category breakdown, and issue counts only]' \\
             '--include-passed[Also list the rules that passed]' \\
+            '--wcag-checklist[Print only the accessibility checklist]::format:(markdown csv)' \\
             '--include-info[Also list info checks in the llm format]' \\
+            '--full-report[Build the whole report body for a very large crawl]' \\
             '--include-pages[JSON only: list every crawled page with its status and rule count]'
           ;;
       esac
@@ -734,10 +992,17 @@ complete -c squirrel -n "__fish_use_subcommand" -a ci -d "Audit a deployed URL i
 complete -c squirrel -n "__fish_use_subcommand" -a credits -d "Show cloud credit balance and pricing"
 complete -c squirrel -n "__fish_use_subcommand" -a analyze -d "Run audit rules on stored crawl"
 complete -c squirrel -n "__fish_use_subcommand" -a pages -d "List the pages of a stored audit as a table"
+complete -c squirrel -n "__fish_use_subcommand" -a evidence -d "Export, verify and replay an audit evidence bundle"
+complete -c squirrel -n "__fish_seen_subcommand_from evidence" -a "export verify replay"
+complete -c squirrel -n "__fish_seen_subcommand_from evidence" -l crawl -d "Audit id or prefix to export"
+complete -c squirrel -n "__fish_seen_subcommand_from evidence" -s o -l output -d "Directory to write the bundle to"
+complete -c squirrel -n "__fish_seen_subcommand_from evidence" -l shareable -d "Redact credentials, cookies and sensitive URL parameters"
+complete -c squirrel -n "__fish_seen_subcommand_from evidence" -l json -d "replay: print the full result as JSON"
 complete -c squirrel -n "__fish_use_subcommand" -a init -d "Initialize squirrel.toml"
 complete -c squirrel -n "__fish_use_subcommand" -a config -d "Manage configuration"
 complete -c squirrel -n "__fish_use_subcommand" -a report -d "Generate report from audit results"
 complete -c squirrel -n "__fish_use_subcommand" -a feedback -d "Send feedback to the team"
+complete -c squirrel -n "__fish_use_subcommand" -a support -d "Open and follow support tickets"
 complete -c squirrel -n "__fish_use_subcommand" -a keys -d "Manage org API keys"
 complete -c squirrel -n "__fish_use_subcommand" -a mcp -d "Run the local MCP server (stdio)"
 complete -c squirrel -n "__fish_use_subcommand" -a channel -d "Run the Claude Code channel (stdio)"
@@ -757,6 +1022,21 @@ complete -c squirrel -n "__fish_seen_subcommand_from auth; and __fish_seen_subco
 complete -c squirrel -n "__fish_seen_subcommand_from auth; and __fish_seen_subcommand_from status whoami" -l json -d "Output as JSON"
 
 # Keys subcommands
+complete -c squirrel -n "__fish_seen_subcommand_from support; and not __fish_seen_subcommand_from new list view reply" -a new -d "Open a support ticket"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and not __fish_seen_subcommand_from new list view reply" -a list -d "List your support tickets"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and not __fish_seen_subcommand_from new list view reply" -a view -d "Show a ticket thread and mark it read"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and not __fish_seen_subcommand_from new list view reply" -a reply -d "Add a message to a ticket"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new" -l type -d "Ticket type" -xa "${ticketTypeValues}"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new" -s s -l subject -d "Short summary" -x
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new reply" -s m -l message -d "Message text" -x
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new" -l run-id -d "Audit run the ticket is about" -x
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new" -l rule-id -d "Rule the ticket is about" -x
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new" -l report-id -d "Report the ticket is about" -x
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new" -l attach-doctor -d "Attach self doctor output as diagnostics"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from list" -l status -d "Only tickets in this status" -xa "${ticketStatusValues}"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from list" -l limit -d "How many tickets to show" -x
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from view" -l markdown -d "Print the thread as markdown"
+complete -c squirrel -n "__fish_seen_subcommand_from support; and __fish_seen_subcommand_from new list view reply" -l json -d "Output as JSON"
 complete -c squirrel -n "__fish_seen_subcommand_from keys; and not __fish_seen_subcommand_from create list revoke" -a create -d "Mint an org API key for headless / CI use"
 complete -c squirrel -n "__fish_seen_subcommand_from keys; and not __fish_seen_subcommand_from create list revoke" -a list -d "List org API keys"
 complete -c squirrel -n "__fish_seen_subcommand_from keys; and not __fish_seen_subcommand_from create list revoke" -a revoke -d "Revoke an org API key by prefix or id"
@@ -791,16 +1071,18 @@ complete -c squirrel -n "__fish_seen_subcommand_from self; and not __fish_seen_s
 complete -c squirrel -n "__fish_seen_subcommand_from completion" -a "bash zsh fish" -d "Shell type"
 
 # Skills subcommands
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a install -d "Install squirrelscan skills for coding agents"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a update -d "Update the installed squirrelscan skills"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a status -d "Show installed skill versions and locations"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from install update status uninstall" -a uninstall -d "Remove the skills squirrelscan installed"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a list -d "List every skill in the catalog and where it is installed"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a install -d "Install squirrelscan skills for coding agents"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a update -d "Update the installed squirrelscan skills"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a status -d "Show installed skill versions and locations"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and not __fish_seen_subcommand_from list install update status uninstall" -a uninstall -d "Remove the skills squirrelscan installed"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install uninstall" -l agent -d "Agent: claude, agents or all" -xa "claude agents all"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install uninstall" -l project -d "This repo's .claude/skills and .agents/skills"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install update" -l all -d "Install catalog skills: every one (install) or those not installed yet (update)"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from install update" -l dry-run -d "Show what would change, write nothing"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from update" -l check -d "Only report; exit 1 when an update is available"
 complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from update" -l force -d "Also replace locally edited files (backed up first)"
-complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from update status" -l json -d "Output JSON"
+complete -c squirrel -n "__fish_seen_subcommand_from skills; and __fish_seen_subcommand_from list update status" -l json -d "Output JSON"
 
 # Setup options
 complete -c squirrel -n "__fish_seen_subcommand_from setup" -s y -l yes -d "Accept every default without asking"
@@ -856,6 +1138,13 @@ complete -c squirrel -n "__fish_seen_subcommand_from config; and __fish_seen_sub
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -s m -l max-pages -d "Maximum pages to crawl"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l max-depth -d "Maximum crawl depth from the seed"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l max-duration -d "Wall-clock budget for the whole audit, in seconds"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l urls-file -r -d "Batch mode: audit every URL in this file"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l out-dir -r -d "Batch mode: directory for reports and results.jsonl"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l retry-failed -d "Batch mode: run failed URLs again"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l restart -d "Batch mode: start the results file over"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l url-timeout -r -d "Batch mode: time limit per URL, in seconds"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l max-urls -r -d "Batch mode: most URLs in the file"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l allow-private-hosts -d "Batch mode: audit loopback and private hosts"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l crawl-timeout -d "Crawl-phase wall-clock backstop, in seconds"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l concurrency -d "Global crawl worker pool size"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l per-host -d "Max concurrent requests per host"
@@ -868,6 +1157,7 @@ complete -c squirrel -n "__fish_seen_subcommand_from audit" -l fresh-ua -d "Re-r
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l store-scripts -d "Keep fetched first-party scripts in the content store"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l no-store-scripts -d "Turn [storage] store_scripts off for this run"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l incremental -d "Re-scan only changed pages via conditional GET (default on)"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l content-store -r -d "Use this content store file (default is shared by every project)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l no-incremental -d "Fetch every page in full, disabling conditional GET"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l resume -d "Resume interrupted crawl"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -s v -l verbose -d "Verbose output"
@@ -893,10 +1183,13 @@ complete -c squirrel -n "__fish_seen_subcommand_from audit" -l no-internal-links
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l no-classifier -d "Do not run the page classifier (markup-only link sections)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l fail-on -d "Exit 2 when a threshold trips (e.g. score<90, severity>=error)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -s H -l header -d "Custom HTTP header on every crawl request, format \\"Name: Value\\" (repeatable)"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l bypass-cache -d "Send Cache-Control: no-cache on page fetches"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l header-host -d "Host that also gets the custom headers on page and asset requests (repeatable)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l target-url -r -d "Audit exactly this URL and nothing else (repeatable)"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l compare-url -r -d "With --target-url, also fetch this URL as the comparison set (repeatable)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l rule-include -d "Only run these rule categories or rules"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l rule-exclude -d "Skip these rule categories or rules"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l wcag-level -x -a "A AA AAA" -d "Only run accessibility rules mapped to a WCAG criterion at or below this level"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l disable-discovery-probes -d "Skip the pre-crawl discovery probes (llms.txt, well-known files, swagger.json)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l discovery-probe-path -r -d "Only send the discovery probe for this path (repeatable)"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -s P -l probe -a "passive active aggressive" -d "Probing intensity"
@@ -907,6 +1200,7 @@ complete -c squirrel -n "__fish_seen_subcommand_from audit" -l pentest -d "Short
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l summary -d "Print score, category breakdown, and issue counts only"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l include-passed -d "Also list the rules that passed"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l include-info -d "Also list info checks in the llm format"
+complete -c squirrel -n "__fish_seen_subcommand_from audit" -l full-report -d "Build the whole report body for a very large crawl"
 complete -c squirrel -n "__fish_seen_subcommand_from audit" -l include-pages -d "JSON only: list every crawled page with its status and rule count"
 
 # Entities options
@@ -966,6 +1260,7 @@ complete -c squirrel -n "__fish_seen_subcommand_from init" -s n -l project-name 
 complete -c squirrel -n "__fish_seen_subcommand_from report" -s l -l list -d "List recent audits"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l severity -a "error warning all" -d "Filter by severity"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l category -a "${categoryValues}" -d "Filter by categories (comma-separated)"
+complete -c squirrel -n "__fish_seen_subcommand_from report" -l group -a "${groupValues}" -d "Filter by rule groups (comma-separated)"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -s f -l format -a "${formatValues}" -d "Output format"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l diff -d "Compare against baseline audit"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l regression-since -d "Compare against baseline and show regressions"
@@ -976,7 +1271,9 @@ complete -c squirrel -n "__fish_seen_subcommand_from report" -s p -l publish -d 
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l visibility -a "public unlisted private" -d "Visibility when publishing"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l summary -d "Print score, category breakdown, and issue counts only"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l include-passed -d "Also list the rules that passed"
+complete -c squirrel -n "__fish_seen_subcommand_from report" -l wcag-checklist -a "markdown csv" -d "Print only the accessibility checklist"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l include-info -d "Also list info checks in the llm format"
+complete -c squirrel -n "__fish_seen_subcommand_from report" -l full-report -d "Build the whole report body for a very large crawl"
 complete -c squirrel -n "__fish_seen_subcommand_from report" -l include-pages -d "JSON only: list every crawled page with its status and rule count"
 `;
 }

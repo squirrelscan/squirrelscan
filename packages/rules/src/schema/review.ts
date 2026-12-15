@@ -1,8 +1,12 @@
 // schema/review - Review and AggregateRating schema validation
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+import {
+  flattenJsonLdNodes,
+  indexJsonLdIds,
+  resolveJsonLdRef,
+} from "@squirrelscan/utils";
 
-import { flattenJsonLdNodes, indexJsonLdIds, resolveJsonLdRef } from "@squirrelscan/utils";
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const reviewSchemaRule: Rule = {
   meta: {
@@ -13,9 +17,26 @@ export const reviewSchemaRule: Rule = {
       "Review schema enables star ratings in search results. AggregateRating needs ratingValue, bestRating (default 5), ratingCount or reviewCount. Individual Review needs author, reviewRating, datePublished. Reviews must be for specific items (Product, LocalBusiness, etc.), not the overall site. Self-reviews violate guidelines.",
     category: "schema",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "review-schema", outcome: "problem" },
+      { name: "aggregate-rating", outcome: "problem" },
+      { name: "individual-reviews", outcome: "problem" },
+      {
+        name: "aggregate-rating",
+        outcome: "clean",
+        clears: ["review-schema", "aggregate-rating"],
+      },
+      {
+        name: "individual-reviews",
+        outcome: "clean",
+        clears: ["review-schema", "individual-reviews"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -43,7 +64,8 @@ export const reviewSchemaRule: Rule = {
     // pub#817: `review` and `aggregateRating` may reference their nodes by
     // `@id`, anywhere on the page.
     const ids = indexJsonLdIds(pageNodes, ctx.page.url);
-    const resolve = (value: unknown) => resolveJsonLdRef(value, ids, ctx.page.url);
+    const resolve = (value: unknown) =>
+      resolveJsonLdRef(value, ids, ctx.page.url);
 
     for (const schema of pageNodes) {
       // Look for aggregateRating in any schema

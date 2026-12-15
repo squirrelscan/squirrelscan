@@ -1,0 +1,173 @@
+/* The "Onboard your agent" pill: the single stylesheet for the docs home,
+   quickstart and agent setup pages AND the website (hero and /for). The docs
+   pick it up because tangly loads every .css beside docs.json; the website
+   imports this file from the pinned repo-public submodule. Do not copy it.
+
+   Markup (components/CopyPrompt.astro and apps/web AgentSetupPrompt render it):
+     .sq-onboard-action
+       > button.sq-onboard
+           > span.sq-onboard-label, span.sq-onboard-marks > img,
+             span.sq-onboard-copy > svg + span (idle: "Copy prompt")
+                                  + svg + span (done: "Copied", button[data-copied])
+       + p.sq-onboard-toast (website only, while copied)
+   The whole pill is one button: its accessible name is its text, so it
+   includes "Copy prompt" (and reads "Copied" for ~2 s after a click).
+
+   Tokens resolve the docs theme first, then the website's, then a literal. */
+
+.sq-onboard-action {
+  --sq-ob-border: var(--tangly-color-border, var(--border, #dedfdc));
+  --sq-ob-border-hover: var(--tangly-color-muted, var(--muted-foreground, #acb59e));
+  --sq-ob-bg: var(--tangly-color-bg, var(--card, #fff));
+  --sq-ob-fg: var(--tangly-color-fg, var(--foreground, #191b19));
+  --sq-ob-muted: var(--tangly-color-muted, var(--muted-foreground, #5f665c));
+  --sq-ob-primary: var(--tangly-color-primary, var(--primary, #16a34a));
+
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.sq-onboard {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 9px 17px;
+  border: 1.5px solid var(--sq-ob-border);
+  border-radius: 9999px;
+  background: var(--sq-ob-bg);
+  color: var(--sq-ob-fg);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(37 48 35 / 0.05);
+  transition:
+    border-color 150ms,
+    background 150ms;
+}
+.sq-onboard:hover {
+  border-color: var(--sq-ob-border-hover);
+}
+.sq-onboard:focus-visible {
+  outline: 2px solid var(--sq-ob-primary);
+  outline-offset: 2px;
+}
+
+.sq-onboard-label {
+  min-width: 0;
+}
+
+/* Marks: a flat row, not a stacked avatar group. */
+.sq-onboard-marks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.sq-onboard-marks img,
+.prose-tang .sq-onboard-action img {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  object-fit: contain;
+  background: none;
+  box-shadow: none;
+}
+
+/* "Copy prompt" + icon at the right end, set off by a divider. */
+.sq-onboard-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  border-left: 1.5px solid var(--sq-ob-border);
+  color: var(--sq-ob-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.sq-onboard:hover .sq-onboard-copy {
+  color: var(--sq-ob-fg);
+}
+.sq-onboard-copy svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sq-onboard-copy-idle,
+.sq-onboard-copy-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sq-onboard-copy-done,
+.sq-onboard[data-copied] .sq-onboard-copy-idle {
+  display: none;
+}
+.sq-onboard[data-copied] .sq-onboard-copy-done {
+  display: inline-flex;
+}
+.sq-onboard[data-copied] .sq-onboard-copy {
+  color: var(--sq-ob-primary);
+}
+
+.sq-onboard-toast {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--sq-ob-border);
+  border-radius: 12px;
+  background: var(--sq-ob-bg);
+  color: var(--sq-ob-fg);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgb(37 48 35 / 0.08);
+}
+
+/* Narrow screens: the "Copy prompt" words drop to just the icon but stay in
+   the accessible name (visually hidden, not removed). */
+@media (max-width: 480px) {
+  .sq-onboard {
+    gap: 10px;
+    min-height: 46px;
+    padding: 9px 14px;
+    font-size: 15px;
+  }
+  .sq-onboard-marks {
+    gap: 4px;
+  }
+  .sq-onboard-marks img,
+  .prose-tang .sq-onboard-action img {
+    width: 20px;
+    height: 20px;
+  }
+  .sq-onboard-copy {
+    padding-left: 10px;
+  }
+  .sq-onboard-copy-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

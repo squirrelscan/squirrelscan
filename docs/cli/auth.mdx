@@ -1,7 +1,8 @@
 ---
-title: "auth"
+title: "squirrel auth command: login and API keys"
+sidebarTitle: "auth"
 icon: "log-in"
-description: "Authenticate with squirrelscan for cloud features and publishing"
+description: "Authenticate squirrelscan for cloud features and publishing, by interactive login or a SQUIRRELSCAN_API_KEY for CI."
 ---
 
 The `auth` command manages authentication for [cloud features](/cloud) - cloud rules, browser rendering, and publishing reports. Every account gets 500 free credits each month, no card required, one free allowance per email inbox ([details](/cloud/credits#one-free-allowance-per-inbox)).
@@ -29,7 +30,7 @@ For CI and headless use, set the `SQUIRRELSCAN_API_KEY` environment variable to 
 login` is required at run time: the token is read straight from the environment.
 
 ```bash
-SQUIRRELSCAN_API_KEY=sq_xxxxxxxxxxxx squirrel audit https://example.com
+SQUIRRELSCAN_API_KEY=sq_xxxxxxxxxxxx squirrel audit https://nutshop.squirrelscan.com
 ```
 
 The variable has to be in the real environment (your shell, or your CI's secrets). `squirrel` does not read a `.env` file or a `bunfig.toml` from the directory you run it in.
@@ -114,7 +115,7 @@ Login sessions are unscoped (full access). Scopes only apply to API keys.
 - name: Audit
   env:
     SQUIRRELSCAN_API_KEY: ${{ secrets.SQUIRRELSCAN_API_KEY }}
-  run: squirrel audit https://example.com --yes
+  run: squirrel audit https://nutshop.squirrelscan.com --yes
 ```
 
 Store the key as a repository or organization secret, never commit it. A `CI`
@@ -152,6 +153,8 @@ Opens browser for authentication. After completing login:
 ```
 
 The browser lands on a squirrelscan page served by the CLI on `127.0.0.1`. It confirms the email you signed in as, offers the one-line prompt that sets up your coding agent, and follows your light or dark setting. Nothing on it is loaded from the network, so it works offline. A sign-in that timed out or was already used gets the same page with the next step.
+
+After sign-in the terminal also prints the agent setup prompt and a pointer to the dashboard at `https://app.squirrelscan.com`, where onboarding picks up your first CLI sign-in or published audit on its own. The pointer is plain text: nothing to answer and no browser opened.
 
 ### Troubleshooting
 

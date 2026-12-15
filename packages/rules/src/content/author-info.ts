@@ -11,9 +11,26 @@ export const authorInfoRule: Rule = {
       "Author information supports E-E-A-T (Experience, Expertise, Authoritativeness, Trustworthiness). Use Person schema to mark up authors with name, url, and credentials. Link to author bio pages. Display author names visibly on content. For YMYL topics (health, finance), include author qualifications. Consider using rel='author' links.",
     category: "content",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "visible-author", outcome: "problem" },
+      { name: "author-info", outcome: "problem" },
+      {
+        name: "author-schema",
+        outcome: "clean",
+        clears: ["visible-author", "author-info"],
+      },
+      {
+        name: "author-links",
+        outcome: "clean",
+        clears: ["visible-author", "author-info"],
+      },
+      { name: "og-author", outcome: "clean", clears: ["author-info"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

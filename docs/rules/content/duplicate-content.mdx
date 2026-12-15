@@ -1,6 +1,6 @@
 ---
 title: "Duplicate content: pages that share identical body text"
-description: "Two indexable pages with the same body text split ranking between them. squirrel groups crawled pages by a hash of their body text and reports each group that does not resolve to one canonical."
+description: "Two indexable pages with the same body text split ranking. squirrel groups crawled pages by body-text hash and reports each group with no single canonical."
 ---
 
 ## What duplicate content is
@@ -84,14 +84,28 @@ enable = ["content/duplicate-content"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `duplicate-content` | Problem |  |
+| `duplicate-content` | Clean | `duplicate-content` |
+| `duplicate-content` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [content/duplicate-title](/rules/content/duplicate-title): the same title on several pages.
 - [content/duplicate-description](/rules/content/duplicate-description): the same meta description on several pages.
 - [crawl/pagination](/rules/crawl/pagination): the paginated pages this rule leaves out.
-- [core/canonical](/rules/core/canonical): the canonical tag that resolves a group.
+- [core/canonical](/rules/onpage/canonical): the canonical tag that resolves a group.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -104,7 +118,7 @@ Content findings ship in every audit next to the SEO, performance and agent expe
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Content section of the report. Each group of duplicated pages is listed with the pages that share it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Content section of the report. Each group of duplicated pages is listed with the pages that share it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

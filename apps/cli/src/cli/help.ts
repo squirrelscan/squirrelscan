@@ -27,6 +27,7 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
       ["analyze", "Run the audit rules on a stored crawl"],
       ["entities", "Query the entity map of a stored audit"],
       ["pages", "List the pages of a stored audit as a table"],
+      ["evidence", "Write a replayable evidence bundle for a stored audit"],
       ["ci", "Audit a deployed URL in the cloud and fail on new findings"],
       ["init", "Create a squirrel.toml for this project"],
     ],
@@ -45,6 +46,7 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
       ["auth", "Sign in, sign out and see who you are"],
       ["credits", "Your cloud credit balance and pricing"],
       ["keys", "Manage your org's API keys"],
+      ["support", "Open and follow support tickets with the team"],
     ],
   },
   {
@@ -94,6 +96,27 @@ export const EXAMPLES: Readonly<Record<string, readonly string[]>> = {
   "skills status": ["squirrel skills status", "squirrel skills status --json"],
   "skills uninstall": ["squirrel skills uninstall --agent claude"],
   "self completion": ["squirrel self completion zsh"],
+  support: [
+    'squirrel support new --type bug --subject "audit crashed" -m "details..."',
+    "squirrel support list",
+    "squirrel support view ABCDE",
+  ],
+  "support new": [
+    "squirrel support new",
+    'squirrel support new --type bug --subject "audit crashed on /pricing" -m "It exits with code 2." --attach-doctor',
+    'echo "details..." | squirrel support new --type other --subject "question" --json',
+  ],
+  "support list": [
+    "squirrel support list",
+    "squirrel support list --status in_progress --json",
+  ],
+  "support view": [
+    "squirrel support view ABCDE",
+    "squirrel support view ABCDE --markdown",
+  ],
+  "support reply": [
+    'squirrel support reply ABCDE -m "here is the extra detail"',
+  ],
   feedback: [
     "squirrel feedback",
     'squirrel feedback -m "the audit missed my sitemap" --category bug_report',

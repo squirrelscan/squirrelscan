@@ -63,7 +63,7 @@
         },
         "responses": {
           "201": {
-            "description": "Run created (status `pending`).",
+            "description": "Run created (status `pending`, or `queued` with a `queue` object when the run is waiting for a container slot).",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/CreateAuditRunResponse" }
@@ -213,6 +213,13 @@
             "in": "query",
             "required": false,
             "schema": { "type": "string" }
+          },
+          {
+            "name": "includeOneOff",
+            "in": "query",
+            "required": false,
+            "description": "One-off (`ephemeral`) runs are hidden from this list by default. Pass `true` (or `1`) to include them.",
+            "schema": { "type": "string", "enum": ["true", "false", "1", "0"] }
           }
         ],
         "responses": {
@@ -1036,6 +1043,10 @@
                       "type": "object",
                       "properties": {
                         "required": { "type": "integer", "description": "Credits needed for this operation." },
+                        "upgrade": {
+                          "allOf": [{ "$ref": "#/components/schemas/UpgradeOffer" }],
+                          "description": "The org-targeted upgrade offer. Absent for an unmetered organization and for an organization already on Pro or above (those get a top-up message instead)."
+                        },
                         "balance": {
                           "type": "object",
                           "description": "The org's credit balance at the time of the failure.",
@@ -1057,7 +1068,16 @@
                 "code": "INSUFFICIENT_CREDITS",
                 "message": "Insufficient credits",
                 "required": 50,
-                "balance": { "monthly": 0, "pack": 12, "total": 12, "periodEnd": "2026-07-01T00:00:00Z" }
+                "balance": { "monthly": 0, "pack": 12, "total": 12, "periodEnd": "2026-07-01T00:00:00Z" },
+                "upgrade": {
+                  "url": "https://app.squirrelscan.com/upgrade?plan=pro&interval=month&org=org_123&src=api",
+                  "plan": "pro",
+                  "interval": "month",
+                  "name": "Pro",
+                  "priceMonthUsd": 19,
+                  "priceYearUsd": 190,
+                  "monthlyCredits": 3000
+                }
               }
             }
           }
@@ -1132,9 +1152,20 @@
         "type": "string",
         "enum": ["queued", "pending", "running", "completed", "failed", "cancelled"]
       },
+      "AuditRunQueue": {
+        "type": "object",
+        "description": "Where a `queued` run stands. A queued run is waiting for a container slot and starts by itself: there is nothing to retry and nothing more is charged. Present on the create response and on `GET /v1/agent-runs/{id}` while `status` is `queued`.",
+        "required": ["position", "etaMinutes", "reason", "message"],
+        "properties": {
+          "position": { "type": ["integer", "null"], "minimum": 1, "description": "Place in line, `1` is next. `null` when it could not be read." },
+          "etaMinutes": { "type": ["integer", "null"], "description": "Estimated minutes until the run starts. `null` when there is no estimate." },
+          "reason": { "type": "string", "enum": ["capacity", "org_limit"], "description": "`capacity`: the audit containers are busy. `org_limit`: the organization is already running its plan's limit of audits at once." },
+          "message": { "type": "string", "description": "A sentence ready to show a person. May change; do not match on it." }
+        }
+      },
       "AuditRunMode": {
         "type": "string",
-        "enum": ["audit", "audit-fix", "fix", "recommend"]
+        "enum": ["audit", "audit-fix", "recommend"]
       },
       "CreateAuditRunRequest": {
         "type": "object",
@@ -1183,7 +1214,7 @@
           },
           "externalLinksEnabled": { "type": "boolean", "description": "Check external links for this run (each distinct link the cloud verifies costs 1 credit). Overrides the website's setting; a run with no website follows the default, which is on." },
           "render": { "type": "boolean", "description": "Browser-render the pages the crawl fetches. `false` fetches every page over plain HTTP, with no per-page headless browser; `true` renders every page, held to what the plan may render. Omit it to follow the website's setting (a run with no website renders). Same meaning as `render` on the MCP `run_audit`. Price is unchanged." },
-          "ephemeral": { "type": "boolean", "description": "One-shot check, with the exact semantics of `ephemeral` on the MCP `run_audit`: when the run creates the website, that website is exempt from the plan's website cap, is hidden from website listings, and is ARCHIVED automatically once the run finishes. The RUN and its report are NOT purged (a purge is planned, not shipped): `GET /v1/agent-runs/{id}` and `/report` keep working and the run stays in `GET /v1/agent-runs`. At most 5 one-shot websites may be live per organization (429 `EPHEMERAL_LIMIT`), and the credit check happens before the hidden website is created. Ignored when the organization already tracks the domain, or `websiteId` is sent (the run goes against that website, nothing is deleted); the response then carries `ephemeral: false` and an `ephemeralIgnoredReason`. Cannot be combined with `auditId`." },
+          "ephemeral": { "type": "boolean", "description": "One-shot check, with the exact semantics of `ephemeral` on the MCP `run_audit`: when the run creates the website, that website is exempt from the plan's website cap, is hidden from website listings, and is ARCHIVED automatically once the run finishes. The RUN and its report are NOT purged (a purge is planned, not shipped): `GET /v1/agent-runs/{id}` and `/report` keep working, but the run is hidden from `GET /v1/agent-runs` unless the request passes `includeOneOff=true`. A one-shot run sends no email, creates no bell row, opens no tracker issue and fires no webhook. At most 5 one-shot websites may be live per organization (429 `EPHEMERAL_LIMIT`), and the credit check happens before the hidden website is created. Ignored when the organization already tracks the domain, or `websiteId` is sent (the run goes against that website, nothing is deleted); the response then carries `ephemeral: false` and an `ephemeralIgnoredReason`. Cannot be combined with `auditId`." },
           "editorSummary": { "type": "boolean", "description": "Build the editor's summary, an LLM-written overview of the whole report that adds about 30 seconds to a run. Omit it for the default: skipped on a run with `enabledRulePatterns` (a filtered run), built on every other run. `true` builds it on a filtered run; `false` skips it on any run. A skipped summary is absent from the report (`editorSummary` is not set) and the run timeline records the step as skipped. Has no effect on price: the summary carries no credit charge, built or skipped." }
         }
       },
@@ -1194,6 +1225,7 @@
           "id": { "type": "string" },
           "status": { "type": "string", "enum": ["pending", "queued"], "description": "`pending` once dispatched; `queued` when the run is waiting for a container slot and starts by itself (the response then carries `queue`)." },
           "createdAt": { "type": "string", "format": "date-time" },
+          "queue": { "$ref": "#/components/schemas/AuditRunQueue" },
           "notice": { "$ref": "#/components/schemas/PageLimitClampNotice" },
           "disabledRulePatterns": { "type": "array", "items": { "type": "string" }, "description": "The disable list this request sent, as expanded. Present only when `config.disabledRulePatterns` was sent and not empty." },
           "enabledRulePatterns": { "type": "array", "items": { "type": "string" }, "description": "The include filter the run applies, as expanded (`ax` becomes `ax/*`). Present only when `config.enabledRulePatterns` was sent." },
@@ -1212,7 +1244,7 @@
           "type": { "type": "string", "const": "page_limit_clamped" },
           "requested": { "type": "integer", "description": "Pages that were actually asked for (stored crawl config or an explicit request override)." },
           "applied": { "type": "integer", "description": "Pages the run actually dispatched with — equal to `planCap`." },
-          "planId": { "type": "string", "enum": ["free", "starter", "team"] },
+          "planId": { "type": "string", "enum": ["free", "starter", "team", "team_legacy", "business", "enterprise"] },
           "planCap": { "type": "integer", "description": "The org's plan's effective max-pages-per-audit ceiling at dispatch time." },
           "upgradeHint": { "type": "string", "description": "Human-readable upgrade suggestion, always including a pricing URL." }
         }
@@ -1240,6 +1272,10 @@
                 "description": "Internal owner user id (the caller's own — runs are scoped to the authenticated user). Treat as an opaque identifier; do not log/forward outside an authenticated context."
               },
               "orgId": { "type": ["string", "null"] },
+              "queue": {
+                "$ref": "#/components/schemas/AuditRunQueue",
+                "description": "Where the run stands while `status` is `queued`. Omitted otherwise."
+              },
               "progress": {
                 "type": ["object", "null"],
                 "description": "Live progress while `status` is `queued`/`pending`/`running` (#692): the latest phase/page-count event streamed by the run. Null once the run is terminal, or if no progress event has been recorded yet.",
@@ -1489,8 +1525,89 @@
           "id": { "type": "string" },
           "url": { "type": "string", "format": "uri" },
           "visibility": { "$ref": "#/components/schemas/Visibility" },
-          "createdAt": { "type": "string", "format": "date-time" }
+          "createdAt": { "type": "string", "format": "date-time" },
+          "schedule": {
+            "$ref": "#/components/schemas/WebsiteScheduleSummary",
+            "description": "What this website's recurring audits are doing, for the line a client prints after a publish. The key is ABSENT, never `null`, when there is nothing honest to say (no website, no org, or no readable org slug): read absence as \"say nothing\", not as \"there is no schedule\". A site with no schedule at all is present with `state: \"off\"`."
+          }
         }
+      },
+      "WebsiteScheduleState": {
+        "type": "string",
+        "enum": ["off", "active", "capped", "unschedulable", "paused"],
+        "description": "Why a website is, or is not, being re-audited. `off`: nothing recurring is set up and nothing is stopping one (a choice). `active`: recurring audits are running. `capped`: wanted, but the plan's scheduled-website slots are spent. `unschedulable`: wanted, but the host can never be audited from the cloud. `paused`: was running and was stopped by the system (a failure streak or credits)."
+      },
+      "WebsiteScheduleSummary": {
+        "type": "object",
+        "required": [
+          "kind",
+          "frequency",
+          "requested",
+          "state",
+          "stateReason",
+          "nextRunAt",
+          "cadenceLabel",
+          "settingsUrl",
+          "pauseUrl",
+          "cap",
+          "upgradeUrl"
+        ],
+        "description": "What a website's recurring audits are doing, as one server-rendered object. String fields are ready to print: clients render them rather than recompute them.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["recurring", "always_on"],
+            "description": "`recurring` is the cadence-driven schedule. `always_on` is reserved for continuous monitoring, has no cadence, and is not populated yet."
+          },
+          "frequency": {
+            "type": ["string", "null"],
+            "enum": ["daily", "weekly", "monthly", null],
+            "description": "The cadence that actually fires. `null` for `always_on` and for a site that is not running a schedule."
+          },
+          "requested": {
+            "type": "boolean",
+            "description": "What the owner asked for, which is not always what they got. Read with `state`: `requested: true` with `state: \"capped\"` means a schedule was wanted and refused by the plan."
+          },
+          "state": { "$ref": "#/components/schemas/WebsiteScheduleState" },
+          "stateReason": {
+            "type": ["string", "null"],
+            "description": "Machine-readable cause behind a non-`active` state, for example `plan_cap`, `reserved_host`, `plan_no_schedule`, `consecutive_failures` or `insufficient_credits`. `null` when `state` says everything. An open string: fall back to `state` on an unknown value."
+          },
+          "nextRunAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Next run. `null` unless the schedule is active and recurring."
+          },
+          "cadenceLabel": {
+            "type": "string",
+            "description": "The cadence as it reads in a sentence, such as \"every week\", \"off\" or \"always on\"."
+          },
+          "settingsUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "This website's schedule settings page in the dashboard. Always present."
+          },
+          "pauseUrl": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "description": "Signed, no-login pause link. `null` unless there is something running to pause, and not minted on every surface."
+          },
+          "cap": {
+            "type": ["object", "null"],
+            "required": ["limit", "used"],
+            "properties": {
+              "limit": { "type": "integer", "description": "Scheduled websites the plan allows." },
+              "used": { "type": "integer", "description": "Scheduled websites already spent." }
+            },
+            "description": "The plan's scheduled-website allowance and what has been spent of it. `null` on a plan that caps nothing."
+          },
+          "upgradeUrl": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "description": "Where to buy a way out of `capped` or `plan_no_schedule`. `null` otherwise."
+          }
+        },
+        "additionalProperties": true
       },
       "Report": {
         "type": "object",
@@ -1895,7 +2012,8 @@
           "id": { "type": "string", "description": "The rule id (`category/slug`), also an exact pattern for `enabledRulePatterns` and `disabledRulePatterns`.", "examples": ["core/robots-meta"] },
           "name": { "type": "string", "description": "The rule's title." },
           "description": { "type": "string", "description": "What the rule checks." },
-          "category": { "type": "string", "description": "The category code the rule sits in (the same as its parent category's `code`)." },
+          "category": { "type": "string", "description": "The display category the rule sits in (one of the 15 report categories; the same as its parent category's `code`)." },
+          "legacyCategory": { "type": "string", "description": "The rule's pre-v2 category code, which is also the prefix of its `id`. A category pattern (`core/*`) matches this prefix, not the display `category`." },
           "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "The rule's default severity." },
           "weight": { "type": "number", "description": "The rule's weight in the score." },
           "solution": { "type": "string", "description": "How to fix what the rule reports, when the rule has guidance." },
@@ -1948,7 +2066,40 @@
           "pricingVersion": {
             "type": "integer",
             "description": "Monotonic version of the pricing table."
+          },
+          "upgrade": {
+            "allOf": [{ "$ref": "#/components/schemas/UpgradeOffer" }],
+            "description": "The org-targeted upgrade offer, present on every read so a client can render a credit wall without a 402 (the CLI preflight does). Absent for an unmetered organization and for an organization already on Pro or above."
           }
+        },
+        "example": {
+          "balance": 0,
+          "plan": { "id": "free", "name": "Free" },
+          "pricing": {},
+          "pricingVersion": 1,
+          "upgrade": {
+            "url": "https://app.squirrelscan.com/upgrade?plan=pro&interval=month&org=org_123&src=cli",
+            "plan": "pro",
+            "interval": "month",
+            "name": "Pro",
+            "priceMonthUsd": 19,
+            "priceYearUsd": 190,
+            "monthlyCredits": 3000
+          }
+        }
+      },
+      "UpgradeOffer": {
+        "type": "object",
+        "description": "The upgrade offer attached to a credit wall. The API builds it once; clients render it and never derive a price or link themselves.",
+        "required": ["url", "plan", "interval", "name", "priceMonthUsd", "priceYearUsd", "monthlyCredits"],
+        "properties": {
+          "url": { "type": "string", "format": "uri", "description": "Deep link to checkout for the organization that hit the wall, after login." },
+          "plan": { "type": "string", "enum": ["pro"], "description": "Plan slug used in the link." },
+          "interval": { "type": "string", "enum": ["month"], "description": "Billing interval the link preselects." },
+          "name": { "type": "string", "description": "Display name of the plan." },
+          "priceMonthUsd": { "type": "number", "description": "Monthly price in USD." },
+          "priceYearUsd": { "type": "number", "description": "Annual price in USD." },
+          "monthlyCredits": { "type": "integer", "description": "Credits granted each month." }
         }
       },
       "OrganizationDetail": {

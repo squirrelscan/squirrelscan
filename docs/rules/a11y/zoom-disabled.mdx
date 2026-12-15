@@ -7,7 +7,7 @@ description: "A viewport that caps the zoom level stops low-vision users enlargi
 
 `<meta name="viewport">` tells a mobile browser how to lay out the page. Its `content` value is a comma-separated list of directives, and three of them constrain zoom: `user-scalable`, `maximum-scale` and `minimum-scale`.
 
-Someone with low vision may enlarge a page several times over to read it. Capping the zoom takes that away, and nothing on screen explains why pinching does nothing. WCAG success criterion 1.4.4 Resize Text, Level AA, requires text to scale to 200 percent without losing content or function.
+Someone with low vision may enlarge a page several times over to read it. Capping the zoom takes that away, and nothing on screen explains why pinching does nothing. WCAG success criterion 1.4.4 Resize Text, Level AA, requires text to scale to 200 percent without losing content or function. The rule's `maximum-scale` cutoff of 5 is the Lighthouse threshold, not a WCAG one.
 
 ## What squirrel checks
 
@@ -65,6 +65,18 @@ enable = ["a11y/zoom-disabled"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 1.4.4 Resize Text | AA | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [mobile/viewport-zoom](/rules/mobile/viewport-zoom): the same directives judged for mobile usability.
@@ -72,7 +84,7 @@ enable = ["a11y/zoom-disabled"]
 - [mobile/font-size](/rules/mobile/font-size): the text size that makes zooming necessary.
 - [a11y/touch-targets](/rules/a11y/touch-targets): targets too small to hit at the default zoom level.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -88,7 +100,7 @@ Glossary: [Viewport meta tag](/glossary/viewport-meta-tag).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Each offending directive is listed separately, alongside the raw viewport string. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Each offending directive is listed separately, alongside the raw viewport string. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

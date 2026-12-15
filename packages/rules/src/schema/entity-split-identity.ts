@@ -1,8 +1,8 @@
 // schema/entity-split-identity — one thing declared under two or more `@id`s.
 
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import { splitIdentityGroups } from "@squirrelscan/core-contracts/entity-map-findings";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 import {
   ENTITY_FIX_DOCS,
@@ -28,8 +28,19 @@ export const entitySplitIdentityRule: Rule = {
     solution: `Two plugins, or a plugin and a hand-written block, are each declaring the same thing under their own @id. The classic pair is Yoast's https://yoursite.com/#organization alongside WordLift's data.wordlift.io identifier. A search engine has no way to know they are one entity, so your reviews, sameAs profiles and article authorship split between them and neither is complete. Pick one @id as canonical, and either delete the second declaration or reduce it to a sameAs on the first. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "page",
     severity: "error",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-split-identity", outcome: "problem" },
+      {
+        name: "entity-split-identity",
+        outcome: "clean",
+        clears: ["entity-split-identity"],
+      },
+      { name: "entity-split-identity", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -64,7 +75,9 @@ export const entitySplitIdentityRule: Rule = {
     // sides of each pair and can tell which to keep from the page counts.
     const { items, hidden } = cappedItems(
       splits.flatMap((split) =>
-        split.nodes.map((node) => entityItem(node, { sharesIdentityWith: split.ids }))
+        split.nodes.map((node) =>
+          entityItem(node, { sharesIdentityWith: split.ids })
+        )
       )
     );
     const worst = splits[0]!;
@@ -75,7 +88,9 @@ export const entitySplitIdentityRule: Rule = {
           name: CHECK,
           status: "fail",
           message: `${splits.length} ${splits.length === 1 ? "entity is" : "entities are"} declared under more than one @id${moreSuffix(hidden, "declarations")}`,
-          value: clipValue(`${entityLabel(worst.nodes[0]!)} under ${worst.ids.length}: ${worst.ids.join(", ")}`),
+          value: clipValue(
+            `${entityLabel(worst.nodes[0]!)} under ${worst.ids.length}: ${worst.ids.join(", ")}`
+          ),
           expected: "one @id per entity",
           items,
         },

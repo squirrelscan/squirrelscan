@@ -1,7 +1,8 @@
 // core/canonical-header - Validates Link header canonical matches HTML canonical
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // Parse Link header for canonical URL
 // Format: Link: <https://example.com/page>; rel="canonical"
@@ -56,9 +57,20 @@ HTTP: Link: <https://example.com/page>; rel="canonical"
 Best practice: Use HTML canonical tag only. Only add Link header if unable to modify HTML (e.g., PDF files).`,
     category: "core",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "canonical-header", outcome: "problem" },
+      {
+        name: "canonical-header",
+        outcome: "clean",
+        clears: ["canonical-header"],
+      },
+      { name: "canonical-header", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

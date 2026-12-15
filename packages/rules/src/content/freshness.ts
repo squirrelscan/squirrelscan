@@ -11,9 +11,18 @@ export const freshnessRule: Rule = {
       "Date signals help search engines understand content freshness. Use Article schema with datePublished and dateModified. Show visible publication dates on content. Update dates when making significant changes. For evergreen content, periodic updates with new dateModified signal relevance. The Last-Modified HTTP header also helps crawlers.",
     category: "content",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2346).
+    checks: [
+      { name: "freshness", outcome: "problem" },
+      { name: "http-last-modified", outcome: "clean", clears: ["freshness"] },
+      { name: "schema-dates", outcome: "clean", clears: ["freshness"] },
+      { name: "time-elements", outcome: "clean", clears: ["freshness"] },
+      { name: "og-article-dates", outcome: "clean", clears: ["freshness"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

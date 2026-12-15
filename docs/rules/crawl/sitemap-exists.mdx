@@ -18,7 +18,7 @@ The rule is site-wide and reads what sitemap discovery found. It emits up to thr
 - `sitemap-exists` reports info when the site refused the sitemap requests (a 401, 403 or 429, or a bot challenge) and no sitemap was found. Message: `XML sitemap not checked: the site refused the request (HTTP 403 (Cloudflare))`, with `refused` as the value. A refusal says nothing about whether a sitemap exists.
 - `sitemap-exists` reports info when nothing was found on the site and a sitemap on another site was not requested, because `squirrel audit --offline` only requests the audited site (robots.txt names it there, or a sitemap on the site redirects there). Message: `1 sitemap(s) on another site were not requested`, with `An offline audit only requests the audited site` as the value and each sitemap URL as an item. The sitemap is skipped, not missing.
 - `sitemap-exists` is skipped when the crawl fetched no page and a root request was refused or failed, because a site that never answered cannot be judged on its root files. A crawl that fetched no page for another reason (a start URL excluded by config or robots.txt, or a page limit of 0) still reports a missing sitemap.
-- `sitemap-exists` fails when discovery finished and found nothing. Message: `No XML sitemap found`, with `Checked common locations and robots.txt` as the value. Severity error, weight 10, the highest in the Crawlability category. A common location that neither robots.txt nor a sitemap index names, and that answers with an HTML page or with a body that is not XML, does not count as a sitemap, so a server that answers every path with a page still gets this finding.
+- `sitemap-exists` fails when discovery finished and found nothing. Message: `No XML sitemap found`, with `Checked common locations and robots.txt` as the value. Severity error, weight 10, the highest in the Crawling and indexing category. A common location that neither robots.txt nor a sitemap index names, and that answers with an HTML page or with a body that is not XML, does not count as a sitemap, so a server that answers every path with a page still gets this finding.
 - `sitemap-exists` passes when sitemaps were found. Message: `2 sitemap(s) found`, listing each with its URL count.
 - `sitemap-in-robots` runs only when robots.txt exists. It passes when a `Sitemap` line was one of the discovery sources, and otherwise reports info with `Sitemap not referenced in robots.txt`.
 - `sitemap-urls` reports info with the total. Message: `Sitemap contains 412 URL(s)`.
@@ -36,7 +36,7 @@ List only canonical, indexable URLs that return 200. A sitemap full of redirects
 | | |
 |---|---|
 | **Rule ID** | `crawl/sitemap-exists` |
-| **Category** | [Crawlability](/rules/crawl) |
+| **Category** | [Crawling and indexing](/rules/crawl) |
 | **Scope** | Site-wide |
 | **Severity** | error |
 | **Weight** | 10/10 |
@@ -50,7 +50,7 @@ List only canonical, indexable URLs that return 200. A sitemap full of redirects
 disable = ["crawl/sitemap-exists"]
 ```
 
-### Disable all Crawlability rules
+### Disable all Crawling and indexing rules
 
 ```toml squirrel.toml
 [rules]
@@ -66,6 +66,23 @@ enable = ["crawl/sitemap-exists"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `sitemap-exists` | Problem |  |
+| `sitemap-in-robots` | Problem |  |
+| `sitemap-urls` | Problem |  |
+| `sitemap-exists` | Clean | `sitemap-exists` |
+| `sitemap-in-robots` | Clean | `sitemap-in-robots` |
+| `sitemap-exists` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [crawl/sitemap-valid](/rules/crawl/sitemap-valid): whether the sitemap that exists parses and respects the protocol limits.
@@ -73,7 +90,7 @@ enable = ["crawl/sitemap-exists"]
 - [crawl/sitemap-4xx](/rules/crawl/sitemap-4xx): sitemap URLs that no longer resolve.
 - [crawl/robots-txt](/rules/crawl/robots-txt): the file that should carry the `Sitemap` line.
 
-Crawlability findings ship in every audit next to the SEO, performance and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
+Crawling and indexing findings ship in every audit next to the performance, SEO and agent experience rules. See [The Screaming Frog alternative for agents](https://squirrelscan.com/learn/screaming-frog-alternative) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -88,13 +105,13 @@ Glossary: [XML sitemap](/glossary/xml-sitemap).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Crawlability section of the report. Each discovered sitemap is listed with its URL count. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Crawling and indexing section of the report. Each discovered sitemap is listed with its URL count. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Crawlability section looks like on a real site.
+    What the Crawling and indexing section looks like on a real site.
   </Card>
 </CardGroup>

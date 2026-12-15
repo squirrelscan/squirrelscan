@@ -6,10 +6,16 @@
 // concurrently, raced against them. This reads the same text without touching
 // the DOM, reusing the parser's iterative walk (stack-safe on deep DOMs).
 
-import type { Document, Element } from "linkedom";
+import type { Document, Element, Node } from "linkedom";
 
-import { collectTextExcluding, tagExcluder } from "@squirrelscan/parser/extractors";
+const ELEMENT_NODE = 1;
+const TEXT_NODE = 3;
+
 import { CLASS_SPLIT } from "@squirrelscan/parser/dom";
+import {
+  collectTextExcluding,
+  tagExcluder,
+} from "@squirrelscan/parser/extractors";
 
 const SCRIPT_LIKE_TAGS = ["script", "style", "noscript"] as const;
 
@@ -22,7 +28,9 @@ const SCRIPT_LIKE_TAGS = ["script", "style", "noscript"] as const;
 const CODE_LIKE_TAGS = ["code", "pre", "samp", "kbd"] as const;
 
 const isScriptLike = tagExcluder(new Set<string>(SCRIPT_LIKE_TAGS));
-const isScriptOrCodeLike = tagExcluder(new Set<string>([...SCRIPT_LIKE_TAGS, ...CODE_LIKE_TAGS]));
+const isScriptOrCodeLike = tagExcluder(
+  new Set<string>([...SCRIPT_LIKE_TAGS, ...CODE_LIKE_TAGS])
+);
 
 /**
  * `element`'s text with `<script>`/`<style>`/`<noscript>` subtrees excluded —
@@ -55,7 +63,11 @@ const SKIPPED_SUBTREE_BOUNDARY = "\n";
  * it had written that string by accident.
  */
 export function getProseTextExcludingCode(element: Element): string {
-  return collectTextExcluding(element, isScriptOrCodeLike, SKIPPED_SUBTREE_BOUNDARY);
+  return collectTextExcluding(
+    element,
+    isScriptOrCodeLike,
+    SKIPPED_SUBTREE_BOUNDARY
+  );
 }
 
 /**
@@ -90,10 +102,15 @@ const CODE_CONTAINER_CLASSES = new Set([
 const CODE_CONTAINER_PREFIXES = ["language-", "cm-", "monaco-"] as const;
 
 const isCodeContainerClass = (token: string): boolean =>
-  CODE_CONTAINER_CLASSES.has(token) || CODE_CONTAINER_PREFIXES.some((p) => token.startsWith(p));
+  CODE_CONTAINER_CLASSES.has(token) ||
+  CODE_CONTAINER_PREFIXES.some((p) => token.startsWith(p));
 
 const isTagExcluded = tagExcluder(
-  new Set<string>([...SCRIPT_LIKE_TAGS, ...CODE_LIKE_TAGS, ...NON_RENDERED_TAGS]),
+  new Set<string>([
+    ...SCRIPT_LIKE_TAGS,
+    ...CODE_LIKE_TAGS,
+    ...NON_RENDERED_TAGS,
+  ])
 );
 
 function isScriptCodeOrUnrendered(el: Element): boolean {
@@ -112,11 +129,48 @@ function isScriptCodeOrUnrendered(el: Element): boolean {
  * is the single token `Authorundefined`.
  */
 const BLOCK_TAGS = new Set([
-  "address", "article", "aside", "blockquote", "br", "caption", "dd", "details",
-  "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer",
-  "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "li",
-  "main", "nav", "ol", "option", "p", "section", "summary", "table", "tbody",
-  "td", "tfoot", "th", "thead", "tr", "ul",
+  "address",
+  "article",
+  "aside",
+  "blockquote",
+  "br",
+  "caption",
+  "dd",
+  "details",
+  "dialog",
+  "div",
+  "dl",
+  "dt",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "form",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "li",
+  "main",
+  "nav",
+  "ol",
+  "option",
+  "p",
+  "section",
+  "summary",
+  "table",
+  "tbody",
+  "td",
+  "tfoot",
+  "th",
+  "thead",
+  "tr",
+  "ul",
 ]);
 
 const isBlockElement = tagExcluder(BLOCK_TAGS);
@@ -134,8 +188,54 @@ export function getRenderedProseText(element: Element): string {
     element,
     isScriptCodeOrUnrendered,
     SKIPPED_SUBTREE_BOUNDARY,
-    isBlockElement,
+    isBlockElement
   );
+}
+
+/**
+ * `getRenderedProseText` with a newline at EVERY element boundary, inline ones
+ * included, so no two elements' text ever fuses.
+ *
+ * Only for content/mojibake. Real mojibake is a byte-level corruption of one
+ * string, so it never legitimately spans an element boundary: `<span>Ã</span><span>©</span>`
+ * is two clean characters, not `Ã©`. The boundary is a newline, never a space,
+ * because `"Ã"` + U+00A0 and `"Â"` + U+00A0 are mojibake sequences themselves. Other
+ * readers of rendered prose keep the block-only boundaries of `getRenderedProseText`
+ * (a word split by an inline tag, as in `<b>Hel</b>lo`, must stay one word for them).
+ */
+export function getElementBoundaryProseText(element: Element): string {
+  return collectTextExcluding(
+    element,
+    isScriptCodeOrUnrendered,
+    SKIPPED_SUBTREE_BOUNDARY,
+    () => true
+  );
+}
+
+/**
+ * The text nodes `getRenderedProseText` reads, each node's own value, in document
+ * order. A browser collapses whitespace across node boundaries (`<b>Two </b>
+ * spaces` renders one space), so a rule that judges spacing inside a run of copy
+ * reads each node on its own instead of the joined text, where two adjacent
+ * nodes can meet as a double space nobody sees.
+ */
+export function getRenderedProseTextNodes(element: Element): string[] {
+  const out: string[] = [];
+  const stack: Node[] = [];
+  const initial = element.childNodes;
+  for (let i = initial.length - 1; i >= 0; i--) stack.push(initial[i] as Node);
+  while (stack.length > 0) {
+    const node = stack.pop() as Node;
+    if (node.nodeType === TEXT_NODE) {
+      out.push((node as unknown as { data?: string }).data ?? "");
+    } else if (node.nodeType === ELEMENT_NODE) {
+      if (isScriptCodeOrUnrendered(node as unknown as Element)) continue;
+      const children = node.childNodes;
+      for (let i = children.length - 1; i >= 0; i--)
+        stack.push(children[i] as Node);
+    }
+  }
+  return out;
 }
 
 /**
@@ -146,19 +246,19 @@ export function getRenderedProseText(element: Element): string {
  */
 export function getRenderedProseTextWhere(
   element: Element,
-  isExtraExcluded: (el: Element) => boolean,
+  isExtraExcluded: (el: Element) => boolean
 ): string {
   return collectTextExcluding(
     element,
     (el) => isScriptCodeOrUnrendered(el) || isExtraExcluded(el),
     SKIPPED_SUBTREE_BOUNDARY,
-    isBlockElement,
+    isBlockElement
   );
 }
 
 /** Tags `getSeparatedText` never reads: markup the browser does not render as text. */
 const isSeparatedTextSkipped = tagExcluder(
-  new Set<string>([...SCRIPT_LIKE_TAGS, ...NON_RENDERED_TAGS]),
+  new Set<string>([...SCRIPT_LIKE_TAGS, ...NON_RENDERED_TAGS])
 );
 
 /**
@@ -176,13 +276,17 @@ const isSeparatedTextSkipped = tagExcluder(
  * `<script>`/`<style>`/`<noscript>`/`<template>`; pass `new Set(["a"])` to read
  * what a block says in its own voice, without the text of its links.
  */
-export function getSeparatedText(element: Element, skipTags?: ReadonlySet<string>): string {
-  const isSkippedTag = skipTags && skipTags.size > 0 ? tagExcluder(skipTags) : null;
+export function getSeparatedText(
+  element: Element,
+  skipTags?: ReadonlySet<string>
+): string {
+  const isSkippedTag =
+    skipTags && skipTags.size > 0 ? tagExcluder(skipTags) : null;
   return collectTextExcluding(
     element,
     (el) => isSeparatedTextSkipped(el) || (isSkippedTag?.(el) ?? false),
     " ",
-    () => true,
+    () => true
   );
 }
 
@@ -221,7 +325,11 @@ export function getPageSeparatedText(doc: Document): string {
  * is judged by the same "is this a literal sample" test as the text around it.
  */
 export function isInsideCodeOrUnrendered(element: Element): boolean {
-  for (let el: Element | null = element; el; el = el.parentElement as Element | null) {
+  for (
+    let el: Element | null = element;
+    el;
+    el = el.parentElement as Element | null
+  ) {
     if (isScriptCodeOrUnrendered(el)) return true;
   }
   return false;

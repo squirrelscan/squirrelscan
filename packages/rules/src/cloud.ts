@@ -44,7 +44,10 @@ export interface CloudResultEnvelope<T = unknown> {
  * service is addressed by — a page URL (`unit: "page"`/`"link"`) or the literal
  * `"site"` for site-scoped services. Built by the prefetch phase.
  */
-export type CloudResultStore = Map<CloudServiceId, Map<string, CloudResultEnvelope>>;
+export type CloudResultStore = Map<
+  CloudServiceId,
+  Map<string, CloudResultEnvelope>
+>;
 
 /** Field added to `RuleMeta` for cloud-backed rules — declares the service it reads. */
 export interface RuleCloudSpec {
@@ -68,7 +71,8 @@ export const CLOUD_SITE_KEY = "site";
  * left this set — it now runs on raw-HTML crawls (skipped, not advertised-unwired,
  * on rendered crawls).
  */
-export const UNWIRED_CLOUD_SERVICES: ReadonlySet<CloudServiceId> = new Set<CloudServiceId>([]);
+export const UNWIRED_CLOUD_SERVICES: ReadonlySet<CloudServiceId> =
+  new Set<CloudServiceId>([]);
 
 /**
  * Read a single prefetched cloud result from a per-run store. `key` is the page
@@ -85,7 +89,7 @@ export const UNWIRED_CLOUD_SERVICES: ReadonlySet<CloudServiceId> = new Set<Cloud
 export function readCloudResult<T>(
   store: CloudResultStore | undefined,
   service: CloudServiceId,
-  key: string = CLOUD_SITE_KEY,
+  key: string = CLOUD_SITE_KEY
 ): CloudResultEnvelope<T> | undefined {
   return store?.get(service)?.get(key) as CloudResultEnvelope<T> | undefined;
 }
@@ -97,25 +101,25 @@ export function readCloudResult<T>(
 export function humanizeCloudSkip(reason: CloudSkipReason): string {
   switch (reason) {
     case "not-authenticated":
-      return "Cloud analysis skipped — run `squirrel auth login` to enable it.";
+      return "Cloud analysis skipped: run `squirrel auth login` to enable it.";
     case "insufficient-credits":
-      return "Cloud analysis skipped — out of credits. Top up at https://squirrelscan.com/account/credits.";
+      return "Cloud analysis skipped: out of credits. Top up at https://squirrelscan.com/account/credits.";
     case "service-unavailable":
-      return "Cloud analysis skipped — the service was unavailable. Try again later.";
+      return "Cloud analysis skipped: the service was unavailable. Try again later.";
     case "payload-too-large":
-      return "Cloud analysis skipped — the page batch was too large to submit. Lower `[cloud].batch_size` and re-run.";
+      return "Cloud analysis skipped: the page batch was too large to submit. Lower `[cloud].batch_size` and re-run.";
     case "credit-cap-reached":
-      return "Cloud analysis skipped — hit the per-audit credit cap (`[cloud].max_credits_per_audit`).";
+      return "Cloud analysis skipped: hit the per-audit credit cap (`[cloud].max_credits_per_audit`).";
     case "not-applicable":
       // computeLockedRules keys off this exact sentence via
       // isNotApplicableCloudSkip — update both together on any copy edit.
-      return "Cloud analysis skipped — not applicable to this site type.";
+      return "Cloud analysis skipped: not applicable to this site type.";
     case "render-failed":
-      return "Cloud analysis skipped — the page could not be rendered (navigation timeout or JS error).";
+      return "Cloud analysis skipped: the page could not be rendered (navigation timeout or JS error).";
     case "render-disabled":
-      return "Cloud analysis skipped — render disabled by the run config.";
+      return "Cloud analysis skipped: render disabled by the run config.";
     case "not-prefetched":
-      return "Cloud analysis skipped — no result was prefetched for this page.";
+      return "Cloud analysis skipped: no result was prefetched for this page.";
     case "prefetch-out-of-time":
       // A coded not-checked reason (rule-outcome.ts), so reports list the rule
       // as "Not checked" rather than reading the missing result as clean.
@@ -129,7 +133,9 @@ export function humanizeCloudSkip(reason: CloudSkipReason): string {
  * string), so this is the single place that string is matched — producers and
  * this predicate both go through `humanizeCloudSkip`, keeping them in lockstep.
  */
-export function isNotApplicableCloudSkip(skipReason: string | undefined): boolean {
+export function isNotApplicableCloudSkip(
+  skipReason: string | undefined
+): boolean {
   return skipReason === humanizeCloudSkip("not-applicable");
 }
 
@@ -139,6 +145,8 @@ export function isNotApplicableCloudSkip(skipReason: string | undefined): boolea
  * choice, not something a paid run would unlock, so it must stay off the locked-rules
  * upsell. Same single-place matching of the humanized sentence as above.
  */
-export function isRenderDisabledCloudSkip(skipReason: string | undefined): boolean {
+export function isRenderDisabledCloudSkip(
+  skipReason: string | undefined
+): boolean {
   return skipReason === humanizeCloudSkip("render-disabled");
 }

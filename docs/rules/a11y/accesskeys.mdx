@@ -59,6 +59,29 @@ enable = ["a11y/accesskeys"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+No WCAG success criterion: It flags two elements that share an accesskey value, which no WCAG success criterion forbids; 2.1.4 Character Key Shortcuts covers single-key shortcuts with no modifier, and an access key always has one. A run narrowed with `--wcag-level` leaves this rule out.
+
+Related (not tested): [2.1.1 Keyboard](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html), [2.1.4 Character Key Shortcuts](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html).
+
+{/* rule-wcag:end */}
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `accesskeys-unique` | Problem |  |
+| `accesskeys` | Clean | `accesskeys-unique` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [a11y/skip-link](/rules/a11y/skip-link): the bypass mechanism that replaces most uses of `accesskey`.
@@ -66,7 +89,7 @@ enable = ["a11y/accesskeys"]
 - [a11y/duplicate-id-active](/rules/a11y/duplicate-id-active): duplicate identifiers on focusable elements.
 - [a11y/landmark-regions](/rules/a11y/landmark-regions): whether the page has `main`, `nav` and `footer` landmarks to navigate by instead.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -81,7 +104,7 @@ Glossary: [Keyboard accessibility](/glossary#keyboard-accessibility).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Each duplicated key is listed with every element claiming it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Each duplicated key is listed with every element claiming it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

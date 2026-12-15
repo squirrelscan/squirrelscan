@@ -19,9 +19,16 @@ export const doctypeRule: Rule = {
       "Add <!DOCTYPE html> at the very start of your HTML document, before the <html> tag. This declaration tells browsers to render the page in standards mode rather than quirks mode, ensuring consistent rendering across browsers. Without a proper doctype, browsers may render the page inconsistently.",
     category: "core",
     scope: "page",
+    findingScope: "page",
     verdictScope: "template",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "doctype", outcome: "problem" },
+      { name: "doctype", outcome: "clean", clears: ["doctype"] },
+      { name: "doctype", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

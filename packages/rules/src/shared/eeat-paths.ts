@@ -7,11 +7,20 @@
 // the same matcher as `excludePatterns` (`matchesExcludePattern`): a substring of
 // the path, an exact segment between slashes, or `regex:`.
 
-import { z } from "zod";
-
 import type { WellKnownProbeData } from "@squirrelscan/core-contracts";
 
-import { excludePatternError, getPathname, matchesExcludePattern } from "@squirrelscan/utils";
+import {
+  CRAWL_STOPPED_SKIP_REASON,
+  EXCLUDED_BY_CONFIG_SKIP_REASON,
+} from "@squirrelscan/core-contracts";
+import {
+  excludePatternError,
+  getPathname,
+  matchesExcludePattern,
+} from "@squirrelscan/utils";
+import { z } from "zod";
+
+import type { CheckResult } from "../types";
 
 /** The `paths` option, identical on the three rules. */
 export const eeatPathsSchema = z
@@ -32,7 +41,7 @@ export const eeatPathsSchema = z
   })
   .default([])
   .describe(
-    "Site-specific paths of the page, matched like excludePatterns (substring, /exact-segment/ or regex:), checked in addition to the built-in slugs",
+    "Site-specific paths of the page, matched like excludePatterns (substring, /exact-segment/ or regex:), checked in addition to the built-in slugs"
   );
 
 /**
@@ -41,7 +50,10 @@ export const eeatPathsSchema = z
  * `/pages/manufaktur` does not match `?next=/pages/manufaktur`, and `manufaktur` does
  * not match every page on a host called manufaktur.de.
  */
-export function matchesConfiguredPaths(url: string, paths: readonly string[]): boolean {
+export function matchesConfiguredPaths(
+  url: string,
+  paths: readonly string[]
+): boolean {
   if (paths.length === 0) return false;
   return matchesExcludePattern(getPathname(url) || url, [...paths]);
 }
@@ -72,14 +84,25 @@ export const MIN_PROBED_PAGE_WORDS = 10;
  */
 export function probedConfiguredPages(
   site: { wellKnown?: WellKnownProbeData | null } | undefined,
-  paths: readonly string[],
+  paths: readonly string[]
 ): ProbedConfiguredPage[] {
   const out: ProbedConfiguredPage[] = [];
   for (const probe of site?.wellKnown?.probes ?? []) {
-    if (!probe.configuredPage || !matchesConfiguredPaths(probe.path, paths)) continue;
-    const base = { path: probe.path, url: probe.url, status: probe.status, wordCount: probe.wordCount ?? null };
+    if (!probe.configuredPage || !matchesConfiguredPaths(probe.path, paths))
+      continue;
+    const base = {
+      path: probe.path,
+      url: probe.url,
+      status: probe.status,
+      wordCount: probe.wordCount ?? null,
+    };
     if (probe.blockedByRobots) {
-      out.push({ ...base, outcome: "blocked", status: 0, reason: "disallowed by robots.txt, not requested" });
+      out.push({
+        ...base,
+        outcome: "blocked",
+        status: 0,
+        reason: "disallowed by robots.txt, not requested",
+      });
     } else if (probe.status >= 200 && probe.status < 300) {
       out.push(judgeAnswer(probe, base));
     } else if (probe.status >= 300) {
@@ -91,22 +114,30 @@ export function probedConfiguredPages(
 
 function judgeAnswer(
   probe: WellKnownProbeData["probes"][number],
-  base: Omit<ProbedConfiguredPage, "outcome" | "reason">,
+  base: Omit<ProbedConfiguredPage, "outcome" | "reason">
 ): ProbedConfiguredPage {
-  const missing = (reason: string): ProbedConfiguredPage => ({ ...base, outcome: "missing", reason });
+  const missing = (reason: string): ProbedConfiguredPage => ({
+    ...base,
+    outcome: "missing",
+    reason,
+  });
   if (probe.finalUrl) {
     try {
       const asked = new URL(probe.url);
       const landed = new URL(probe.finalUrl);
-      if (landed.origin !== asked.origin) return missing(`redirected to another site (${landed.host})`);
-      if (landed.pathname === "/" || landed.pathname === "") return missing("redirected to /");
+      if (landed.origin !== asked.origin)
+        return missing(`redirected to another site (${landed.host})`);
+      if (landed.pathname === "/" || landed.pathname === "")
+        return missing("redirected to /");
     } catch {
       // An unparseable final URL is judged on the answer alone.
     }
   }
-  if (!probe.looksHtml && !/html/i.test(probe.contentType ?? "")) return missing("not an HTML page");
+  if (!probe.looksHtml && !/html/i.test(probe.contentType ?? ""))
+    return missing("not an HTML page");
   if (base.wordCount === null) return { ...base, outcome: "found", reason: "" };
-  if (base.wordCount < MIN_PROBED_PAGE_WORDS) return missing("no readable page content");
+  if (base.wordCount < MIN_PROBED_PAGE_WORDS)
+    return missing("no readable page content");
   return { ...base, outcome: "found", reason: "" };
 }
 
@@ -115,8 +146,55 @@ const NOTE_PATH_CHARS = 80;
 
 /** The part of a missing-page finding that says what was probed: `(probed /agentur: 404)`. Bounded: at most 5 paths, each cut at 80 characters. */
 export function probedNote(probes: readonly ProbedConfiguredPage[]): string {
-  const cut = (text: string): string => (text.length > NOTE_PATH_CHARS ? `${text.slice(0, NOTE_PATH_CHARS)}...` : text);
-  const parts = probes.slice(0, NOTE_PATHS).map((p) => cut(`${p.path}: ${p.reason}`));
-  if (probes.length > NOTE_PATHS) parts.push(`and ${probes.length - NOTE_PATHS} more`);
+  const cut = (text: string): string =>
+    text.length > NOTE_PATH_CHARS
+      ? `${text.slice(0, NOTE_PATH_CHARS)}...`
+      : text;
+  const parts = probes
+    .slice(0, NOTE_PATHS)
+    .map((p) => cut(`${p.path}: ${p.reason}`));
+  if (probes.length > NOTE_PATHS)
+    parts.push(`and ${probes.length - NOTE_PATHS} more`);
   return `(probed ${parts.join(", ")})`;
+}
+
+/**
+ * The first candidate path for this rule that the audit never requested (#2445): excluded by `[crawler] exclude`
+ * or `include`, or past a stopped crawl. `isCandidate` is the rule's own page test (configured paths, then
+ * built-in slugs). A found page never gets here: the rules read this only after every other source came up empty.
+ */
+export function notRequestedCandidate(
+  site: { wellKnown?: WellKnownProbeData | null } | undefined,
+  isCandidate: (url: string) => boolean
+): { path: string; reason: "excluded-by-config" | "crawl-stopped" } | null {
+  const probes = (site?.wellKnown?.probes ?? []).filter(
+    (p) => p.configuredPage && p.notRequested && isCandidate(p.url)
+  );
+  // An exclusion is the more specific cause, so it is reported ahead of a stop.
+  const hit =
+    probes.find((p) => p.notRequested === "excluded-by-config") ?? probes[0];
+  return hit?.notRequested
+    ? { path: hit.path, reason: hit.notRequested }
+    : null;
+}
+
+/** The check a presence rule emits for a candidate path that was never requested: not checked, with a typed reason. */
+export function notRequestedCheck(
+  name: string,
+  label: string,
+  candidate: { path: string; reason: "excluded-by-config" | "crawl-stopped" }
+): CheckResult {
+  const excluded = candidate.reason === "excluded-by-config";
+  return {
+    name,
+    status: "skipped",
+    skipReason: excluded
+      ? EXCLUDED_BY_CONFIG_SKIP_REASON
+      : CRAWL_STOPPED_SKIP_REASON,
+    message: excluded
+      ? `${label} not checked: ${candidate.path} is excluded by the crawl scope, so it was not requested`
+      : `${label} not checked: the crawl was stopped before ${candidate.path} was requested`,
+    value: candidate.path,
+    details: { path: candidate.path, reason: candidate.reason },
+  };
 }

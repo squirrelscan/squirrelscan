@@ -1,4 +1,5 @@
 import {
+  afterAll,
   afterEach,
   beforeEach,
   describe,
@@ -31,6 +32,7 @@ import type {
 import { ok } from "@/controllers/types";
 import * as attestationModule from "@/self/attestation";
 import * as pathsModule from "@/self/paths";
+import * as releaseKeysModule from "@/self/release-keys";
 import * as releasesModule from "@/self/releases";
 import { downloadBinary } from "@/self/releases";
 import {
@@ -38,6 +40,7 @@ import {
   loadUserSettings,
   updateSettings,
 } from "@/self/settings";
+import { SELF_UPDATE_TELEMETRY_CAP_MS } from "@/self/telemetry";
 import {
   applyPendingUpdateInForeground,
   classifyBinDir,
@@ -56,8 +59,31 @@ import {
   updateLandingWarnings,
 } from "@/self/updater";
 
+import { version as currentVersion } from "../../package.json";
+import {
+  makeTestReleaseKey,
+  type TestReleaseKey,
+} from "../fixtures/test-release-key";
+
 const originalEnv = { ...process.env };
-const originalFetch = globalThis.fetch;
+
+/**
+ * pub#2249: URLs that reached the REAL fetch slot, i.e. calls no test stub
+ * handled. Installed once at file load, independent of the default stub, so
+ * deleting the stub (or a test restoring the real fetch) is caught. It never
+ * touches the network.
+ */
+const realFetchCalls: string[] = [];
+
+const realFetch = globalThis.fetch;
+
+const originalFetch = (async (url: string | URL | Request) => {
+  realFetchCalls.push(
+    typeof url === "string" ? url : url instanceof URL ? url.href : url.url
+  );
+  throw new Error("updater.test: real fetch reached, a stub is missing");
+}) as unknown as typeof fetch;
+globalThis.fetch = originalFetch;
 
 const CI_VARS = [
   "CI",
@@ -79,13 +105,43 @@ function settingsWith(overrides: Partial<UserSettings>): UserSettings {
   return { ...DEFAULT_SETTINGS, ...overrides } as UserSettings;
 }
 
+/** Dead local endpoint: unstubbed telemetry sends resolve here, never to prod. */
+const DEAD_API_URL = "http://127.0.0.1:9";
+
+/** Every URL requested through globalThis.fetch during this file (pub#2249). */
+const requestedUrls: string[] = [];
+
+function recordRequest(url: string | URL | Request): void {
+  requestedUrls.push(
+    typeof url === "string" ? url : url instanceof URL ? url.href : url.url
+  );
+}
+
+function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+/** Default transport for every test: records the call, never touches the network. */
+function installDefaultFetchStub(): void {
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    recordRequest(url);
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
+}
+
 /** Captures telemetry POST bodies sent through the stubbed global fetch. */
 function captureTelemetry(): { events: Array<Record<string, unknown>> } {
   const captured: { events: Array<Record<string, unknown>> } = { events: [] };
   globalThis.fetch = (async (
-    _url: string | URL | Request,
+    url: string | URL | Request,
     init?: RequestInit
   ) => {
+    recordRequest(url);
     if (init?.body) {
       captured.events.push(
         JSON.parse(init.body as string) as Record<string, unknown>
@@ -109,6 +165,14 @@ describe("updater", () => {
     process.env = { ...originalEnv, HOME: tempHome };
     for (const v of CI_VARS) delete process.env[v];
     delete process.env.NO_TELEMETRY;
+    delete process.env.DO_NOT_TRACK;
+    // pub#2249: telemetry stays enabled here, so every unstubbed send must hit
+    // a dead local endpoint through a recording stub, never api.squirrelscan.com.
+    process.env.SQUIRREL_API_SERVER = DEAD_API_URL;
+    requestedUrls.length = 0;
+    realFetchCalls.length = 0;
+    installDefaultFetchStub();
+    expect(globalThis.fetch).not.toBe(originalFetch);
     resetUpdaterStateForTests();
     // CRITICAL: homedir() ignores $HOME, so the settings/lock path helpers
     // resolve to the developer's REAL ~/.squirrel (or a fake ~/AppData/Local/
@@ -130,17 +194,37 @@ describe("updater", () => {
           ? realVerifyReleaseAttestation(data, deps)
           : ok({ status: "verified" as const })
     );
+    // repo#5032: no release key pinned unless a test injects one, so these
+    // tests never fetch .sig files, whatever release-keys.json pins.
+    spyOn(releaseKeysModule, "getPinnedReleaseKeys").mockReturnValue({
+      keys: [
+        { slot: "current", id: "", pem: "" },
+        { slot: "next", id: "", pem: "" },
+      ],
+      revokedKeyIds: [],
+      firstSignedVersion: "",
+    });
   });
 
   afterEach(async () => {
     // Drain any inline updater a test left behind before restoring globals.
     await finishInlineAutoUpdate(0);
+    // pub#2249 guard: no request in this file may leave the machine.
+    expect(requestedUrls.filter((u) => !isLocalUrl(u))).toEqual([]);
+    expect(realFetchCalls).toEqual([]);
     // Restore any spyOn (isManagedInstall, os.platform, child_process.spawn)
     // so later tests see the real implementations again.
     mock.restore();
     globalThis.fetch = originalFetch;
     process.env = { ...originalEnv };
     rmSync(tempHome, { recursive: true, force: true });
+  });
+
+  afterAll(() => {
+    expect(globalThis.fetch).toBe(originalFetch);
+    // Bun shares globals across files: hand the real fetch back.
+    globalThis.fetch = realFetch;
+    expect(requestedUrls.filter((u) => !isLocalUrl(u))).toEqual([]);
   });
 
   describe("inline auto-update lifecycle", () => {
@@ -771,6 +855,254 @@ describe("updater", () => {
       expect(lines).toContain(
         "Attestation verified: built by squirrelscan/squirrelscan"
       );
+    });
+
+    // repo#5032: the signature path is wired into the same step.
+    function signedFiles(key: TestReleaseKey) {
+      const manifestJson = new TextEncoder().encode(
+        JSON.stringify({ ...manifest, signing_key_id: key.id })
+      );
+      return {
+        manifest: manifestJson,
+        manifestSig: key.sign(manifestJson),
+        assetSig: key.sign(BYTES),
+      };
+    }
+    const pinnedOnly = (key: TestReleaseKey) => ({
+      keys: [
+        { slot: "current" as const, id: key.id, pem: key.pem },
+        { slot: "next" as const, id: "", pem: "" },
+      ],
+      revokedKeyIds: [],
+      firstSignedVersion: "",
+    });
+    const ghNeverVerifies = async (args: string[]) =>
+      args[0] === "attestation" && args[2] !== "--help"
+        ? { code: 1, output: "no attestations found" }
+        : { code: 0, output: "" };
+
+    test("an interactive update installs on a pinned-key signature and says so", async () => {
+      const log = stubInteractiveUpdate();
+      const key = makeTestReleaseKey();
+      const result = await runInteractiveUpdate({
+        landingDeps: { which: () => null, isWindows: false },
+        attestation: {
+          releaseKeys: pinnedOnly(key),
+          fetchSignatures: async () => signedFiles(key),
+          runGh: ghNeverVerifies,
+        },
+      });
+      expect(result.ok).toBe(true);
+      const lines = log.mock.calls.map((c) => String(c[0]));
+      expect(lines).toContain(
+        `Release signature verified: signed by squirrelscan release key ${key.id}`
+      );
+    });
+
+    test("a signature from an unpinned key fails the update with nothing installed", async () => {
+      stubInteractiveUpdate();
+      const pinnedKey = makeTestReleaseKey();
+      const foreign = makeTestReleaseKey();
+      const result = await runInteractiveUpdate({
+        landingDeps: { which: () => null, isWindows: false },
+        attestation: {
+          releaseKeys: pinnedOnly(pinnedKey),
+          fetchSignatures: async () => signedFiles(foreign),
+          runGh: async () => ({ code: 0, output: "" }),
+        },
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("SIGNATURE_FAILED");
+      expect(existsSync(join(tempHome, "releases"))).toBe(false);
+    });
+
+    describe("failure telemetry (pub#2243)", () => {
+      const failingAttestation = { runGh: ghNeverVerifies };
+      const landingDeps = { which: () => null, isWindows: false };
+
+      test("a failed manual update sends one error event with the code and the pre-update version", async () => {
+        stubInteractiveUpdate();
+        const captured = captureTelemetry();
+        const result = await runInteractiveUpdate({
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        expect(result.ok).toBe(false);
+        const errors = captured.events.filter((e) => e.event === "error");
+        expect(errors).toHaveLength(1);
+        expect(errors[0]?.error_type).toBe("self_update:ATTESTATION_FAILED");
+        expect(errors[0]?.version).toBe(currentVersion);
+        const message = String(errors[0]?.error_message);
+        expect(message.length).toBeGreaterThan(0);
+        expect(message.length).toBeLessThanOrEqual(256);
+        expect(message).not.toMatch(/https?:|\/|@|\.com/i);
+      });
+
+      test("the error event has fully left when a failed manual update resolves (no wait)", async () => {
+        stubInteractiveUpdate();
+        // A transport that takes a real moment, like DNS + TLS + POST: the
+        // event only counts as sent once the response has completed.
+        const delivered: Array<Record<string, unknown>> = [];
+        globalThis.fetch = (async (
+          _url: string | URL | Request,
+          init?: RequestInit
+        ) => {
+          const body = JSON.parse(init?.body as string) as Record<
+            string,
+            unknown
+          >;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          delivered.push(body);
+          return new Response("{}", { status: 200 });
+        }) as unknown as typeof fetch;
+        const result = await runInteractiveUpdate({
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        expect(result.ok).toBe(false);
+        const errors = delivered.filter((e) => e.event === "error");
+        expect(errors).toHaveLength(1);
+        expect(errors[0]?.error_type).toBe("self_update:ATTESTATION_FAILED");
+      });
+
+      test("a telemetry transport that never resolves delays the failure by at most the cap", async () => {
+        stubInteractiveUpdate();
+        globalThis.fetch = ((_url: string | URL | Request) =>
+          new Promise<Response>(() => {})) as unknown as typeof fetch;
+        const start = Date.now();
+        const result = await runInteractiveUpdate({
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        const elapsed = Date.now() - start;
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.code).toBe("ATTESTATION_FAILED");
+        expect(elapsed).toBeLessThan(SELF_UPDATE_TELEMETRY_CAP_MS + 1_000);
+      }, 10_000);
+
+      test("opted out, a failed update resolves without waiting on the transport", async () => {
+        stubInteractiveUpdate();
+        process.env.NO_TELEMETRY = "1";
+        let calls = 0;
+        globalThis.fetch = ((_url: string | URL | Request) => {
+          calls++;
+          return new Promise<Response>(() => {});
+        }) as unknown as typeof fetch;
+        const start = Date.now();
+        const result = await runInteractiveUpdate({
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        expect(result.ok).toBe(false);
+        expect(Date.now() - start).toBeLessThan(500);
+        expect(calls).toBe(0);
+      });
+
+      test("the banner prompt flow reports with the prompt prefix", async () => {
+        stubInteractiveUpdate();
+        const captured = captureTelemetry();
+        await runInteractiveUpdate({
+          telemetrySource: "self_update_prompt",
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        const errors = captured.events.filter((e) => e.event === "error");
+        expect(errors).toHaveLength(1);
+        expect(errors[0]?.error_type).toBe(
+          "self_update_prompt:ATTESTATION_FAILED"
+        );
+      });
+
+      test("an unrecognised failure code is reported as UNKNOWN", async () => {
+        stubInteractiveUpdate();
+        spyOn(releasesModule, "downloadBinary").mockResolvedValue({
+          ok: false,
+          error: { code: "SOMETHING_NEW", message: "boom at https://x.test/a" },
+        });
+        const captured = captureTelemetry();
+        await runInteractiveUpdate({ landingDeps });
+        const errors = captured.events.filter((e) => e.event === "error");
+        expect(errors).toHaveLength(1);
+        expect(errors[0]?.error_type).toBe("self_update:UNKNOWN");
+        expect(String(errors[0]?.error_message)).not.toContain("x.test");
+      });
+
+      test("a successful update sends no error event", async () => {
+        stubInteractiveUpdate();
+        const captured = captureTelemetry();
+        const result = await runInteractiveUpdate({
+          landingDeps,
+          attestation: { runGh: async () => ({ code: 0, output: "" }) },
+        });
+        expect(result.ok).toBe(true);
+        await waitForTelemetry();
+        expect(captured.events.filter((e) => e.event === "error")).toHaveLength(
+          0
+        );
+      });
+
+      test("NO_TELEMETRY sends nothing on failure", async () => {
+        stubInteractiveUpdate();
+        process.env.NO_TELEMETRY = "1";
+        const captured = captureTelemetry();
+        const result = await runInteractiveUpdate({
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        expect(result.ok).toBe(false);
+        expect(captured.events).toHaveLength(0);
+      });
+
+      test("telemetry=false in user settings sends nothing on failure", async () => {
+        stubInteractiveUpdate();
+        updateSettings({ telemetry: false });
+        const captured = captureTelemetry();
+        await runInteractiveUpdate({
+          landingDeps,
+          attestation: failingAttestation,
+        });
+        expect(captured.events).toHaveLength(0);
+      });
+    });
+
+    // The signed era: the target version is at or after first_signed_version.
+    const inEra = (key: TestReleaseKey) => ({
+      ...pinnedOnly(key),
+      firstSignedVersion: manifest.version,
+    });
+
+    test("signed era, gh absent, no .sig files: the update fails with nothing installed", async () => {
+      stubInteractiveUpdate();
+      const key = makeTestReleaseKey();
+      const result = await runInteractiveUpdate({
+        landingDeps: { which: () => null, isWindows: false },
+        attestation: {
+          releaseKeys: inEra(key),
+          fetchSignatures: async () => ({
+            manifest: null,
+            manifestSig: null,
+            assetSig: null,
+          }),
+          runGh: async () => null,
+        },
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("SIGNATURE_REQUIRED");
+      expect(existsSync(join(tempHome, "releases"))).toBe(false);
+    });
+
+    test("signed era, gh absent, valid signature: the update installs", async () => {
+      stubInteractiveUpdate();
+      const key = makeTestReleaseKey();
+      const result = await runInteractiveUpdate({
+        landingDeps: { which: () => null, isWindows: false },
+        attestation: {
+          releaseKeys: inEra(key),
+          fetchSignatures: async () => signedFiles(key),
+          runGh: async () => null,
+        },
+      });
+      expect(result.ok).toBe(true);
     });
 
     test("a verify timeout fails the update with nothing installed", async () => {

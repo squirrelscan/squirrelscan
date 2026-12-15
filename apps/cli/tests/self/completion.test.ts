@@ -15,6 +15,7 @@ import { pages, PAGES_FORMATS } from "@/cli/commands/pages";
 import { report } from "@/cli/commands/report";
 import { self } from "@/cli/commands/self";
 import { skills } from "@/cli/commands/skills";
+import { support } from "@/cli/commands/support";
 import { OUTPUT_FORMATS } from "@/constants";
 import { generateCompletion, type Shell } from "@/self/completion";
 
@@ -38,6 +39,8 @@ function commandFlags(cmd: { args?: unknown }): {
   const aliases: Array<{ short: string; long: string }> = [];
   for (const [name, def] of Object.entries(args ?? {})) {
     if (def.type === "positional") continue;
+    // Internal: the batch orchestrator's hand-off to a child audit, not a flag for people to type.
+    if (name === "batch-record") continue;
     const long = kebab(name);
     flags.push(long);
     for (const a of [def.alias ?? []].flat()) {
@@ -413,7 +416,7 @@ describe.each(shells)("%s completion", (shell) => {
       { meta?: { description?: string } }
     >;
     const names = Object.keys(subCommands);
-    expect(names).toEqual(["install", "update", "status", "uninstall"]);
+    expect(names).toEqual(["list", "install", "update", "status", "uninstall"]);
     const expectedPairs = names.map((name) => {
       const description = subCommands[name]!.meta?.description;
       expect(description).toBeTruthy();
@@ -500,5 +503,102 @@ describe.each(shells)("%s completion", (shell) => {
         /-n "__fish_seen_subcommand_from uninstall" -l (purge|yes|force)/
       );
     });
+  });
+});
+
+// #1090: `support` is a subcommand group, so its flags are checked against the
+// real command defs rather than the top-level blocks above.
+describe("support completion (#1090)", () => {
+  const supportSubs = support.subCommands as Record<string, { args?: unknown }>;
+
+  test.each(shells)("%s offers support and its four subcommands", (shell) => {
+    const text = script(shell);
+    expect(text).toContain("support");
+    for (const sub of ["new", "list", "view", "reply"]) {
+      expect(Object.keys(supportSubs)).toContain(sub);
+      expect(text).toMatch(new RegExp(`(^|[\\s'"])${sub}[\\s:'"]`, "m"));
+    }
+  });
+
+  test.each(shells)("%s offers every long flag of each subcommand", (shell) => {
+    const text = script(shell);
+    const region =
+      shell === "fish"
+        ? text
+            .split("\n")
+            .filter((l) => l.includes("__fish_seen_subcommand_from support"))
+            .join("\n")
+        : text.slice(text.indexOf("support)"));
+    for (const [name, def] of Object.entries(supportSubs)) {
+      for (const flag of commandFlags(def).flags) {
+        expect(region, `support ${name} --${flag} (${shell})`).toMatch(
+          shell === "fish"
+            ? new RegExp(`-l ${flag}(?![a-z0-9-])`)
+            : new RegExp(`--${flag}(?![a-z0-9-])`)
+        );
+      }
+    }
+  });
+});
+
+describe("audit --wcag-level completion (pub#2024 review)", () => {
+  test("bash offers the flag once and completes A AA AAA after it", () => {
+    const block = commandBlock("bash", script("bash"), "audit");
+    const flagList = block.slice(block.indexOf("esac"));
+    expect(flagList.match(/--wcag-level(?![a-z0-9-])/g)).toHaveLength(1);
+    const arm = block.indexOf("--wcag-level)");
+    expect(arm).toBeGreaterThan(-1);
+    expect(block.slice(arm).match(/compgen -W "([^"]+)"/)?.[1]).toBe(
+      "A AA AAA"
+    );
+  });
+
+  test("zsh and fish complete A AA AAA", () => {
+    expect(commandBlock("zsh", script("zsh"), "audit")).toMatch(
+      /--wcag-level\[[^\]]+\]:level:\(A AA AAA\)/
+    );
+    expect(commandBlock("fish", script("fish"), "audit")).toMatch(
+      /-l wcag-level -x -a "A AA AAA"/
+    );
+  });
+});
+
+describe("report --wcag-checklist completion (repo#3094)", () => {
+  test("bash completes markdown csv after it, like zsh and fish", () => {
+    const block = commandBlock("bash", script("bash"), "report");
+    const arm = block.indexOf("--wcag-checklist)");
+    expect(arm).toBeGreaterThan(-1);
+    expect(block.slice(arm).match(/compgen -W "([^"]+)"/)?.[1]).toBe(
+      "markdown csv"
+    );
+    expect(commandBlock("zsh", script("zsh"), "report")).toMatch(
+      /--wcag-checklist\[[^\]]+\]::format:\(markdown csv\)/
+    );
+    expect(commandBlock("fish", script("fish"), "report")).toMatch(
+      /-l wcag-checklist -a "markdown csv"/
+    );
+  });
+});
+
+describe("report --group completion (repo#639)", () => {
+  test("bash offers --group next to --wcag-checklist and completes the group ids", () => {
+    const block = commandBlock("bash", script("bash"), "report");
+    const flagList = block.slice(block.indexOf("esac"));
+    expect(flagList.match(/--group(?![a-z0-9-])/g)).toHaveLength(1);
+    expect(flagList.match(/--wcag-checklist(?![a-z0-9-])/g)).toHaveLength(1);
+    const arm = block.indexOf("--group)");
+    expect(arm).toBeGreaterThan(-1);
+    expect(block.slice(arm).match(/compgen -W "([^"]+)"/)?.[1]).toBe(
+      "seo performance security ai"
+    );
+  });
+
+  test("zsh and fish complete the group ids", () => {
+    expect(commandBlock("zsh", script("zsh"), "report")).toContain(
+      "'--group[Filter by rule groups]:group:(seo performance security ai)'"
+    );
+    expect(commandBlock("fish", script("fish"), "report")).toContain(
+      '-l group -a "seo performance security ai"'
+    );
   });
 });

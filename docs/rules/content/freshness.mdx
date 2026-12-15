@@ -1,6 +1,6 @@
 ---
 title: "Freshness signals: the dates a page publishes about itself"
-description: "squirrel inventories the date signals on a page: the Last-Modified header, schema dates, time elements and Open Graph article dates."
+description: "The squirrel rule inventories the date signals on a page: the Last-Modified header, schema dates, time elements and Open Graph article dates."
 ---
 
 ## What a freshness signal is
@@ -64,14 +64,30 @@ enable = ["content/freshness"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `freshness` | Problem |  |
+| `http-last-modified` | Clean | `freshness` |
+| `schema-dates` | Clean | `freshness` |
+| `time-elements` | Clean | `freshness` |
+| `og-article-dates` | Clean | `freshness` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [content/date-agreement](/rules/content/date-agreement): whether those signals agree with each other.
 - [crawl/sitemap-lastmod-drift](/rules/crawl/sitemap-lastmod-drift): the sitemap date compared against them.
-- [eeat/content-dates](/rules/eeat/content-dates): dates read as a trust signal.
+- [eeat/content-dates](/rules/trust/content-dates): dates read as a trust signal.
 - [content/stale-copyright](/rules/content/stale-copyright): the footer year, a different claim entirely.
 
-Content findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Content findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -86,7 +102,7 @@ Glossary: [Content freshness](/glossary/content-freshness).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Content section of the report. Each page is listed with the date signals it carries. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Content section of the report. Each page is listed with the date signals it carries. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

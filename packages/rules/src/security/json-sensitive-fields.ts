@@ -23,7 +23,17 @@
 // timeout, and at most JSON_RESPONSE_CAP decoded bytes read (the GraphQL
 // probe's capped reader, so a compression bomb is never inflated). The request
 // is what any visitor's browser could send: the rule reads what the endpoint
-// gives an anonymous caller.
+// gives an anonymous caller. An endpoint security/auth-endpoint-disclosure also
+// probes (same path, no query string) is read from the anonymous GET the two
+// rules share instead, so the audit requests it once (squirrelscan#2083).
+//
+// One field, one finding (squirrelscan#2083). This rule reports every field it
+// finds, whatever other rule also reads the answer. After the site pass the
+// runner's endpoint dedupe (endpoint-dedupe.ts) takes out a field that
+// security/auth-endpoint-disclosure reported on the same endpoint: that rule is
+// the more specific one for a password, hash or secret on an auth or session
+// endpoint, so it keeps the finding (`dropFieldsReportedElsewhere`). This rule's
+// other fields on that endpoint, and its bulk personal data finding, stand.
 //
 // Not checked is never clean (#1920). No candidate endpoint, or any endpoint
 // left unverified (an HTTP 429, a bot challenge or a 403 carrying WAF markers,
@@ -55,7 +65,10 @@
 // one user can read another's data: it shows what the endpoint hands to anyone
 // who asks without logging in. The rule's copy says so.
 
-import { type CheckItem, PROBE_INCOMPLETE_SKIP_REASON } from "@squirrelscan/core-contracts";
+import {
+  type CheckItem,
+  PROBE_INCOMPLETE_SKIP_REASON,
+} from "@squirrelscan/core-contracts";
 import { SQUIRRELSCAN_USER_AGENT } from "@squirrelscan/utils/constants";
 import { fetchUndecoded } from "@squirrelscan/utils/response-body";
 import { isRobotsTxtDisallowed } from "@squirrelscan/utils/robots-txt";
@@ -64,9 +77,27 @@ import type { EndpointCandidate } from "../endpoint-surface";
 import type { ProbeBudget } from "../probe-budget";
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
-import { isGraphqlPath, isStateChangingPath, isSuccessStatus } from "./graphql-probe";
-import { isThrottledOrChallenged, isUnverifiedReply, readCapped } from "./probe-http";
+import {
+  AUTH_ENDPOINT_DISCLOSURE_RULE_ID,
+  selectAuthCandidates,
+} from "./auth-endpoint-disclosure";
+import { fieldIsCovered, jsonFieldKey } from "./field-key";
+import {
+  isGraphqlPath,
+  isStateChangingPath,
+  isSuccessStatus,
+} from "./graphql-probe";
 import { isShippedServerSecret, scanContentBounded } from "./leaked-secrets";
+import {
+  ANONYMOUS_GET_CAP,
+  anonymousGetUrl,
+  isThrottledOrChallenged,
+  isUnverifiedReply,
+  readCapped,
+  sendAnonymousGet,
+} from "./probe-http";
+
+export const JSON_SENSITIVE_FIELDS_RULE_ID = "security/json-sensitive-fields";
 
 const CHECK_SENSITIVE = "json-sensitive-fields";
 const CHECK_BULK_PII = "json-bulk-pii";
@@ -200,7 +231,10 @@ export type JsonProbeOutcome =
   | { sent: true; error: string };
 
 /** The exact request for one endpoint. Exported so tests can pin what is sent. */
-export function buildJsonProbe(url: string): { url: string; init: RequestInit } {
+export function buildJsonProbe(url: string): {
+  url: string;
+  init: RequestInit;
+} {
   return {
     url,
     init: {
@@ -245,9 +279,63 @@ export async function sendJsonProbe(
       },
     };
   } catch (err) {
-    return { sent: true, error: err instanceof Error ? err.name || err.message : String(err) };
+    return {
+      sent: true,
+      error: err instanceof Error ? err.name || err.message : String(err),
+    };
   } finally {
     done.abort();
+  }
+}
+
+interface CandidateAnswer {
+  outcome: JsonProbeOutcome;
+  /** Decoded bytes the answer was read up to. */
+  capBytes: number;
+}
+
+/**
+ * The answer for one endpoint. An endpoint security/auth-endpoint-disclosure
+ * also probes (`shareable`) is read from the anonymous GET both rules share, so
+ * the audit requests it once (squirrelscan#2083, as #1886 did for
+ * security/unauthenticated-api). That GET reads at most ANONYMOUS_GET_CAP
+ * bytes. An answer over that cap is one the auth rule cannot parse, so this
+ * rule requests it again with its own larger cap rather than read less of it
+ * than it would alone.
+ */
+async function probeCandidate(
+  probe: ProbeBudget | undefined,
+  url: string,
+  shareable: boolean
+): Promise<CandidateAnswer> {
+  if (!shareable)
+    return {
+      outcome: await sendJsonProbe(probe, url),
+      capBytes: JSON_RESPONSE_CAP,
+    };
+  const outcome = await sendAnonymousGet(probe, url);
+  if (outcome.sent && "response" in outcome && outcome.response.truncated) {
+    const own = await sendJsonProbe(probe, url);
+    if (own.sent) return { outcome: own, capBytes: JSON_RESPONSE_CAP };
+  }
+  return { outcome, capBytes: ANONYMOUS_GET_CAP };
+}
+
+function formatBytes(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? `${bytes / (1024 * 1024)} MB`
+    : `${bytes / 1024} KB`;
+}
+
+/** True when the auth rule sends the same anonymous GET for this endpoint: same URL, no query string. */
+function sharesAuthRequest(
+  url: string,
+  authUrls: ReadonlySet<string>
+): boolean {
+  try {
+    return anonymousGetUrl(url) === url && authUrls.has(url);
+  } catch {
+    return false;
   }
 }
 
@@ -309,6 +397,8 @@ const CREDENTIAL_SUFFIXES: ReadonlyArray<[string, CredentialClass]> = [
   ["password", "password"],
   ["privatekey", "secret"],
   ["secretkey", "secret"],
+  ["masterkey", "secret"],
+  ["adminkey", "secret"],
   ["apikey", "secret"],
   ["secret", "secret"],
   ["accesstoken", "token"],
@@ -336,11 +426,34 @@ const PUBLIC_TOKEN_KEYS = new Set([
   "captchatoken",
 ]);
 
+// Keys whose values are shipped to every browser by design, matched exactly
+// and vendor by vendor. Never a suffix: `elasticsearchApiKey`,
+// `opensearchApiKey` and Meilisearch master or admin keys are server secrets.
+const PUBLIC_KEYS = new Set([
+  // Datadog RUM
+  "clienttoken",
+  "datadogclienttoken",
+  "ddclienttoken",
+  // Algolia search-only key
+  "algoliasearchonlyapikey",
+  "algoliasearchapikey",
+  "searchapikey",
+  "searchonlyapikey",
+  // Stripe publishable
+  "publishablekey",
+  "stripepublishablekey",
+  // Google browser key
+  "googlebrowserkey",
+  "googlemapsapikey",
+  "browserkey",
+]);
+
 /** The credential class a key names, or null. */
 export function credentialClass(key: string): CredentialClass | null {
   const k = normalizeKey(key);
   if (k.length === 0 || k.length > 64) return null;
   if (PUBLIC_TOKEN_KEYS.has(k)) return null;
+  if (PUBLIC_KEYS.has(k)) return null;
   const exact = CREDENTIAL_EXACT[k];
   if (exact) return exact;
   for (const [suffix, cls] of CREDENTIAL_SUFFIXES) {
@@ -349,8 +462,19 @@ export function credentialClass(key: string): CredentialClass | null {
   return null;
 }
 
-const PII_EMAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$/;
-const PHONE_KEYS = new Set(["phone", "phonenumber", "mobile", "mobilephone", "mobilenumber", "cell", "cellphone", "tel", "telephone"]);
+const PII_EMAIL_RE =
+  /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$/;
+const PHONE_KEYS = new Set([
+  "phone",
+  "phonenumber",
+  "mobile",
+  "mobilephone",
+  "mobilenumber",
+  "cell",
+  "cellphone",
+  "tel",
+  "telephone",
+]);
 const PERSONAL_RECORD_KEYS = new Set([
   "address",
   "streetaddress",
@@ -365,11 +489,98 @@ const PERSONAL_RECORD_KEYS = new Set([
   "birthdate",
   "birthday",
 ]);
-const PRIVILEGE_KEYS = new Set(["role", "roles", "isadmin", "admin", "issuperuser", "superuser", "isstaff", "permissions"]);
+const PRIVILEGE_KEYS = new Set([
+  "role",
+  "roles",
+  "isadmin",
+  "admin",
+  "issuperuser",
+  "superuser",
+  "isstaff",
+  "permissions",
+]);
 // Keys that make an object a record about someone. `name` and `email` are not
 // enough as keys alone: a form's label dictionary has both (`"email": "E-Mail"`).
-const RECORD_ID_KEYS = new Set(["id", "uuid", "userid", "uid", "accountid", "customerid", "memberid"]);
+const RECORD_ID_KEYS = new Set([
+  "id",
+  "uuid",
+  "userid",
+  "uid",
+  "accountid",
+  "customerid",
+  "memberid",
+]);
+const PERSON_NAME_KEYS = new Set([
+  "firstname",
+  "lastname",
+  "fullname",
+  "givenname",
+  "familyname",
+  "surname",
+  "dob",
+  "dateofbirth",
+  "birthdate",
+  "birthday",
+]);
+const DOB_KEYS = new Set(["dob", "dateofbirth", "birthdate", "birthday"]);
 const EMAIL_KEYS = new Set(["email", "emailaddress", "mail"]);
+
+const BUSINESS_KEYS = new Set([
+  "name",
+  "title",
+  "slug",
+  "businessname",
+  "category",
+  "categories",
+  "cuisine",
+  "storename",
+  "companyname",
+  "openinghours",
+  "hours",
+  "rating",
+  "website",
+]);
+const BUSINESS_TYPE_RE =
+  /^(?:listing|place|business|store|restaurant|location|venue|dispensary|organization|localbusiness)$/i;
+
+/** A directory listing: an address with a business name or category, or a listing type. */
+function isBusinessShape(
+  obj: Record<string, unknown>,
+  normalized: string[],
+  hasAddress: boolean
+): boolean {
+  const keys = Object.keys(obj);
+  for (let i = 0; i < keys.length; i++) {
+    const k = normalized[i]!;
+    if (k === "type" || k === "kind" || k === "recordtype") {
+      const v = obj[keys[i]!];
+      if (typeof v === "string" && BUSINESS_TYPE_RE.test(v.trim())) return true;
+    }
+  }
+  if (normalized.some((k) => PERSON_NAME_KEYS.has(k))) return false;
+  return hasAddress && normalized.some((k) => BUSINESS_KEYS.has(k));
+}
+
+/** Parent keys whose whole subtree is a business or place record. */
+const BUSINESS_PARENT_KEYS = new Set([
+  "store",
+  "stores",
+  "business",
+  "venue",
+  "place",
+  "restaurant",
+  "dispensary",
+  "location",
+  "company",
+  "organization",
+]);
+
+/** A value that looks like a phone number: phone characters only, 7 to 15 digits. */
+function isPhoneValue(str: string): boolean {
+  if (str.length > 32 || !/^[+()\d\s.\-x]+$/i.test(str)) return false;
+  const digits = str.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 15;
+}
 
 function isPhoneKey(k: string): boolean {
   return PHONE_KEYS.has(k) || k.endsWith("phone") || k.endsWith("phonenumber");
@@ -378,12 +589,22 @@ function isPhoneKey(k: string): boolean {
 // Password hashes recognised by their own format, whatever the key.
 const HASH_SHAPES: ReadonlyArray<[string, RegExp]> = [
   ["bcrypt hash", /^\$2[abxy]?\$\d{2}\$[./A-Za-z0-9]{53}$/],
-  ["argon2 hash", /^\$argon2(?:id|i|d)\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]{8,}\$[A-Za-z0-9+/]{16,}$/],
+  [
+    "argon2 hash",
+    /^\$argon2(?:id|i|d)\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]{8,}\$[A-Za-z0-9+/]{16,}$/,
+  ],
   ["scrypt hash", /^\$(?:scrypt|7)\$[./A-Za-z0-9$=,+-]{20,}$/],
-  ["PBKDF2 hash", /^(?:pbkdf2_sha(?:1|256|512)\$\d{3,7}\$[A-Za-z0-9./+]{4,}\$[A-Za-z0-9./+=]{16,}|\$pbkdf2(?:-sha(?:1|256|512))?\$\d{3,7}\$[A-Za-z0-9./+]{4,}\$[A-Za-z0-9./+=]{16,})$/],
-  ["crypt hash", /^\$[156]\$(?:rounds=\d+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{22,86}$/],
+  [
+    "PBKDF2 hash",
+    /^(?:pbkdf2_sha(?:1|256|512)\$\d{3,7}\$[A-Za-z0-9./+]{4,}\$[A-Za-z0-9./+=]{16,}|\$pbkdf2(?:-sha(?:1|256|512))?\$\d{3,7}\$[A-Za-z0-9./+]{4,}\$[A-Za-z0-9./+=]{16,})$/,
+  ],
+  [
+    "crypt hash",
+    /^\$[156]\$(?:rounds=\d+\$)?[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{22,86}$/,
+  ],
 ];
-const HEX_DIGEST_RE = /^(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{128})$/i;
+const HEX_DIGEST_RE =
+  /^(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{128})$/i;
 
 /** The password-hash format a value is in, or null. */
 export function passwordHashShape(value: string): string | null {
@@ -394,7 +615,8 @@ export function passwordHashShape(value: string): string | null {
 }
 
 // A value written over a credential (`********`, `[REDACTED]`, `<hidden>`), or a label.
-const PLACEHOLDER_RE = /^(?:\*+|x+|•+|\.+|-+|null|none|undefined|n\/a|true|false)$|redacted|filtered|hidden|masked|removed|placeholder|example|changeme|your[_-]?/i;
+const PLACEHOLDER_RE =
+  /^(?:\*+|x+|•+|\.+|-+|null|none|undefined|n\/a|true|false)$|redacted|filtered|hidden|masked|removed|placeholder|example|changeme|your[_-]?/i;
 
 export function luhnValid(digits: string): boolean {
   let sum = 0;
@@ -418,7 +640,10 @@ export function luhnValid(digits: string): boolean {
  * `pk.` token), which is not a leak wherever it is served.
  */
 function isPublicByDesign(key: string, value: string): boolean {
-  const { secrets } = scanContentBounded(`${JSON.stringify(key)}:${JSON.stringify(value)}`, "external-script");
+  const { secrets } = scanContentBounded(
+    `${JSON.stringify(key)}:${JSON.stringify(value)}`,
+    "external-script"
+  );
   return secrets.some((s) => s.publicByDesign);
 }
 
@@ -438,7 +663,8 @@ function credentialKind(
   if (v.length === 0 || PLACEHOLDER_RE.test(v)) return null;
   switch (cls) {
     case "password": {
-      if (/\s/.test(v) || /^(?:https?:)?\/\//i.test(v) || v.startsWith("/")) return null;
+      if (/\s/.test(v) || /^(?:https?:)?\/\//i.test(v) || v.startsWith("/"))
+        return null;
       if (HEX_DIGEST_RE.test(v)) return "password hash or salt (hex digest)";
       // A bare word under `password` is as likely a label (`"Passwort"`) as a
       // password. Only a value inside a user-shaped record counts.
@@ -468,10 +694,14 @@ function credentialKind(
       return /^\d{3}-?\d{2}-?\d{4}$/.test(v) ? "social security number" : null;
     case "card": {
       const digits = v.replace(/[ -]/g, "");
-      return /^\d{13,19}$/.test(digits) && luhnValid(digits) ? "card number" : null;
+      return /^\d{13,19}$/.test(digits) && luhnValid(digits)
+        ? "card number"
+        : null;
     }
     case "cvv":
-      return /^\d{3,4}$/.test(v) && recordHasIdentity ? "card security code" : null;
+      return /^\d{3,4}$/.test(v) && recordHasIdentity
+        ? "card security code"
+        : null;
   }
 }
 
@@ -494,6 +724,13 @@ export interface JsonScanResult {
     distinctEmails: number;
     distinctPhones: number;
     personalRecords: number;
+    /**
+     * Objects with an email or phone that are not business listings (an
+     * address plus a business name or category, or a listing or place type).
+     */
+    individualRecords: number;
+    /** Email addresses that are bare array elements (a list of emails). */
+    bareEmails: number;
     privilegeFields: number;
     /** Field paths carrying the personal data, folded and clamped. */
     paths: string[];
@@ -510,12 +747,18 @@ export interface JsonScanResult {
 /** A path segment the report can show: printable, clamped, quoted when it is not an identifier. */
 function pathSegment(key: string): string {
   // eslint-disable-next-line no-control-regex
-  const clean = key.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").slice(0, MAX_KEY_CHARS);
-  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(clean) ? `.${clean}` : `[${JSON.stringify(clean)}]`;
+  const clean = key
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+    .slice(0, MAX_KEY_CHARS);
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(clean)
+    ? `.${clean}`
+    : `[${JSON.stringify(clean)}]`;
 }
 
 function clampPath(path: string): string {
-  return path.length > MAX_PATH_CHARS ? `${path.slice(0, MAX_PATH_CHARS - 1)}…` : path;
+  return path.length > MAX_PATH_CHARS
+    ? `${path.slice(0, MAX_PATH_CHARS - 1)}…`
+    : path;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -539,6 +782,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
   const flaggedValues = new Set<string>();
   const publicMemo = new Map<string, boolean>();
   let personalRecords = 0;
+  let individualRecords = 0;
+  let bareEmails = 0;
   let privilegeFields = 0;
   let nodes = 0;
   let walkTruncated = false;
@@ -550,13 +795,23 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       prior.count++;
       prior.maxLength = Math.max(prior.maxLength, length);
     } else {
-      sensitive.set(key, { path: clampPath(path), kind, count: 1, maxLength: length });
+      sensitive.set(key, {
+        path: clampPath(path),
+        kind,
+        count: 1,
+        maxLength: length,
+      });
     }
   };
 
-  const stack: Array<{ value: unknown; path: string; depth: number }> = [{ value: root, path: "$", depth: 0 }];
+  const stack: Array<{
+    value: unknown;
+    path: string;
+    depth: number;
+    business: boolean;
+  }> = [{ value: root, path: "$", depth: 0, business: false }];
   while (stack.length > 0) {
-    const { value, path, depth } = stack.pop()!;
+    const { value, path, depth, business } = stack.pop()!;
     if (++nodes > MAX_NODES) {
       walkTruncated = true;
       break;
@@ -566,7 +821,15 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       continue;
     }
     if (Array.isArray(value)) {
-      for (let i = value.length - 1; i >= 0; i--) stack.push({ value: value[i], path: `${path}[]`, depth: depth + 1 });
+      for (let i = value.length - 1; i >= 0; i--)
+        stack.push({
+          value: value[i],
+          path: `${path}[]`,
+          depth: depth + 1,
+          // An array under a business is not exempt: its elements must be
+          // business-shaped themselves (company.employees[] is people).
+          business: false,
+        });
       continue;
     }
     if (!isPlainObject(value)) {
@@ -578,6 +841,7 @@ export function scanJsonValue(root: unknown): JsonScanResult {
         } else if (PII_EMAIL_RE.test(value)) {
           emails.add(fingerprint(value));
           piiPaths.add(clampPath(path));
+          if (path.endsWith("[]")) bareEmails++;
         }
       }
       continue;
@@ -588,16 +852,50 @@ export function scanJsonValue(root: unknown): JsonScanResult {
     const hasIdentity = normalized.some(
       (k, i) =>
         RECORD_ID_KEYS.has(k) ||
-        (EMAIL_KEYS.has(k) && typeof value[keys[i]!] === "string" && PII_EMAIL_RE.test(value[keys[i]!] as string))
+        (EMAIL_KEYS.has(k) &&
+          typeof value[keys[i]!] === "string" &&
+          PII_EMAIL_RE.test(value[keys[i]!] as string))
     );
     let personal = false;
+    const children: Array<{
+      value: unknown;
+      path: string;
+      key: string;
+    }> = [];
+    let personName = false;
+    const contactKinds = new Set<string>();
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]!;
       const k = normalized[i]!;
       const child = value[key];
       const childPath = `${path}${pathSegment(key)}`;
+      if (PERSON_NAME_KEYS.has(k) && typeof child === "string" && child.trim())
+        personName = true;
+      if (
+        EMAIL_KEYS.has(k) &&
+        typeof child === "string" &&
+        PII_EMAIL_RE.test(child)
+      )
+        contactKinds.add("email");
+      if (typeof child === "string" || typeof child === "number") {
+        if (isPhoneKey(k) && isPhoneValue(String(child).trim()))
+          contactKinds.add("phone");
+        if (PERSONAL_RECORD_KEYS.has(k) && String(child).trim())
+          contactKinds.add(DOB_KEYS.has(k) ? "dob" : "address");
+      } else if (
+        PERSONAL_RECORD_KEYS.has(k) &&
+        isPlainObject(child) &&
+        Object.keys(child).length > 0
+      )
+        contactKinds.add("address");
 
-      if (PRIVILEGE_KEYS.has(k) && child !== null && child !== undefined && child !== "") privilegeFields++;
+      if (
+        PRIVILEGE_KEYS.has(k) &&
+        child !== null &&
+        child !== undefined &&
+        child !== ""
+      )
+        privilegeFields++;
 
       if (typeof child === "string" || typeof child === "number") {
         const str = String(child);
@@ -605,7 +903,9 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           // Recorded when the string node itself is walked.
         } else {
           const cls = credentialClass(key);
-          const kind = cls ? credentialKind(cls, key, str, hasIdentity, publicMemo) : null;
+          const kind = cls
+            ? credentialKind(cls, key, str, hasIdentity, publicMemo)
+            : null;
           if (kind) {
             record(childPath, kind, str.length);
             flaggedValues.add(str.trim());
@@ -613,9 +913,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           }
         }
         if (isPhoneKey(k)) {
-          const digits = str.replace(/\D/g, "");
-          if (digits.length >= 7 && digits.length <= 15) {
-            phones.add(fingerprint(digits));
+          if (isPhoneValue(str.trim())) {
+            phones.add(fingerprint(str.replace(/\D/g, "")));
             piiPaths.add(clampPath(childPath));
             continue;
           }
@@ -624,16 +923,46 @@ export function scanJsonValue(root: unknown): JsonScanResult {
           personal = true;
           piiPaths.add(clampPath(childPath));
         }
-      } else if (PERSONAL_RECORD_KEYS.has(k) && isPlainObject(child) && Object.keys(child).length > 0) {
+      } else if (
+        PERSONAL_RECORD_KEYS.has(k) &&
+        isPlainObject(child) &&
+        Object.keys(child).length > 0
+      ) {
         personal = true;
         piiPaths.add(clampPath(childPath));
       }
       // Objects and arrays are walked; a string is walked for its own shape (a hash, an email).
-      if ((child !== null && typeof child === "object") || typeof child === "string") {
-        stack.push({ value: child, path: childPath, depth: depth + 1 });
+      if (
+        (child !== null && typeof child === "object") ||
+        typeof child === "string"
+      ) {
+        children.push({ value: child, path: childPath, key: k });
       }
     }
     if (personal) personalRecords++;
+    // The address flag, not `personal`: a birth date also sets `personal`.
+    const isBusiness = isBusinessShape(
+      value,
+      normalized,
+      contactKinds.has("address")
+    );
+    // A person (name parts or a birth date) is never exempt by inheritance.
+    const inherited = business && !personName && !contactKinds.has("dob");
+    if (contactKinds.size >= 1 && !inherited && !isBusiness)
+      individualRecords++;
+    // Only the business object's own sub-objects (address, geo, contact) are
+    // exempt, never arrays or people below it.
+    const exemptChildren =
+      !personName && !contactKinds.has("dob") && (inherited || isBusiness);
+    for (const c of children)
+      stack.push({
+        value: c.value,
+        path: c.path,
+        depth: depth + 1,
+        business:
+          !Array.isArray(c.value) &&
+          (exemptChildren || BUSINESS_PARENT_KEYS.has(c.key)),
+      });
   }
 
   return {
@@ -642,6 +971,8 @@ export function scanJsonValue(root: unknown): JsonScanResult {
       distinctEmails: emails.size,
       distinctPhones: phones.size,
       personalRecords,
+      individualRecords,
+      bareEmails,
       privilegeFields,
       paths: [...piiPaths].sort().slice(0, MAX_ITEMS_PER_ENDPOINT),
     },
@@ -660,10 +991,26 @@ export function isBulkPii(pii: JsonScanResult["pii"]): boolean {
 }
 
 /**
+ * Bulk personal data about private individuals. Stricter than `isBulkPii`: a
+ * count of emails, phones or addresses alone also matches public business
+ * directories, so only records shaped like a person count.
+ */
+export function isBulkIndividualPii(pii: JsonScanResult["pii"]): boolean {
+  return (
+    pii.individualRecords >= BULK_PII_MIN_RECORDS ||
+    pii.bareEmails >= BULK_PII_MIN_RECORDS
+  );
+}
+
+/**
  * Server-side keys the leaked-secrets matchers recognise in the response text.
  * Publishable keys and session values the crawl itself was issued are left out.
  */
-function leakedSecretKinds(body: string, url: string, alreadyFlagged?: Set<string>): SensitiveFinding[] {
+export function leakedSecretKinds(
+  body: string,
+  url: string,
+  alreadyFlagged?: Set<string>
+): SensitiveFinding[] {
   const { secrets } = scanContentBounded(body, "external-script", url);
   const byType = new Map<string, SensitiveFinding>();
   for (const s of secrets) {
@@ -677,14 +1024,20 @@ function leakedSecretKinds(body: string, url: string, alreadyFlagged?: Set<strin
       prior.count++;
       prior.maxLength = Math.max(prior.maxLength, s.length);
     } else {
-      byType.set(s.type, { path: "(response text)", kind: s.type, count: 1, maxLength: s.length });
+      byType.set(s.type, {
+        path: "(response text)",
+        kind: s.type,
+        count: 1,
+        maxLength: s.length,
+      });
     }
   }
   return [...byType.values()];
 }
 
 // Quoted emails in text that could not be parsed (a body over the read cap).
-const QUOTED_EMAIL_RE = /"([A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24})"/g;
+const QUOTED_EMAIL_RE =
+  /"([A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24})"/g;
 
 export interface EndpointScan {
   sensitive: SensitiveFinding[];
@@ -703,8 +1056,12 @@ export function looksLikeJson(response: JsonProbeResponse): boolean {
 }
 
 /** Scan one 2xx JSON response, or null when it is not one. */
-export function scanJsonResponse(response: JsonProbeResponse, url: string): EndpointScan | null {
-  if (!isSuccessStatus(response.status) || !looksLikeJson(response)) return null;
+export function scanJsonResponse(
+  response: JsonProbeResponse,
+  url: string
+): EndpointScan | null {
+  if (!isSuccessStatus(response.status) || !looksLikeJson(response))
+    return null;
   const text = response.body;
 
   if (response.truncated) {
@@ -717,7 +1074,15 @@ export function scanJsonResponse(response: JsonProbeResponse, url: string): Endp
     }
     return {
       sensitive: leakedSecretKinds(text, url),
-      pii: { distinctEmails: emails.size, distinctPhones: 0, personalRecords: 0, privilegeFields: 0, paths: [] },
+      pii: {
+        distinctEmails: emails.size,
+        distinctPhones: 0,
+        personalRecords: 0,
+        individualRecords: 0,
+        bareEmails: 0,
+        privilegeFields: 0,
+        paths: [],
+      },
       truncated: true,
       walkTruncated: false,
     };
@@ -731,32 +1096,70 @@ export function scanJsonResponse(response: JsonProbeResponse, url: string): Endp
   }
   if (typeof json !== "object" || json === null) return null;
   const walked = scanJsonValue(json);
-  const sensitive = [...walked.sensitive, ...leakedSecretKinds(text, url, walked.flaggedValues)];
-  return { sensitive, pii: walked.pii, truncated: false, walkTruncated: walked.walkTruncated };
+  const sensitive = [
+    ...walked.sensitive,
+    ...leakedSecretKinds(text, url, walked.flaggedValues),
+  ];
+  return {
+    sensitive,
+    pii: walked.pii,
+    truncated: false,
+    walkTruncated: walked.walkTruncated,
+  };
 }
 
 // ── reporting ──────────────────────────────────────────────────────
 
-function sensitiveItems(url: string, findings: SensitiveFinding[]): CheckItem[] {
+export function sensitiveItems(
+  url: string,
+  findings: SensitiveFinding[]
+): CheckItem[] {
   return findings.slice(0, MAX_ITEMS_PER_ENDPOINT).map((f) => ({
     id: `${url} ${f.path} ${f.kind}`,
     label: `${f.path}: ${f.kind}${f.count > 1 ? ` (${f.count} records)` : ""}`,
     snippet: `${f.path} = <redacted, ${f.maxLength} chars>`,
-    meta: { endpoint: url, path: f.path, kind: f.kind, records: f.count, valueLength: f.maxLength },
+    meta: {
+      endpoint: url,
+      path: f.path,
+      kind: f.kind,
+      records: f.count,
+      valueLength: f.maxLength,
+    },
   }));
 }
 
-function piiSummary(pii: JsonScanResult["pii"]): string {
+/** The words after the kinds in a sensitive-fields message, before any partial-read note. */
+const SENSITIVE_MESSAGE_TAIL = " to a request without credentials";
+
+function sensitiveMessage(
+  url: string,
+  kinds: readonly string[],
+  partial: string
+): string {
+  const more = kinds.length > 4 ? ` and ${kinds.length - 4} more kind(s)` : "";
+  return `${url} returns ${kinds.slice(0, 4).join(", ")}${more}${SENSITIVE_MESSAGE_TAIL}${partial}`;
+}
+
+export function piiSummary(pii: JsonScanResult["pii"]): string {
   const parts: string[] = [];
-  if (pii.distinctEmails > 0) parts.push(`${pii.distinctEmails} distinct email address(es)`);
-  if (pii.distinctPhones > 0) parts.push(`${pii.distinctPhones} distinct phone number(s)`);
-  if (pii.personalRecords > 0) parts.push(`${pii.personalRecords} record(s) with an address or date of birth`);
-  return parts.join(", ");
+  if (pii.distinctEmails > 0)
+    parts.push(`${pii.distinctEmails} distinct email address(es)`);
+  if (pii.distinctPhones > 0)
+    parts.push(`${pii.distinctPhones} distinct phone number(s)`);
+  if (pii.personalRecords > 0)
+    parts.push(
+      `${pii.personalRecords} record(s) with an address or date of birth`
+    );
+  if (pii.individualRecords > 0)
+    parts.push(`${pii.individualRecords} record(s) with contact details`);
+  if (pii.bareEmails > 0)
+    parts.push(`${pii.bareEmails} email address(es) in a list`);
+  return parts.length > 0 ? parts.join(", ") : "personal data for many records";
 }
 
 export const jsonSensitiveFieldsRule: Rule = {
   meta: {
-    id: "security/json-sensitive-fields",
+    id: JSON_SENSITIVE_FIELDS_RULE_ID,
     name: "Sensitive Fields in JSON API Responses",
     description:
       "Sends one GET to each same-origin API endpoint the site's own pages and scripts call, without cookies, and flags JSON responses that hand an anonymous caller password hashes, tokens, secrets, card numbers or personal data for many records. Runs only when probing is active or aggressive.",
@@ -764,12 +1167,17 @@ export const jsonSensitiveFieldsRule: Rule = {
       "Return only the fields the client needs. Serialize API responses through an explicit allowlist (a DTO, a `select` in the query, a serializer with named fields) instead of returning whole database rows, so a new column such as `password_hash` never reaches the wire by default. Never send password hashes, salts, reset or session tokens, API keys or full card numbers to a browser at all. Require authentication on endpoints that list users or customers, scope each response to the caller, and paginate. Rotate any secret or token that has been served. This check sees only what an anonymous request gets back: it cannot prove that one signed-in user can read another's records, so test authorization with two accounts as well.",
     category: "security",
     scope: "site",
+    findingScope: "page",
     severity: "error",
     weight: 8,
     checks: [
       { name: CHECK_SENSITIVE, outcome: "problem" },
       { name: CHECK_BULK_PII, outcome: "problem" },
-      { name: CHECK_CLEAN, outcome: "clean", clears: [CHECK_SENSITIVE, CHECK_BULK_PII] },
+      {
+        name: CHECK_CLEAN,
+        outcome: "clean",
+        clears: [CHECK_SENSITIVE, CHECK_BULK_PII],
+      },
       { name: CHECK_CLEAN, outcome: "skipped" },
     ],
   },
@@ -809,6 +1217,15 @@ export const jsonSensitiveFieldsRule: Rule = {
       return { checks };
     }
 
+    // An endpoint the auth rule also probes is read from the one anonymous GET
+    // both rules share (squirrelscan#2083). Undefined `ruleEnabled` means the
+    // default rule set.
+    const authRuleOn =
+      ctx.ruleEnabled?.(AUTH_ENDPOINT_DISCLOSURE_RULE_ID) ?? true;
+    const authUrls = new Set(
+      authRuleOn ? selectAuthCandidates(ctx).candidates.map((c) => c.url) : []
+    );
+
     let probed = 0;
     let errored = 0;
     let jsonAnswers = 0;
@@ -817,7 +1234,11 @@ export const jsonSensitiveFieldsRule: Rule = {
     let pushback = false;
     let flagged = 0;
     for (const candidate of selection.candidates) {
-      const outcome = await sendJsonProbe(ctx.probe, candidate.url);
+      const { outcome, capBytes } = await probeCandidate(
+        ctx.probe,
+        candidate.url,
+        sharesAuthRequest(candidate.url, authUrls)
+      );
       if (!outcome.sent) {
         budgetStopped = true;
         break;
@@ -828,7 +1249,11 @@ export const jsonSensitiveFieldsRule: Rule = {
         continue;
       }
       const { response } = outcome;
-      const reply = { status: response.status, headers: response.headers, text: response.body };
+      const reply = {
+        status: response.status,
+        headers: response.headers,
+        text: response.body,
+      };
       // Throttled or challenged: the answer says nothing about the endpoint,
       // and the site is pushing back, so no further request is sent (#1920).
       if (isThrottledOrChallenged(reply)) {
@@ -842,8 +1267,9 @@ export const jsonSensitiveFieldsRule: Rule = {
       const scan = scanJsonResponse(response, candidate.url);
       if (!scan) continue;
       jsonAnswers++;
+      const cap = formatBytes(capBytes);
       const partial = scan.truncated
-        ? " (the response is over 1 MB, so only its first 1 MB was read)"
+        ? ` (the response is over ${cap}, so only its first ${cap} was read)`
         : "";
       const endpointMeta = {
         endpoint: candidate.url,
@@ -859,7 +1285,7 @@ export const jsonSensitiveFieldsRule: Rule = {
         checks.push({
           name: CHECK_SENSITIVE,
           status: "fail",
-          message: `${candidate.url} returns ${kinds.slice(0, 4).join(", ")}${kinds.length > 4 ? ` and ${kinds.length - 4} more kind(s)` : ""} to a request without credentials${partial}`,
+          message: sensitiveMessage(candidate.url, kinds, partial),
           items: sensitiveItems(candidate.url, scan.sensitive),
           details: { ...endpointMeta, fields: scan.sensitive.length },
         });
@@ -869,17 +1295,22 @@ export const jsonSensitiveFieldsRule: Rule = {
       if (isBulkPii(pii)) {
         flagged++;
         const { privilegeFields } = pii;
-        const privilege = privilegeFields > 0 ? `, and ${privilegeFields} role or admin field(s)` : "";
+        const privilege =
+          privilegeFields > 0
+            ? `, and ${privilegeFields} role or admin field(s)`
+            : "";
         checks.push({
           name: CHECK_BULK_PII,
           status: "warn",
           message: `${candidate.url} returns personal data for many records to a request without credentials: ${piiSummary(pii)}${privilege}${partial}`,
-          items: (pii.paths.length > 0 ? pii.paths : ["(response text)"]).map((path) => ({
-            id: `${candidate.url} ${path}`,
-            label: path,
-            snippet: `${path} = <redacted>`,
-            meta: { endpoint: candidate.url, path },
-          })),
+          items: (pii.paths.length > 0 ? pii.paths : ["(response text)"]).map(
+            (path) => ({
+              id: `${candidate.url} ${path}`,
+              label: path,
+              snippet: `${path} = <redacted>`,
+              meta: { endpoint: candidate.url, path },
+            })
+          ),
           details: {
             ...endpointMeta,
             distinctEmails: pii.distinctEmails,
@@ -896,7 +1327,8 @@ export const jsonSensitiveFieldsRule: Rule = {
         name: CHECK_CLEAN,
         status: "skipped",
         skipReason: "probe-budget",
-        message: "The probe budget ran out before any API endpoint was requested",
+        message:
+          "The probe budget ran out before any API endpoint was requested",
         details,
       });
       return { checks };
@@ -926,15 +1358,30 @@ export const jsonSensitiveFieldsRule: Rule = {
           `the site throttled the requests (HTTP 429) or answered with a bot challenge after ${probed} of ${total} endpoint(s), so no further request was sent`
         );
       }
-      if (budgetStopped) why.push(`the probe budget ran out after ${probed} of ${total} endpoint(s)`);
-      if (errored > 0) why.push(`${errored} request(s) failed with a network error or timeout`);
-      if (serverErrors > 0) why.push(`${serverErrors} endpoint(s) answered with a server error (5xx)`);
-      const onlyBudget = budgetStopped && !pushback && errored === 0 && serverErrors === 0;
-      const onlyErrors = !pushback && !budgetStopped && serverErrors === 0 && errored === probed;
+      if (budgetStopped)
+        why.push(
+          `the probe budget ran out after ${probed} of ${total} endpoint(s)`
+        );
+      if (errored > 0)
+        why.push(
+          `${errored} request(s) failed with a network error or timeout`
+        );
+      if (serverErrors > 0)
+        why.push(
+          `${serverErrors} endpoint(s) answered with a server error (5xx)`
+        );
+      const onlyBudget =
+        budgetStopped && !pushback && errored === 0 && serverErrors === 0;
+      const onlyErrors =
+        !pushback && !budgetStopped && serverErrors === 0 && errored === probed;
       checks.push({
         name: CHECK_CLEAN,
         status: "skipped",
-        skipReason: onlyBudget ? "probe-budget" : onlyErrors ? "probe-errors" : PROBE_INCOMPLETE_SKIP_REASON,
+        skipReason: onlyBudget
+          ? "probe-budget"
+          : onlyErrors
+            ? "probe-errors"
+            : PROBE_INCOMPLETE_SKIP_REASON,
         message: `JSON API responses check incomplete: ${why.join("; ")}. ${
           flagged === 0
             ? `None of the ${verified} endpoint(s) answered returned sensitive fields, but ${unverified}`
@@ -954,3 +1401,94 @@ export const jsonSensitiveFieldsRule: Rule = {
     return { checks };
   },
 };
+
+// ── one finding per field (squirrelscan#2083) ───────────────────────
+
+/** The normalised endpoint (anonymousGetUrl) a check or item is about, or undefined. */
+function endpointKey(url: unknown): string | undefined {
+  if (typeof url !== "string") return undefined;
+  try {
+    return anonymousGetUrl(url);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Take out of this rule's results every field another rule reported on the
+ * same endpoint. `reported` maps a normalised endpoint (anonymousGetUrl) to the
+ * field keys (field-key.ts) reported there. Field level: only the overlapping
+ * items leave a `json-sensitive-fields` check, which is rebuilt from what is
+ * left (its kinds, message and field count), or removed when nothing is left.
+ * The endpoint's other fields and every `json-bulk-pii` check are untouched.
+ * A run left with no finding reads clean, unless it was incomplete, which stays
+ * not checked (#1920). Pure: returns `checks` itself when nothing was dropped.
+ */
+export function dropFieldsReportedElsewhere(
+  checks: CheckResult[],
+  reported: ReadonlyMap<string, ReadonlySet<string>>
+): CheckResult[] {
+  if (reported.size === 0) return checks;
+  let dropped = 0;
+  const out: CheckResult[] = [];
+  for (const check of checks) {
+    const fields =
+      check.name === CHECK_SENSITIVE
+        ? reported.get(endpointKey(check.details?.endpoint) ?? "")
+        : undefined;
+    const items = check.items ?? [];
+    const covered = (item: CheckItem): boolean => {
+      const path = item.meta?.path;
+      const key = typeof path === "string" ? jsonFieldKey(path) : undefined;
+      return (
+        key !== undefined && fields !== undefined && fieldIsCovered(key, fields)
+      );
+    };
+    if (fields === undefined || !items.some(covered)) {
+      out.push(check);
+      continue;
+    }
+    const kept = items.filter((item) => !covered(item));
+    dropped += items.length - kept.length;
+    if (kept.length === 0) continue;
+    const url = String(check.details?.endpoint);
+    const kinds = [...new Set(kept.map((item) => String(item.meta?.kind)))];
+    const tail = check.message.indexOf(SENSITIVE_MESSAGE_TAIL);
+    const partial =
+      tail >= 0
+        ? check.message.slice(tail + SENSITIVE_MESSAGE_TAIL.length)
+        : "";
+    const total =
+      typeof check.details?.fields === "number"
+        ? check.details.fields
+        : items.length;
+    out.push({
+      ...check,
+      message: sensitiveMessage(url, kinds, partial),
+      items: kept,
+      details: {
+        ...check.details,
+        fields: total - (items.length - kept.length),
+      },
+    });
+  }
+  if (dropped === 0) return checks;
+  const findingsLeft = out.some(
+    (c) => c.name === CHECK_SENSITIVE || c.name === CHECK_BULK_PII
+  );
+  const incomplete = out.some(
+    (c) => c.name === CHECK_CLEAN && c.status === "skipped"
+  );
+  if (!findingsLeft && !incomplete) {
+    out.push({
+      name: CHECK_CLEAN,
+      status: "pass",
+      message: `No JSON response carried other sensitive fields or bulk personal data (${dropped} field(s) reported by ${AUTH_ENDPOINT_DISCLOSURE_RULE_ID})`,
+      details: {
+        reportedBy: AUTH_ENDPOINT_DISCLOSURE_RULE_ID,
+        reportedElsewhere: dropped,
+      },
+    });
+  }
+  return out;
+}

@@ -68,6 +68,18 @@ enable = ["a11y/list-structure"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 1.3.1 Info and Relationships | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/listitem](/rules/a11y/listitem): `<li>` elements whose parent is not a list.
@@ -75,7 +87,7 @@ enable = ["a11y/list-structure"]
 - [a11y/aria-required-children](/rules/a11y/aria-required-children): `role="list"` with no items inside it.
 - [a11y/aria-required-parent](/rules/a11y/aria-required-parent): the same relationship seen from the item.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 ## References
 
@@ -85,7 +97,7 @@ Accessibility findings ship in every audit next to the SEO, performance and agen
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Each malformed list is listed by id or class. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Each malformed list is listed by id or class. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

@@ -7,10 +7,12 @@
 // The pass is passive. It reads the page DOM the page loop already has live, the
 // script bodies the engine already fetched, and the first page's html and headers
 // for technology detection. It makes no request. The render pipeline hands back
-// only the final html, status and headers for a rendered page, not the requests
-// the page issued, so the render-request source is not fed here.
+// only the final html, status and headers for a rendered page. The requests the
+// page issued reach the collector separately, when the crawler captured them
+// (repo#4188): `renderedRequestsOf` feeds them in as `render-request` refs.
 
 import type { PageRecord } from "@squirrelscan/core-contracts";
+import type { RenderedRequest } from "@squirrelscan/core-contracts";
 import type {
   EndpointSurface,
   PageEndpointRef,
@@ -19,11 +21,15 @@ import type {
   SiteData,
 } from "@squirrelscan/rules";
 
-import { buildEndpointSurface, extractEndpointRefsFromDocument } from "@squirrelscan/rules";
+import {
+  buildEndpointSurface,
+  extractEndpointRefsFromDocument,
+} from "@squirrelscan/rules";
+import { RENDER_REQUEST_VIA } from "@squirrelscan/rules";
 import { detectTechnologies } from "@squirrelscan/tech-detect";
+import { trimTrailing } from "@squirrelscan/utils/trim";
 
 import type { PageSignalCollector } from "./streaming";
-import { trimTrailing } from "@squirrelscan/utils/trim";
 
 /**
  * Distinct refs the collector retains across the whole crawl. The final list is
@@ -66,11 +72,13 @@ export function isSamePage(a: string, b: string): boolean {
  */
 export function entryFirst<T extends { page: PageRecord }>(
   pages: Iterable<T>,
-  entryUrl: string,
+  entryUrl: string
 ): T[] {
   const all = [...pages];
   const at = all.findIndex(
-    ({ page }) => isSamePage(page.normalizedUrl, entryUrl) || isSamePage(page.finalUrl, entryUrl),
+    ({ page }) =>
+      isSamePage(page.normalizedUrl, entryUrl) ||
+      isSamePage(page.finalUrl, entryUrl)
   );
   if (at <= 0) return all;
   return [all[at], ...all.slice(0, at), ...all.slice(at + 1)];
@@ -102,6 +110,34 @@ function scriptUrls(parsed: ParsedPage, pageUrl: string): { url: string }[] {
     }
   }
   return out;
+}
+
+/**
+ * A captured request as a ref, or null when its URL is not an http(s) URL.
+ * Runtime requests carry live tokens in the query string and userinfo (for example
+ * `?access_token=...`), so both are dropped: the ref ends up in findings and the
+ * persisted rule-cache snapshot, and the endpoint is identified by its path.
+ */
+function renderedRef(
+  req: RenderedRequest,
+  pageUrl: string
+): PageEndpointRef | null {
+  try {
+    const u = new URL(req.url, pageUrl);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    u.hash = "";
+    u.search = "";
+    u.username = "";
+    u.password = "";
+    const method = req.method?.trim().toUpperCase();
+    return {
+      url: u.href,
+      ...(method ? { method } : {}),
+      discoveredVia: RENDER_REQUEST_VIA,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Stable total order over refs: method-carrying first, then URL, then method. */
@@ -167,6 +203,14 @@ export function createEndpointCollector(opts: {
    * inside the attempt window, as a fallback when no entry page is collected.
    */
   entryUrl?: string;
+  /**
+   * XHR and fetch requests a rendered page issued, by the page's normalized URL.
+   * Omitted or empty: the pass stays static. Captured requests become refs, so
+   * the same-origin filter, the caps and the rule cache snapshot apply to them.
+   */
+  renderedRequestsOf?: (
+    pageUrl: string
+  ) => readonly RenderedRequest[] | undefined;
 }): EndpointCollector {
   const same = new SmallestKeys(MAX_RETAINED_REFS);
   const cross = new SmallestKeys(MAX_RETAINED_CROSS_ORIGIN_REFS);
@@ -194,7 +238,8 @@ export function createEndpointCollector(opts: {
       const key = refKey(ref);
       if (same.has(key)) continue;
       const refOrigin = originOrNull(ref.url);
-      const isCross = pageOrigin !== null && refOrigin !== null && refOrigin !== pageOrigin;
+      const isCross =
+        pageOrigin !== null && refOrigin !== null && refOrigin !== pageOrigin;
       if (isCross) {
         if (!cross.has(key)) cross.offer(key, ref);
       } else {
@@ -207,7 +252,9 @@ export function createEndpointCollector(opts: {
   const retained = (): PageEndpointRef[] => {
     same.compact();
     cross.compact();
-    return [...same.map, ...cross.map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, r]) => r);
+    return [...same.map, ...cross.map]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, r]) => r);
   };
 
   const collector: EndpointCollector = {
@@ -216,15 +263,22 @@ export function createEndpointCollector(opts: {
       const pageUrl = page.finalUrl || page.normalizedUrl;
       const record: PageEndpointRefs = {
         pageUrl: page.normalizedUrl,
-        refs: parsed.document ? extractEndpointRefsFromDocument(parsed.document, pageUrl) : [],
+        refs: parsed.document
+          ? extractEndpointRefsFromDocument(parsed.document, pageUrl)
+          : [],
       };
+      for (const req of opts.renderedRequestsOf?.(page.normalizedUrl) ?? []) {
+        const ref = renderedRef(req, pageUrl);
+        if (ref) record.refs.push(ref);
+      }
       // Detect until a stack is found or enough pages have a result. An explicit
       // empty array means "ran, found nothing", which differs from a snapshot that
       // never ran (`undefined`). If the entry page replays from a run where it was
       // not first, the next fresh page runs detection instead.
       const isEntry =
         opts.entryUrl !== undefined &&
-        (isSamePage(page.normalizedUrl, opts.entryUrl) || isSamePage(pageUrl, opts.entryUrl));
+        (isSamePage(page.normalizedUrl, opts.entryUrl) ||
+          isSamePage(pageUrl, opts.entryUrl));
       if (
         (isEntry && !entryDetected) ||
         (techIds.size === 0 && detectionAttempts < MAX_DETECTION_ATTEMPTS)

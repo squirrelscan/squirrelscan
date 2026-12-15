@@ -23,7 +23,7 @@ Every format carries the map, and each one carries as much of it as that format 
 | `xml` | Every node and conflict as elements, with the summary on the wrapper. Node properties, page URLs and the page index are not included. |
 
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 squirrel report -f html -o report.html    # the graph
 squirrel report -f json | jq .entities    # the document
 ```
@@ -39,7 +39,7 @@ Queries a stored map without re-auditing.
 ```bash
 squirrel entities                                  # summary of the latest audit
 squirrel entities --list                           # stored audits and their entity counts
-squirrel entities "https://example.com/#org"       # one entity, by @id
+squirrel entities "https://nutshop.squirrelscan.com/#organization" # one entity, by @id
 squirrel entities "Acme"                           # or by name
 squirrel entities --problem no-id                  # what needs fixing
 squirrel entities -f jsonld -o graph.json          # export
@@ -145,6 +145,8 @@ The map lives in the project database, `~/.squirrel/projects/<project>/project.d
 | `entities` | Entity, per crawl | `key`, `entity_id`, `types` and `properties` as JSON, `occurrences`, `page_count`, `conflicts`, `dangling_refs`, `page_local`. |
 | `entity_edges` | Typed reference | `source`, `predicate`, `target`, `dangling`, `occurrences`, and `pages` (JSON, the document's 50-page list) with `more_pages`. `target` is an `entities.key`; `dangling = 1` means no row has it. `pages` is NULL on a row stored before it was recorded. |
 | `entity_occurrences` | Entity × page | `key` and `normalized_url`. **Uncapped**, unlike the document's 50-page list. |
+| `entity_map_runs` | Crawl whose map was written | `crawl_id` and `written_at`. A row with zero `entities` rows is a completed audit that found no JSON-LD. No row means the crawl never wrote a map, as with an audit from before this table existed. |
+| `entity_map_pages` | Page with a declaration or reference | `normalized_url`, `entity_count` (declarations before collapsing) and `refs` (JSON array of referenced node keys). A page with neither has no row. |
 
 `entity_occurrences` is the one worth knowing about. A node's `pages` array is capped at 50, so it cannot answer "every page that declares this Organization". This table can, and so can the document's own top-level `pages[].declares` index, which is not capped. What you cannot use is the node's page array.
 

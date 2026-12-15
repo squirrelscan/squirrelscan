@@ -1,7 +1,8 @@
 ---
-title: "crawl"
+title: "squirrel crawl command: crawl without analysis"
+sidebarTitle: "crawl"
 icon: "waypoints"
-description: "Crawl a website without running analysis"
+description: "Crawl a website and store the data without running audit rules, so you can analyze later, with squirrel crawl options."
 ---
 
 The `crawl` command crawls a website and stores the data without running audit rules. Use this to separate crawling from analysis, or to crawl first and analyze later.
@@ -64,31 +65,31 @@ starts. See [Crawling](/crawl) for how each level picks pages.
 ### Basic crawl
 
 ```bash
-squirrel crawl https://example.com
+squirrel crawl https://nutshop.squirrelscan.com
 ```
 
 ### Comprehensive crawl
 
 ```bash
-squirrel crawl https://example.com --level full
+squirrel crawl https://nutshop.squirrelscan.com --level full
 ```
 
 ### Crawl more pages
 
 ```bash
-squirrel crawl https://example.com -m 1000
+squirrel crawl https://nutshop.squirrelscan.com -m 1000
 ```
 
 ### Fresh crawl (ignore cache)
 
 ```bash
-squirrel crawl https://example.com --refresh
+squirrel crawl https://nutshop.squirrelscan.com --refresh
 ```
 
 ### Resume interrupted crawl
 
 ```bash
-squirrel crawl https://example.com --resume
+squirrel crawl https://nutshop.squirrelscan.com --resume
 ```
 
 Resume continues the latest crawl of the site only when it is unfinished, its include, exclude and URL settings match and this process can claim it. Otherwise a new crawl starts and the reason is printed on stderr, as in [`squirrel audit --resume`](/cli/audit#resume-an-interrupted-crawl).
@@ -112,12 +113,16 @@ The crawl command:
 ## Output
 
 ```text
-Crawling: https://example.com
+Crawling: https://nutshop.squirrelscan.com/
 Level: quick · max 25 pages
+New crawl: https://nutshop.squirrelscan.com
+Found 70 URLs in sitemap
 
-✓ Crawled 18 pages in 6.3s
+✓ Crawled 25 pages in 3.3s
+⚠ Reached max pages (25). Raise with --max-pages <N> or [crawler] max_pages (cap 10000); use --level full for a full audit.
 
-Crawl ID: a7b3c2d1
+Crawl ID: 985ac861
+Run 'squirrel analyze' to run audit rules.
 ```
 
 After crawling, use `squirrel analyze` to run audit rules on the stored data.
@@ -151,7 +156,7 @@ level's page budget applies instead; any other value overrides it. See
 
 ```bash
 # 1. Crawl the site
-squirrel crawl https://example.com
+squirrel crawl https://nutshop.squirrelscan.com
 
 # 2. Analyze the crawl
 squirrel analyze

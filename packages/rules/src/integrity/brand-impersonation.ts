@@ -25,13 +25,18 @@ export const brandImpersonationRule: Rule = {
       "A page presenting a third-party brand's sign-in or booking surface whose credential target is NOT that brand's legitimate host is a classic phishing-kit pattern. If you did not create this page, your site is likely compromised: look for recently added files, unexpected pages not in your CMS, and injected PHP/JS. Remove the page, rotate credentials, and review server access logs. A legitimate integration must link to the brand's real domain (e.g. accounts.google.com, calendly.com).",
     category: "integrity",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 8,
     // Check names by outcome class (#1741).
     checks: [
       { name: "brand-impersonation", outcome: "problem" },
-      { name: "brand-impersonation", outcome: "clean", clears: ["brand-impersonation"] },
+      {
+        name: "brand-impersonation",
+        outcome: "clean",
+        clears: ["brand-impersonation"],
+      },
       { name: "brand-impersonation", outcome: "skipped" },
     ],
     // Compromise detection: an ignore could hide a compromised site (#1262).
@@ -55,15 +60,26 @@ export const brandImpersonationRule: Rule = {
     if (!hit) {
       // A scan cut by its work bounds cannot say "clean": say what was left unread (#784).
       const notes = integrityScanNotes(ctx);
-      if (notes.controlsUnread || notes.templatesUnread || notes.hiddenCssTruncated) {
+      if (
+        notes.controlsUnread ||
+        notes.templatesUnread ||
+        notes.hiddenCssTruncated
+      ) {
         const parts: string[] = [];
         if (notes.controlsUnread) {
-          parts.push(`${notes.controlsUnread} sign-in control${notes.controlsUnread === 1 ? "" : "s"} could not be read in full`);
+          parts.push(
+            `${notes.controlsUnread} sign-in control${notes.controlsUnread === 1 ? "" : "s"} could not be read in full`
+          );
         }
         if (notes.templatesUnread) {
-          parts.push(`${notes.templatesUnread} <template> element${notes.templatesUnread === 1 ? " was" : "s were"} past the template limit and not read`);
+          parts.push(
+            `${notes.templatesUnread} <template> element${notes.templatesUnread === 1 ? " was" : "s were"} past the template limit and not read`
+          );
         }
-        if (notes.hiddenCssTruncated) parts.push("a CSS rule too large to read may hide text in a sign-in label");
+        if (notes.hiddenCssTruncated)
+          parts.push(
+            "a CSS rule too large to read may hide text in a sign-in label"
+          );
         checks.push({
           name: "brand-impersonation",
           status: "info",
@@ -93,7 +109,7 @@ export const brandImpersonationRule: Rule = {
       status: escalate ? "fail" : "info",
       message: escalate
         ? `Likely phishing kit impersonating ${hit.brand} (${signals.size} corroborating integrity signals)`
-        : `Possible ${hit.brand} brand impersonation (single signal — review)`,
+        : `Possible ${hit.brand} brand impersonation (single signal, review)`,
       pageUrl: ctx.page.url,
       value: hit.reason,
       details: {

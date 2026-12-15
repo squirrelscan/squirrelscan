@@ -29,9 +29,19 @@ export const socialProfilesRule: Rule = {
       "Link to your social media profiles from your website. Include in footer or about page. Use Organization schema with sameAs property to list all official social profiles. This helps Google's Knowledge Panel and verifies your brand across platforms. Ensure links open in new tabs.",
     category: "social",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "social-profiles-missing", outcome: "problem" },
+      {
+        name: "social-profiles",
+        outcome: "clean",
+        clears: ["social-profiles-missing"],
+      },
+    ],
     // A linked social presence matters for brand / commerce / publisher sites;
     // it's noise for docs, landing pages, personal pages. Gate to types where a
     // social presence is expected. Offline / no-metadata runs as today.

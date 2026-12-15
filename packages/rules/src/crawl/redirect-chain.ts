@@ -1,12 +1,10 @@
 // crawl/redirect-chain - Multi-hop redirect chain detection
 
+import { formatRedirectHop } from "@squirrelscan/core-contracts";
+import { getPathname } from "@squirrelscan/utils";
 import { z } from "zod";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
-import { formatRedirectHop } from "@squirrelscan/core-contracts";
-
-import { getPathname } from "@squirrelscan/utils";
 
 export const redirectChainRule: Rule = {
   meta: {
@@ -17,6 +15,7 @@ export const redirectChainRule: Rule = {
       "Each redirect hop adds latency and consumes crawl budget. Search engines may stop following after 5+ hops. Consolidate redirect chains to a single hop by updating the source URL to point directly to the final destination. Common causes: HTTP→HTTPS→www→trailing slash combinations, or legacy domain migrations.",
     category: "crawl",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 5,
     optionsSchema: z.object({
@@ -27,6 +26,13 @@ export const redirectChainRule: Rule = {
         .default(2)
         .describe("Flag redirect chains exceeding this many hops"),
     }),
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "redirect-chain", outcome: "problem" },
+      { name: "entry-url-redirect", outcome: "problem" },
+      { name: "redirect-chain", outcome: "clean", clears: ["redirect-chain"] },
+      { name: "redirect-chain", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

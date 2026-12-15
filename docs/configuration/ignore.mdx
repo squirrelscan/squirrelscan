@@ -2,7 +2,7 @@
 title: "Ignore: waive findings without disabling a rule"
 sidebarTitle: "Ignore"
 icon: "eye-off"
-description: "Waive findings that are right in general but not actionable here, by item or by URL, with [[ignore]] in squirrel.toml. Waived findings are counted, not hidden."
+description: "Waive findings that are right in general but not actionable here, by item or by URL, with [[ignore]] in squirrel.toml."
 ---
 
 Some findings are correct in general and not actionable on your site: a cookie your platform sets itself, a country selector it renders, a path served by an app you do not control. Disabling the rule would also drop the cases that are actionable. An `[[ignore]]` entry waives just the findings you name, and the report says how many it waived.
@@ -89,7 +89,7 @@ The first line is the total. An entry that has a `reason` and waived something g
 ### See what is waived
 
 ```bash
-squirrel audit https://example.com --no-ignore
+squirrel audit https://nutshop.squirrelscan.com --no-ignore
 ```
 
 runs the audit without applying the entries (the report says they were not applied). Compare it with a normal run, or use it in CI to review what the list hides.

@@ -1,26 +1,41 @@
 // Script content fetcher for security scanning
 // Fetches actual JS content for secrets detection
 
-import { Effect } from "effect";
-
 import {
   ASSET_FETCH_REFUSED_ERROR,
   ASSET_FETCH_SKIPPED_ERROR,
   SCRIPT_FETCH_LIMITS,
   SQUIRRELSCAN_USER_AGENT,
 } from "@squirrelscan/utils/constants";
+import { mergeHeaderRecords } from "@squirrelscan/utils/headers";
 import {
   EgressRefusedError,
   egressGuardedSend,
   type EgressPolicy,
 } from "@squirrelscan/utils/public-egress";
-import { fetchUndecoded, readBodyCapped } from "@squirrelscan/utils/response-body";
-import { isHttpOrHttpsUrl, safeRedirectFetch } from "@squirrelscan/utils/safe-fetch";
+import {
+  fetchUndecoded,
+  readBodyCapped,
+} from "@squirrelscan/utils/response-body";
+import {
+  isHttpOrHttpsUrl,
+  safeRedirectFetch,
+} from "@squirrelscan/utils/safe-fetch";
+import { Effect } from "effect";
+
 import type { FetchBudget, FetchOutcome } from "./fetch-budget";
-import { customHeadersFor, type HeaderScope } from "./lib/header-scope";
+
 import { rateLimitedFlag, wafBlockedFlag } from "./lib/asset-status";
+import { customHeadersFor, type HeaderScope } from "./lib/header-scope";
 import { normalizeEncoding } from "./resource-checker";
-import { mergeHeaderRecords } from "@squirrelscan/utils/headers";
+
+export interface ScriptCacheHeaders {
+  cacheControl: string | null;
+  expires: string | null;
+  date: string | null;
+  etag: string | null;
+  lastModified: string | null;
+}
 
 export interface ScriptFetchResult {
   url: string;
@@ -38,6 +53,8 @@ export interface ScriptFetchResult {
    * identity/absent. Absent (`undefined`) when no response was seen. (#9)
    */
   contentEncoding?: string | null;
+  /** Caching headers observed on this fetch (repo#4492). Absent when no response was seen. */
+  cacheHeaders?: ScriptCacheHeaders;
   /** Throttled by the origin (429/430, or 503 with Retry-After) (#703). */
   rateLimited?: boolean;
   /** A WAF or bot challenge answered in place of the script (#703). */
@@ -45,11 +62,30 @@ export interface ScriptFetchResult {
   /** Never requested: the `maxTotalBytes` or `totalTimeoutMs` bound was reached (#1255). */
   fetchSkipReason?: "memory-cap" | "time-budget";
   /**
-   * Milliseconds this audit's request took to answer, body included (#1751). Set only
-   * for a request that got an HTTP answer; absent for a skip, a refusal, a network
-   * error or timeout, and for a script the CLI content store served without a request.
+   * Milliseconds the request took to answer, body included (#1751). Set only for a
+   * request that got an HTTP answer; absent for a skip, a refusal, a network error or
+   * timeout. A cache hit (`fromCache`) replays the time of the fetch it stored.
    */
   responseMs?: number;
+}
+
+/**
+ * An optional cache the caller injects (the CLI backs it with its content
+ * store), so the engine stays dependency-free. Keyed by the script URL: the
+ * implementation hashes it (the CLI uses `hashContent`) and owns freshness, so
+ * `get` returns null for a missing OR stale entry. There is no validator: a
+ * script at a stable URL is replayed until the implementation's max age lapses,
+ * as the CLI's own cache did before repo#1415.
+ *
+ * The value is opaque to the implementation: the fetcher stores a JSON envelope
+ * of the body plus the response metadata the rules read (content type,
+ * content-encoding, caching headers, response time), so a hit judges the script
+ * exactly as the fetch it replays did. A value that is not a valid envelope (a
+ * bare body from an older build, a corrupt row) is a miss and is refetched.
+ */
+export interface ScriptContentCache {
+  get(url: string): string | null;
+  put(url: string, value: string): void;
 }
 
 export interface ScriptFetcherOptions {
@@ -96,6 +132,22 @@ export interface ScriptFetcherOptions {
    * reads as ASSET_FETCH_REFUSED_ERROR. Absent: hosts are unrestricted.
    */
   egress?: EgressPolicy;
+  /**
+   * Replay bodies from this cache instead of requesting them, and store each
+   * fresh fetch. Absent: every script is fetched afresh. Ignored with
+   * `anyContentType`, whose bodies are not scripts.
+   */
+  contentCache?: ScriptContentCache;
+  /**
+   * Retries after a network error. Absent: SCRIPT_FETCH_LIMITS.MAX_RETRIES. Zero for a fetch that must stay at one
+   * request per URL (the leaked-secrets sources, #362).
+   */
+  maxRetries?: number;
+  /**
+   * `false`: a 3xx is the answer (read as `HTTP 3xx`), its Location never requested, so each URL costs exactly one
+   * request (#362). Absent: redirects are followed, every hop vetted.
+   */
+  followRedirects?: boolean;
 }
 
 /** The `error` of a script the fetcher dropped for its size (over `maxSizeBytes`). */
@@ -114,8 +166,14 @@ const DEFAULT_OPTIONS: ScriptFetcherOptions = {
  * what an audit fetches when it is not storing scripts (#1280). A run that
  * stores scripts fetches more, but only this many go to the rules.
  */
-export function scriptRuleLimit(pageCount: number | undefined, maxScripts?: number): number {
-  return calculateScriptLimit(pageCount, maxScripts ?? SCRIPT_FETCH_LIMITS.MAX_SCRIPTS_TO_FETCH);
+export function scriptRuleLimit(
+  pageCount: number | undefined,
+  maxScripts?: number
+): number {
+  return calculateScriptLimit(
+    pageCount,
+    maxScripts ?? SCRIPT_FETCH_LIMITS.MAX_SCRIPTS_TO_FETCH
+  );
 }
 
 function calculateScriptLimit(
@@ -180,13 +238,19 @@ async function fetchScriptAttempt(
       {
         method: "GET",
         headers: mergeHeaderRecords(
-          { "User-Agent": options.userAgent, Accept: "application/javascript, text/javascript, */*" },
-          customHeadersFor(url, options.customHeaders, options.headerScope),
+          {
+            "User-Agent": options.userAgent,
+            Accept: "application/javascript, text/javascript, */*",
+          },
+          customHeadersFor(url, options.customHeaders, options.headerScope)
         ),
         signal: controller.signal,
       },
       // #2717: undecoded on every hop; readBodyCapped decodes within its cap.
-      options.egress ? egressGuardedSend(fetchUndecoded, options.egress) : fetchUndecoded
+      options.egress
+        ? egressGuardedSend(fetchUndecoded, options.egress)
+        : fetchUndecoded,
+      options.followRedirects === false ? () => false : undefined
     );
 
     const contentType = response.headers.get("content-type");
@@ -207,6 +271,14 @@ async function fetchScriptAttempt(
       response.headers.get("content-encoding")
     );
 
+    const cacheHeaders: ScriptCacheHeaders = {
+      cacheControl: response.headers.get("cache-control"),
+      expires: response.headers.get("expires"),
+      date: response.headers.get("date"),
+      etag: response.headers.get("etag"),
+      lastModified: response.headers.get("last-modified"),
+    };
+
     const wasRedirected = redirected;
     const finalUrl = wasRedirected ? resolvedFinalUrl : undefined;
 
@@ -224,6 +296,7 @@ async function fetchScriptAttempt(
         finalUrl,
         sourceMapHeader,
         contentEncoding,
+        cacheHeaders,
         error: SCRIPT_TOO_LARGE_ERROR,
       };
     }
@@ -237,6 +310,7 @@ async function fetchScriptAttempt(
         finalUrl,
         sourceMapHeader,
         contentEncoding,
+        cacheHeaders,
         error: `HTTP ${response.status}`,
         rateLimited: rateLimitedFlag(response.status, response.headers),
         wafBlocked: wafBlockedFlag(response.status, response.headers),
@@ -252,11 +326,13 @@ async function fetchScriptAttempt(
         finalUrl,
         sourceMapHeader,
         contentEncoding,
+        cacheHeaders,
         error: "not javascript",
       };
     }
 
-    const maxSizeBytes = options.maxSizeBytes ?? SCRIPT_FETCH_LIMITS.MAX_SCRIPT_SIZE_BYTES;
+    const maxSizeBytes =
+      options.maxSizeBytes ?? SCRIPT_FETCH_LIMITS.MAX_SCRIPT_SIZE_BYTES;
     // Read one byte past the limit rather than the limit itself: the check below
     // rejects anything OVER the cap, so reading exactly `maxSizeBytes` would
     // truncate an oversized script to precisely the limit and the rejection
@@ -278,6 +354,7 @@ async function fetchScriptAttempt(
         finalUrl,
         sourceMapHeader,
         contentEncoding,
+        cacheHeaders,
         error: SCRIPT_TOO_LARGE_ERROR,
       };
     }
@@ -292,6 +369,7 @@ async function fetchScriptAttempt(
       finalUrl,
       sourceMapHeader,
       contentEncoding,
+      cacheHeaders,
     };
   } finally {
     clearTimeout(timeoutId);
@@ -320,7 +398,7 @@ async function fetchSingleScriptAsync(
     // retry started inside the attempt's `finally` would inherit an expired
     // timer, or keep the spent one alive for the length of the retry.
     if (
-      retryCount < SCRIPT_FETCH_LIMITS.MAX_RETRIES &&
+      retryCount < (options.maxRetries ?? SCRIPT_FETCH_LIMITS.MAX_RETRIES) &&
       (error as Error).name !== "AbortError"
     ) {
       const delay =
@@ -346,19 +424,123 @@ async function fetchSingleScriptAsync(
  * host: a site whose linked manifests 404 is not a tarpit. Slow answers still
  * strike on their latency.
  */
-function scriptOutcome(result: ScriptFetchResult, anyContentType = false): FetchOutcome {
+function scriptOutcome(result: ScriptFetchResult): FetchOutcome {
   if (result.error === "timeout") return "timeout";
-  if (anyContentType && result.status !== null && result.error?.startsWith("HTTP ")) return "ok";
+  // #2340: an HTTP status answer is a responding host whatever the caller's
+  // content-type policy; only its latency can strike.
+  if (result.status !== null && result.error?.startsWith("HTTP ")) return "ok";
   if (result.error != null) return "error";
   return "ok";
+}
+
+/** Bump when the envelope's shape changes: an entry of another version is a miss. */
+const SCRIPT_CACHE_ENTRY_VERSION = 1;
+
+/** What a cache entry holds (repo#1415): the body and every response field the rules read. */
+interface ScriptCacheEntry {
+  v: typeof SCRIPT_CACHE_ENTRY_VERSION;
+  body: string;
+  contentType: string | null;
+  contentEncoding: string | null;
+  cacheHeaders: ScriptCacheHeaders;
+  responseMs: number;
+}
+
+const CACHE_HEADER_KEYS = [
+  "cacheControl",
+  "expires",
+  "date",
+  "etag",
+  "lastModified",
+] as const;
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function parseCacheEntry(raw: string): ScriptCacheEntry | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const entry = parsed as Record<string, unknown>;
+  const headers = entry.cacheHeaders as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  if (
+    entry.v !== SCRIPT_CACHE_ENTRY_VERSION ||
+    typeof entry.body !== "string" ||
+    !isStringOrNull(entry.contentType) ||
+    !isStringOrNull(entry.contentEncoding) ||
+    typeof entry.responseMs !== "number" ||
+    !Number.isFinite(entry.responseMs) ||
+    typeof headers !== "object" ||
+    headers === null ||
+    !CACHE_HEADER_KEYS.every((key) => isStringOrNull(headers[key]))
+  ) {
+    return null;
+  }
+  return {
+    v: SCRIPT_CACHE_ENTRY_VERSION,
+    body: entry.body,
+    contentType: entry.contentType,
+    contentEncoding: entry.contentEncoding,
+    cacheHeaders: {
+      cacheControl: headers.cacheControl as string | null,
+      expires: headers.expires as string | null,
+      date: headers.date as string | null,
+      etag: headers.etag as string | null,
+      lastModified: headers.lastModified as string | null,
+    },
+    responseMs: entry.responseMs,
+  };
+}
+
+function readCache(
+  cache: ScriptContentCache,
+  url: string
+): ScriptCacheEntry | null {
+  try {
+    const raw = cache.get(url);
+    return raw === null ? null : parseCacheEntry(raw);
+  } catch {
+    return null;
+  }
 }
 
 function fetchSingleScript(
   url: string,
   options: ScriptFetcherOptions
 ): Effect.Effect<ScriptFetchResult, never, never> {
-  // No cache: every audit, and `squirrel analyze`, fetches its scripts afresh.
+  const cache = options.anyContentType ? undefined : options.contentCache;
   return Effect.promise(async () => {
+    // A cache hit never touches the network, so it spends no budget. A body
+    // over the size cap (a lowered limit) is a miss and is fetched again.
+    // The stored response metadata is replayed with the body, so the caching,
+    // compression and render-blocking rules judge a hit as they judged the fetch.
+    const cached = cache ? readCache(cache, url) : null;
+    if (cached !== null) {
+      const sizeBytes = new TextEncoder().encode(cached.body).length;
+      if (options.maxSizeBytes == null || sizeBytes <= options.maxSizeBytes) {
+        return {
+          url,
+          status: 200,
+          error: null,
+          contentType: cached.contentType,
+          sizeBytes,
+          content: cached.body,
+          redirected: false,
+          fromCache: true,
+          contentEncoding: cached.contentEncoding,
+          cacheHeaders: cached.cacheHeaders,
+          responseMs: cached.responseMs,
+        } satisfies ScriptFetchResult;
+      }
+    }
     // #1252: skip before launching once the budget is spent or the host tarpits.
     if (options.budget?.shouldSkip(url)) {
       return { ...emptyScriptResult(url), error: ASSET_FETCH_SKIPPED_ERROR };
@@ -368,11 +550,35 @@ function fetchSingleScript(
     // A refusal is an answer for the budget: only its latency strikes (see the
     // resource checker).
     const outcome =
-      result.error === ASSET_FETCH_REFUSED_ERROR
-        ? "ok"
-        : scriptOutcome(result, options.anyContentType === true);
+      result.error === ASSET_FETCH_REFUSED_ERROR ? "ok" : scriptOutcome(result);
     const elapsed = Date.now() - startedAt;
     options.budget?.record(url, elapsed, outcome);
+    // A hit replays the body with its content type, content-encoding, caching
+    // headers and response time, but not a redirect (finalUrl, headersWithheld)
+    // or a SourceMap header: those scripts are never cached and always refetch.
+    if (
+      cache &&
+      result.content !== null &&
+      result.error === null &&
+      !result.redirected &&
+      result.sourceMapHeader === undefined &&
+      result.contentEncoding !== undefined &&
+      result.cacheHeaders !== undefined
+    ) {
+      const entry: ScriptCacheEntry = {
+        v: SCRIPT_CACHE_ENTRY_VERSION,
+        body: result.content,
+        contentType: result.contentType,
+        contentEncoding: result.contentEncoding,
+        cacheHeaders: result.cacheHeaders,
+        responseMs: elapsed,
+      };
+      try {
+        cache.put(url, JSON.stringify(entry));
+      } catch {
+        // A cache that cannot store costs the next run a fetch, never this one.
+      }
+    }
     return result.status !== null && result.error !== ASSET_FETCH_REFUSED_ERROR
       ? { ...result, responseMs: elapsed }
       : result;

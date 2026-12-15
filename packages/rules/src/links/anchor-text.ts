@@ -1,10 +1,12 @@
 // links/anchor-text - Link anchor text quality
 
 import { coerceSchemelessUrl } from "@squirrelscan/utils";
-import { isConventionalLinkLabel } from "../shared/conventional-link-labels";
-import { isGenericInPageLanguage } from "../shared/generic-link-phrases";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
+import { isConventionalLinkLabel } from "../shared/conventional-link-labels";
+import { CORE_GENERIC_ANCHORS } from "../shared/generic-anchor-phrases";
+import { isGenericInPageLanguage } from "../shared/generic-link-phrases";
 import {
   addSection,
   mergeSections,
@@ -21,18 +23,8 @@ function truncateHtml(html: string): string {
   return `${html.slice(0, MAX_SNIPPET_LEN)}...`;
 }
 
-const GENERIC_ANCHORS = [
-  "click here",
-  "here",
-  "read more",
-  "learn more",
-  "more",
-  "link",
-  "this",
-  "this link",
-  "go",
-  "continue",
-];
+// The shared core list (repo#1387), so the site-wide density rule counts the same phrases.
+const GENERIC_ANCHORS: readonly string[] = CORE_GENERIC_ANCHORS;
 
 function hasAccessibleName(link: Element, doc: Document): boolean {
   const text = link.textContent?.trim() || "";
@@ -83,12 +75,23 @@ export const anchorTextRule: Rule = {
     name: "Anchor Text",
     description: "Checks for empty or generic anchor text",
     solution:
-      "Descriptive anchor text helps users and search engines understand link destinations. Avoid generic text like 'click here' or 'read more'. Use natural language that describes the target page. For accessibility, anchor text should make sense out of context. Avoid overly long anchor text or keyword stuffing. When a card links to the same target more than once (e.g. an image link and a headline link), only one of those links needs descriptive text — the group is evaluated together, not link by link.",
+      "Descriptive anchor text helps users and search engines understand link destinations. Avoid generic text like 'click here' or 'read more'. Use natural language that describes the target page. For accessibility, anchor text should make sense out of context. Avoid overly long anchor text or keyword stuffing. When a card links to the same target more than once (e.g. an image link and a headline link), only one of those links needs descriptive text, the group is evaluated together, not link by link.",
     category: "links",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "empty-anchor", outcome: "problem" },
+      { name: "generic-anchor", outcome: "problem" },
+      {
+        name: "anchor-text",
+        outcome: "clean",
+        clears: ["empty-anchor", "generic-anchor"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -131,7 +134,8 @@ export const anchorTextRule: Rule = {
     const placedOf = (target: string): SectionCounts | undefined => {
       if (!placed) {
         placed = new Map();
-        for (const link of ctx.parsed.links ?? []) addSection(placed, link.url, link.section);
+        for (const link of ctx.parsed.links ?? [])
+          addSection(placed, link.url, link.section);
       }
       // The parse stores a link under `coerceSchemelessUrl`'s reading (`www.example.org` is a host,
       // not a path), so that is the key for where it sits. Grouping above is unchanged.
@@ -139,7 +143,10 @@ export const anchorTextRule: Rule = {
       const href = firstHref.get(target);
       if (href !== undefined) {
         try {
-          key = new URL(coerceSchemelessUrl(href.trim()), ctx.page.url).toString();
+          key = new URL(
+            coerceSchemelessUrl(href.trim()),
+            ctx.page.url
+          ).toString();
         } catch {
           // keep the resolved target
         }
@@ -147,7 +154,11 @@ export const anchorTextRule: Rule = {
       return placed.get(key);
     };
 
-    const emptyAnchors: Array<{ href: string; snippet: string; sections?: SectionCounts }> = [];
+    const emptyAnchors: Array<{
+      href: string;
+      snippet: string;
+      sections?: SectionCounts;
+    }> = [];
     const genericAnchors: string[] = [];
     // The same, per generic anchor text: the item is the text, not a target.
     const genericSections = new Map<string, SectionCounts>();
@@ -155,11 +166,13 @@ export const anchorTextRule: Rule = {
     for (const [target, groupLinks] of groups) {
       // A group passes if any member carries a descriptive (non-generic) accessible name.
       const hasDescriptiveLink = groupLinks.some(
-        (link) => hasAccessibleName(link, doc) && !isGeneric(link, lang),
+        (link) => hasAccessibleName(link, doc) && !isGeneric(link, lang)
       );
       if (hasDescriptiveLink) continue;
 
-      const anyAccessible = groupLinks.some((link) => hasAccessibleName(link, doc));
+      const anyAccessible = groupLinks.some((link) =>
+        hasAccessibleName(link, doc)
+      );
 
       if (!anyAccessible) {
         const first = groupLinks[0];
@@ -191,7 +204,10 @@ export const anchorTextRule: Rule = {
           id: a.href,
           snippet: a.snippet,
           ...(a.sections
-            ? { label: withSection(a.href, a.sections), meta: sectionMeta(a.sections) }
+            ? {
+                label: withSection(a.href, a.sections),
+                meta: sectionMeta(a.sections),
+              }
             : {}),
           // pub#846: the sections it sits in on this page, so the report can scope it to one.
           ...pageRegionsField(a.sections),

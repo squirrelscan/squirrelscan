@@ -1,8 +1,8 @@
 // schema/entity-publisher-mismatch — articles that disagree about who published them.
 
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import { publisherWeights } from "@squirrelscan/core-contracts/entity-map-findings";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 import {
   ENTITY_FIX_DOCS,
@@ -27,8 +27,19 @@ export const entityPublisherMismatchRule: Rule = {
     solution: `Your pages do not agree on who publishes this site. A search engine attributes each article to whichever publisher that page named, so the authority that should accumulate against one organization is divided between several. Decide which organization is the publisher, give it an @id, and have every Article, BlogPosting and WebSite reference that one id as its publisher rather than repeating an inline organization block. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-publisher-mismatch", outcome: "problem" },
+      {
+        name: "entity-publisher-mismatch",
+        outcome: "clean",
+        clears: ["entity-publisher-mismatch"],
+      },
+      { name: "entity-publisher-mismatch", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -63,6 +74,29 @@ export const entityPublisherMismatchRule: Rule = {
       // One publisher across the whole site. Still worth saying when it is not
       // the organization the site otherwise presents as itself.
       if (primary && canonical !== primary.key) {
+        // Same name on both: one business declared twice, not a stranger. Name
+        // both ids so the fix (merge, or repoint publisher) is obvious.
+        const publisherNode = byKey.get(canonical);
+        const sameName =
+          publisherNode?.name &&
+          primary.name &&
+          publisherNode.name.trim().toLowerCase() ===
+            primary.name.trim().toLowerCase();
+        if (sameName) {
+          const idOf = (key: string, id: string | null): string =>
+            id ?? key.replace(/^id:/, "");
+          return {
+            checks: [
+              {
+                name: CHECK,
+                status: "warn",
+                message: `Two entities share the name ${label(canonical)} (${idOf(primary.key, primary.id)} and ${idOf(canonical, publisherNode.id)}); merge them or point publisher at the primary one (${idOf(primary.key, primary.id)})`,
+                value: idOf(canonical, publisherNode.id),
+                expected: idOf(primary.key, primary.id),
+              },
+            ],
+          };
+        }
         return {
           checks: [
             {
@@ -89,7 +123,7 @@ export const entityPublisherMismatchRule: Rule = {
     const { items, hidden } = cappedItems(
       outliers.map(([key, count]) => ({
         id: key,
-        label: `${label(key)} — named as publisher ${count} ${count === 1 ? "time" : "times"}`,
+        label: `${label(key)}, named as publisher ${count} ${count === 1 ? "time" : "times"}`,
         meta: { key, occurrences: count },
       }))
     );

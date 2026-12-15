@@ -11,9 +11,15 @@ export const gtmPresentRule: Rule = {
       "Analytics tracking helps understand user behavior and measure SEO success. Use Google Tag Manager (GTM) to manage all tags centrally. GTM should be in the <head> with a noscript fallback in <body>. Alternatives: Google Analytics 4 directly, Plausible, Fathom, or Matomo. Ensure tracking complies with privacy laws.",
     category: "analytics",
     scope: "page",
+    findingScope: "page",
     verdictScope: "template",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "gtm-present", outcome: "problem" },
+      { name: "gtm-present", outcome: "clean", clears: ["gtm-present"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -26,7 +32,10 @@ export const gtmPresentRule: Rule = {
 
     // Check for Google Tag Manager: a container loader or its noscript frame.
     // gtag.js is also served from googletagmanager.com but is GA4, not a container (#1600).
-    if (html.includes("googletagmanager.com/ns.html") || html.includes("gtm.js")) {
+    if (
+      html.includes("googletagmanager.com/ns.html") ||
+      html.includes("gtm.js")
+    ) {
       analyticsFound.push("GTM");
     }
 

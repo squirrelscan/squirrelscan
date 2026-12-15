@@ -1,9 +1,11 @@
 // eeat/editorial-policy - Editorial and content policy pages
 
+import { getPathname } from "@squirrelscan/utils";
+import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
-import { getPathname } from "@squirrelscan/utils";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const editorialPolicyRule: Rule = {
   meta: {
@@ -14,17 +16,30 @@ export const editorialPolicyRule: Rule = {
       "Editorial policies demonstrate content quality standards and professionalism. Include: how content is created/reviewed, fact-checking process, correction policy, and editorial independence. For news sites, this is essential. For content sites, it builds trust and supports E-E-A-T. Link from footer or about page.",
     category: "eeat",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "editorial-policy", outcome: "problem" },
+      {
+        name: "editorial-policy",
+        outcome: "clean",
+        clears: ["editorial-policy"],
+      },
+      { name: "editorial-policy", outcome: "skipped" },
+    ],
     // Editorial / fact-checking policies are an authority signal for news and
     // content publishers; noise for SaaS / ecommerce / portfolios. Gate to
     // editorial site types. Offline / no-metadata runs as today.
-    appliesWhen: { siteTypes: ["news", "blog", "healthcare_provider", "education"] },
+    appliesWhen: {
+      siteTypes: ["news", "blog", "healthcare_provider", "education"],
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({

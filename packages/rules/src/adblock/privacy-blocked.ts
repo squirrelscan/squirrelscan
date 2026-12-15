@@ -1,9 +1,9 @@
 // adblock/privacy-blocked - resources/selectors matched by EasyPrivacy
 // (cloud-backed, site-scope — tracking-specific list, separate from EasyList)
 
-import { z } from "zod";
-
 import type { BlocklistCheckResponse } from "@squirrelscan/core-contracts";
+
+import { z } from "zod";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
@@ -30,20 +30,40 @@ export const privacyBlockedRule: Rule = {
     category: "blocking",
     subcategory: "privacy",
     scope: "site",
+    findingScope: "resource",
     severity: "warning",
     weight: 2,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "privacy-blocked", outcome: "problem" },
+      {
+        name: "privacy-blocked",
+        outcome: "clean",
+        clears: ["privacy-blocked"],
+      },
+      { name: "privacy-blocked", outcome: "skipped" },
+    ],
     optionsSchema,
-    cloud: { service: "blocklist-check", unit: "site", creditFeature: "adblock_detect" },
+    cloud: {
+      service: "blocklist-check",
+      unit: "site",
+      creditFeature: "adblock_detect",
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
     const opts = optionsSchema.parse(ctx.options);
     const checks: CheckResult[] = [];
 
-    const envelope = readCloudResult<BlocklistCheckResponse>(ctx.cloudResults, "blocklist-check");
+    const envelope = readCloudResult<BlocklistCheckResponse>(
+      ctx.cloudResults,
+      "blocklist-check"
+    );
     if (!envelope || envelope.status === "skipped" || !envelope.data) {
       const reason =
-        envelope?.status === "skipped" ? (envelope.skipReason ?? "not-prefetched") : "not-prefetched";
+        envelope?.status === "skipped"
+          ? (envelope.skipReason ?? "not-prefetched")
+          : "not-prefetched";
       checks.push({
         name: "privacy-blocked",
         status: "skipped",
@@ -53,7 +73,9 @@ export const privacyBlockedRule: Rule = {
       return { checks };
     }
 
-    const matches = envelope.data.matches.filter((m) => m.list === "easyprivacy");
+    const matches = envelope.data.matches.filter(
+      (m) => m.list === "easyprivacy"
+    );
 
     if (matches.length === 0) {
       checks.push({
@@ -69,7 +91,8 @@ export const privacyBlockedRule: Rule = {
         items: matches.slice(0, opts.maxMatchesToReport).map((m) => ({
           id: m.value,
           label: m.rule ? `${m.value} matches "${m.rule}"` : m.value,
-          sourcePages: m.kind === "url" ? findSourcePages(ctx, m.value) : undefined,
+          sourcePages:
+            m.kind === "url" ? findSourcePages(ctx, m.value) : undefined,
           meta: { rule: m.rule ?? null, list: m.list, kind: m.kind },
         })),
         details: { listsVersion: envelope.data.listsVersion },

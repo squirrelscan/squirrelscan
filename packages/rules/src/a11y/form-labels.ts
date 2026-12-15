@@ -1,10 +1,12 @@
 // a11y/form-labels - Form inputs have associated labels
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 import { elementSelector } from "../element-path";
 import { labelsFor } from "../shared/attribute-lookup";
+import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
 
 export const formLabelsRule: Rule = {
   meta: {
@@ -14,10 +16,22 @@ export const formLabelsRule: Rule = {
     solution:
       "Every form input needs an accessible label for screen readers. Options: 1) Use <label for='inputId'>Label</label> with matching id. 2) Wrap the input inside <label>Label <input></label>. 3) Use aria-label or aria-labelledby for inputs where visible labels aren't feasible. Placeholders are not sufficient substitutes for labels. Hidden inputs, submit buttons, and image buttons don't need labels. A control hidden by the hidden attribute, aria-hidden, a closed dialog or an inline style='display:none' is out of the accessibility tree and is not reported, but it needs a label before it is shown. A <style> rule squirrel can decide (a plain selector, no media query) counts too. Vendor-prefixed display values (-webkit-box, -webkit-flex, -ms-flexbox) are read as shown, including the old fallback chain that ends in display: flex. An attribute selector with an operator ([id$=x], [href^=x], [data-a*=x], [class~=x], [lang|=en]) reaches only elements that have the attribute and a value that could satisfy it. A control carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. A control a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so a control hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("1.3.1"), wcag("3.3.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 6,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "form-labels", outcome: "problem" },
+      { name: "form-labels-unconfirmed", outcome: "problem" },
+      {
+        name: "form-labels",
+        outcome: "clean",
+        clears: ["form-labels", "form-labels-unconfirmed"],
+      },
+    ],
     messageCountsItems: true,
     itemSelectors: true,
   },
@@ -60,7 +74,12 @@ export const formLabelsRule: Rule = {
       if (!hasLabel) {
         const type = input.getAttribute("type") || input.tagName.toLowerCase();
         const name = input.getAttribute("name") || id || type;
-        unlabeled.add(input, { id: name, ...(ctx.wantsItemSelectors ? { selector: elementSelector(input) } : {}) });
+        unlabeled.add(input, {
+          id: name,
+          ...(ctx.wantsItemSelectors
+            ? { selector: elementSelector(input) }
+            : {}),
+        });
       }
     }
 

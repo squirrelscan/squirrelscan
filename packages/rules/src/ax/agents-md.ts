@@ -1,10 +1,18 @@
 // ax/agents-md - detect /AGENTS.md and its conventional variants
 
-import type { WellKnownPath, WellKnownProbe } from "@squirrelscan/core-contracts";
+import type {
+  WellKnownPath,
+  WellKnownProbe,
+} from "@squirrelscan/core-contracts";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
-import { answeredWellKnown, includesPath, notApprovedPath, notCheckedCheck } from "./discovery-probe-state";
+import {
+  answeredWellKnown,
+  includesPath,
+  notApprovedPath,
+  notCheckedCheck,
+} from "./discovery-probe-state";
 
 // Probed in this order (mirrors core-contracts WELL_KNOWN_PATHS).
 const AGENTS_MD_PATHS: readonly WellKnownPath[] = [
@@ -25,13 +33,25 @@ export const agentsMdRule: Rule = {
     id: "ax/agents-md",
     name: "AGENTS.md",
     description:
-      "Detects /AGENTS.md (and variants) — plain-Markdown instructions for coding agents working against the site's repository",
+      "Detects /AGENTS.md (and variants): plain-Markdown instructions for coding agents working against the site's repository",
     solution:
-      "If the site has an associated codebase, publish an AGENTS.md at the repository root covering setup, testing, and conventions a coding agent needs to be productive. This is a recommendation only — it never affects your score.",
+      "If the site has an associated codebase, publish an AGENTS.md at the repository root covering setup, testing, and conventions a coding agent needs to be productive. This is a recommendation only: it never affects your score.",
     category: "ax",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 1,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "agents-md-present", outcome: "problem" },
+      {
+        name: "agents-md-present",
+        outcome: "clean",
+        clears: ["agents-md-present"],
+      },
+      { name: "agents-md-present", outcome: "skipped" },
+      { name: "agents-md", outcome: "skipped" },
+    ],
     // llms-txt: publishing llms.txt is what earns a missing AGENTS.md a warning.
     discoveryProbes: [...AGENTS_MD_PATHS, "llms-txt"],
   },
@@ -45,7 +65,9 @@ export const agentsMdRule: Rule = {
       return { checks };
     }
 
-    const probes = wk.probes.filter((p) => includesPath(AGENTS_MD_PATHS, p.path));
+    const probes = wk.probes.filter((p) =>
+      includesPath(AGENTS_MD_PATHS, p.path)
+    );
     const hit = probes.find(isRealHit);
 
     if (hit) {
@@ -54,7 +76,11 @@ export const agentsMdRule: Rule = {
         status: "info",
         message: `AGENTS.md found at ${hit.path} (${hit.bodySize} bytes)`,
         value: "present",
-        details: { path: hit.path, bodySize: hit.bodySize, excerpt: hit.excerpt.slice(0, 200) },
+        details: {
+          path: hit.path,
+          bodySize: hit.bodySize,
+          excerpt: hit.excerpt.slice(0, 200),
+        },
       });
       return { checks };
     }
@@ -66,7 +92,7 @@ export const agentsMdRule: Rule = {
       checks.push({
         name: "agents-md-present",
         status: "info",
-        message: `${spaFallback.path} responded 200 but returned an HTML page (SPA fallback) — not a real AGENTS.md`,
+        message: `${spaFallback.path} responded 200 but returned an HTML page (SPA fallback): not a real AGENTS.md`,
         value: "spa-fallback",
         details: { path: spaFallback.path },
       });
@@ -78,11 +104,19 @@ export const agentsMdRule: Rule = {
     // path. Variants the user left out of `discovery_probe_paths` are theirs to leave out, so an approved path
     // that answered is a verdict on its own (#1794). A variant that was never sent (budget, probes off) or got
     // no answer still makes the whole check "not checked".
-    const { answered, unchecked, reason } = answeredWellKnown(wk, AGENTS_MD_PATHS);
+    const { answered, unchecked, reason } = answeredWellKnown(
+      wk,
+      AGENTS_MD_PATHS
+    );
     const leftOut = unchecked.filter((path) => notApprovedPath(wk, path));
     if (answered.length === 0 || unchecked.length > leftOut.length) {
       checks.push(
-        notCheckedCheck("agents-md-present", "AGENTS.md", { notChecked: unchecked }, reason),
+        notCheckedCheck(
+          "agents-md-present",
+          "AGENTS.md",
+          { notChecked: unchecked },
+          reason
+        )
       );
       return { checks };
     }
@@ -95,8 +129,8 @@ export const agentsMdRule: Rule = {
       name: "agents-md-present",
       status: publishesLlmsTxt ? "warn" : "info",
       message: publishesLlmsTxt
-        ? "No AGENTS.md found — this site publishes llms.txt, so consider an AGENTS.md for coding agents too"
-        : "No AGENTS.md found — consider adding one if this site has an associated codebase",
+        ? "No AGENTS.md found: this site publishes llms.txt, so consider an AGENTS.md for coding agents too"
+        : "No AGENTS.md found: consider adding one if this site has an associated codebase",
       value: "absent",
       ...(unchecked.length > 0 ? { details: { notChecked: unchecked } } : {}),
     });

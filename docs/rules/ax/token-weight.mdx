@@ -9,6 +9,8 @@ An agent that fetches a page pays for every byte of it in tokens, including the 
 
 The second number is absolute size. A response large enough to fill a meaningful part of a context window is a problem regardless of its ratio, because the agent has to hold all of it to find the part it wanted.
 
+Lean pages help AI agents work within their context limits, and the [GEO checker](https://squirrelscan.com/learn/geo-checker) covers that alongside other AI visibility work.
+
 ## What squirrel checks
 
 The rule runs on every crawled page against the raw HTML and emits two checks:
@@ -36,7 +38,7 @@ The common false positive is a page that is mostly a data table or a media galle
 | | |
 |---|---|
 | **Rule ID** | `ax/token-weight` |
-| **Category** | [Agent Experience](/rules/ax) |
+| **Category** | [Agent experience (AX)](/rules/ax) |
 | **Scope** | Per-page |
 | **Severity** | warning |
 | **Weight** | 2/10 |
@@ -50,7 +52,7 @@ The common false positive is a page that is mostly a data table or a media galle
 disable = ["ax/token-weight"]
 ```
 
-### Disable all Agent Experience rules
+### Disable all Agent experience (AX) rules
 
 ```toml squirrel.toml
 [rules]
@@ -66,6 +68,22 @@ enable = ["ax/token-weight"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `token-weight-ratio` | Problem |  |
+| `token-weight-budget` | Problem |  |
+| `token-weight-ratio` | Clean | `token-weight-ratio` |
+| `token-weight-budget` | Clean | `token-weight-budget` |
+| `token-weight` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [ax/markdown-response](/rules/ax/markdown-response): serving Markdown, which removes the markup from the response.
@@ -73,7 +91,7 @@ enable = ["ax/token-weight"]
 - [perf/total-byte-weight](/rules/perf/total-byte-weight): the same size question measured for a browser rather than an agent.
 - [crawl/html-size](/rules/crawl/html-size): the crawl-side view of oversized HTML documents.
 
-Agent experience findings ship in every audit next to the SEO, performance and security rules. See [Generative engine optimization](https://squirrelscan.com/learn/generative-engine-optimization) for how an agent works through a report.
+Agent experience (AX) findings ship in every audit next to the performance, SEO and security rules. See [Generative engine optimization](https://squirrelscan.com/learn/generative-engine-optimization) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -88,13 +106,13 @@ Glossary: [Agent experience (AX)](/glossary/agent-experience), [Markdown for age
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Agent Experience section of the report. Each page lists its ratio and estimated tokens. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Agent experience (AX) section of the report. Each page lists its ratio and estimated tokens. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Agent Experience section looks like on a real site.
+    What the Agent experience (AX) section looks like on a real site.
   </Card>
 </CardGroup>
