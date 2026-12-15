@@ -1,13 +1,14 @@
 ---
-title: "Broken scripts, stylesheets and fonts: files that do not load"
-description: "A page whose script or stylesheet returns 404 or 500 looks fine to a crawler but renders unstyled or never runs its interactive parts. squirrel checks every script, stylesheet and font the crawl fetched."
+title: "Broken scripts, stylesheets and fonts that do not load"
+sidebarTitle: "Broken scripts, stylesheets and fonts: files that do not load"
+description: "A page whose script or stylesheet returns 404 or 500 renders unstyled or never runs, yet looks fine to a crawler. squirrel checks each fetched resource."
 ---
 
 ## What this rule detects
 
 A page can answer 200 with its title and meta intact while the file that makes it work returns an error. The common cause is a deploy: cached HTML still references hashed bundles such as `/assets/app.3f9a1c.js`, and the new release deleted them. In a browser the page is unstyled or its buttons and menus never start.
 
-This rule reads the status of every script, stylesheet and font the pages reference. Files on the site's host or its subdomains are the ones the audit already fetches for its size and security checks. Files on any other host get one status request each (HEAD first, no body download), capped at 50 per kind (scripts, stylesheets, fonts) per audit. The rule does not render the page, so it runs in every audit, including HTTP-only ones. Images are not covered here: [images/broken-images](/rules/images/broken-images) reports them.
+This rule reads the status of every script, stylesheet and font the pages reference. Files on the site's host or its subdomains are the ones the audit already fetches for its size and security checks. Files on any other host get one status request each (HEAD first, no body download), capped at 50 per kind (scripts, stylesheets, fonts) per audit. The rule does not render the page, so it runs in every audit, including HTTP-only ones. Images are not covered here: [images/broken-images](/rules/media/broken-images) reports them.
 
 ## What squirrel checks
 
@@ -69,9 +70,26 @@ enable = ["reliability/broken-resources"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `broken-resources` | Problem |  |
+| `unreachable-resources` | Problem |  |
+| `broken-resources` | Clean | `broken-resources`, `unreachable-resources` |
+| `broken-resources` | Not checked |  |
+| `unverified-resources` | Not checked |  |
+| `unchecked-resources` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
-- [images/broken-images](/rules/images/broken-images): broken image sources, reported in the Images category.
+- [images/broken-images](/rules/media/broken-images): broken image sources, reported in the Images category.
 - [perf/css-file-size](/rules/perf/css-file-size) and [perf/js-file-size](/rules/perf/js-file-size): the same kinds of files, weighed when they do load.
 - [links/broken-links](/rules/links/broken-links): the same idea for anchor targets.
 
@@ -87,7 +105,7 @@ Glossary: [HTTP status code](/glossary/http-status-code).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Reliability section of the report. Every failing script or stylesheet is listed with its URL, its status and the pages that reference it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Reliability section of the report. Every failing script or stylesheet is listed with its URL, its status and the pages that reference it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

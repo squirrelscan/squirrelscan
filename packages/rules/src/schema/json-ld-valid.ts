@@ -17,9 +17,22 @@ export const jsonLdValidRule: Rule = {
       "JSON-LD structured data helps search engines understand your content and can unlock rich results. Validate against schema.org rules (headline, author, datePublished for articles, name/url for organizations, etc.) and keep the JSON well-formed. Use squirrelscan's built-in schema validator to expose the exact missing property path before verifying on Google's Rich Results Test, and ensure each required field points to a canonical resource.",
     category: "schema",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "json-ld", outcome: "problem" },
+      { name: "json-ld-valid", outcome: "problem" },
+      { name: "json-ld-types", outcome: "problem" },
+      {
+        name: "json-ld",
+        outcome: "clean",
+        clears: ["json-ld", "json-ld-valid", "json-ld-types"],
+      },
+      { name: "json-ld", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -58,7 +71,7 @@ export const jsonLdValidRule: Rule = {
         ? validateSchemas(parsedSchemas, schemas.untypedNodes ?? [])
         : (schemas.validationIssues ?? []);
     const parseErrors = (schema.errors ?? []).filter(
-      (error) => !error.startsWith(VALIDATION_MESSAGE_PREFIX),
+      (error) => !error.startsWith(VALIDATION_MESSAGE_PREFIX)
     );
 
     if (parseErrors.length > 0 || validationIssues.length > 0) {

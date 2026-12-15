@@ -61,14 +61,27 @@ enable = ["links/invalid-links"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `invalid-links` | Problem |  |
+| `invalid-links` | Clean | `invalid-links` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [links/broken-links](/rules/links/broken-links): links that parse correctly and lead to an error page.
 - [links/anchor-text](/rules/links/anchor-text): links with no accessible name.
 - [a11y/link-text](/rules/a11y/link-text): the accessibility view of the same markup.
-- [url/special-chars](/rules/url/special-chars): characters in a URL that need encoding.
+- [url/special-chars](/rules/onpage/special-chars): characters in a URL that need encoding.
 
-Links findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -83,7 +96,7 @@ Glossary: [Broken link](/glossary/broken-link).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Links section of the report. Every unparseable href is listed with the error it produced. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Links section of the report. Every unparseable href is listed with the error it produced. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

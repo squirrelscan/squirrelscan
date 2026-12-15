@@ -65,6 +65,8 @@ export type NotComparedReason =
   | "rule-not-run-in-baseline"
   /** The issue's page is not among the pages the current audit crawled (`detail` is the page). */
   | "page-not-crawled"
+  /** The current audit was targeted (`--target-url`) and the issue names no page, so no listed page speaks for it (#1778). */
+  | "targeted-run"
   /** The rule skipped the issue's page in the current audit (a noindex or unreadable page; `detail` is the page). */
   | "rule-skipped-on-page"
   /**
@@ -72,6 +74,8 @@ export type NotComparedReason =
    * check's pages and no passing rows: a finding's absence from it is not evidence it was fixed.
    */
   | "sampled-report"
+  /** The rule capped its own item list (`details.additional > 0`), so a missing item may sit past the cap (#1781). */
+  | "items-capped"
   /** The rule emitted a check its metadata declares as "not checked" and no clean check that supersedes the problem. */
   | "not-evaluated";
 

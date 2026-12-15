@@ -13,19 +13,29 @@
 
 import type {
   CheckResult,
+  CheckTallies,
   CrawlStorage,
   PageFindingRecord,
   SitePageRecord,
 } from "@squirrelscan/core-contracts";
 
 import {
+  buildCheckTallies,
   buildScoringResultsFromMerged,
+  checksPerPageFromTallies,
+  countCarriedNotEvaluated,
   mergeFindings,
   type CarriedFinding,
   type FlatFinding,
   type NotEvaluatedEvidence,
   type RuleTally,
 } from "@squirrelscan/audit-engine";
+import {
+  summarizeFindingCoverage,
+  summarizeRequestedPages,
+  type FindingCoverage,
+  type RequestedPages,
+} from "@squirrelscan/core-contracts/finding-coverage";
 import { buildSupersededIndex } from "@squirrelscan/core-contracts/resolution";
 import {
   summarizeSeedVerification,
@@ -35,6 +45,38 @@ import {
 import { loadAllRules, type RuleRunResult } from "@squirrelscan/rules";
 import { isNonPublicUrl } from "@squirrelscan/utils/non-public-host";
 import { Effect } from "effect";
+
+/**
+ * (pub#2097) Fold one page's checks into the run's per-check-name tallies, the
+ * figure `carriedChecksPerPage` reads. Counts are the scorer's own
+ * (`buildCheckTallies`), summed across pages, so the carried-page credit matches
+ * the full audit's. Bounded by rules x check names, not by pages.
+ */
+export function addPageCheckTallies(
+  into: CheckTallies,
+  entries: ReadonlyArray<readonly [string, readonly CheckResult[]]>,
+  severityOf: (ruleId: string) => string
+): void {
+  const record: Record<
+    string,
+    { meta: { severity: string }; checks: CheckResult[] }
+  > = {};
+  for (const [ruleId, checks] of entries) {
+    record[ruleId] = {
+      meta: { severity: severityOf(ruleId) },
+      checks: [...checks],
+    };
+  }
+  for (const [ruleId, byName] of Object.entries(buildCheckTallies(record))) {
+    const target = (into[ruleId] ??= {});
+    for (const [name, t] of Object.entries(byName)) {
+      const cur = (target[name] ??= {});
+      for (const k of ["passed", "warnings", "failed"] as const) {
+        if (t[k]) cur[k] = (cur[k] ?? 0) + t[k]!;
+      }
+    }
+  }
+}
 
 /**
  * Statuses that mean the page is GONE, so its checks are not active findings.
@@ -104,6 +146,10 @@ export interface SmartAuditResult {
     unrenderedFindings?: number;
     /** What became of the known pages with open findings (#1759). Only when the run was given its seeds. */
     seedVerification?: SeedVerification;
+    /** The page set the caller asked this run to check, and how much of it was re-observed (#2079). Only when given. */
+    requested?: RequestedPages;
+    /** Per rule check: pages held with an open finding vs pages re-checked and carried (#2079). Omitted on a first run. */
+    findings?: FindingCoverage;
   };
   /**
    * carriedKey → lastSeenAt (epoch ms) for tagging report checks as carried.
@@ -129,6 +175,12 @@ export interface RunSmartAuditsInput {
   notEvaluated?: NotEvaluatedEvidence;
   /** Normalized URLs page rules actually ran on, in crawl order. */
   scoredPageUrls: readonly string[];
+  /**
+   * This run's per-check-name tallies (the full audit's check units, bounded by rules x check names).
+   * Read for the checks a page-scope rule runs per page, so a carried page is credited the same
+   * passes a full audit counts (repo#3360, pub#2097). Absent: one check per page.
+   */
+  checkTallies?: CheckTallies;
   /** ruleId -> folded tally; read for `meta` only (the bounded rule index). */
   ruleMeta: ReadonlyMap<string, RuleTally>;
   /** All page records for this crawl (status used to detect 404/410). */
@@ -139,6 +191,11 @@ export interface RunSmartAuditsInput {
     /** Where a redirect row leads; read for `coverage.seedVerification` only. */
     finalUrl?: string;
   }>;
+  /**
+   * (#2079) Normalized URLs the caller asked this run to check. Stated in `coverage.requested` with how
+   * many were re-observed. It changes nothing the merge resolves or carries. Absent: no `requested`.
+   */
+  requestedUrls?: readonly string[];
   /**
    * (#1759) The run's carried seeds and the frontier it left. Given, the coverage says how many known
    * pages with open findings were re-verified (live, gone, redirected) and how many were left carried
@@ -172,6 +229,7 @@ export function runSmartAudits(
     ruleMeta,
     pages,
     seedVerification,
+    requestedUrls,
   } = input;
 
   return Effect.gen(function* () {
@@ -202,13 +260,19 @@ export function runSmartAudits(
     }
 
     // Read before the merge: it turns the open priors into resolved or stale rows.
+    const openIn = (yield* storage.getFindings(siteKey, ["open"])).map((f) => ({
+      normalizedUrl: f.normalizedUrl,
+      ruleId: f.ruleId,
+      checkName: f.checkName,
+    }));
     const carriedPagesIn = seedVerification
-      ? new Set(
-          (yield* storage.getFindings(siteKey, ["open"])).map(
-            (f) => f.normalizedUrl
-          )
-        )
+      ? new Set(openIn.map((f) => f.normalizedUrl))
       : undefined;
+
+    // (pub#2099) The pages as the store holds them before the merge rewrites the
+    // crawled ones: a carried page's row carries what its last crawl did not
+    // evaluate, which the union scorer takes off its passes.
+    const priorPages = yield* storage.getSitePages(siteKey);
 
     const merged = yield* mergeFindings({
       store: storage,
@@ -323,7 +387,28 @@ export function runSmartAudits(
       carriedFindings,
       carriedPageUrls,
       ruleMetaIndex,
+      carriedChecksPerPage: (ruleId) =>
+        checksPerPageFromTallies(input.checkTallies?.[ruleId]),
+      carriedNotEvaluated: countCarriedNotEvaluated(
+        priorPages,
+        carriedPageUrls
+      ),
     });
+
+    // (#2079) Per rule check: pages held going in vs pages this run left carried. Counts only.
+    const findingCoverage = summarizeFindingCoverage({
+      held: openIn.filter((f) => !notApplicable.has(f.ruleId)),
+      carried: carriedFindings,
+    });
+    // Re-observed = crawled, or gone/redirecting (their findings resolve): every stored page row.
+    const observedUrls = new Set<string>(crawledUrls);
+    for (const p of pages) observedUrls.add(p.normalizedUrl);
+    const requestedSummary = requestedUrls
+      ? summarizeRequestedPages({
+          requested: requestedUrls,
+          observed: observedUrls,
+        })
+      : null;
 
     const seedSummary =
       seedVerification && carriedPagesIn
@@ -354,6 +439,8 @@ export function runSmartAudits(
         carriedFindings: carriedFindings.length - unrenderedCount,
         ...(unrenderedCount > 0 ? { unrenderedFindings: unrenderedCount } : {}),
         ...(seedSummary ? { seedVerification: seedSummary } : {}),
+        ...(requestedSummary ? { requested: requestedSummary } : {}),
+        ...(findingCoverage ? { findings: findingCoverage } : {}),
       },
       carriedLastSeen,
     };

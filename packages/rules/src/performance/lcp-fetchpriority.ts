@@ -4,7 +4,8 @@ import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import {
   collectImagePreloadKeys,
-  findLcpCandidate,
+  findLcpCandidates,
+  hasBackgroundHeroPreload,
   isImagePreloaded,
 } from "../shared/lcp-candidate";
 
@@ -18,6 +19,7 @@ export const lcpFetchpriorityRule: Rule = {
       "The Largest Contentful Paint image should be discovered and fetched as early as possible. When the hero image is loaded eagerly but left at default priority, the browser races it against other resources and LCP suffers. Add fetchpriority='high' to the LCP <img> so the browser prioritises it, or preload it with <link rel='preload' as='image' href='...' fetchpriority='high'>. Either signal is enough; you do not need both. Only apply this to the single above-fold LCP image, never to below-fold images.",
     category: "perf",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     // Low weight on purpose: lcp-hints (weight 7) already penalizes the
@@ -32,7 +34,8 @@ export const lcpFetchpriorityRule: Rule = {
     const checks: CheckResult[] = [];
 
     // The hero candidate comes from the shared finder, so perf/lcp-hints agrees.
-    const candidate = findLcpCandidate(doc);
+    const candidates = findLcpCandidates(doc, 3);
+    const candidate = candidates[0];
 
     if (!candidate) {
       checks.push({
@@ -51,7 +54,7 @@ export const lcpFetchpriorityRule: Rule = {
     const isPreloaded = isImagePreloaded(
       candidate,
       collectImagePreloadKeys(doc, ctx.page.url),
-      ctx.page.url,
+      ctx.page.url
     );
 
     if (hasHighPriority || isPreloaded) {
@@ -65,11 +68,23 @@ export const lcpFetchpriorityRule: Rule = {
       return { checks };
     }
 
+    // A high-priority preload that matches no <img> is a CSS background hero
+    // already handled; the next eager image is not the hero.
+    if (hasBackgroundHeroPreload(doc, candidates, ctx.page.url)) {
+      checks.push({
+        name: "lcp-fetchpriority",
+        status: "pass",
+        message: "Hero is a preloaded background image",
+      });
+      return { checks };
+    }
+
     const filename = src.split("/").pop()?.split("?")[0] || src;
     checks.push({
       name: "lcp-fetchpriority",
       status: "warn",
-      message: "Hero/LCP image loaded eagerly without fetchpriority='high' or preload",
+      message:
+        "Hero/LCP image loaded eagerly without fetchpriority='high' or preload",
       items: [
         {
           id: src,

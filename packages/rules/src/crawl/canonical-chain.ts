@@ -1,11 +1,11 @@
 // crawl/canonical-chain - Canonical redirect chain detection
 
+import { formatRedirectHop } from "@squirrelscan/core-contracts";
+import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { formatRedirectHop } from "@squirrelscan/core-contracts";
-
 import { didRedirect, requestTarget } from "../shared/redirect-evidence";
-import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
 
 export const canonicalChainRule: Rule = {
   meta: {
@@ -16,9 +16,24 @@ export const canonicalChainRule: Rule = {
       "Canonical URLs should point directly to the final destination, not through redirects. Redirect chains waste crawl budget and dilute link equity. If your canonical URL redirects, update it to point to the final URL. Check that canonical URLs use the preferred protocol (https) and www/non-www version. Self-referencing canonicals should match the page URL exactly.",
     category: "crawl",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "page-redirect-chain", outcome: "problem" },
+      { name: "canonical-chain", outcome: "problem" },
+      { name: "canonical-protocol", outcome: "problem" },
+      { name: "canonical-target", outcome: "problem" },
+      { name: "canonical-redirects", outcome: "problem" },
+      {
+        name: "canonical-chain",
+        outcome: "clean",
+        clears: ["canonical-chain"],
+      },
+      { name: "canonical-chain", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -165,7 +180,9 @@ export const canonicalChainRule: Rule = {
         items: [
           {
             id: absoluteCanonical,
-            label: canonicalChain.hops.map((hop) => formatRedirectHop(hop)).join(" → "),
+            label: canonicalChain.hops
+              .map((hop) => formatRedirectHop(hop))
+              .join(" → "),
             meta: { chain: canonicalChain, finalUrl },
           },
         ],

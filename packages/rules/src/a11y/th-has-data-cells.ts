@@ -1,8 +1,9 @@
 // a11y/th-has-data-cells - Table headers have associated data cells
 
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { getAttrCI } from "@squirrelscan/utils";
+
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 import { ownTableCells, type OwnRow } from "../shared/own-table-cells";
 
@@ -41,6 +42,17 @@ function buildGrid(rows: readonly OwnRow[]): (GridCell | null)[][] {
   const grid: (GridCell | null)[][] = [];
   let slots = 0;
 
+  // A row span ends at the last row of its row group (thead, tbody, tfoot, or the
+  // table itself), as a browser cuts it off, so no grid row exists past the
+  // table's real ones (squirrelscan/repo#3383).
+  const groupEnd: number[] = [];
+  for (let r = rows.length - 1; r >= 0; r--) {
+    const sameGroup =
+      r + 1 < rows.length &&
+      rows[r]!.row.parentElement === rows[r + 1]!.row.parentElement;
+    groupEnd[r] = sameGroup ? groupEnd[r + 1]! : r;
+  }
+
   for (let r = 0; r < rows.length; r++) {
     if (!grid[r]) grid[r] = [];
     const cells = rows[r]!.cells;
@@ -48,7 +60,11 @@ function buildGrid(rows: readonly OwnRow[]): (GridCell | null)[][] {
 
     for (const cell of cells) {
       const colspan = span(cell, "colspan", MAX_COLSPAN);
-      const rowspan = span(cell, "rowspan", MAX_ROWSPAN);
+      // Cut at the group's end first, so the slot count is for the grid built.
+      const rowspan = Math.min(
+        span(cell, "rowspan", MAX_ROWSPAN),
+        groupEnd[r]! - r + 1
+      );
       // The fill loops below run ceil(span) times for a fractional span.
       slots += Math.ceil(colspan) * Math.ceil(rowspan);
       if (slots > MAX_GRID_SLOTS) return grid;
@@ -84,7 +100,9 @@ export const thHasDataCellsRule: Rule = {
     solution:
       "Each <th> element should be associated with at least one <td> data cell in the same row or column. Orphaned header cells without data cells usually indicate the table is being misused for layout purposes. If the table is for layout, add role='presentation'. Otherwise, ensure every header has corresponding data cells.",
     category: "a11y",
+    wcag: [wcag("1.3.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
@@ -120,7 +138,9 @@ export const thHasDataCellsRule: Rule = {
       // Which rows hold a td, and how many td slots each column holds, read
       // once rather than rescanned per header. A header's own slot is a th, so
       // a td anywhere in its column is in another row.
-      const rowHasTd = grid.map((row) => !!row?.some((slot) => slot && slot.tag === "td"));
+      const rowHasTd = grid.map(
+        (row) => !!row?.some((slot) => slot && slot.tag === "td")
+      );
       const columnTds: number[] = [];
       for (const row of grid) {
         if (!row) continue;
@@ -154,7 +174,8 @@ export const thHasDataCellsRule: Rule = {
         // Text read for the shown ten only: on nested markup each header's
         // text is its whole subtree's.
         items: orphanedHeaders.slice(0, 10).map(({ el, r, c }) => ({
-          id: el.textContent?.trim().slice(0, 30) || `row ${r + 1}, col ${c + 1}`,
+          id:
+            el.textContent?.trim().slice(0, 30) || `row ${r + 1}, col ${c + 1}`,
         })),
         details:
           orphanedHeaders.length > 10

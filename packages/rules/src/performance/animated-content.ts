@@ -1,10 +1,9 @@
 // performance/animated-content - GIF to video suggestion
 
+import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
 import { z } from "zod";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-
-import { querySelectorAllOutsideNoscript } from "@squirrelscan/utils";
 
 export const optionsSchema = z.object({
   gif_size_threshold_kb: z
@@ -24,6 +23,7 @@ export const animatedContentRule: Rule = {
       "Convert large animated GIFs to video formats (MP4, WebM) for 50-90% smaller files. Use <video autoplay loop muted playsinline> for GIF-like behavior. Tools: ffmpeg, gif2webm, or Cloudinary can automate conversion. Modern video codecs are far more efficient than GIF for animation.",
     category: "perf",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
@@ -55,7 +55,10 @@ export const animatedContentRule: Rule = {
     // These are harder to detect without fetching the file
 
     // Check picture elements for GIF sources
-    const pictureElements = querySelectorAllOutsideNoscript(doc, "picture source");
+    const pictureElements = querySelectorAllOutsideNoscript(
+      doc,
+      "picture source"
+    );
     for (const source of pictureElements) {
       const srcset = source.getAttribute("srcset") || "";
       const type = source.getAttribute("type") || "";
@@ -79,7 +82,9 @@ export const animatedContentRule: Rule = {
         details: {
           suggestion: "Convert to MP4/WebM with <video autoplay loop muted>",
           estimatedSavings: "50-90% smaller file sizes",
-          ...(gifImages.length > 10 ? { additional: gifImages.length - 10 } : {}),
+          ...(gifImages.length > 10
+            ? { additional: gifImages.length - 10 }
+            : {}),
         },
       });
     } else {

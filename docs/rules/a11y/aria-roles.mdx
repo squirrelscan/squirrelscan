@@ -62,6 +62,31 @@ enable = ["a11y/aria-roles"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 4.1.2 Name, Role, Value | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `aria-roles` | Problem |  |
+| `aria-roles` | Clean | `aria-roles` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [a11y/aria-deprecated-role](/rules/a11y/aria-deprecated-role): roles that exist but should not be used.
@@ -69,7 +94,7 @@ enable = ["a11y/aria-roles"]
 - [a11y/aria-required-attr](/rules/a11y/aria-required-attr): the attributes a valid role then has to declare.
 - [a11y/aria-allowed-attr](/rules/a11y/aria-allowed-attr): attributes that contradict the role you chose.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -85,7 +110,7 @@ Glossary: [ARIA](/glossary/aria).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Each unrecognized role is listed with the element carrying it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Each unrecognized role is listed with the element carrying it. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

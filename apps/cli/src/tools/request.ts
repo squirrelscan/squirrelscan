@@ -4,6 +4,10 @@
 
 import { withRequestDeadline } from "@squirrelscan/crawler/deadline";
 import { setRequestAsync } from "@squirrelscan/rules";
+import {
+  egressGuardedSend,
+  type EgressPolicy,
+} from "@squirrelscan/utils/public-egress";
 import { fetchUndecoded } from "@squirrelscan/utils/response-body";
 import { Effect, Schedule, Duration, Data } from "effect";
 
@@ -106,6 +110,14 @@ export function isImpersonationAvailable(): boolean {
 // BROWSER HEADERS
 // ============================================
 
+/** True for a Chrome User-Agent: the only one whose client hints are honest to send. */
+export function isChromeUserAgent(userAgent: string): boolean {
+  return (
+    /\bChrome\/\d/.test(userAgent) &&
+    !/\b(?:Edg|OPR|SquirrelScan)\//.test(userAgent)
+  );
+}
+
 /**
  * Apply browser-like headers to a Headers object
  * Helps with WAF compatibility even without TLS impersonation
@@ -126,15 +138,19 @@ function applyBrowserHeaders(headers: Headers, userAgent: string): void {
   if (!headers.has("Upgrade-Insecure-Requests")) {
     headers.set("Upgrade-Insecure-Requests", "1");
   }
-  // Chrome client hints - helps with WAF detection
-  if (!headers.has("sec-ch-ua")) {
-    headers.set("sec-ch-ua", CHROME_SEC_CH_UA);
-  }
-  if (!headers.has("sec-ch-ua-mobile")) {
-    headers.set("sec-ch-ua-mobile", "?0");
-  }
-  if (!headers.has("sec-ch-ua-platform")) {
-    headers.set("sec-ch-ua-platform", '"macOS"');
+  // Chrome client hints - helps with WAF detection. Only for a Chrome UA: a
+  // Firefox, Safari or honest `SquirrelScan/...` agent that sent them would
+  // contradict its own User-Agent (pub#2140).
+  if (isChromeUserAgent(headers.get("User-Agent") ?? userAgent)) {
+    if (!headers.has("sec-ch-ua")) {
+      headers.set("sec-ch-ua", CHROME_SEC_CH_UA);
+    }
+    if (!headers.has("sec-ch-ua-mobile")) {
+      headers.set("sec-ch-ua-mobile", "?0");
+    }
+    if (!headers.has("sec-ch-ua-platform")) {
+      headers.set("sec-ch-ua-platform", '"macOS"');
+    }
   }
   // Fetch metadata headers - modern browsers send these
   if (!headers.has("sec-fetch-dest")) {
@@ -514,10 +530,19 @@ export async function requestProbeAsync(
  * Give the rules package its HTTP client (it throws "not injected" otherwise,
  * which `security/http-to-https` used to swallow, so the rule never fired).
  * `ownSiteHost` (--offline) refuses any request to another host, so a redirect
- * off the audited site is not followed.
+ * off the audited site is not followed. `egress` (#2315, `ownHostProbeEgress`)
+ * vets every request and connects to the checked address: a host that resolves
+ * to a link-local or metadata address is never requested. It wraps the send
+ * after the --offline check, which therefore still reads the name.
  */
-export function installRuleRequestTool(opts?: { ownSiteHost?: string }): void {
+export function installRuleRequestTool(opts?: {
+  ownSiteHost?: string;
+  egress?: EgressPolicy;
+}): void {
   const only = opts?.ownSiteHost?.toLowerCase();
+  const send = opts?.egress
+    ? egressGuardedSend(requestProbeAsync, opts.egress)
+    : requestProbeAsync;
   setRequestAsync((url, options) => {
     if (only) {
       let host = "";
@@ -532,6 +557,6 @@ export function installRuleRequestTool(opts?: { ownSiteHost?: string }): void {
         );
       }
     }
-    return requestProbeAsync(url, options);
+    return send(url, options ?? {});
   });
 }

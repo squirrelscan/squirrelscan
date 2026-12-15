@@ -1,6 +1,7 @@
 ---
-title: "Exposed .git, .env and backup files: how to find them before a scanner does"
-description: "A readable /.git/HEAD, /.env or database dump hands out source code and secrets. On an aggressive run squirrel requests a short, fixed list of these paths and confirms each hit by its content."
+title: "Exposed .git, .env and backup files: find them first"
+sidebarTitle: "Exposed .git, .env and backup files: how to find them before a scanner does"
+description: "A readable /.git/HEAD, /.env or database dump hands out source code and secrets. On an aggressive run squirrel requests a fixed path list."
 ---
 
 ## What an exposed sensitive file is
@@ -9,7 +10,7 @@ Some files should never be served by a web server: the `.git` directory from a d
 
 ## What squirrel checks
 
-This is a loud probing rule. It requests paths that should not exist, which leaves a trail of 404s in your logs and can trip a WAF, so it runs only when [probing intensity](/configuration/security) is `aggressive` (`--probe aggressive` or `--pentest`). Below that it sends nothing and the report lists it as not checked, with how to turn it on. Run it on a site you own or have permission to test.
+This is a loud probing rule. It requests paths that should not exist, which leaves a trail of 404s in your logs and can trip a WAF, so it runs only when [probing intensity](/configuration/security) is `aggressive` (`--probe aggressive` or `--pentest`). Below that it sends nothing and the report lists it as not checked and prints the note "Run the audit with --probe aggressive (or --pentest) to send these probes, on a site you own or may test." once. Run it on a site you own or have permission to test.
 
 ### What is requested
 
@@ -25,7 +26,7 @@ One `GET` to a random path that cannot exist (the baseline), then one request pe
 
 Every request is a `GET`. Nothing else is sent: no `POST`, no query string, no cookies. Every URL is built on the audited origin (scheme, host and port), and a redirect is never followed, wherever it points. At most 16 KB of each answer is read, counted after decompression, so a large archive is never pulled in full. Every request counts against the shared [probe budget](/configuration/security#budget) and robots.txt is ignored on purpose, as it is for every `aggressive` probe.
 
-Spring Boot Actuator endpoints (`/actuator/env`, `/actuator/heapdump` and the rest) are not on this list: they are covered by `security/exposed-actuator`, so one exposure is never reported by two rules.
+Spring Boot Actuator endpoints (`/actuator/env`, `/actuator/heapdump` and the rest) are not on this list and are not probed.
 
 ### How a hit is confirmed
 

@@ -1,7 +1,8 @@
 ---
-title: "analyze"
+title: "squirrel analyze command: options and examples"
+sidebarTitle: "analyze"
 icon: "microchip"
-description: "Run audit rules on stored crawl data"
+description: "Run audit rules on stored crawl data without re-crawling the website, with the squirrel analyze options and examples."
 ---
 
 The `analyze` command runs audit rules on a previously crawled website without re-crawling.
@@ -50,11 +51,11 @@ squirrel analyze --id a7b3c2d1
 ```text
 Analyzing latest crawl...
 
-✓ Ran 87 rules in 2.3s
+✓ Ran 336 rules in 1.7s
 
-Analysis complete: a7b3c2d1
-  Site: https://example.com
-  Passed: 52 | Warnings: 18 | Failed: 17
+Analysis complete: 985ac861
+  Site: https://nutshop.squirrelscan.com
+  Passed: 3721 | Warnings: 65 | Failed: 0
 
 Run 'squirrel report' to view results.
 ```
@@ -65,7 +66,7 @@ Run 'squirrel report' to view results.
 
 ```bash
 # Crawl once
-squirrel crawl https://example.com
+squirrel crawl https://nutshop.squirrelscan.com
 
 # Test different rule configs
 squirrel analyze
@@ -84,7 +85,7 @@ squirrel analyze
 
 ```bash
 # Crawl during off-hours
-squirrel crawl https://example.com
+squirrel crawl https://nutshop.squirrelscan.com
 
 # Analyze later
 squirrel analyze

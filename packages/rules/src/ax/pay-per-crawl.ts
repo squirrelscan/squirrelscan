@@ -4,7 +4,11 @@ import type { AgentAccessProbe } from "@squirrelscan/core-contracts";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
-import { answered, notCheckedCheck, notCheckedReason } from "./discovery-probe-state";
+import {
+  answered,
+  notCheckedCheck,
+  notCheckedReason,
+} from "./discovery-probe-state";
 
 function mechanismFor(signal: string | null): string {
   switch (signal) {
@@ -28,10 +32,18 @@ export const payPerCrawlRule: Rule = {
       "Monetizing crawler access is a legitimate business decision, reported informationally by default. Scope the 402 to the crawler classes you intend to charge (typically training/bulk crawlers) and keep it off user-action fetchers (ChatGPT-User, Claude-User, Perplexity-User) so a real person's live request through an AI assistant isn't the thing that gets billed.",
     category: "ax",
     scope: "site",
+    findingScope: "page",
     // warning so 402-on-a-user-action-fetcher carries a warning badge; plain
     // monetization detection emits only info checks and never becomes an issue.
     severity: "warning",
     weight: 1,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "pay-per-crawl", outcome: "problem" },
+      { name: "pay-per-crawl-user-action", outcome: "problem" },
+      { name: "pay-per-crawl", outcome: "clean", clears: ["pay-per-crawl"] },
+      { name: "pay-per-crawl", outcome: "skipped" },
+    ],
     discoveryProbes: ["agent-access"],
   },
 
@@ -56,8 +68,8 @@ export const payPerCrawlRule: Rule = {
           "pay-per-crawl",
           "Monetized agent access",
           { notChecked: silent.map((p) => p.userAgent) },
-          notCheckedReason(silent),
-        ),
+          notCheckedReason(silent)
+        )
       );
       return { checks };
     }
@@ -73,7 +85,9 @@ export const payPerCrawlRule: Rule = {
       return { checks };
     }
 
-    const mechanisms = [...new Set(charged.map((p) => mechanismFor(p.paymentSignal)))];
+    const mechanisms = [
+      ...new Set(charged.map((p) => mechanismFor(p.paymentSignal))),
+    ];
     checks.push({
       name: "pay-per-crawl",
       status: "info",
@@ -89,15 +103,19 @@ export const payPerCrawlRule: Rule = {
 
     // A real person's in-the-moment AI-assistant request being the thing that
     // gets billed, while a normal browser sails through, is the harmful case.
-    const browserOk = browser != null && browser.status >= 200 && browser.status < 300;
+    const browserOk =
+      browser != null && browser.status >= 200 && browser.status < 300;
     if (claudeUser?.paymentRequired && browserOk) {
       checks.push({
         name: "pay-per-crawl-user-action",
         status: "warn",
         message:
-          "Claude-User (a live user-action fetch) is charged HTTP 402 while browsers get a normal 2xx response — this bills a real person's in-the-moment question, not a background crawl",
+          "Claude-User (a live user-action fetch) is charged HTTP 402 while browsers get a normal 2xx response, this bills a real person's in-the-moment question, not a background crawl",
         value: "user-action-charged",
-        details: { claudeUserStatus: claudeUser.status, browserStatus: browser?.status ?? null },
+        details: {
+          claudeUserStatus: claudeUser.status,
+          browserStatus: browser?.status ?? null,
+        },
       });
     }
 

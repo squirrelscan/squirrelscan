@@ -73,6 +73,14 @@ enable = ["a11y/table-duplicate-name"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+No WCAG success criterion: It flags data tables on one page that share an accessible name, and no WCAG success criterion requires table names to differ. A run narrowed with `--wcag-level` leaves this rule out.
+
+{/* rule-wcag:end */}
+
 ## Related rules
 
 - [a11y/table-headers](/rules/a11y/table-headers): whether those tables have `<th>` cells at all.
@@ -80,7 +88,7 @@ enable = ["a11y/table-duplicate-name"]
 - [a11y/td-headers-attr](/rules/a11y/td-headers-attr): explicit header associations in complex tables.
 - [a11y/duplicate-id-aria](/rules/a11y/duplicate-id-aria): the `aria-labelledby` reference resolving correctly.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -96,7 +104,7 @@ Glossary: [Accessible name](/glossary/accessible-name).
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Duplicate names and missing names are reported as separate checks. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Duplicate names and missing names are reported as separate checks. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

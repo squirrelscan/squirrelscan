@@ -1,9 +1,11 @@
 // eeat/terms-of-service - Terms of service page presence
 
+import { getPathname } from "@squirrelscan/utils";
+import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
-import { EEAT_PAGE_PATTERNS } from "@squirrelscan/utils/constants";
-import { getPathname } from "@squirrelscan/utils";
+import { sitePageViews } from "../shared/site-page-view";
 
 export const termsOfServiceRule: Rule = {
   meta: {
@@ -14,13 +16,24 @@ export const termsOfServiceRule: Rule = {
       "Terms of Service (ToS) define the rules for using your site/service. Essential for: e-commerce, SaaS, membership sites. Include: user responsibilities, intellectual property, disclaimers, dispute resolution. Link from footer. Keep updated when practices change. For simple content sites, may be optional but still recommended.",
     category: "eeat",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "terms-of-service", outcome: "problem" },
+      {
+        name: "terms-of-service",
+        outcome: "clean",
+        clears: ["terms-of-service"],
+      },
+      { name: "terms-of-service", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
     const checks: CheckResult[] = [];
-    const pages = ctx.site?.pages;
+    const pages = sitePageViews(ctx);
 
     if (!pages || pages.length === 0) {
       checks.push({

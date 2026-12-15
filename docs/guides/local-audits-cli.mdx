@@ -1,5 +1,6 @@
 ---
-title: "Local audits with the CLI"
+title: "Local audits with the squirrel CLI"
+sidebarTitle: "Local audits with the CLI"
 description: "Run a full website audit from your terminal, signed out with no account and no credits, then read the report in any format"
 icon: "terminal"
 ---
@@ -29,7 +30,7 @@ The technology scan matches the same signatures the cloud uses against the pages
     ```bash
     brew install --cask squirrelscan/tap/squirrel
     ```
-    The cask is macOS only. It installs a launcher that runs the regular installer on first use. `brew upgrade` does nothing for the CLI: update it with `squirrel self update`. See [Homebrew](/quickstart#homebrew) for updates and uninstall.
+    The cask is macOS only. It installs a launcher that runs the regular installer on first use. `brew upgrade` does nothing for the CLI: update it with `squirrel self update`. See [Homebrew](/install#homebrew) for updates and uninstall.
   </Tab>
 </Tabs>
 
@@ -39,34 +40,40 @@ This drops the binary at `~/.local/bin/squirrel` and adds it to your PATH. With 
 squirrel self doctor
 ```
 
-Full install detail, including Alpine and musl notes, is in the [Quickstart](/quickstart).
+Full install detail, including Alpine and musl notes, is in [Install](/install).
 
 ## Run your first audit
 
 Point `squirrel audit` at any URL:
 
 ```bash
-squirrel audit https://example.com
+squirrel audit https://nutshop.squirrelscan.com
 ```
 
 You get a crawl and a scored report in the terminal:
 
 ```text
-✓ Audited 12 pages in 2.1s
+✓ Audited 25 pages in 8.7s
 
 ──────────────────────────────────────────────────
 SQUIRRELSCAN REPORT
-https://example.com • 12 pages • 72/100 (C)
+https://nutshop.squirrelscan.com • 25 pages • 94/100 (A)
 ──────────────────────────────────────────────────
 
-Core SEO (1 error, 3 warnings)
-  core/meta-description Meta Description (error)
-    ✗ meta-description: Missing meta description
-      → /about
-      → /contact
+...
 
-──────────────────────────────────────────────────
-87 passed • 12 warnings • 3 failed
+ISSUES
+
+┌ Security (1 warning)
+│
+│  security/csp Content Security Policy (warning)
+│    ⚠ csp-unsafe-scripts: CSP allows 'unsafe-inline'
+│      → /
+│
+└────────────────────────────────────────────────
+
+...
+
 ──────────────────────────────────────────────────
 ```
 
@@ -74,10 +81,10 @@ Logged out, audits default to the `quick` [audit level](/guides/audit-levels): a
 
 ```bash
 # Crawl up to 200 pages
-squirrel audit https://example.com -m 200
+squirrel audit https://nutshop.squirrelscan.com -m 200
 
 # Smart sampling across URL patterns
-squirrel audit https://example.com --level surface
+squirrel audit https://nutshop.squirrelscan.com --level surface
 ```
 
 The three levels are `quick`, `surface`, and `full`. Logged out, every level runs on your machine; the cloud checks need an account. See [Audit levels](/guides/audit-levels) for what each one crawls and checks.
@@ -129,7 +136,7 @@ The JSON report carries the same fact as a top-level `notApplicable` object with
 
 The host is classified from the URL you audit, not from where it redirects, with no DNS lookup, the same way the cloud handoff above is decided: `localhost` and anything under `.localhost`, loopback (`127.0.0.0/8`, `::1`), private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), link-local (`169.254.0.0/16`, `fe80::/10`), shared address space (`100.64.0.0/10`), internal names under `.local`, `.internal`, `.lan`, `.home.arpa`, `.corp` and similar, names under the reserved `.test`, `.example` and `.invalid`, under `.localdomain` and `.home`, and under `.onion` and `.alt`, which public DNS never resolves, and single-label names such as `intranet`. A public name is public even when it resolves to your machine, so `localhost.example.com` and a hosts-file entry for `staging.example.com` are audited like any public site.
 
-Everything else still runs on a local host, including the rules that judge your markup or headers your app sets itself: [`security/mixed-content`](/rules/security/mixed-content), [`security/form-https`](/rules/security/form-https), [`security/csp`](/rules/security/csp), [`security/x-frame-options`](/rules/security/x-frame-options), [`perf/unminified-js`](/rules/perf/unminified-js) and [`perf/ttfb`](/rules/perf/ttfb).
+Everything else still runs on a local host, including the rules that judge your markup or headers your app sets itself: [`security/mixed-content`](/rules/security/mixed-content), [`security/form-https`](/rules/reliability/form-https), [`security/csp`](/rules/security/csp), [`security/x-frame-options`](/rules/security/x-frame-options), [`perf/unminified-js`](/rules/perf/unminified-js) and [`perf/ttfb`](/rules/perf/ttfb).
 
 To check transport and delivery, audit the site where it is actually delivered: the production URL or a preview deployment.
 
@@ -171,17 +178,17 @@ The console output is for humans. For everything else, pick a format with `-f` a
 
 ```bash
 # Machine-readable JSON to a file
-squirrel audit https://example.com -f json -o report.json
+squirrel audit https://nutshop.squirrelscan.com -f json -o report.json
 
 # A visual HTML report
-squirrel audit https://example.com -f html -o report.html
+squirrel audit https://nutshop.squirrelscan.com -f html -o report.html
 ```
 
 Every audit is stored in a local database, so you can re-read it later without re-crawling. The [`squirrel report`](/cli/report) command queries that history:
 
 ```bash
 squirrel report --list                    # recent audits
-squirrel report example.com               # latest for a domain
+squirrel report nutshop.squirrelscan.com               # latest for a domain
 squirrel report --severity error          # errors only
 squirrel report --category core,links     # filter by category
 ```
@@ -195,7 +202,7 @@ You do not need the cloud to put audits in front of an agent. Three local option
 **Pipe the report straight in.** The `llm` format is built for this:
 
 ```bash
-squirrel audit https://example.com --format llm | claude "prioritize these fixes"
+squirrel audit https://nutshop.squirrelscan.com --format llm | claude "prioritize these fixes"
 ```
 
 **Run the local MCP server.** `squirrel mcp` starts a stdio MCP server that runs the audit engine on your machine, so an agent can call audits as tools while working offline:

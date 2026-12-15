@@ -1,9 +1,11 @@
 ---
-title: "squirrelscan for Gemini CLI"
+title: "Website audits in Gemini CLI: MCP and skills"
 sidebarTitle: "Gemini CLI"
-description: "Set up squirrelscan in Google's Gemini CLI: gemini mcp add, settings.json config, the skills, and running audits from the REPL."
+description: "Run a website audit in Gemini CLI: add the squirrelscan MCP server with gemini mcp add, install the skills, then ask Gemini to audit your site."
 icon: "gem"
 ---
+
+To run a website audit in Gemini CLI, add the squirrelscan MCP server with `gemini mcp add` and ask Gemini to audit your site. For a step-by-step walkthrough, see the [Gemini CLI guide](https://squirrelscan.com/for/gemini-cli).
 
 Gemini CLI is Google's open-source terminal agent. It speaks MCP natively, so squirrelscan's audit, report, and issue tools appear alongside Gemini's built-in tools and can be called without shelling out to the CLI each time.
 
@@ -82,19 +84,19 @@ That adds `audit-website` (the fix loop) and `squirrelscan` (operating the CLI).
 Start a REPL session and describe the task. Gemini calls `run_audit`, polls until the report is ready, then works the findings:
 
 ```text
-Audit https://example.com with squirrelscan and list the top 3 fixes.
+Audit https://nutshop.squirrelscan.com with squirrelscan and list the top 3 fixes.
 ```
 
 Because Gemini CLI is a coding agent, not just a chat client, it can go straight from the report into your source:
 
 ```text
-Audit example.com, then fix every images/alt-missing finding in this repo and re-audit to confirm.
+Audit nutshop.squirrelscan.com, then fix every images/alt-missing finding in this repo and re-audit to confirm.
 ```
 
 Keep runs fast on a large site by capping the crawl up front:
 
 ```text
-Audit only /docs/* on example.com, cap it at 20 pages, and fix the broken links.
+Audit only /blog/* on nutshop.squirrelscan.com, cap it at 20 pages, and fix the broken links.
 ```
 
 <Tip>Cloud audits cost credits (50 per audit plus 2 per audited page, and 1 per external link checked), and `run_audit` returns a cost estimate before anything runs. Signed out, local `squirrel audit` runs cost nothing, so use those for quick iteration. A signed-in `squirrel audit` registers a cloud run and spends credits, so use the cloud for browser-rendered checks deliberately.</Tip>
@@ -106,14 +108,14 @@ The OAuth flow needs a local browser and a reachable localhost redirect, so it f
 For a plain pass/fail deploy gate you do not need the agent at all, the CLI exits non-zero when a threshold trips:
 
 ```bash
-squirrel audit https://example.com --fail-on 'score<90'
+squirrel audit https://nutshop.squirrelscan.com --fail-on 'score<90'
 ```
 
 See the [CI guide](/guides/ci) for the full pattern.
 
 ## What squirrelscan checks, and what it does not
 
-The audit covers 300+ rules, rolling up into four scores: **SEO**, **Performance**, **Security**, and **Agents** (how well AI crawlers and agents can consume the site).
+The audit covers 380+ rules, rolling up into four scores: **SEO**, **Performance**, **Security**, and **Agents** (how well AI crawlers and agents can consume the site).
 
 Some rules are [cloud rules](/cloud/rules), they use AI analysis, full filter lists, or live search data, so they need login and are skipped when you are signed out. The hosted MCP server crawls from squirrelscan's cloud and needs a publicly reachable URL; for `localhost` or private staging, point Gemini at the local CLI or [`squirrel mcp`](/cli/mcp) instead.
 
@@ -133,5 +135,8 @@ squirrelscan does not track keyword rankings, backlinks, or competitors. It repo
   </Card>
   <Card title="Rules reference" icon="list-checks" href="/rules">
     Every audit rule and how it's fixed.
+  </Card>
+  <Card title="Agent skills" icon="brain" href="/developers/skills/overview">
+    The squirrelscan skills: what each one does and how to install it.
   </Card>
 </CardGroup>

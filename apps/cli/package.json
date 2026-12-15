@@ -1,7 +1,7 @@
 {
   "name": "@squirrelscan/cli",
-  "version": "0.0.182",
-  "description": "Free CLI for SEO, performance & security audits. Built for Claude Code, Cursor, and AI workflows.",
+  "version": "0.0.198",
+  "description": "QA for your website: performance, security, accessibility, SEO and more, with exact fixes for your coding agent. Free CLI, built for Claude Code, Cursor and AI workflows.",
   "bin": {
     "squirrelscan": "./build/squirrelscan"
   },
@@ -32,8 +32,8 @@
     "@squirrelscan/tls-probe": "workspace:*",
     "@squirrelscan/utils": "workspace:*",
     "citty": "^0.1.6",
-    "effect": "^3.21.3",
-    "fast-xml-parser": "^5.12.0",
+    "effect": "^3.22.5",
+    "fast-xml-parser": "^5.12.1",
     "gradient-string": "^3.0.0",
     "linkedom": "^0.18.12",
     "picocolors": "^1.1.1",

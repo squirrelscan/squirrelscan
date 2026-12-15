@@ -1,5 +1,5 @@
 ---
-title: "The entity map for agents"
+title: "The entity map for coding agents over MCP"
 sidebarTitle: "For agents"
 icon: "bot"
 description: "Five MCP tools that let an agent ask what a site declares, find what is wrong with it, fix it, and prove the fix landed."
@@ -54,6 +54,8 @@ Collapsing is by resolved `@id`, or by type and name when there is no `@id`. The
 | `q` | Only entities whose name or `@id` contains this text. |
 | `include_page_local` | Include a page's own `WebPage`, `BreadcrumbList` and unnamed images. False by default. |
 | `limit`, `offset` | Paging. Default 25, maximum 100. Ordered by page count descending, then by key. |
+
+`type`, `page` and `problem` each accept a single value or an array of values: `"problem": "no-id"` and `"problem": ["no-id"]` are the same call, on the CLI server and the cloud server alike.
 
 Several values in one filter are an OR. Two different filters are an AND: `type` plus `problem` keeps the entities that match a listed type **and** have a listed problem.
 

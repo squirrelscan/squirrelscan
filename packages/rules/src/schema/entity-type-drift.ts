@@ -26,7 +26,10 @@ const CHECK = "entity-type-drift";
 function readTypeSet(value: string): string {
   try {
     const parsed: unknown = JSON.parse(value);
-    if (Array.isArray(parsed) && parsed.every((entry) => typeof entry === "string")) {
+    if (
+      Array.isArray(parsed) &&
+      parsed.every((entry) => typeof entry === "string")
+    ) {
       return parsed.join(", ");
     }
   } catch {
@@ -44,8 +47,19 @@ export const entityTypeDriftRule: Rule = {
     solution: `The same @id is an Organization on one page and an Organization plus LocalBusiness on another. A search engine merges the declarations by id and is then left deciding which type set is authoritative, which affects which rich results the entity is eligible for. Pick one type set and emit it identically everywhere: if the entity is a LocalBusiness, say so on every page that declares it, not only on the contact page. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-type-drift", outcome: "problem" },
+      {
+        name: "entity-type-drift",
+        outcome: "clean",
+        clears: ["entity-type-drift"],
+      },
+      { name: "entity-type-drift", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -79,14 +93,19 @@ export const entityTypeDriftRule: Rule = {
 
     const { items, hidden } = cappedItems(
       offenders.map((node) => {
-        const drift = node.conflicts.find((conflict) => conflict.property === "@type");
+        const drift = node.conflicts.find(
+          (conflict) => conflict.property === "@type"
+        );
         return entityItem(node, {
-          declaredTypeSets: drift?.values.map((value) => readTypeSet(value.value)) ?? [],
+          declaredTypeSets:
+            drift?.values.map((value) => readTypeSet(value.value)) ?? [],
         });
       })
     );
     const worst = offenders[0]!;
-    const worstDrift = worst.conflicts.find((conflict) => conflict.property === "@type");
+    const worstDrift = worst.conflicts.find(
+      (conflict) => conflict.property === "@type"
+    );
 
     return {
       checks: [
@@ -94,7 +113,9 @@ export const entityTypeDriftRule: Rule = {
           name: CHECK,
           status: "warn",
           message: `${offenders.length} ${offenders.length === 1 ? "entity is" : "entities are"} declared with more than one @type set${moreSuffix(hidden)}`,
-          value: clipValue(`${entityLabel(worst)}: ${(worstDrift?.values ?? []).map((value) => readTypeSet(value.value)).join(" vs ")}`),
+          value: clipValue(
+            `${entityLabel(worst)}: ${(worstDrift?.values ?? []).map((value) => readTypeSet(value.value)).join(" vs ")}`
+          ),
           expected: "one @type set per @id",
           items,
         },

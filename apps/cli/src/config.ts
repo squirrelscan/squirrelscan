@@ -3,6 +3,7 @@
 // This file adds CLI-specific TOML loading, file discovery, and process.exit.
 
 import { isUnsafeObjectKey } from "@squirrelscan/core-contracts/untrusted-keys";
+import { expandGroupPatterns } from "@squirrelscan/rules";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -141,6 +142,33 @@ export function findConfigFile(startDir?: string): string | null {
   return null;
 }
 
+/** Expand `group:<id>` in rules.enable/disable to member `category/*`
+ * patterns at config-load time (#626). Throws on an unknown group id. */
+export function expandConfigRuleGroups(config: Config): Config {
+  const enable = expandGroupPatterns(config.rules.enable);
+  const disable = expandGroupPatterns(config.rules.disable);
+  const errors = [...enable.errors, ...disable.errors];
+  if (errors.length > 0) {
+    throw new Error(errors.map((e) => `rules: ${e}`).join("\n"));
+  }
+  return {
+    ...config,
+    rules: {
+      ...config.rules,
+      enable: enable.patterns,
+      disable: disable.patterns,
+    },
+  };
+}
+
+/** The "Config: ..." line `loadConfig` prints, for callers that print it themselves. */
+export function configSourceLine(configPath?: string): string {
+  const path = configPath ?? findConfigFile();
+  return !path || !existsSync(path)
+    ? "Config: (none, using defaults)"
+    : `Config: ${path}`;
+}
+
 // Load and parse config file
 export async function loadConfig(
   configPath?: string,
@@ -148,15 +176,12 @@ export async function loadConfig(
 ): Promise<Config> {
   const path = configPath ?? findConfigFile();
 
-  if (!path || !existsSync(path)) {
-    if (!options?.silent) {
-      console.log("Config: (none, using defaults)");
-    }
-    return getDefaultConfig();
+  if (!options?.silent) {
+    console.log(configSourceLine(path ?? undefined));
   }
 
-  if (!options?.silent) {
-    console.log(`Config: ${path}`);
+  if (!path || !existsSync(path)) {
+    return getDefaultConfig();
   }
 
   try {
@@ -164,7 +189,8 @@ export async function loadConfig(
     const parsed = parseTOML(content);
     const defaults = getDefaultConfig();
     const merged = deepMerge(defaults, parsed as Partial<Config>);
-    return ConfigSchema.parse(merged);
+    const config = ConfigSchema.parse(merged);
+    return expandConfigRuleGroups(config);
   } catch (error) {
     console.error(`Failed to load config file: ${path}`);
 

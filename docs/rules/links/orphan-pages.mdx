@@ -15,6 +15,7 @@ The rule is site-wide. It counts inbound internal links for every crawled page, 
 
 - Skipped when fewer than two pages were crawled. Message: `Insufficient pages for orphan analysis`.
 - Skipped when the crawl stopped at its page cap. Message: `Crawl stopped at its 10-page cap, so an inbound link may sit on a page not crawled`. A page the crawl did not reach may contain the links that would put a reported page over the threshold. Raise `max_pages` or use a deeper coverage profile to get a verdict. Every report shows the rule as **Not checked** with that reason, and a finding it reported on an earlier audit stays open.
+- Skipped, instead of warning, when some page has too few inbound links and the host rate limited one or more URLs during the audit (a 429 or 430 answer, or a 503 with `Retry-After`). Message: `N page(s) were rate limited, so an inbound link may sit on a page that was not read`. A page that was never read may hold the missing links. The report shows the rule as **Not checked** with the reason `Rate-limited pages hide possible inbound links`.
 - Warn when any page has fewer inbound links than `minInboundLinks`. Message: `6 orphan page(s) with <2 incoming links`. The value lists up to five paths with a `+N more` suffix, and every URL is listed as an item. Severity warning, weight 5.
 - Pass otherwise. Message: `All pages have sufficient internal links pointing to them`.
 
@@ -78,14 +79,28 @@ enable = ["links/orphan-pages"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `orphan-pages` | Problem |  |
+| `orphan-pages` | Clean | `orphan-pages` |
+| `orphan-pages` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [links/weak-internal-links](/rules/links/weak-internal-links): pages with exactly one inbound link.
 - [links/no-contextual-inbound](/rules/links/no-contextual-inbound): pages linked only from the nav and footer.
-- [integrity/orphan-page](/rules/integrity/orphan-page): the compromise-signal version, hidden from sitemap and links both.
+- [integrity/orphan-page](/rules/reliability/orphan-page): the compromise-signal version, hidden from sitemap and links both.
 - [crawl/sitemap-coverage](/rules/crawl/sitemap-coverage): whether these pages are at least in the sitemap.
 
-Links findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Links findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
@@ -99,7 +114,7 @@ Glossary: [Internal linking](/glossary/internal-linking), [Orphan page](/glossar
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Links section of the report. Every orphan is listed by path with its inbound link count threshold. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Links section of the report. Every orphan is listed by path with its inbound link count threshold. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

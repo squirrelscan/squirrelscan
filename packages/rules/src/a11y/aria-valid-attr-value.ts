@@ -1,5 +1,7 @@
 // a11y/aria-valid-attr-value - Valid values for ARIA attributes
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 // ARIA attribute value types and valid values
@@ -146,10 +148,21 @@ export const ariaValidAttrValueRule: Rule = {
     solution:
       "Ensure ARIA attribute values match the expected type. Boolean attributes should be 'true' or 'false'. Enumerated attributes like aria-current have specific allowed values. Numeric attributes like aria-level must be numbers. Check the WAI-ARIA specification for valid values.",
     category: "a11y",
+    wcag: [wcag("4.1.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 8,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "aria-valid-attr-value", outcome: "problem" },
+      {
+        name: "aria-valid-attr-value",
+        outcome: "clean",
+        clears: ["aria-valid-attr-value"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

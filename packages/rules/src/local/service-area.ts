@@ -1,8 +1,8 @@
 // local/service-area - Service area page detection
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
-
 import { getPathname } from "@squirrelscan/utils";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const serviceAreaRule: Rule = {
   meta: {
@@ -13,8 +13,15 @@ export const serviceAreaRule: Rule = {
       "Service area pages help rank for '[service] in [location]' searches. Create pages for each major city/area you serve. Include location-specific content, testimonials, and case studies. Use unique content - don't just swap city names. Add LocalBusiness schema with areaServed property.",
     category: "local",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "service-area", outcome: "problem" },
+      { name: "service-area", outcome: "clean", clears: ["service-area"] },
+      { name: "service-area", outcome: "skipped" },
+    ],
     // Service-area pages only matter for real-world local businesses. Skip with a
     // visible reason for global SaaS / blogs. Offline / no-metadata runs as today.
     appliesWhen: { requiresLocalBusiness: true },

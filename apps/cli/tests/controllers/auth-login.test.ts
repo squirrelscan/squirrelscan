@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { agentSetupLines } from "@/cli/agent-setup";
+import { agentSetupLines, dashboardHandoffLines } from "@/cli/agent-setup";
 import { AGENT_SETUP_PROMPT, AGENT_SETUP_URL } from "@/constants";
 import {
   AUTH_SUCCESS_PAGE_SCRIPT,
@@ -306,13 +306,6 @@ describe("auth/login - callback response headers (#1286)", () => {
 
   test("the real loopback server sends them on 200, 410, 404 and 500 responses", async () => {
     const { startCallbackServer } = await import("@/controllers/auth/login");
-    const { createServer } = await import("node:net");
-    const freePort = await new Promise<number>((resolve) => {
-      const probe = createServer().listen(0, "127.0.0.1", () => {
-        const port = (probe.address() as { port: number }).port;
-        probe.close(() => resolve(port));
-      });
-    });
     let apiStatus: Record<string, unknown> | "down" = {
       status: "completed",
       token: "tok",
@@ -326,8 +319,9 @@ describe("auth/login - callback response headers (#1286)", () => {
           ? new Response("nope", { status: 500 })
           : Response.json(apiStatus),
     });
+    // Bind port 0 and read the real port back: no probe-then-reuse race (#2294).
     const callback = startCallbackServer(
-      freePort,
+      0,
       "session",
       "verifier",
       `http://127.0.0.1:${api.port}`,
@@ -335,6 +329,13 @@ describe("auth/login - callback response headers (#1286)", () => {
       () => {}
     );
     try {
+      if (!callback.server.listening) {
+        await new Promise<void>((resolve, reject) => {
+          callback.server.once("listening", resolve);
+          callback.server.once("error", reject);
+        });
+      }
+      const freePort = (callback.server.address() as { port: number }).port;
       const get = (path: string) =>
         fetch(`http://127.0.0.1:${freePort}${path}`);
       const expectHardened = (res: Response, type: string) => {
@@ -557,5 +558,19 @@ describe("auth login — agent setup in the terminal (#180)", () => {
 
   test("names it as something to paste, so SSH users know what it is for", () => {
     expect(output).toContain("paste this prompt");
+  });
+});
+
+describe("auth login: dashboard onboarding hand-off (repo#4976)", () => {
+  const output = dashboardHandoffLines().join("\n");
+
+  // Literal, not DASHBOARD_URL: a changed or broken constant must fail here.
+  test("points at the dashboard at app.squirrelscan.com", () => {
+    expect(output).toContain("https://app.squirrelscan.com");
+  });
+
+  test("is plain text with no prompt to answer", () => {
+    expect(output).not.toMatch(/\[y\/n\]|\?\s*$/i);
+    expect(output).not.toContain("\u2014");
   });
 });

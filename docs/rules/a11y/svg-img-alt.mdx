@@ -72,14 +72,41 @@ enable = ["a11y/svg-img-alt"]
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
 
+## WCAG success criteria
+
+{/* rule-wcag:start */}
+
+The WCAG success criteria this rule's findings map to. These automated checks cover part of WCAG; passing them does not mean a site conforms. Run `squirrel audit --wcag-level AA` to keep only the accessibility rules mapped to a criterion at Level A or AA.
+
+| Criterion | Level | Introduced in |
+| --- | --- | --- |
+| 1.1.1 Non-text Content | A | WCAG 2.0 |
+
+{/* rule-wcag:end */}
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `svg-img-alt` | Problem |  |
+| `svg-img-alt-unconfirmed` | Problem |  |
+| `svg-img-alt` | Clean | `svg-img-alt`, `svg-img-alt-unconfirmed` |
+| `svg-img-alt` | Not checked |  |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [a11y/aria-labels](/rules/a11y/aria-labels): interactive elements, including clickable svgs, with no accessible name.
-- [images/svg-inline](/rules/images/svg-inline): how much inline svg a page carries.
-- [images/alt-text](/rules/images/alt-text): the same requirement for `<img>`.
+- [images/svg-inline](/rules/media/svg-inline): how much inline svg a page carries.
+- [images/alt-text](/rules/media/alt-text): the same requirement for `<img>`.
 - [a11y/button-name](/rules/a11y/button-name): buttons that hold only an svg icon.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Fix SEO issues with AI](https://squirrelscan.com/learn/fix-seo-issues-with-ai) for how an agent works through a report.
 
 ## References
 
@@ -89,7 +116,7 @@ Accessibility findings ship in every audit next to the SEO, performance and agen
 
 ## Check your site
 
-Run `squirrel audit https://example.com` and open the Accessibility section of the report. Every unnamed svg image is listed up to ten, with the count of the rest. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
+Run `squirrel audit https://nutshop.squirrelscan.com` and open the Accessibility section of the report. Every unnamed svg image is listed up to ten, with the count of the rest. Signed-out local audits need no account and cost nothing. Signed-in audits spend credits.
 
 <CardGroup cols={2}>
   <Card title="Install squirrel" icon="terminal" href="/quickstart">

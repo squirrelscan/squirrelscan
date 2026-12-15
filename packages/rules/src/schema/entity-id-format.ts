@@ -1,8 +1,8 @@
 // schema/entity-id-format — `@id`s that are not absolute URLs.
 
-import type { Rule, RuleContext, RuleResult } from "../types";
-
 import { isUnstableIdNode } from "@squirrelscan/core-contracts/entity-map-findings";
+
+import type { Rule, RuleContext, RuleResult } from "../types";
 
 import {
   ENTITY_FIX_DOCS,
@@ -27,8 +27,19 @@ export const entityIdFormatRule: Rule = {
     solution: `A bare fragment like "#organization" is resolved against the page it appears on, so "#organization" on your homepage and "#organization" on your about page are two different identifiers, not one shared one. The markup looks correct and validates, and the entity still fails to accumulate across the site. Write @id as an absolute URL, https://yoursite.com/#organization, identical on every page. Relative and protocol-relative forms have the same problem. See ${ENTITY_FIX_DOCS}.`,
     category: "schema",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "entity-id-format", outcome: "problem" },
+      {
+        name: "entity-id-format",
+        outcome: "clean",
+        clears: ["entity-id-format"],
+      },
+      { name: "entity-id-format", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -40,9 +51,7 @@ export const entityIdFormatRule: Rule = {
     // here is already absolute in the common case. What survives as non-
     // absolute is an `@id` that could not be resolved at all — a bare word, a
     // urn, a mailto — plus blank nodes the site wrote itself.
-    const offenders = map.nodes
-      .filter(isUnstableIdNode)
-      .sort(byReach);
+    const offenders = map.nodes.filter(isUnstableIdNode).sort(byReach);
 
     if (offenders.length === 0) {
       return {

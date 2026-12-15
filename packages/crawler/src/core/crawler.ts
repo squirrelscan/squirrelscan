@@ -1,17 +1,23 @@
 // Main crawler implementation
 // Decoupled from AuditContext, uses storage layer and emits events
 
-import { Effect, Stream, PubSub, Duration, Deferred, Either } from "effect";
-
 import type {
+  AuditFailureCategory,
   AuditFailureDetail,
   AuditFailureSource,
   DiscoveryProbe,
   FrontierSource,
   LinkData,
   SitemapData,
+  SeedTwinFallback,
   WafBlockedSummary,
 } from "@squirrelscan/core-contracts";
+import type {
+  RenderedRequestSink,
+  RenderRuntimeSink,
+  WellKnownProbe,
+} from "@squirrelscan/core-contracts";
+
 import {
   addWafBlockedPage,
   addWafSuspectPage,
@@ -19,32 +25,40 @@ import {
   wafBlockedPage,
   type WafSuspectSummary,
 } from "@squirrelscan/core-contracts";
-import { decodedPageBytes } from "@squirrelscan/utils/bytes";
-import { classifyWafResponse } from "@squirrelscan/utils/waf";
-import { WELL_KNOWN_PATHS, isPermanentStorageError } from "@squirrelscan/core-contracts/storage";
 import { auditFailureDetail } from "@squirrelscan/core-contracts/failure-reason";
-import { COVERAGE_PAGE_LIMITS, MAX_TARGET_URLS, REPORT_LIMITS } from "@squirrelscan/core-contracts/limits";
-
-import { extractCrawlableUrls, mergeServerOnlyScripts } from "@squirrelscan/parser/extractors";
+import {
+  COVERAGE_PAGE_LIMITS,
+  MAX_TARGET_URLS,
+  REPORT_LIMITS,
+} from "@squirrelscan/core-contracts/limits";
+import {
+  MAX_UNDECODABLE_FETCHES,
+  RATE_LIMITED_FRONTIER_REASON_PREFIX,
+  WELL_KNOWN_PATHS,
+  isPermanentStorageError,
+} from "@squirrelscan/core-contracts/storage";
+import { LLMS_TXT_PATHS } from "@squirrelscan/core-contracts/storage";
 import {
   parseDocument,
   parsePage,
   type PageClassifierHook,
   type ParsedPageCache,
 } from "@squirrelscan/parser";
+import {
+  extractCrawlableUrls,
+  mergeServerOnlyScripts,
+} from "@squirrelscan/parser/extractors";
+import { decodedPageBytes } from "@squirrelscan/utils/bytes";
 import { findClientRedirects } from "@squirrelscan/utils/client-redirects";
-import { ownSiteHostMatcher } from "@squirrelscan/utils/own-site";
+import { isCloudflareEmailProtectionUrl } from "@squirrelscan/utils/cloudflare-email";
 import {
   createHeaderScope,
+  customUserAgent,
   headerScopeBase,
   mergeHeaderRecords,
   type HeaderScope,
 } from "@squirrelscan/utils/headers";
-import {
-  DEFAULT_MAX_DOCUMENT_BODY_BYTES,
-  fetchUndecoded,
-  readBodyCapped,
-} from "@squirrelscan/utils/response-body";
+import { ownSiteHostMatcher } from "@squirrelscan/utils/own-site";
 import {
   egressGuardedSend,
   memoizeResolveHost,
@@ -53,23 +67,25 @@ import {
   resolveHostAddresses,
   type EgressPolicy,
 } from "@squirrelscan/utils/public-egress";
-import { isHttpOrHttpsUrl, safeRedirectFetch } from "@squirrelscan/utils/safe-fetch";
-import { isCloudflareEmailProtectionUrl } from "@squirrelscan/utils/cloudflare-email";
-import { getHostname, urlHostKey } from "@squirrelscan/utils/url";
-
-import { budgetRemainingMs, createPhaseBudget, withRequestDeadline } from "../deadline";
-import type { PhaseBudget, ProbeGate } from "../deadline";
-import { RefusalLog } from "../refusals";
-import { memoizeTlsProbe, withTlsCause } from "../tls-cause";
 import {
-  computeSitemapUrlCap,
-  classifySitemapReadState,
-  discoverSitemaps,
-  selectSitemapUrls,
-  SITEMAP_WALK_TOTAL_MS,
-  sitemapWalkWindowMs,
-} from "../sitemaps";
+  DEFAULT_MAX_DOCUMENT_BODY_BYTES,
+  fetchUndecoded,
+  readBodyCapped,
+} from "@squirrelscan/utils/response-body";
+import {
+  isHttpOrHttpsUrl,
+  safeRedirectFetch,
+} from "@squirrelscan/utils/safe-fetch";
+import { getHostname, urlHostKey } from "@squirrelscan/utils/url";
+import {
+  classifyWafResponse,
+  detectSoftChallengeEntry,
+  WAF_BLOCK_STATUS_CODES,
+  type WafBlockResult,
+} from "@squirrelscan/utils/waf";
+import { Effect, Stream, PubSub, Duration, Deferred, Either } from "effect";
 
+import type { PhaseBudget, ProbeGate } from "../deadline";
 import type { RobotsEvaluator } from "../robots";
 import type {
   CacheHitReason,
@@ -93,9 +109,14 @@ import type {
   HostState,
 } from "./types";
 
-import { createHostBackoff, type HostBackoffRegistry } from "../host-backoff";
+import { probeAgentAccess } from "../agent-access";
+import { StorageCacheStore, type CacheStore } from "../cache-store";
 import {
-  contentTypeCharset,
+  budgetRemainingMs,
+  createPhaseBudget,
+  withRequestDeadline,
+} from "../deadline";
+import {
   crawlErrorToFailureDetail,
   CrawlError,
   fetchPageWithRetry,
@@ -108,8 +129,9 @@ import {
   isOffSiteFinalUrl,
   normalizeUrl,
   resolveSeedRedirect,
+  seedTwinUrl,
 } from "../frontier";
-import { isRedirectSourcePage } from "../redirect-row";
+import { createHostBackoff, type HostBackoffRegistry } from "../host-backoff";
 import {
   buildConditionalHeaders,
   extractChangeDetection,
@@ -117,7 +139,8 @@ import {
   isNotModifiedResponse,
   type FreshReason,
 } from "../incremental";
-import { StorageCacheStore, type CacheStore } from "../cache-store";
+import { fetchLlmsTxt } from "../llms";
+import { probeMarkdownResponse } from "../markdown";
 import {
   createPatternStats,
   getPatternStats,
@@ -127,23 +150,34 @@ import {
   type PatternStats,
 } from "../pattern";
 import { getPathPrefix } from "../prefix";
-import { sitemapGateFromFrontier } from "./sitemap-gate";
 import {
   calculatePriorityWithPath,
   calculatePriorityWithBreadth,
   calculatePriorityWithSurface,
   RECENTLY_REMOVED_PENALTY,
 } from "../priority";
-import { fetchLlmsTxt } from "../llms";
-import { LLMS_TXT_PATHS } from "@squirrelscan/core-contracts/storage";
-import type { WellKnownProbe } from "@squirrelscan/core-contracts";
-import { probeMarkdownResponse } from "../markdown";
+import { isRedirectSourcePage } from "../redirect-row";
+import { RefusalLog } from "../refusals";
 import { fetchRobotsEvaluator as fetchRobots } from "../robots";
-import { probeConfiguredPage } from "../well-known";
-import { notApprovedProbe, probeWellKnown } from "../well-known";
-import { probeAgentAccess } from "../agent-access";
 import { fetchRslLicensing } from "../rsl";
+import {
+  computeSitemapUrlCap,
+  classifySitemapReadState,
+  discoverSitemaps,
+  selectSitemapUrls,
+  SITEMAP_WALK_TOTAL_MS,
+  sitemapWalkWindowMs,
+} from "../sitemaps";
 import { createTestStorage } from "../storage";
+import { memoizeTlsProbe, withTlsCause } from "../tls-cause";
+import { notRequestedProbe, probeConfiguredPage } from "../well-known";
+import { notApprovedProbe, probeWellKnown } from "../well-known";
+import {
+  pageHeadersFromResponse,
+  revalidatedPage,
+  securityHeadersFromResponse,
+} from "./revalidated-page";
+import { sitemapGateFromFrontier } from "./sitemap-gate";
 import { DEFAULT_CRAWLER_CONFIG, CrawlerError } from "./types";
 
 const PATTERN_SAMPLE_LIMIT = 1;
@@ -204,7 +238,7 @@ function entryRetryFor(
   entry: { source: FrontierSource },
   error: CrawlError,
   config: { timeoutMs: number; documentFetcher?: unknown },
-  watchdogRemainingMs: number,
+  watchdogRemainingMs: number
 ): EntryRetry | undefined {
   if (entry.source !== "seed") return undefined;
   const slow =
@@ -236,14 +270,86 @@ function entryRetryFor(
  */
 function entryRetryFailure(
   second: CrawlError,
-  attempt: { timeoutMs: number; fetcherId?: string; retryTimeoutMs: number },
+  attempt: { timeoutMs: number; fetcherId?: string; retryTimeoutMs: number }
 ): CrawlError {
   if (second.type !== "timeout") return second;
   const via = attempt.fetcherId ? ` via ${attempt.fetcherId}` : "";
   return CrawlError.timeout(
     second.url,
-    `entry page failed at ${attempt.timeoutMs}ms${via}, then a ${attempt.retryTimeoutMs}ms plain retry timed out`,
+    `entry page failed at ${attempt.timeoutMs}ms${via}, then a ${attempt.retryTimeoutMs}ms plain retry timed out`
   );
+}
+
+interface ErrorPageFacts {
+  status: number;
+  finalUrl: string;
+  redirectChain?: PageRecord["redirectChain"];
+  contentType: string | null;
+  loadTime: number;
+  ttfb?: number;
+  downloadTime?: number;
+  fetcherId?: string;
+  fallbackReason?: string;
+}
+
+/** A minimal page row for a URL that answered 4xx/5xx: no body, no parse, only the status. */
+function buildErrorPageRecord(
+  entry: {
+    rawUrl: string;
+    normalizedUrl: string;
+    depth: number;
+    parentUrl?: string;
+  },
+  facts: ErrorPageFacts
+): PageRecord {
+  return {
+    url: entry.rawUrl,
+    normalizedUrl: entry.normalizedUrl,
+    finalUrl: facts.finalUrl,
+    depth: entry.depth,
+    parentUrl: entry.parentUrl,
+    redirectChain: facts.redirectChain,
+    status: facts.status,
+    contentType: facts.contentType,
+    sizeBytes: 0,
+    loadTimeMs: facts.loadTime,
+    ttfb: facts.ttfb,
+    downloadTime: facts.downloadTime,
+    fetchedAt: Date.now(),
+    etag: null,
+    lastModified: null,
+    contentHash: "",
+    html: null,
+    parsedData: null,
+    headers: {
+      contentType: facts.contentType,
+      contentEncoding: null,
+      cacheControl: null,
+      vary: null,
+      etag: null,
+      server: null,
+      lastModified: null,
+      link: null,
+      serverTiming: null,
+      age: null,
+      xCache: null,
+      cfCacheStatus: null,
+      xVercelCache: null,
+      altSvc: null,
+      acceptRanges: null,
+    },
+    securityHeaders: {
+      hsts: null,
+      csp: null,
+      xFrameOptions: null,
+      xContentTypeOptions: null,
+      referrerPolicy: null,
+      permissionsPolicy: null,
+      xRobotsTag: null,
+    },
+    fetcherId: facts.fetcherId,
+    fallbackReason: facts.fallbackReason,
+  };
 }
 
 /**
@@ -251,6 +357,11 @@ function entryRetryFailure(
  * for an unparseable URL, which would render as a hostname in the sentence
  * ("unknown returned 404"); drop it so the reason falls back to "the site".
  */
+/** A 402 that carried payment terms charges crawlers; a bare one is a paused or unpaid account (#2474). */
+function paymentCategoryOf(signal: string | undefined): AuditFailureCategory {
+  return signal && signal !== "http-402" ? "pay_per_crawl" : "payment_required";
+}
+
 function failureHostOf(url: string): string | undefined {
   const host = urlHostKey(url);
   return host === "unknown" ? undefined : host;
@@ -263,7 +374,11 @@ function failureHostOf(url: string): string | undefined {
  * keeps only what names the cause.
  */
 function storageFailureSummary(error: StorageError): string {
-  if (/database is locked|database table is locked|sqlite_busy|busy \(locked\)/i.test(error.message)) {
+  if (
+    /database is locked|database table is locked|sqlite_busy|busy \(locked\)/i.test(
+      error.message
+    )
+  ) {
     return "it was locked by another squirrel process";
   }
   return error.cause instanceof Error ? error.cause.message : error.message;
@@ -277,11 +392,12 @@ function storageFailureSummary(error: StorageError): string {
  */
 function preferRootFailure(
   current: AuditFailureDetail | undefined,
-  incoming: AuditFailureDetail | undefined,
+  incoming: AuditFailureDetail | undefined
 ): AuditFailureDetail | undefined {
   if (!incoming) return current;
   if (!current) return incoming;
-  if (current.source !== "entry" && incoming.source === "entry") return incoming;
+  if (current.source !== "entry" && incoming.source === "entry")
+    return incoming;
   return current;
 }
 
@@ -289,6 +405,12 @@ function preferRootFailure(
 // WP Engine/Yoast sites commonly ship "Crawl-delay: 10", which stretched a
 // 25-page quick audit past 4 minutes of pure sleep.
 const MAX_ROBOTS_CRAWL_DELAY_MS = 2000;
+/** Request headers a no-cache crawl adds to every page fetch (#2032). */
+export const NO_CACHE_HEADERS: Readonly<Record<string, string>> = {
+  "Cache-Control": "no-cache",
+  Pragma: "no-cache",
+};
+
 // Max crawl-time ParsedPage retentions (#267 cache, #858 cap). Pinned to the
 // quick-coverage page limit so quick audits keep the full fast path; beyond it
 // the audit re-parses (~12.5ms/page) instead of holding every DOM in memory
@@ -323,10 +445,40 @@ const PREAMBLE_TOTAL_BUDGET_MS = 45_000;
 // REDIRECT_BUDGET_HOPS in detectRedirects, which bounds a chain the same way.
 const PREAMBLE_BUDGET_REQUESTS = 3;
 
+/**
+ * Re-run (or drop) the page classifier over a cached page's STORED html, so a page that is stale
+ * only because the classifier changed needs no fetch (squirrelscan/repo#3369). Returns the page
+ * with fresh `parsedData`, or null when there is no body to read (the caller then fetches).
+ * `classify` undefined strips the labels: the parse runs without a classifier, so classification,
+ * stamp and classifier-placed link sections all go.
+ */
+export function reclassifyCachedPage(
+  page: PageRecord,
+  classify: PageClassifierHook | undefined
+): PageRecord | null {
+  if (!page.html || !page.parsedData) return null;
+  try {
+    const { document: _doc, ...serializable } = parsePage(
+      page.html,
+      page.finalUrl,
+      { classify }
+    );
+    return { ...page, parsedData: JSON.stringify(serializable) };
+  } catch {
+    return null;
+  }
+}
+
 /** The preamble's wall-clock allowance, cut to the discovery deadline when one is set (#1271). */
-export function discoveryBudgetMs(timeoutMs: number, discoveryDeadlineAt?: number, now: number = Date.now()): number {
+export function discoveryBudgetMs(
+  timeoutMs: number,
+  discoveryDeadlineAt?: number,
+  now: number = Date.now()
+): number {
   const base = preambleBudgetMs(timeoutMs);
-  return discoveryDeadlineAt === undefined ? base : Math.max(1, Math.min(base, discoveryDeadlineAt - now));
+  return discoveryDeadlineAt === undefined
+    ? base
+    : Math.max(1, Math.min(base, discoveryDeadlineAt - now));
 }
 
 /**
@@ -345,7 +497,7 @@ export function discoveryBudgetMs(timeoutMs: number, discoveryDeadlineAt?: numbe
  */
 export function cachedClassificationIsStale(
   parsedData: string | null | undefined,
-  want: string | undefined,
+  want: string | undefined
 ): boolean {
   if (!parsedData) return false;
   const have = /^\{"classifierVersion":"([^"]*)"/.exec(parsedData)?.[1];
@@ -355,7 +507,10 @@ export function cachedClassificationIsStale(
   // keeps the JSON parse to pages that mention the key at all.
   if (!parsedData.includes('"classification"')) return false;
   try {
-    return (JSON.parse(parsedData) as { classification?: unknown }).classification != null;
+    return (
+      (JSON.parse(parsedData) as { classification?: unknown }).classification !=
+      null
+    );
   } catch {
     return false;
   }
@@ -363,7 +518,10 @@ export function cachedClassificationIsStale(
 
 /** The preamble's wall-clock allowance for a given per-request timeout. */
 export function preambleBudgetMs(timeoutMs: number): number {
-  return Math.min(PREAMBLE_TOTAL_BUDGET_MS, Math.max(1, timeoutMs) * PREAMBLE_BUDGET_REQUESTS);
+  return Math.min(
+    PREAMBLE_TOTAL_BUDGET_MS,
+    Math.max(1, timeoutMs) * PREAMBLE_BUDGET_REQUESTS
+  );
 }
 
 /**
@@ -398,7 +556,8 @@ function createHostScheduler(limitFor: HostConcurrencyLimit): HostScheduler {
   const limit = (host: string): number => Math.max(1, limitFor(host));
   const waiters = new Map<string, Array<Deferred.Deferred<void, never>>>();
 
-  const getState = (host: string): HostState => hosts.get(host) ?? { inFlight: 0, nextFetchAt: 0 };
+  const getState = (host: string): HostState =>
+    hosts.get(host) ?? { inFlight: 0, nextFetchAt: 0 };
 
   const setState = (host: string, state: HostState): void => {
     hosts.set(host, state);
@@ -459,8 +618,8 @@ function createHostScheduler(limitFor: HostConcurrencyLimit): HostScheduler {
             } else {
               yield* release(host);
             }
-          }),
-        ),
+          })
+        )
       );
       // Slot acquired by release() notifying us
     });
@@ -502,6 +661,16 @@ export interface CreateCrawlerOptions {
   // Opt-in: retains each crawl-time ParsedPage so a same-process audit skips re-parse (#267)
   parsedPageCache?: ParsedPageCache;
   /**
+   * Opt-in: receives the XHR and fetch requests a rendered page issued, keyed by the page's normalized
+   * URL, so endpoint discovery can use them (repo#4188). In memory only: nothing is stored.
+   */
+  renderedRequestSink?: RenderedRequestSink;
+  /**
+   * Opt-in: receives what the browser recorded while a rendered page ran (page errors, failed requests,
+   * CSP violations), keyed by the page's normalized URL, for the page rules (#425). In memory only.
+   */
+  renderRuntimeSink?: RenderRuntimeSink;
+  /**
    * Opt-in: run the page classifier on every parsed page (#2307). It fills `LinkData.section`
    * where the markup is silent and stores the page type on the parsed page. Absent = markup rules
    * only, exactly as before.
@@ -528,7 +697,7 @@ export interface CreateCrawlerOptions {
 }
 
 export function createCrawler(
-  options: CreateCrawlerOptions = {},
+  options: CreateCrawlerOptions = {}
 ): Effect.Effect<Crawler, StorageError, never> {
   const config: CrawlerConfig = {
     ...DEFAULT_CRAWLER_CONFIG,
@@ -583,13 +752,15 @@ export function createCrawler(
       if (!headerScope || headerScopeKey !== key) {
         headerScope = createHeaderScope(
           headerScopeBase(headerSeed, baseUrl),
-          config.headerHosts ?? [],
+          config.headerHosts ?? []
         );
         headerScopeKey = key;
       }
       return headerScope;
     };
-    const customHeadersFor = (url: string): Record<string, string> | undefined =>
+    const customHeadersFor = (
+      url: string
+    ): Record<string, string> | undefined =>
       config.headers && getHeaderScope()(url) ? config.headers : undefined;
     // repo#2830: the asset phase's own-site policy (#2764) for every request
     // the site can steer: a page's redirect hops, the root probes and theirs,
@@ -605,10 +776,14 @@ export function createCrawler(
     // its DNS can point `www.` or a project domain at the metadata service, and
     // sending them by name would request it. One lookup per host per crawl, so
     // a rebinding answer later cannot move the connection either.
-    const resolveOnce = memoizeResolveHost(config.resolveHost ?? resolveHostAddresses);
+    const resolveOnce = memoizeResolveHost(
+      config.resolveHost ?? resolveHostAddresses
+    );
     const pinOwnHosts = ownHostsPinned(config);
     // #712: one cause handshake per origin, however many of its pages fail.
-    const tlsProbe = config.tlsProbe ? memoizeTlsProbe(config.tlsProbe) : undefined;
+    const tlsProbe = config.tlsProbe
+      ? memoizeTlsProbe(config.tlsProbe)
+      : undefined;
     const egressFor = (base: string): EgressPolicy | undefined => {
       const baseHost = getHostname(base).toLowerCase();
       const policy: EgressPolicy = {
@@ -619,9 +794,13 @@ export function createCrawler(
       // #819: an offline audit reaches the audited site and nothing else, on
       // the first hop and on every redirect after it.
       if (config.ownSiteOnly === true) {
-        policy.allowHost = ownSiteHostMatcher({ baseUrl: base, domains: config.allowedDomains });
+        policy.allowHost = ownSiteHostMatcher({
+          baseUrl: base,
+          domains: config.allowedDomains,
+        });
       }
-      if (pinOwnHosts) return refusedWithoutLookup(base, policy) ? undefined : policy;
+      if (pinOwnHosts)
+        return refusedWithoutLookup(base, policy) ? undefined : policy;
       // Otherwise the crawl's own hosts go out by name, unvetted: the audited
       // host on any port too, since its name is the user's and
       // `allowedDomains` alone (a hard allowlist) may not list it.
@@ -676,6 +855,13 @@ export function createCrawler(
      * would drop a blocked page another worker had just recorded.
      */
     let wafBlocked: WafBlockedSummary | undefined;
+    /** Set when the crawl was re-seeded from the seed host's www/apex twin (#2257). */
+    let seedTwin: SeedTwinFallback | undefined;
+    /**
+     * What the seed probe in `detectRedirects` saw when the seed host refused it with
+     * a WAF classification (#2257). Reset per probe; read once by `start`.
+     */
+    let seedProbeBlock: { status: number; block: WafBlockResult } | undefined;
     /** Stored pages that look like a provider's refusal without its block marker (#1258). */
     let wafSuspect: WafSuspectSummary | undefined;
     /**
@@ -736,10 +922,12 @@ export function createCrawler(
     // asks it for the current ceiling on every acquire.
     const hostBackoff: HostBackoffRegistry = createHostBackoff({
       perHostConcurrency: config.perHostConcurrency,
+      maxPerHostConcurrency: config.maxPerHostConcurrency,
       maxBackoffMs: config.maxBackoffMs,
     });
 
-    const hostConcurrencyLimit: HostConcurrencyLimit = (host) => hostBackoff.concurrencyFor(host);
+    const hostConcurrencyLimit: HostConcurrencyLimit = (host) =>
+      hostBackoff.concurrencyFor(host);
 
     // Host scheduler
     const hostScheduler = createHostScheduler(hostConcurrencyLimit);
@@ -754,7 +942,7 @@ export function createCrawler(
      */
     const awaitHostBackoff = (
       url: string,
-      options: { budgetMs?: number } = {},
+      options: { budgetMs?: number } = {}
     ): Effect.Effect<void, never, never> =>
       Effect.gen(function* () {
         const host = urlHostKey(url);
@@ -766,14 +954,23 @@ export function createCrawler(
           // Bounded when the caller is inside the per-URL watchdog: waiting past
           // it turns honest throttling into a "watchdog timeout" that blames our
           // own deadline. Unbounded (pre-dispatch) the whole window is observed.
-          if (options.budgetMs !== undefined && Date.now() - startedAt >= options.budgetMs) {
+          if (
+            options.budgetMs !== undefined &&
+            Date.now() - startedAt >= options.budgetMs
+          ) {
             return;
           }
           if (!announced) {
             announced = true;
-            logger.debug("host backoff", host, `waiting ${Math.round(waitMs / 1000)}s`);
+            logger.debug(
+              "host backoff",
+              host,
+              `waiting ${Math.round(waitMs / 1000)}s`
+            );
           }
-          yield* Effect.sleep(Duration.millis(Math.min(waitMs, HOST_BACKOFF_POLL_MS)));
+          yield* Effect.sleep(
+            Duration.millis(Math.min(waitMs, HOST_BACKOFF_POLL_MS))
+          );
         }
       });
 
@@ -782,7 +979,8 @@ export function createCrawler(
     // clamps the page limit to the plan's render concurrency (2 on free), and
     // plain-HTTP probes queued behind that would run in series (#409).
     const probeSlots = createHostScheduler(
-      (host) => config.discoveryProbePerHost?.concurrency ?? hostConcurrencyLimit(host),
+      (host) =>
+        config.discoveryProbePerHost?.concurrency ?? hostConcurrencyLimit(host)
     );
 
     /**
@@ -814,7 +1012,8 @@ export function createCrawler(
         // there is nothing to throttle and no reason to queue for a slot.
         if (budgetRemainingMs(budget) <= 0) return send();
         const host = urlHostKey(url);
-        const delayMs = config.discoveryProbePerHost?.delayMs ?? config.perHostDelayMs;
+        const delayMs =
+          config.discoveryProbePerHost?.delayMs ?? config.perHostDelayMs;
         return Effect.runPromise(
           Effect.acquireUseRelease(
             // Interruptible while queued, so a stop drains the queue at once;
@@ -827,14 +1026,14 @@ export function createCrawler(
                   yield* hostScheduler.waitForDelay(
                     host,
                     hostBackoff.delayFor(host, delayMs),
-                    budget.deadlineAt,
+                    budget.deadlineAt
                   );
                 }
                 return yield* Effect.promise(send);
               }),
-            () => probeSlots.release(host),
+            () => probeSlots.release(host)
           ),
-          { signal: interrupted },
+          { signal: interrupted }
         );
       };
 
@@ -881,7 +1080,7 @@ export function createCrawler(
 
     const reportSeedBaseMismatch = (
       host: string,
-      evidence: string,
+      evidence: string
     ): Effect.Effect<void, never, never> =>
       Effect.gen(function* () {
         if (seedBaseMismatchReported) return;
@@ -908,7 +1107,7 @@ export function createCrawler(
     // ----------------------------------------
 
     const normalizeAndCheckScope = (
-      rawUrl: string,
+      rawUrl: string
     ): { normalized: string | null; decision: CrawlDecision } => {
       const normalized = normalizeUrl(rawUrl, {
         baseUrl,
@@ -941,7 +1140,10 @@ export function createCrawler(
     /** A redirect row's status: its first HTTP hop's 3xx, else 302 (a client-side hop has no status of its own). */
     const redirectRowStatus = (chain: PageRecord["redirectChain"]): number => {
       const first = chain?.hops[0];
-      return first && first.type === "http" && first.statusCode >= 300 && first.statusCode < 400
+      return first &&
+        first.type === "http" &&
+        first.statusCode >= 300 &&
+        first.statusCode < 400
         ? first.statusCode
         : 302;
     };
@@ -949,7 +1151,7 @@ export function createCrawler(
     const redirectTargetOf = (
       requested: string,
       landed: string | undefined,
-      chain?: PageRecord["redirectChain"],
+      chain?: PageRecord["redirectChain"]
     ): string | null => {
       if (!landed) return null;
       // ONE rule with the engine's marker predicate: a redirect that ended in an error or looped is not a
@@ -1000,6 +1202,7 @@ export function createCrawler(
       source: "seed" | "sitemap" | "discovered" | "carried",
       sitemapPriority?: number,
       linkCountCache?: Map<string, number>,
+      replaceSitemapCopy = false
     ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
         const { normalized, decision } = normalizeAndCheckScope(discoveredUrl);
@@ -1014,15 +1217,34 @@ export function createCrawler(
         // Cloudflare's email-protection link is an email address, never a page (pub#811,
         // pub#838), whichever source names it: a sitemap, a carried finding, or a link from a
         // page parsed before the parser left them out. A seed is the user's own choice.
-        if (source !== "seed" && isCloudflareEmailProtectionUrl(normalized)) return;
+        if (source !== "seed" && isCloudflareEmailProtectionUrl(normalized))
+          return;
 
         // Depth ceiling (#318): never enqueue past maxDepth. Unset = unlimited (no-op).
         if (config.maxDepth != null && depth > config.maxDepth) return;
 
         // Check if already in frontier. Existence only: this runs once per
         // discovered link, so it must not read or materialise the whole row.
-        const alreadyQueued = yield* storage.hasFrontierEntry(crawlId, normalized);
-        if (alreadyQueued) return;
+        const alreadyQueued = yield* storage.hasFrontierEntry(
+          crawlId,
+          normalized
+        );
+        if (alreadyQueued) {
+          // #2127: a sitemap that lists the start URL enqueued it first, as a plain sitemap
+          // entry. The seed is the user's own choice and must keep its source bonus, or a
+          // sitemap larger than maxPages crowds it out of the budget. Only a still-pending
+          // sitemap copy is replaced, and only for the URL the user typed (a redirect
+          // destination keeps the root-start order, #1405); anything fetched or already a
+          // seed is left alone.
+          if (source !== "seed" || !replaceSitemapCopy) return;
+          const existing = yield* storage.getFrontierEntry(crawlId, normalized);
+          if (
+            !existing ||
+            existing.source === "seed" ||
+            existing.status !== "pending"
+          )
+            return;
+        }
 
         // Oversize URLs (#1229): the publish schema caps pages[].url et al at
         // REPORT_LIMITS.maxUrlLength STRICT (no clamp — they're join keys the
@@ -1051,9 +1273,15 @@ export function createCrawler(
         // Check scope
         if (!decision.allowed) {
           if (decision.vetoedInclude) {
-            yield* warnIncludeVetoed(decision.vetoedInclude, new URL(normalized).host);
+            yield* warnIncludeVetoed(
+              decision.vetoedInclude,
+              new URL(normalized).host
+            );
           }
-          logger.debug("url skipped (scope)", `${normalized} — ${decision.reason}`);
+          logger.debug(
+            "url skipped (scope)",
+            `${normalized}, ${decision.reason}`
+          );
           yield* storage.upsertFrontier(crawlId, {
             normalizedUrl: normalized,
             rawUrl,
@@ -1152,13 +1380,22 @@ export function createCrawler(
         ) {
           // Surface + quick mode: add pattern penalty for already-sampled patterns
           const patternEntry = getPatternStats(patternStats, normalized);
-          priority = calculatePriorityWithSurface(priorityFactors, normalized, breadthFactors, {
-            patternCrawledCount: patternEntry?.crawledCount ?? 0,
-            patternSampleLimit: PATTERN_SAMPLE_LIMIT,
-          });
+          priority = calculatePriorityWithSurface(
+            priorityFactors,
+            normalized,
+            breadthFactors,
+            {
+              patternCrawledCount: patternEntry?.crawledCount ?? 0,
+              patternSampleLimit: PATTERN_SAMPLE_LIMIT,
+            }
+          );
           markPatternQueued(patternStats, normalized);
         } else if (config.breadthFirst) {
-          priority = calculatePriorityWithBreadth(priorityFactors, normalized, breadthFactors);
+          priority = calculatePriorityWithBreadth(
+            priorityFactors,
+            normalized,
+            breadthFactors
+          );
         } else {
           priority = calculatePriorityWithPath(priorityFactors, normalized);
         }
@@ -1221,15 +1458,24 @@ export function createCrawler(
     const enqueueRedirectDestination = (
       crawlId: string,
       redirectTarget: string,
-      entry: FrontierRecord,
+      entry: FrontierRecord
     ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
         if (!isTargetedRun()) {
-          yield* enqueueUrl(crawlId, redirectTarget, entry.depth, entry.normalizedUrl, "discovered");
+          yield* enqueueUrl(
+            crawlId,
+            redirectTarget,
+            entry.depth,
+            entry.normalizedUrl,
+            "discovered"
+          );
           return;
         }
         const destination = normalizeAndCheckScope(redirectTarget).normalized;
-        if (destination && !(yield* storage.hasFrontierEntry(crawlId, destination))) {
+        if (
+          destination &&
+          !(yield* storage.hasFrontierEntry(crawlId, destination))
+        ) {
           yield* storage.upsertFrontier(crawlId, {
             normalizedUrl: destination,
             rawUrl: redirectTarget,
@@ -1251,7 +1497,8 @@ export function createCrawler(
     // the crawl runs. Shared by the fetch path and reuseCachedPage so the two
     // can never disagree about it (#354).
     const linkDiscoveryAllowed = (): boolean =>
-      !isTargetedRun() && (!config.disableLinkDiscovery || config.sitemapPendingCount === 0);
+      !isTargetedRun() &&
+      (!config.disableLinkDiscovery || config.sitemapPendingCount === 0);
 
     // Shared by every "no real fetch needed" path: copy the cached page +
     // links + images into the current crawl for reporting, re-discover links to
@@ -1263,7 +1510,7 @@ export function createCrawler(
       entry: FrontierRecord,
       cachedPage: PageRecord,
       reason: CrawlerPageUnchangedEvent["reason"],
-      opts: { cacheFresh: boolean },
+      opts: { cacheFresh: boolean }
     ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
         // Copy cached page into the current crawl for reporting.
@@ -1279,12 +1526,20 @@ export function createCrawler(
         // the crawl would visit it; a legacy row whose destination is out of scope still takes no slot.
         const cachedIsRedirect = isRedirectSourcePage(cachedPage);
         const cachedRedirectTarget = cachedIsRedirect
-          ? redirectTargetOf(entry.normalizedUrl, cachedPage.finalUrl, cachedPage.redirectChain)
+          ? redirectTargetOf(
+              entry.normalizedUrl,
+              cachedPage.finalUrl,
+              cachedPage.redirectChain
+            )
           : null;
         if (cachedIsRedirect) redirectRowsThisRun++;
         else pagesCommitted++;
         if (cachedRedirectTarget) {
-          yield* enqueueRedirectDestination(crawlId, cachedRedirectTarget, entry);
+          yield* enqueueRedirectDestination(
+            crawlId,
+            cachedRedirectTarget,
+            entry
+          );
         }
 
         // Copy links + images from the cached page.
@@ -1292,7 +1547,9 @@ export function createCrawler(
         for (const link of cachedLinks) {
           yield* storage.upsertLink(crawlId, link);
         }
-        const cachedImages = yield* storage.getImagesByPage(entry.normalizedUrl);
+        const cachedImages = yield* storage.getImagesByPage(
+          entry.normalizedUrl
+        );
         for (const img of cachedImages) {
           yield* storage.upsertImage(crawlId, img);
         }
@@ -1312,7 +1569,9 @@ export function createCrawler(
                 // internal; it is an email address, never a page to queue.
                 .filter(
                   (link) =>
-                    link.isInternal && !link.isNofollow && !isCloudflareEmailProtectionUrl(link.url),
+                    link.isInternal &&
+                    !link.isNofollow &&
+                    !isCloudflareEmailProtectionUrl(link.url)
                 )
                 .map((link) => {
                   try {
@@ -1334,7 +1593,8 @@ export function createCrawler(
         // body's, as at the fetch gate.
         const overParseCap =
           config.maxParseBytes !== undefined &&
-          decodedPageBytes(cachedPage.sizeBytes, cachedPage.html ?? "") > config.maxParseBytes;
+          decodedPageBytes(cachedPage.sizeBytes, cachedPage.html ?? "") >
+            config.maxParseBytes;
         if (
           linkDiscoveryAllowed() &&
           crawlableUrls.length === 0 &&
@@ -1347,10 +1607,20 @@ export function createCrawler(
           crawlableUrls = extractCrawlableUrls(doc, cachedPage.finalUrl);
         }
         for (const url of crawlableUrls) {
-          yield* enqueueUrl(crawlId, url, entry.depth + 1, entry.normalizedUrl, "discovered");
+          yield* enqueueUrl(
+            crawlId,
+            url,
+            entry.depth + 1,
+            entry.normalizedUrl,
+            "discovered"
+          );
         }
 
-        yield* storage.updateFrontierStatus(crawlId, entry.normalizedUrl, "done");
+        yield* storage.updateFrontierStatus(
+          crawlId,
+          entry.normalizedUrl,
+          "done"
+        );
         yield* emit({
           type: "page:unchanged",
           url: entry.normalizedUrl,
@@ -1362,7 +1632,9 @@ export function createCrawler(
         // (#108). reuseCachedPage is only ever called with reasons that are
         // valid CacheHitReasons (304/hash_match/origin-fresh/SWR), never
         // etag_match, so this map is safe.
-        const cacheHitsByReason = isCacheHitReason(reason) ? { [reason]: 1 } : undefined;
+        const cacheHitsByReason = isCacheHitReason(reason)
+          ? { [reason]: 1 }
+          : undefined;
         yield* updateStats(crawlId, {
           pagesUnchanged: 1,
           ...(cacheHitsByReason ? { cacheHitsByReason } : {}),
@@ -1395,10 +1667,15 @@ export function createCrawler(
       crawlId: string,
       entry: FrontierRecord,
       host: string,
-      message = `Rate limited by ${host}`,
+      message = `${RATE_LIMITED_FRONTIER_REASON_PREFIX} by ${host}`
     ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
-        yield* storage.updateFrontierStatus(crawlId, entry.normalizedUrl, "failed", message);
+        yield* storage.updateFrontierStatus(
+          crawlId,
+          entry.normalizedUrl,
+          "failed",
+          message
+        );
         yield* emit({
           type: "page:failed",
           url: entry.normalizedUrl,
@@ -1421,20 +1698,27 @@ export function createCrawler(
     const rateLimitControlFor = (
       host: string,
       entry: FrontierRecord,
-      startedAt: number,
+      startedAt: number
     ): RateLimitControl => ({
       maxBackoffMs: config.maxBackoffMs,
       onRateLimited: ({ retryAfterMs }) => {
         const outcome = hostBackoff.noteRateLimited(host, retryAfterMs);
         return { waitMs: outcome.waitMs, exhausted: outcome.exhausted };
       },
-      onSuccess: () => hostBackoff.noteSuccess(host),
+      // A robots.txt Crawl-delay is a politeness contract: never ramp past it.
+      onSuccess: () =>
+        hostBackoff.noteSuccess(host, {
+          rampAllowed: !(config.respectRobots && robots?.crawlDelayMs != null),
+        }),
       remainingMs: () => {
         // Room left inside the per-URL watchdog, minus one request's worth of
         // headroom so the attempt AFTER the wait can still finish. Waiting past
         // this would surface as "watchdog timeout" and hide the real cause.
         const elapsed = Date.now() - startedAt;
-        return Math.max(0, urlWatchdogMs(config.timeoutMs) - elapsed - config.timeoutMs);
+        return Math.max(
+          0,
+          urlWatchdogMs(config.timeoutMs) - elapsed - config.timeoutMs
+        );
       },
       onBackoff: ({ waitMs, attempt, retryAfterMs }) => {
         config.onRateLimitEvent?.({
@@ -1458,7 +1742,7 @@ export function createCrawler(
             attempt,
             exhausted: false,
             timestamp: Date.now(),
-          }),
+          })
         );
       },
     });
@@ -1469,7 +1753,7 @@ export function createCrawler(
 
     const processUrl = (
       crawlId: string,
-      entry: FrontierRecord,
+      entry: FrontierRecord
     ): Effect.Effect<void, CrawlerError | StorageError, never> =>
       Effect.gen(function* () {
         const host = urlHostKey(entry.normalizedUrl);
@@ -1514,7 +1798,9 @@ export function createCrawler(
           yield* awaitHostBackoff(entry.normalizedUrl, {
             budgetMs: Math.max(
               0,
-              urlWatchdogMs(config.timeoutMs) - (Date.now() - startedAt) - config.timeoutMs,
+              urlWatchdogMs(config.timeoutMs) -
+                (Date.now() - startedAt) -
+                config.timeoutMs
             ),
           });
           if (hostBackoff.isExhausted(host)) {
@@ -1531,7 +1817,10 @@ export function createCrawler(
           let cachedPage: PageRecord | null = null;
           // Request headers we vary the cache on (must match what the fetcher
           // actually sends; a stable, minimal set keeps Vary keying meaningful).
-          const requestContext = buildCacheRequestContext(config);
+          const requestContext = buildCacheRequestContext(
+            config,
+            customHeadersFor(entry.normalizedUrl)
+          );
           if (config.incremental) {
             // Lookup goes through the shared StorageCacheStore seam (#147): it
             // owns getCachedPage + Vary keying + freshness, so local and cloud
@@ -1541,58 +1830,73 @@ export function createCrawler(
             const cacheLookup = yield* cacheStore.lookup(
               entry.normalizedUrl,
               { requestHeaders: requestContext },
-              { maxStalenessSeconds: config.maxStalenessSeconds },
+              { maxStalenessSeconds: config.maxStalenessSeconds }
             );
 
+            let reusable: PageRecord | null = cacheLookup.entry;
             if (
-              cacheLookup.entry &&
-              cachedClassificationIsStale(cacheLookup.entry.parsedData, options.classify?.version)
+              reusable &&
+              cachedClassificationIsStale(
+                reusable.parsedData,
+                options.classify?.version
+              )
             ) {
-              // Classified by another model (or none): fetch and parse the page again so it is
-              // relabelled, instead of reusing a label this run would not produce (pub#841).
-              logger.debug("cached page re-fetched: classifier changed", entry.normalizedUrl);
-            } else if (cacheLookup.entry) {
-              // Narrowing on the lookup union guarantees freshness is present.
-              cachedPage = cacheLookup.entry;
+              // Stale only because the classifier changed (pub#841): re-read the STORED html with the
+              // running classifier (or none) instead of fetching again. Without a body to read
+              // (evicted bodies already miss in the store), fall back to a full fetch. A stored page over
+              // the parse cap (#1332/#1502) is not parsed here either: it goes back to the fetch path, whose
+              // gate stores it unparsed. The size is the decoded body's, as at the fetch gate.
+              const overParseCap =
+                config.maxParseBytes !== undefined &&
+                decodedPageBytes(reusable.sizeBytes, reusable.html ?? "") >
+                  config.maxParseBytes;
+              const reparsed = overParseCap
+                ? null
+                : reclassifyCachedPage(reusable, options.classify);
+              if (reparsed) {
+                logger.debug(
+                  "cached page re-classified from stored html",
+                  entry.normalizedUrl
+                );
+                reusable = reparsed;
+              } else {
+                logger.debug(
+                  "cached page re-fetched: classifier changed",
+                  entry.normalizedUrl
+                );
+                reusable = null;
+              }
+            }
+            if (!reusable) {
+              // Fetched in full below.
+            } else if (cacheLookup.freshness) {
+              // A hit always carries freshness (CacheLookup union).
+              cachedPage = reusable;
               // Browser-like freshness: if the origin says the entry is still
               // fresh (Cache-Control max-age / Expires / immutable), skip the
               // request ENTIRELY — bounded by maxStalenessSeconds so an absurd
-              // max-age can't silently freeze a whole audit. SWR serves stale
-              // now and revalidates in the background.
-              if (config.useCacheControl) {
+              // max-age can't silently freeze a whole audit. Stale entries
+              // (including stale-while-revalidate) get a conditional GET. A no-cache crawl skips
+              // both shortcuts (#2032): it exists to see the post-deploy copy,
+              // so every cached page is revalidated with a conditional GET below.
+              if (config.useCacheControl && !config.noCache) {
                 const freshness = cacheLookup.freshness;
 
                 if (freshness.state === "fresh") {
                   // For state === "fresh", calculateFreshness only emits a
-                  // FreshReason (max-age/s-maxage/expires/immutable); the cast
+                  // FreshReason (max-age/expires/immutable); the cast
                   // bridges the independent state/reason fields.
-                  const reason = freshnessReasonToEvent(freshness.reason as FreshReason);
+                  const reason = freshnessReasonToEvent(
+                    freshness.reason as FreshReason
+                  );
                   yield* reuseCachedPage(crawlId, entry, cachedPage, reason, {
                     cacheFresh: true,
                   });
                   return;
                 }
-
-                if (freshness.state === "revalidate") {
-                  // stale-while-revalidate: serve the stale copy immediately
-                  // without blocking on a request. We deliberately do NOT write
-                  // a background refresh into THIS crawl — the page row is the
-                  // report row for the current audit (keyed by crawl_id +
-                  // normalized_url) and was not re-parsed for links/images/
-                  // rules, so overwriting it mid-audit would corrupt the report.
-                  // The next audit revalidates it cheaply via conditional GET.
-                  //
-                  // cacheFresh:false — the content is STALE (past max-age), so
-                  // it must not inflate pagesCacheFresh/bytesCacheSaved (which
-                  // mean "origin said fresh"). It still counts in pagesUnchanged.
-                  yield* reuseCachedPage(crawlId, entry, cachedPage, "stale-while-revalidate", {
-                    cacheFresh: false,
-                  });
-                  return;
-                }
               }
 
-              // Stale (or cache-control disabled): fall back to a conditional
+              // Stale (or cache-control disabled, or no-cache): fall back to a conditional
               // GET so the server can answer 304 if nothing changed.
               const cond = buildConditionalHeaders({
                 etag: cachedPage.etag,
@@ -1602,7 +1906,8 @@ export function createCrawler(
               if (cond["If-None-Match"])
                 conditionalHeaders["If-None-Match"] = cond["If-None-Match"];
               if (cond["If-Modified-Since"])
-                conditionalHeaders["If-Modified-Since"] = cond["If-Modified-Since"];
+                conditionalHeaders["If-Modified-Since"] =
+                  cond["If-Modified-Since"];
             }
           }
 
@@ -1610,7 +1915,10 @@ export function createCrawler(
           // Cache hits above already returned without waiting (#824). A host
           // that has rate-limited us pays a multiplied delay until it earns the
           // configured one back (#1829).
-          yield* hostScheduler.waitForDelay(host, hostBackoff.delayFor(host, configuredDelayMs));
+          yield* hostScheduler.waitForDelay(
+            host,
+            hostBackoff.delayFor(host, configuredDelayMs)
+          );
 
           yield* emit({
             type: "page:fetching",
@@ -1626,7 +1934,11 @@ export function createCrawler(
             followRedirects: config.followRedirects,
             // Custom headers first (audited origin only, #959); conditional
             // (If-None-Match / If-Modified-Since) wins on collision.
-            headers: mergeHeaderRecords(customHeadersFor(entry.normalizedUrl), conditionalHeaders),
+            headers: mergeHeaderRecords(
+              config.noCache ? NO_CACHE_HEADERS : undefined,
+              customHeadersFor(entry.normalizedUrl),
+              conditionalHeaders
+            ),
             fetcher: config.documentFetcher,
             // Stored normalized-source hash so the render-all gate can reuse the
             // cached render when the origin rolls its validators (#839). Its
@@ -1644,7 +1956,9 @@ export function createCrawler(
             // Redirect hops only (repo#2830): the URL itself is the crawl's.
             ...(crawlEgress ? { egress: crawlEgress } : {}),
           };
-          let fetchResult = yield* Effect.either(fetchPage(entry.normalizedUrl, fetchOptions));
+          let fetchResult = yield* Effect.either(
+            fetchPage(entry.normalizedUrl, fetchOptions)
+          );
 
           // #1699: the entry URL is the whole audit. When it is the only thing
           // in the frontier (a sitemap that points at another host, quick mode
@@ -1662,7 +1976,7 @@ export function createCrawler(
               entry,
               fetchResult.left,
               config,
-              urlWatchdogMs(config.timeoutMs) - (Date.now() - startedAt),
+              urlWatchdogMs(config.timeoutMs) - (Date.now() - startedAt)
             );
             if (retry) {
               logger.warn("entry page fetch timed out", retry.message);
@@ -1681,7 +1995,7 @@ export function createCrawler(
                   // three would run past the per-URL watchdog.
                   attempts: 1,
                   storedSourceHash: undefined,
-                }),
+                })
               );
               fetchResult =
                 second._tag === "Right"
@@ -1691,7 +2005,7 @@ export function createCrawler(
                         timeoutMs: config.timeoutMs,
                         fetcherId: config.documentFetcher?.id,
                         retryTimeoutMs: retry.timeoutMs,
-                      }),
+                      })
                     );
             }
           }
@@ -1727,8 +2041,8 @@ export function createCrawler(
                   // still listing the URL the user typed) is the seed's blocked page, not
                   // another one (#1258).
                   (error.wafBlock.finalUrl !== undefined &&
-                    normalizeAndCheckScope(error.wafBlock.finalUrl).normalized ===
-                      seedNormalizedUrl),
+                    normalizeAndCheckScope(error.wafBlock.finalUrl)
+                      .normalized === seedNormalizedUrl)
               );
             }
             // A bare 403 that reads like a provider's refusal (#1258): still the blocked
@@ -1744,11 +2058,33 @@ export function createCrawler(
             // saw. Counted (subset of pagesFailed) so the report can say its
             // coverage was short instead of scoring the rest as complete.
             const undecodableFetch = error.type === "decode";
+            // A 5xx that outlived the fetcher's retries is the page's final answer
+            // (#2036). Stored as an error page so `crawl/server-errors` can report it;
+            // a page that recovered on a retry never reaches here. Not counted in
+            // pagesCommitted: it is not content, and the entry retry keys on that. The seed
+            // is left out: a seed that is down fails the audit with no pages, and storing it
+            // would let absence rules run against a site that was never read.
+            if (
+              error.type === "network" &&
+              error.status !== undefined &&
+              error.status >= 500 &&
+              entry.depth > 0
+            ) {
+              yield* storage.upsertPage(
+                crawlId,
+                buildErrorPageRecord(entry, {
+                  status: error.status,
+                  finalUrl: entry.normalizedUrl,
+                  contentType: null,
+                  loadTime: 0,
+                })
+              );
+            }
             yield* storage.updateFrontierStatus(
               crawlId,
               entry.normalizedUrl,
               "failed",
-              error.message,
+              error.message
             );
             yield* emit({
               type: "page:failed",
@@ -1761,7 +2097,20 @@ export function createCrawler(
             yield* updateStats(crawlId, {
               pagesFailed: 1,
               ...(blockedFetch ? { pagesBlocked: 1 } : {}),
-              ...(undecodableFetch ? { pagesUndecodable: 1 } : {}),
+              ...(undecodableFetch
+                ? {
+                    pagesUndecodable: 1,
+                    undecodableFetches: [
+                      {
+                        url: entry.normalizedUrl,
+                        contentEncoding:
+                          /\(content-encoding: ([^)]*)\)/.exec(
+                            error.message
+                          )?.[1] ?? "unknown",
+                      },
+                    ],
+                  }
+                : {}),
               // #1822: the fetcher knows WHY (DNS, TLS, socket, timeout, 5xx).
               // Without this the reason is discarded here and a zero-page audit
               // can only say "No pages were crawled".
@@ -1770,13 +2119,17 @@ export function createCrawler(
               // failure that can still become the root failure is worth one,
               // and it waits at most 3 s, inside what the URL's watchdog has left.
               rootFailure: yield* Effect.promise(() => {
-                const detail = crawlErrorToFailureDetail(error, failureSourceFor(entry.source));
-                if (preferRootFailure(rootFailure, detail) !== detail) return Promise.resolve(detail);
+                const detail = crawlErrorToFailureDetail(
+                  error,
+                  failureSourceFor(entry.source)
+                );
+                if (preferRootFailure(rootFailure, detail) !== detail)
+                  return Promise.resolve(detail);
                 return withTlsCause(
                   detail,
                   entry.normalizedUrl,
                   tlsProbe,
-                  urlWatchdogMs(config.timeoutMs) - (Date.now() - startedAt),
+                  urlWatchdogMs(config.timeoutMs) - (Date.now() - startedAt)
                 );
               }),
             });
@@ -1801,8 +2154,18 @@ export function createCrawler(
             !normalizeAndCheckScope(result.finalUrl).decision.allowed
           ) {
             const message = `Off-site redirect to ${result.finalUrl}`;
-            logger.warn("off-site redirect refused", entry.normalizedUrl, "→", result.finalUrl);
-            yield* storage.updateFrontierStatus(crawlId, entry.normalizedUrl, "failed", message);
+            logger.warn(
+              "off-site redirect refused",
+              entry.normalizedUrl,
+              "→",
+              result.finalUrl
+            );
+            yield* storage.updateFrontierStatus(
+              crawlId,
+              entry.normalizedUrl,
+              "failed",
+              message
+            );
             yield* emit({
               type: "page:failed",
               url: entry.normalizedUrl,
@@ -1830,7 +2193,15 @@ export function createCrawler(
           // Handle 304 Not Modified — reuse cached page (conditional-GET hit).
           if (isNotModifiedResponse(result.status)) {
             if (cachedPage) {
-              yield* reuseCachedPage(crawlId, entry, cachedPage, "304", {
+              // The body is unchanged; the headers are this response's (repo#4765).
+              const revalidated = revalidatedPage(cachedPage, {
+                result,
+                completeHeaders: result.synthesizedNotModified === true,
+                lastModified: result.headers.lastModified ?? null,
+                requestHeaders: requestContext,
+                now: Date.now(),
+              });
+              yield* reuseCachedPage(crawlId, entry, revalidated, "304", {
                 cacheFresh: false,
               });
             } else {
@@ -1839,7 +2210,11 @@ export function createCrawler(
               // frontier entry stuck on "fetching". Emit page:unchanged to keep
               // the event stream aligned with the pagesUnchanged stat bump
               // (consumers/tests rely on that 1:1 correspondence).
-              yield* storage.updateFrontierStatus(crawlId, entry.normalizedUrl, "done");
+              yield* storage.updateFrontierStatus(
+                crawlId,
+                entry.normalizedUrl,
+                "done"
+              );
               yield* emit({
                 type: "page:unchanged",
                 url: entry.normalizedUrl,
@@ -1859,55 +2234,17 @@ export function createCrawler(
           // Handle error status - save page with error status for broken link detection
           if (result.status >= 400) {
             // Save minimal page record so broken-links rule can detect 4xx/5xx pages
-            const errorPageRecord: PageRecord = {
-              url: entry.rawUrl,
-              normalizedUrl: entry.normalizedUrl,
-              finalUrl: result.finalUrl,
-              depth: entry.depth,
-              parentUrl: entry.parentUrl,
-              redirectChain: result.redirectChain,
+            const errorPageRecord = buildErrorPageRecord(entry, {
               status: result.status,
+              finalUrl: result.finalUrl,
+              redirectChain: result.redirectChain,
               contentType: result.contentType,
-              sizeBytes: 0,
-              loadTimeMs: result.loadTime,
+              loadTime: result.loadTime,
               ttfb: result.ttfb,
               downloadTime: result.downloadTime,
-              fetchedAt: Date.now(),
-              etag: null,
-              lastModified: null,
-              contentHash: "",
-              html: null, // Don't store HTML for error pages
-              parsedData: null, // No parsing for error pages
-              headers: {
-                contentType: result.contentType,
-                contentEncoding: null,
-                cacheControl: null,
-                vary: null,
-                etag: null,
-                server: null,
-                lastModified: null,
-                link: null,
-                serverTiming: null,
-                age: null,
-                xCache: null,
-                cfCacheStatus: null,
-                xVercelCache: null,
-                altSvc: null,
-                acceptRanges: null,
-              },
-              securityHeaders: {
-                hsts: null,
-                csp: null,
-                xFrameOptions: null,
-                xContentTypeOptions: null,
-                referrerPolicy: null,
-                permissionsPolicy: null,
-                xRobotsTag: null,
-              },
-              // Which egress/method served this page + any fallback reason (#512).
               fetcherId: result.fetcherId,
               fallbackReason: result.fallbackReason,
-            };
+            });
             yield* storage.upsertPage(crawlId, errorPageRecord);
             pagesCommitted++;
             // A refusal-shaped 4xx from a known provider with no block marker (#1258):
@@ -1936,7 +2273,7 @@ export function createCrawler(
               crawlId,
               entry.normalizedUrl,
               "failed",
-              `HTTP ${result.status}`,
+              `HTTP ${result.status}`
             );
             yield* emit({
               type: "page:failed",
@@ -1955,6 +2292,9 @@ export function createCrawler(
               rootFailure: auditFailureDetail({
                 code: result.status >= 500 ? "http_5xx" : "http_4xx",
                 status: result.status,
+                ...(result.status === 402
+                  ? { category: paymentCategoryOf(result.paymentSignal) }
+                  : {}),
                 host: failureHostOf(entry.normalizedUrl),
                 source: failureSourceFor(entry.source),
               }),
@@ -1974,7 +2314,10 @@ export function createCrawler(
           if (result.headers.cacheControl)
             headersRecord["cache-control"] = result.headers.cacheControl;
 
-          const changeDetection = extractChangeDetection(headersRecord, result.body);
+          const changeDetection = extractChangeDetection(
+            headersRecord,
+            result.body
+          );
 
           // Check if content changed (for incremental crawl)
           if (config.incremental && cachedPage) {
@@ -1984,7 +2327,7 @@ export function createCrawler(
                 lastModified: cachedPage.lastModified,
                 contentHash: cachedPage.contentHash,
               },
-              changeDetection,
+              changeDetection
             );
             if (!contentChanged) {
               // Content unchanged after a real fetch — reuse cached page (we
@@ -1995,63 +2338,39 @@ export function createCrawler(
               // deemed the content unchanged, so the hash represents current
               // content and is safe to trust.
               if (result.sourceHash) cachedPage.sourceHash = result.sourceHash;
-              // The response WAS fetched, so its Content-Type charset is current:
-              // a record stored before pub#674 has none, and the charset can
-              // change while the body does not.
-              cachedPage.headers = {
-                ...cachedPage.headers,
-                contentTypeCharset: contentTypeCharset(result.headers.contentType),
-                // Likewise the headers technology detection reads (pub#871).
-                techHeaders: result.headers.techHeaders ?? null,
-              };
-              yield* reuseCachedPage(crawlId, entry, cachedPage, "hash_match", {
-                cacheFresh: false,
+              // The response WAS fetched, so every header on the page is this
+              // response's, not the stored copy's: a site can drop an
+              // X-Robots-Tag noindex or add HSTS without changing its HTML, and
+              // reusing the stored headers reported the old ones as fresh
+              // (repo#4765). Before it, only the charset (pub#674) and the tech
+              // headers (pub#871) were refreshed.
+              const revalidated = revalidatedPage(cachedPage, {
+                result,
+                completeHeaders: true,
+                lastModified: changeDetection.lastModified,
+                requestHeaders: requestContext,
+                now: Date.now(),
               });
+              yield* reuseCachedPage(
+                crawlId,
+                entry,
+                revalidated,
+                "hash_match",
+                {
+                  cacheFresh: false,
+                }
+              );
               return;
             }
           }
 
           // Build page record - use headers from result
-          const headers: ResponseHeaders = {
-            contentType: result.contentType,
-            // `contentType` is the media type only; the charset rides beside it
-            // so core/charset sees a header-only declaration (pub#674).
-            contentTypeCharset: contentTypeCharset(result.headers.contentType),
-            contentEncoding: result.headers.contentEncoding ?? null,
-            cacheControl: result.headers.cacheControl ?? null,
-            expires: result.headers.expires ?? null,
-            vary: result.headers.vary ?? null,
-            etag: result.headers.etag ?? null,
-            server: result.headers.server ?? null,
-            lastModified: changeDetection.lastModified,
-            link: result.headers.link ?? null,
-            serverTiming: result.headers.serverTiming ?? null,
-            age: result.headers.age ?? null,
-            xCache: result.headers.xCache ?? null,
-            cfCacheStatus: result.headers.cfCacheStatus ?? null,
-            xVercelCache: result.headers.xVercelCache ?? null,
-            altSvc: result.headers.altSvc ?? null,
-            acceptRanges: result.headers.acceptRanges ?? null,
-            // security/version-disclosure rule (#713).
-            xPoweredBy: result.headers.xPoweredBy ?? null,
-            xAspNetVersion: result.headers.xAspNetVersion ?? null,
-            xAspNetMvcVersion: result.headers.xAspNetMvcVersion ?? null,
-            xGenerator: result.headers.xGenerator ?? null,
-            // security/cookie-flags rule (#748).
-            setCookie: result.headers.setCookie ?? null,
-            // Technology detection in a local audit (pub#871).
-            techHeaders: result.headers.techHeaders ?? null,
-          };
-
-          const securityHeaders: SecurityHeaders = {
-            hsts: result.securityHeaders.hsts ?? null,
-            csp: result.securityHeaders.csp ?? null,
-            xFrameOptions: result.securityHeaders.xFrameOptions ?? null,
-            xContentTypeOptions: result.securityHeaders.xContentTypeOptions ?? null,
-            referrerPolicy: result.securityHeaders.referrerPolicy ?? null,
-            permissionsPolicy: result.securityHeaders.permissionsPolicy ?? null,
-            xRobotsTag: result.securityHeaders.xRobotsTag ?? null,
-          };
+          const headers: ResponseHeaders = pageHeadersFromResponse(
+            result,
+            changeDetection.lastModified
+          );
+          const securityHeaders: SecurityHeaders =
+            securityHeadersFromResponse(result);
 
           // The second detector for a mis-pinned base (#1899). The seed page is
           // the first thing the crawl fetches with its own agent, its own
@@ -2069,7 +2388,8 @@ export function createCrawler(
           // the site redirects away from is worth knowing either way.
           if (entry.source === "seed") {
             const landedHost = sameSiteHostOtherThanBase(result.finalUrl);
-            if (landedHost) yield* reportSeedBaseMismatch(landedHost, "landed on");
+            if (landedHost)
+              yield* reportSeedBaseMismatch(landedHost, "landed on");
           }
 
           // A URL that redirected to another page is recorded as a redirect (source,
@@ -2078,7 +2398,11 @@ export function createCrawler(
           // destination twice and file its findings against a URL the owner cannot fix
           // them on. The destination is queued so it is audited once even when nothing
           // else links to it (a no-op when it is already known or out of scope).
-          const redirectTarget = redirectTargetOf(entry.normalizedUrl, result.finalUrl, result.redirectChain);
+          const redirectTarget = redirectTargetOf(
+            entry.normalizedUrl,
+            result.finalUrl,
+            result.redirectChain
+          );
           if (redirectTarget) {
             yield* storage.upsertPage(crawlId, {
               url: entry.rawUrl,
@@ -2108,7 +2432,11 @@ export function createCrawler(
             });
             // Not counted against maxPages: a redirect is not a page, and spending a slot on it
             // would starve its destination.
-            yield* storage.updateFrontierStatus(crawlId, entry.normalizedUrl, "done");
+            yield* storage.updateFrontierStatus(
+              crawlId,
+              entry.normalizedUrl,
+              "done"
+            );
             redirectRowsThisRun++;
             yield* emit({
               type: "page:fetched",
@@ -2141,13 +2469,23 @@ export function createCrawler(
               (!result.contentType && looksLikeHtml(result.body))) &&
             // #1332: a budgeted run does not parse a page it could not stop parsing. The size is the decoded body's, not the
             // Content-Length (the encoded size): a small gzip body can inflate past the cap.
-            !(config.maxParseBytes !== undefined && decodedPageBytes(result.sizeBytes, result.body) > config.maxParseBytes)
+            !(
+              config.maxParseBytes !== undefined &&
+              decodedPageBytes(result.sizeBytes, result.body) >
+                config.maxParseBytes
+            )
           ) {
             // Parse page data once (includes parseDocument internally)
             if (result.serverHtml) {
-              pageHtml = mergeServerOnlyScripts(result.body, result.serverHtml, result.finalUrl).html;
+              pageHtml = mergeServerOnlyScripts(
+                result.body,
+                result.serverHtml,
+                result.finalUrl
+              ).html;
             }
-            const parsed = parsePage(pageHtml, result.finalUrl, { classify: options.classify });
+            const parsed = parsePage(pageHtml, result.finalUrl, {
+              classify: options.classify,
+            });
 
             // Retain the live ParsedPage so a same-process audit reuses its
             // DOM (#267) — capped: each retained DOM costs MBs for the rest
@@ -2176,20 +2514,27 @@ export function createCrawler(
             // Second-strongest evidence: the host the seed page itself says it
             // is. Gated on a successful response — an error page's canonical
             // describes the error template, not the site.
-            if (entry.source === "seed" && result.status >= 200 && result.status < 300) {
+            if (
+              entry.source === "seed" &&
+              result.status >= 200 &&
+              result.status < 300
+            ) {
               // Resolved against the page, since a canonical may be relative.
               let canonicalHost: string | null = null;
               if (parsed.meta.canonical) {
                 try {
                   canonicalHost = sameSiteHostOtherThanBase(
-                    new URL(parsed.meta.canonical, result.finalUrl).href,
+                    new URL(parsed.meta.canonical, result.finalUrl).href
                   );
                 } catch {
                   canonicalHost = null;
                 }
               }
               if (canonicalHost) {
-                yield* reportSeedBaseMismatch(canonicalHost, "declares a canonical on");
+                yield* reportSeedBaseMismatch(
+                  canonicalHost,
+                  "declares a canonical on"
+                );
               }
 
               // Weakest evidence, and so the strictest test: a seed page that
@@ -2222,7 +2567,9 @@ export function createCrawler(
                   onBase = true;
                   break;
                 }
-                elsewhere ??= sameSiteHostOtherThanBase(new URL(link.url, result.finalUrl).href);
+                elsewhere ??= sameSiteHostOtherThanBase(
+                  new URL(link.url, result.finalUrl).href
+                );
               }
               if (!onBase && elsewhere) {
                 // Not "links only to X": the page may link to several same-site
@@ -2231,7 +2578,7 @@ export function createCrawler(
                 // is the first same-site host that does not.
                 yield* reportSeedBaseMismatch(
                   elsewhere,
-                  "links to its own site without ever linking back to the base, for example at",
+                  "links to its own site without ever linking back to the base, for example at"
                 );
               }
             }
@@ -2240,10 +2587,19 @@ export function createCrawler(
             // Note: document can be null for error pages (4xx/5xx)
             // Skip link discovery in quick mode unless no sitemap URLs found
             if (parsed.document && linkDiscoveryAllowed()) {
-              const crawlableUrls = extractCrawlableUrls(parsed.document, result.finalUrl);
+              const crawlableUrls = extractCrawlableUrls(
+                parsed.document,
+                result.finalUrl
+              );
 
               for (const url of crawlableUrls) {
-                yield* enqueueUrl(crawlId, url, entry.depth + 1, entry.normalizedUrl, "discovered");
+                yield* enqueueUrl(
+                  crawlId,
+                  url,
+                  entry.depth + 1,
+                  entry.normalizedUrl,
+                  "discovered"
+                );
               }
             }
 
@@ -2255,7 +2611,9 @@ export function createCrawler(
           // A redirect kept as a page (its destination is out of scope, so no page of its own exists)
           // is marked so the engine does not read it as a legacy redirect row and drop its content.
           const keptRedirectChain =
-            result.redirectChain && result.finalUrl && result.finalUrl !== entry.normalizedUrl
+            result.redirectChain &&
+            result.finalUrl &&
+            result.finalUrl !== entry.normalizedUrl
               ? { ...result.redirectChain, keptAsPage: true }
               : result.redirectChain;
           const pageRecord: PageRecord = {
@@ -2290,10 +2648,30 @@ export function createCrawler(
             sourceHash: result.sourceHash,
           };
 
+          if (options.renderedRequestSink && result.renderedRequests?.length) {
+            options.renderedRequestSink.set(
+              entry.normalizedUrl,
+              result.renderedRequests
+            );
+          }
+          if (options.renderRuntimeSink) {
+            // Set or cleared on every commit: a page re-fetched without a render must not keep the
+            // runtime of an earlier fetch of the same URL.
+            if (result.renderRuntime)
+              options.renderRuntimeSink.set(
+                entry.normalizedUrl,
+                result.renderRuntime
+              );
+            else options.renderRuntimeSink.delete(entry.normalizedUrl);
+          }
           yield* storage.upsertPage(crawlId, pageRecord);
           pagesCommitted++;
 
-          yield* storage.updateFrontierStatus(crawlId, entry.normalizedUrl, "done");
+          yield* storage.updateFrontierStatus(
+            crawlId,
+            entry.normalizedUrl,
+            "done"
+          );
 
           yield* emit({
             type: "page:fetched",
@@ -2317,7 +2695,10 @@ export function createCrawler(
           markPrefixCrawled(entry.normalizedUrl, entry.depth);
 
           // Update pattern stats for surface + quick mode
-          if (config.coverageMode === "surface" || config.coverageMode === "quick") {
+          if (
+            config.coverageMode === "surface" ||
+            config.coverageMode === "quick"
+          ) {
             markPatternCrawled(patternStats, entry.normalizedUrl);
           }
 
@@ -2332,7 +2713,7 @@ export function createCrawler(
 
     const updateStats = (
       crawlId: string,
-      updates: Partial<CrawlStats>,
+      updates: Partial<CrawlStats>
     ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
         const current = yield* storage.getStats(crawlId);
@@ -2342,7 +2723,7 @@ export function createCrawler(
         // newest failure, not the one its own (possibly stale) read saw.
         rootFailure = preferRootFailure(
           preferRootFailure(rootFailure, current.rootFailure),
-          updates.rootFailure,
+          updates.rootFailure
         );
 
         const newStats: CrawlStats = {
@@ -2355,16 +2736,30 @@ export function createCrawler(
             (updates.pagesUnchanged ?? 0),
           pagesFetched: current.pagesFetched + (updates.pagesFetched ?? 0),
           pagesFailed: current.pagesFailed + (updates.pagesFailed ?? 0),
-          pagesBlocked: (current.pagesBlocked ?? 0) + (updates.pagesBlocked ?? 0),
-          pagesRateLimited: (current.pagesRateLimited ?? 0) + (updates.pagesRateLimited ?? 0),
-          pagesUndecodable: (current.pagesUndecodable ?? 0) + (updates.pagesUndecodable ?? 0),
+          pagesBlocked:
+            (current.pagesBlocked ?? 0) + (updates.pagesBlocked ?? 0),
+          pagesRateLimited:
+            (current.pagesRateLimited ?? 0) + (updates.pagesRateLimited ?? 0),
+          pagesUndecodable:
+            (current.pagesUndecodable ?? 0) + (updates.pagesUndecodable ?? 0),
+          ...(current.undecodableFetches || updates.undecodableFetches
+            ? {
+                undecodableFetches: [
+                  ...(current.undecodableFetches ?? []),
+                  ...(updates.undecodableFetches ?? []),
+                ].slice(0, MAX_UNDECODABLE_FETCHES),
+              }
+            : {}),
           pagesSkipped: current.pagesSkipped + (updates.pagesSkipped ?? 0),
-          pagesUnchanged: current.pagesUnchanged + (updates.pagesUnchanged ?? 0),
-          pagesCacheFresh: (current.pagesCacheFresh ?? 0) + (updates.pagesCacheFresh ?? 0),
-          bytesCacheSaved: (current.bytesCacheSaved ?? 0) + (updates.bytesCacheSaved ?? 0),
+          pagesUnchanged:
+            current.pagesUnchanged + (updates.pagesUnchanged ?? 0),
+          pagesCacheFresh:
+            (current.pagesCacheFresh ?? 0) + (updates.pagesCacheFresh ?? 0),
+          bytesCacheSaved:
+            (current.bytesCacheSaved ?? 0) + (updates.bytesCacheSaved ?? 0),
           cacheHitsByReason: mergeCacheHitsByReason(
             current.cacheHitsByReason,
-            updates.cacheHitsByReason,
+            updates.cacheHitsByReason
           ),
           bytesTotal: current.bytesTotal + (updates.bytesTotal ?? 0),
           // #1822: not a counter. The in-memory value is the authority (see its
@@ -2372,6 +2767,7 @@ export function createCrawler(
           // resume, and `updates` can only displace a weaker source.
           rootFailure,
           ...(wafBlocked ? { wafBlocked } : {}),
+          ...(seedTwin ? { seedTwin } : {}),
           ...(wafSuspect ? { wafSuspect } : {}),
         };
 
@@ -2383,7 +2779,9 @@ export function createCrawler(
         yield* storage.updateStats(crawlId, newStats);
       });
 
-    const emitProgress = (crawlId: string): Effect.Effect<void, StorageError, never> =>
+    const emitProgress = (
+      crawlId: string
+    ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
         const stats = yield* storage.getStats(crawlId);
         if (!stats) return;
@@ -2409,7 +2807,7 @@ export function createCrawler(
     // ----------------------------------------
 
     const runCrawlLoop = (
-      crawlId: string,
+      crawlId: string
     ): Effect.Effect<void, CrawlerError | StorageError, never> =>
       Effect.gen(function* () {
         const startTime = Date.now();
@@ -2422,12 +2820,15 @@ export function createCrawler(
         // Seeded from persisted stats, not zeroed: on a resume the URLs a prior
         // run recorded as rate-limited already spent their share of maxPages, and
         // forgetting that lets the resumed run dispatch them all over again.
-        const priorStats = yield* storage.getStats(crawlId).pipe(Effect.orElseSucceed(() => null));
+        const priorStats = yield* storage
+          .getStats(crawlId)
+          .pipe(Effect.orElseSucceed(() => null));
         pagesRateLimitedThisRun = priorStats?.pagesRateLimited ?? 0;
         // Resume-safe for the same reason (#1822): a crawl continuing from
         // persisted stats keeps whatever root failure the earlier pass recorded.
         rootFailure = priorStats?.rootFailure;
         wafBlocked = priorStats?.wafBlocked;
+        seedTwin = priorStats?.seedTwin ?? seedTwin;
         wafSuspect = priorStats?.wafSuspect;
         processFailure = undefined;
         // Throttle verdicts do not survive a run. Exhaustion is terminal WITHIN
@@ -2453,6 +2854,8 @@ export function createCrawler(
         // so plain mutation between yields is safe; the dispatch lock below
         // makes the read-check-pop sequence atomic across workers.
         let stopRequested = false;
+        // The page limit ends the crawl normally: the post-crawl probes still run (#2445).
+        let pageCapReached = false;
         // URLs dispatched to a worker and not yet finished. Each in-flight
         // URL may produce at most one page, so budget checks reserve
         // `pageCount + inFlight` against maxPages — never overshooting even
@@ -2492,105 +2895,119 @@ export function createCrawler(
         // batch (clamped to the remaining maxPages reservation), reserving an
         // in-flight slot per popped URL. Serialized so concurrent workers can't
         // collectively overshoot maxPages on a stale page count.
-        const nextDispatch: Effect.Effect<Dispatch, StorageError, never> = dispatchLock.withPermits(
-          1,
-        )(
-          Effect.gen(function* () {
-            // Already-popped (already-reserved) URLs dispatch first.
-            const buffered = dispatchBuffer.shift();
-            if (buffered) {
-              return { kind: "url", entry: buffered } as const;
-            }
-
-            const attempted = pagesCommitted + pagesRateLimitedThisRun;
-            if (attempted >= config.maxPages) {
-              logger.debug("max pages reached", `${attempted}/${config.maxPages}`);
-              stopRequested = true;
-              return { kind: "done" } as const;
-            }
-            // Budget not yet reserved by committed pages or in-flight fetches.
-            // Pop at most this many so a batch never overshoots the cap (a
-            // failed fetch later frees its reservation).
-            const budget = config.maxPages - attempted - inFlight;
-            if (budget <= 0) {
-              // Budget fully reserved by in-flight fetches — wait for one to
-              // free its slot.
-              return { kind: "wait" } as const;
-            }
-            // budget > 0 here; the floor of 1 only guards a misconfigured concurrency <= 0.
-            const batchSize = Math.min(Math.max(1, config.concurrency), budget);
-
-            // Cap per host so a single host can't fill the batch while its
-            // per-host throttle stalls the extra workers (#440). Floor at 1 so
-            // a misconfigured perHostConcurrency <= 0 stays capped (fail safe)
-            // instead of silently going uncapped.
-            const entries = yield* storage.popNextUrls(
-              crawlId,
-              batchSize,
-              Math.max(1, config.perHostConcurrency),
-            );
-            const first = entries[0];
-            if (!first) {
-              if (inFlight > 0) {
-                // Workers are still fetching; they may discover new links.
-                stallSince = null;
-                return { kind: "wait" } as const;
+        const nextDispatch: Effect.Effect<Dispatch, StorageError, never> =
+          dispatchLock.withPermits(1)(
+            Effect.gen(function* () {
+              // Already-popped (already-reserved) URLs dispatch first.
+              const buffered = dispatchBuffer.shift();
+              if (buffered) {
+                return { kind: "url", entry: buffered } as const;
               }
-              const fetchingCount = yield* storage.getFetchingCount(crawlId);
-              if (fetchingCount === 0) {
-                // Frontier drained and nothing in flight — done!
-                return { kind: "done" } as const;
-              }
-              // Orphaned "fetching" rows (no fiber in this pool owns them)
-              // can never complete — finish with partial results instead of
-              // spinning forever.
-              stallSince ??= Date.now();
-              if (Date.now() - stallSince > urlTimeoutMs) {
-                logger.warn(
-                  "crawl stalled",
-                  `${fetchingCount} url(s) stuck in fetching state — finishing with partial results`,
+
+              const attempted = pagesCommitted + pagesRateLimitedThisRun;
+              if (attempted >= config.maxPages) {
+                logger.debug(
+                  "max pages reached",
+                  `${attempted}/${config.maxPages}`
                 );
                 stopRequested = true;
+                pageCapReached = true;
                 return { kind: "done" } as const;
               }
-              return { kind: "wait" } as const;
-            }
+              // Budget not yet reserved by committed pages or in-flight fetches.
+              // Pop at most this many so a batch never overshoots the cap (a
+              // failed fetch later frees its reservation).
+              const budget = config.maxPages - attempted - inFlight;
+              if (budget <= 0) {
+                // Budget fully reserved by in-flight fetches — wait for one to
+                // free its slot.
+                return { kind: "wait" } as const;
+              }
+              // budget > 0 here; the floor of 1 only guards a misconfigured concurrency <= 0.
+              const batchSize = Math.min(
+                Math.max(1, config.concurrency),
+                budget
+              );
 
-            stallSince = null;
-            inFlight += entries.length;
-            // Dispatch the highest-priority entry; buffer the rest in priority
-            // order for subsequent lock acquisitions.
-            if (entries.length > 1) {
-              dispatchBuffer.push(...entries.slice(1));
-            }
-            return { kind: "url", entry: first } as const;
-          }),
-        );
+              // Cap per host so a single host can't fill the batch while its
+              // per-host throttle stalls the extra workers (#440). Floor at 1 so
+              // a misconfigured perHostConcurrency <= 0 stays capped (fail safe)
+              // instead of silently going uncapped.
+              const entries = yield* storage.popNextUrls(
+                crawlId,
+                batchSize,
+                Math.max(
+                  1,
+                  config.perHostConcurrency,
+                  hostBackoff.maxConcurrency()
+                )
+              );
+              const first = entries[0];
+              if (!first) {
+                if (inFlight > 0) {
+                  // Workers are still fetching; they may discover new links.
+                  stallSince = null;
+                  return { kind: "wait" } as const;
+                }
+                const fetchingCount = yield* storage.getFetchingCount(crawlId);
+                if (fetchingCount === 0) {
+                  // Frontier drained and nothing in flight — done!
+                  return { kind: "done" } as const;
+                }
+                // Orphaned "fetching" rows (no fiber in this pool owns them)
+                // can never complete — finish with partial results instead of
+                // spinning forever.
+                stallSince ??= Date.now();
+                if (Date.now() - stallSince > urlTimeoutMs) {
+                  logger.warn(
+                    "crawl stalled",
+                    `${fetchingCount} url(s) stuck in fetching state, finishing with partial results`
+                  );
+                  stopRequested = true;
+                  return { kind: "done" } as const;
+                }
+                return { kind: "wait" } as const;
+              }
+
+              stallSince = null;
+              inFlight += entries.length;
+              // Dispatch the highest-priority entry; buffer the rest in priority
+              // order for subsequent lock acquisitions.
+              if (entries.length > 1) {
+                dispatchBuffer.push(...entries.slice(1));
+              }
+              return { kind: "url", entry: first } as const;
+            })
+          );
 
         // Per-URL watchdog interrupts a wedged fetch and marks it failed so
         // the frontier keeps draining and the crawl ends.
-        const processEntry = (entry: FrontierRecord): Effect.Effect<void, StorageError, never> =>
+        const processEntry = (
+          entry: FrontierRecord
+        ): Effect.Effect<void, StorageError, never> =>
           processUrl(crawlId, entry).pipe(
             Effect.timeout(Duration.millis(urlTimeoutMs)),
             Effect.catchTag("TimeoutException", () =>
               Effect.gen(function* () {
                 logger.warn(
                   "url watchdog fired",
-                  `${entry.normalizedUrl} interrupted after ${urlTimeoutMs}ms`,
+                  `${entry.normalizedUrl} interrupted after ${urlTimeoutMs}ms`
                 );
-                yield* storage.getFrontierEntry(crawlId, entry.normalizedUrl).pipe(
-                  Effect.flatMap((row) =>
-                    row?.status === "fetching"
-                      ? storage.updateFrontierStatus(
-                          crawlId,
-                          entry.normalizedUrl,
-                          "failed",
-                          "watchdog timeout",
-                        )
-                      : Effect.void,
-                  ),
-                  Effect.catchAll(() => Effect.void),
-                );
+                yield* storage
+                  .getFrontierEntry(crawlId, entry.normalizedUrl)
+                  .pipe(
+                    Effect.flatMap((row) =>
+                      row?.status === "fetching"
+                        ? storage.updateFrontierStatus(
+                            crawlId,
+                            entry.normalizedUrl,
+                            "failed",
+                            "watchdog timeout"
+                          )
+                        : Effect.void
+                    ),
+                    Effect.catchAll(() => Effect.void)
+                  );
                 // #1822: a wedged entry fetch dies HERE, not in processUrl's
                 // fetch-error path, so without this an audit whose root simply
                 // never answered fell back to the generic reason instead of
@@ -2604,14 +3021,17 @@ export function createCrawler(
                     source: failureSourceFor(entry.source),
                   }),
                 }).pipe(Effect.catchAll(() => Effect.void));
-              }),
+              })
             ),
             Effect.catchAll((error) => {
               // #403: a store that cannot be written (read-only, not a
               // database, disk full) fails every page the same way. Dropping
               // them one by one ended the audit as "No pages were crawled";
               // end the crawl with the store's own error instead.
-              if (error._tag === "StorageError" && isPermanentStorageError(error)) {
+              if (
+                error._tag === "StorageError" &&
+                isPermanentStorageError(error)
+              ) {
                 logger.warn("local store failed", error.message);
                 return Effect.fail(error);
               }
@@ -2626,77 +3046,85 @@ export function createCrawler(
                 source: failureSourceFor(entry.source),
               });
               return storage
-                .updateFrontierStatus(crawlId, entry.normalizedUrl, "failed", error.message)
+                .updateFrontierStatus(
+                  crawlId,
+                  entry.normalizedUrl,
+                  "failed",
+                  error.message
+                )
                 .pipe(Effect.catchAll(() => Effect.void));
-            }),
+            })
           );
 
-        const worker: Effect.Effect<void, StorageError, never> = Effect.gen(function* () {
-          while (true) {
-            // Check if stopped (in-flight fetches in other workers finish)
-            if (!isRunning || stopRequested) {
-              return;
-            }
+        const worker: Effect.Effect<void, StorageError, never> = Effect.gen(
+          function* () {
+            while (true) {
+              // Check if stopped (in-flight fetches in other workers finish)
+              if (!isRunning || stopRequested) {
+                return;
+              }
 
-            // Check if paused
-            if (isPaused) {
-              yield* Effect.sleep(Duration.millis(100));
-              continue;
-            }
+              // Check if paused
+              if (isPaused) {
+                yield* Effect.sleep(Duration.millis(100));
+                continue;
+              }
 
-            const dispatch = yield* nextDispatch;
-            if (dispatch.kind === "done") {
-              return;
-            }
-            if (dispatch.kind === "wait") {
-              yield* Effect.sleep(Duration.millis(50));
-              continue;
-            }
+              const dispatch = yield* nextDispatch;
+              if (dispatch.kind === "done") {
+                return;
+              }
+              if (dispatch.kind === "wait") {
+                yield* Effect.sleep(Duration.millis(50));
+                continue;
+              }
 
-            // Crawl-wide rate-limit pause (#1829), observed BEFORE the per-URL
-            // watchdog arms below. One 429 from this host parks every worker
-            // aimed at it for the backoff window; other hosts are untouched.
-            yield* awaitHostBackoff(dispatch.entry.normalizedUrl);
-            // The wait above can span minutes, so stop() may have landed while
-            // this worker slept. Without this re-check it would start one more
-            // fetch after the crawl was asked to stop and only unwind on the
-            // grace timer.
-            if (!isRunning || stopRequested) {
-              inFlight--;
-              return;
-            }
+              // Crawl-wide rate-limit pause (#1829), observed BEFORE the per-URL
+              // watchdog arms below. One 429 from this host parks every worker
+              // aimed at it for the backoff window; other hosts are untouched.
+              yield* awaitHostBackoff(dispatch.entry.normalizedUrl);
+              // The wait above can span minutes, so stop() may have landed while
+              // this worker slept. Without this re-check it would start one more
+              // fetch after the crawl was asked to stop and only unwind on the
+              // grace timer.
+              if (!isRunning || stopRequested) {
+                inFlight--;
+                return;
+              }
 
-            yield* processEntry(dispatch.entry).pipe(
-              Effect.ensuring(
-                Effect.sync(() => {
-                  inFlight--;
-                }),
-              ),
-            );
-
-            // Trip the zero-success breaker after the attempt settles (so a
-            // page committed this round disarms it). pagesCommitted is bumped
-            // by processUrl on a successful store.
-            attemptsFinished++;
-            if (
-              !stopRequested &&
-              pagesCommitted === 0 &&
-              attemptsFinished - redirectRowsThisRun >= zeroSuccessAbortThreshold
-            ) {
-              stopRequested = true;
-              logger.warn(
-                "crawl aborted",
-                `${attemptsFinished} pages attempted, none stored — the site or local page store is rejecting every page; stopping instead of draining the frontier`,
+              yield* processEntry(dispatch.entry).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    inFlight--;
+                  })
+                )
               );
+
+              // Trip the zero-success breaker after the attempt settles (so a
+              // page committed this round disarms it). pagesCommitted is bumped
+              // by processUrl on a successful store.
+              attemptsFinished++;
+              if (
+                !stopRequested &&
+                pagesCommitted === 0 &&
+                attemptsFinished - redirectRowsThisRun >=
+                  zeroSuccessAbortThreshold
+              ) {
+                stopRequested = true;
+                logger.warn(
+                  "crawl aborted",
+                  `${attemptsFinished} pages attempted, none stored, the site or local page store is rejecting every page; stopping instead of draining the frontier`
+                );
+              }
             }
           }
-        });
+        );
 
         // Run the pool; workers exit individually when the frontier is
         // drained, maxPages is reached, or the crawl is stopped.
         const pool = Effect.all(
           Array.from({ length: workerCount }, () => worker),
-          { concurrency: "unbounded", discard: true },
+          { concurrency: "unbounded", discard: true }
         );
 
         // Hard-cap the crawl on stop() (#923): the backstop timer sets
@@ -2710,15 +3138,21 @@ export function createCrawler(
         // unaffected.
         const stopGuard = Effect.zipRight(
           Deferred.await(runStopSignal),
-          Effect.sleep(Duration.millis(config.stopGraceMs)),
+          Effect.sleep(Duration.millis(config.stopGraceMs))
         );
         yield* Effect.raceFirst(pool, stopGuard);
 
         // The crawl drained on its own (not stopped): ask for the configured pages it did not reach (#1428).
-        if (isRunning && !stopRequested) yield* probeConfiguredPages(crawlId);
+        if (isRunning && (!stopRequested || pageCapReached))
+          yield* probeConfiguredPages(crawlId);
         else if ((config.configuredPagePaths?.length ?? 0) > 0) {
-          logger.debug("configured pages not probed", "the crawl was stopped (a --max-duration or a manual stop), so the configured pages it did not reach were not requested");
+          logger.debug(
+            "configured pages not probed",
+            "the crawl was stopped (a --max-duration or a manual stop), so the configured pages it did not reach were not requested"
+          );
+          yield* recordNotRequested(crawlId, "crawl-stopped");
         }
+        yield* recordNotRequested(crawlId, "excluded-by-config");
 
         // Crawl loop exited. Distinguish a clean drain from a backstop
         // hard-interrupt (#969): stop() clears isRunning before it can win the
@@ -2737,6 +3171,33 @@ export function createCrawler(
         // one, already names the better reason and is kept.
         if (pagesCommitted === 0 && !rootFailure && processFailure) {
           yield* updateStats(crawlId, { rootFailure: processFailure });
+        }
+        // #2250: a one-page crawl whose only page is a 2xx interstitial or empty
+        // shell is not the site. Recorded as a blocked seed so it takes the same
+        // path as a hard block: status `blocked`, no score.
+        if (!wafBlocked?.seed && seedNormalizedUrl) {
+          const seedUrl = seedNormalizedUrl;
+          const pageTotal = yield* storage.getPageCount(crawlId);
+          if (pageTotal === 1) {
+            const seedPage = yield* storage.getPage(crawlId, seedUrl);
+            const soft = seedPage
+              ? detectSoftChallengeEntry(seedPage.status, seedPage.html)
+              : null;
+            if (seedPage && soft?.detected) {
+              wafBlocked = addWafBlockedPage(
+                wafBlocked,
+                wafBlockedPage({
+                  url: seedPage.normalizedUrl,
+                  status: seedPage.status,
+                  provider: null,
+                  providerId: null,
+                  signal: soft.signal ?? "challenge page",
+                }),
+                true
+              );
+              yield* updateStats(crawlId, {});
+            }
+          }
         }
         const stats = yield* storage.getStats(crawlId);
         const durationMs = Date.now() - startTime;
@@ -2786,7 +3247,7 @@ export function createCrawler(
      */
     const detectRedirects = (
       targetUrl: string,
-      budget?: PhaseBudget,
+      budget?: PhaseBudget
     ): Effect.Effect<string, never, never> =>
       Effect.promise(async () => {
         // `settledUrl` is the last URL that actually served a response, so every
@@ -2795,6 +3256,7 @@ export function createCrawler(
         // fetched yet, and handing that back as the crawl's seed would let a
         // meta-refresh reroute the audit on the strength of a later timeout.
         let settledUrl = targetUrl;
+        seedProbeBlock = undefined;
         try {
           const MAX_REDIRECTS = 10;
           const REDIRECT_TIMEOUT_MS = 10_000;
@@ -2809,26 +3271,40 @@ export function createCrawler(
           // crawl's own per-request timeout when that is tighter (the 30s
           // default leaves the 10s ceiling, and so the 30s chain budget, in
           // place).
-          const hopTimeoutMs = Math.max(1, Math.min(REDIRECT_TIMEOUT_MS, config.timeoutMs));
+          const hopTimeoutMs = Math.max(
+            1,
+            Math.min(REDIRECT_TIMEOUT_MS, config.timeoutMs)
+          );
           // Seed resolution is the preamble's first stage, so the phase budget
           // caps the chain too — and every millisecond spent here is one the
           // root probes downstream no longer have (squirrelscan/repo#1733).
           const deadline = Math.min(
-            Date.now() + Math.min(REDIRECT_TOTAL_BUDGET_MS, hopTimeoutMs * REDIRECT_BUDGET_HOPS),
-            budget?.deadlineAt ?? Number.POSITIVE_INFINITY,
+            Date.now() +
+              Math.min(
+                REDIRECT_TOTAL_BUDGET_MS,
+                hopTimeoutMs * REDIRECT_BUDGET_HOPS
+              ),
+            budget?.deadlineAt ?? Number.POSITIVE_INFINITY
           );
           let currentUrl = targetUrl;
           const visited = new Set<string>();
-          // repo#3430: with the crawl's own hosts pinned, the seed probe goes
-          // out through the same guard, hop by hop (manual redirects): a seed
-          // name, or a redirect, that resolves to a link-local or metadata
-          // address is never requested. Its final URL is the logical one the
-          // chain reached, never the pinned address it connected to.
+          // The seed probe goes out through the crawl's own egress policy, hop
+          // by hop (manual redirects), the same policy every page fetch uses.
+          // repo#3430: with the crawl's own hosts pinned, a seed name, or a
+          // redirect, that resolves to a link-local or metadata address is
+          // never requested. repo#3336: unpinned (opted out, an environment
+          // proxy, a transport that pins) the own hosts go out by name as the
+          // crawl sends them, and an HTTP or client-side (meta refresh, script)
+          // hop anywhere else is still vetted, so a start URL cannot steer the
+          // probe to the metadata service either. Its final URL is the logical
+          // one the chain reached, never the pinned address it connected to.
           // #819: an own-site-only (offline) crawl holds the seed's redirects to the
-          // site the same way, pinned or not.
-          const seedEgress =
-            pinOwnHosts || config.ownSiteOnly === true ? egressFor(targetUrl) : undefined;
-          const seedSend = seedEgress ? egressGuardedSend(fetchUndecoded, seedEgress) : undefined;
+          // site the same way. Undefined only when the user named such an
+          // address as the site, which is theirs to audit.
+          const seedEgress = egressFor(targetUrl);
+          const seedSend = seedEgress
+            ? egressGuardedSend(fetchUndecoded, seedEgress)
+            : undefined;
           let guardedFinalUrl: string | undefined;
 
           for (let i = 0; i < MAX_REDIRECTS; i++) {
@@ -2858,9 +3334,11 @@ export function createCrawler(
                       {
                         method: "GET",
                         signal,
-                        ...(config.userAgent ? { headers: { "User-Agent": config.userAgent } } : {}),
+                        ...(config.userAgent
+                          ? { headers: { "User-Agent": config.userAgent } }
+                          : {}),
                       },
-                      seedSend,
+                      seedSend
                     ).then(({ response, finalUrl }) => {
                       guardedFinalUrl = finalUrl;
                       return response;
@@ -2886,7 +3364,9 @@ export function createCrawler(
                       // an absent value does not omit the header, it sends the
                       // string "undefined", and an empty one asks the origin to
                       // treat the request as agentless — the very thing being fixed.
-                      ...(config.userAgent ? { headers: { "User-Agent": config.userAgent } } : {}),
+                      ...(config.userAgent
+                        ? { headers: { "User-Agent": config.userAgent } }
+                        : {}),
                     }),
               // The deadline stays armed for the whole callback, so the body
               // read below is bounded too — before #1699 the timer was cleared
@@ -2915,8 +3395,34 @@ export function createCrawler(
                 if (response.status >= 400 && served === hopUrl) {
                   logger.warn(
                     "seed redirect probe refused",
-                    `${hopUrl} answered ${response.status}; the crawl base stays pinned to it`,
+                    `${hopUrl} answered ${response.status}; the crawl base stays pinned to it`
                   );
+                  if (
+                    hopUrl === targetUrl &&
+                    WAF_BLOCK_STATUS_CODES.has(response.status)
+                  ) {
+                    const refusedBody = await readBodyCapped(
+                      response,
+                      DEFAULT_MAX_DOCUMENT_BODY_BYTES
+                    ).catch(() => "");
+                    const verdict = classifyWafResponse({
+                      status: response.status,
+                      headers: {
+                        server: response.headers.get("server"),
+                        cfCacheStatus: response.headers.get("cf-cache-status"),
+                        xCache: response.headers.get("x-cache"),
+                        raw: response.headers,
+                      },
+                      html: refusedBody,
+                    });
+                    if (verdict.verdict === "blocked") {
+                      seedProbeBlock = {
+                        status: response.status,
+                        block: verdict,
+                      };
+                    }
+                  }
+                  return undefined;
                 }
 
                 // Check if HTTP redirect occurred
@@ -2937,17 +3443,25 @@ export function createCrawler(
 
                 // Runs during seed redirect resolution, before the crawl has any
                 // size limits of its own, so this read needs its own bound.
-                const html = await readBodyCapped(response, DEFAULT_MAX_DOCUMENT_BODY_BYTES);
+                const html = await readBodyCapped(
+                  response,
+                  DEFAULT_MAX_DOCUMENT_BODY_BYTES
+                );
                 const clientRedirect = findClientRedirects(html, hopUrl);
 
                 if (clientRedirect && clientRedirect !== hopUrl) {
-                  logger.debug("client-side redirect", hopUrl, "→", clientRedirect);
+                  logger.debug(
+                    "client-side redirect",
+                    hopUrl,
+                    "→",
+                    clientRedirect
+                  );
                   return clientRedirect;
                 }
 
                 // No more redirects
                 return undefined;
-              },
+              }
             );
 
             if (redirectTo === undefined) break;
@@ -2969,7 +3483,60 @@ export function createCrawler(
      * robots.txt honoured when the crawl honours it, and a path the crawl's own scope refuses is not
      * requested. The answer is a probe record on the well-known row: never a page, so no rule audits it.
      */
-    const probeConfiguredPages = (crawlId: string): Effect.Effect<void, StorageError, never> =>
+    /**
+     * Records the E-E-A-T candidate paths that were not requested (#2445), so the rules report them as not
+     * checked instead of missing. `excluded-by-config`: configured and built-in candidates the crawl scope
+     * refuses. `crawl-stopped`: configured paths the crawl never reached before it was stopped.
+     */
+    const recordNotRequested = (
+      crawlId: string,
+      reason: "excluded-by-config" | "crawl-stopped"
+    ): Effect.Effect<void, StorageError, never> =>
+      Effect.gen(function* () {
+        // Probes off: no well-known row, or the ax/* check names would change.
+        if (config.discoveryProbes && config.discoveryProbes.length === 0)
+          return;
+        const candidates = [
+          ...new Set([
+            ...(config.configuredPagePaths ?? []),
+            ...(reason === "excluded-by-config"
+              ? (config.eeatCandidatePaths ?? [])
+              : []),
+          ]),
+        ];
+        const paths: string[] = [];
+        for (const path of candidates) {
+          const { normalized, decision } = normalizeAndCheckScope(
+            new URL(path, baseUrl).toString()
+          );
+          // A stopped crawl reports a path its scope refuses as excluded, the more specific reason.
+          if (
+            reason === "excluded-by-config"
+              ? decision.allowed
+              : !decision.allowed
+          )
+            continue;
+          if (!normalized || (yield* storage.hasPage(crawlId, normalized)))
+            continue;
+          paths.push(path);
+        }
+        if (paths.length === 0) return;
+        const existing = yield* storage.getWellKnownProbe(crawlId);
+        const kept = (existing?.probes ?? []).filter(
+          (p) => !(p.configuredPage && paths.includes(p.path))
+        );
+        yield* storage.setWellKnownProbe(crawlId, {
+          probes: [
+            ...kept,
+            ...paths.map((path) => notRequestedProbe(baseUrl, path, reason)),
+          ],
+          fetchedAt: existing?.fetchedAt ?? Date.now(),
+        });
+      });
+
+    const probeConfiguredPages = (
+      crawlId: string
+    ): Effect.Effect<void, StorageError, never> =>
       Effect.gen(function* () {
         const selected = config.discoveryProbes;
         if (selected && !selected.includes("configured-pages")) return;
@@ -2977,7 +3544,9 @@ export function createCrawler(
         if (wanted.length === 0) return;
         const targets: string[] = [];
         for (const path of wanted) {
-          const { normalized, decision } = normalizeAndCheckScope(new URL(path, baseUrl).toString());
+          const { normalized, decision } = normalizeAndCheckScope(
+            new URL(path, baseUrl).toString()
+          );
           if (!normalized || !decision.allowed) continue;
           if (yield* storage.hasPage(crawlId, normalized)) continue;
           targets.push(path);
@@ -2989,7 +3558,7 @@ export function createCrawler(
           Date.now(),
           // The crawl's refusal log, so a block signal seen earlier stops these requests too (#1655).
           crawlRefusals,
-          crawlEgress,
+          crawlEgress
         );
         const gate = probeGate(budget, interrupted.signal);
         const probes = yield* Effect.all(
@@ -2998,15 +3567,24 @@ export function createCrawler(
               customHeaders: customHeadersFor(baseUrl),
               budget,
               gate,
-              ...(config.respectRobots && robots ? { robotsAllows: (url: string) => robots!.isAllowed(url) } : {}),
-            }),
+              ...(config.respectRobots && robots
+                ? { robotsAllows: (url: string) => robots!.isAllowed(url) }
+                : {}),
+            })
           ),
-          { concurrency: "unbounded" },
-        ).pipe(Effect.onInterrupt(() => Effect.sync(() => interrupted.abort())));
+          { concurrency: "unbounded" }
+        ).pipe(
+          Effect.onInterrupt(() => Effect.sync(() => interrupted.abort()))
+        );
         // Appended to the well-known row (one request per path, so a path is never recorded twice).
         const existing = yield* storage.getWellKnownProbe(crawlId);
-        const kept = (existing?.probes ?? []).filter((p) => !(p.configuredPage && targets.includes(p.path)));
-        yield* storage.setWellKnownProbe(crawlId, { probes: [...kept, ...probes], fetchedAt: existing?.fetchedAt ?? Date.now() });
+        const kept = (existing?.probes ?? []).filter(
+          (p) => !(p.configuredPage && targets.includes(p.path))
+        );
+        yield* storage.setWellKnownProbe(crawlId, {
+          probes: [...kept, ...probes],
+          fetchedAt: existing?.fetchedAt ?? Date.now(),
+        });
       });
 
     /**
@@ -3018,21 +3596,28 @@ export function createCrawler(
      */
     const sendDiscoveryProbes = (
       crawlId: string,
-      preamble: PhaseBudget,
+      preamble: PhaseBudget
     ): Effect.Effect<void, StorageError, never> => {
       const interrupted = new AbortController();
       return Effect.gen(function* () {
         const selected = config.discoveryProbes;
-        const wants = (probe: DiscoveryProbe): boolean => !selected || selected.includes(probe);
+        const wants = (probe: DiscoveryProbe): boolean =>
+          !selected || selected.includes(probe);
         const gate = probeGate(preamble, interrupted.signal);
         if (selected && selected.length === 0) {
-          logger.debug("discovery probes off", "no llms, markdown, well-known, agent or RSL requests");
+          logger.debug(
+            "discovery probes off",
+            "no llms, markdown, well-known, agent or RSL requests"
+          );
         }
 
         // The allowlist over the path-shaped probes (#1655). A probe the rules selected but the
         // allowlist left out is not sent; it stores a "path not approved" record instead.
-        const approvedPaths = config.discoveryProbePaths ? new Set(config.discoveryProbePaths) : null;
-        const approved = (path: string): boolean => !approvedPaths || approvedPaths.has(path);
+        const approvedPaths = config.discoveryProbePaths
+          ? new Set(config.discoveryProbePaths)
+          : null;
+        const approved = (path: string): boolean =>
+          !approvedPaths || approvedPaths.has(path);
         const notApproved: WellKnownProbe[] = [];
 
         // llms.txt + llms-full.txt at the root once, independent of robots. /llms-full.txt only
@@ -3048,7 +3633,10 @@ export function createCrawler(
             customHeadersFor(baseUrl),
             preamble,
             gate,
-            { fetchFull: approved(LLMS_TXT_PATHS[1]), pathLocked: approvedPaths !== null },
+            {
+              fetchFull: approved(LLMS_TXT_PATHS[1]),
+              pathLocked: approvedPaths !== null,
+            }
           );
           // null: the budget ran out first. No row, so the rule says "not checked".
           if (llms) {
@@ -3077,10 +3665,13 @@ export function createCrawler(
             config.userAgent,
             customHeadersFor(baseUrl),
             preamble,
-            gate,
+            gate
           );
           if (markdown) {
-            yield* storage.setMarkdownProbe(crawlId, { ...markdown, fetchedAt: Date.now() });
+            yield* storage.setMarkdownProbe(crawlId, {
+              ...markdown,
+              fetchedAt: Date.now(),
+            });
           }
         }
 
@@ -3094,25 +3685,35 @@ export function createCrawler(
             customHeadersFor(baseUrl),
             preamble,
             gate,
-            { allTokens: config.agentAccessAllTokens === true },
+            { allTokens: config.agentAccessAllTokens === true }
           );
-          yield* storage.setAgentAccess(crawlId, { ...agentAccess, fetchedAt: Date.now() });
+          yield* storage.setAgentAccess(crawlId, {
+            ...agentAccess,
+            fetchedAt: Date.now(),
+          });
         }
 
         // Well-known and agent files, then RSL licensing.
         const wellKnownPaths = WELL_KNOWN_PATHS.filter(wants);
         const sentPaths = wellKnownPaths.filter(approved);
         for (const path of wellKnownPaths) {
-          if (!approved(path)) notApproved.push(notApprovedProbe(baseUrl, path));
+          if (!approved(path))
+            notApproved.push(notApprovedProbe(baseUrl, path));
         }
         if (sentPaths.length > 0 || notApproved.length > 0) {
           const wellKnown =
             sentPaths.length > 0
-              ? yield* probeWellKnown(baseUrl, config.userAgent, customHeadersFor(baseUrl), preamble, {
-                  paths: sentPaths,
-                  gate,
-                  pathLocked: approvedPaths !== null,
-                })
+              ? yield* probeWellKnown(
+                  baseUrl,
+                  config.userAgent,
+                  customHeadersFor(baseUrl),
+                  preamble,
+                  {
+                    paths: sentPaths,
+                    gate,
+                    pathLocked: approvedPaths !== null,
+                  }
+                )
               : { probes: [] };
           yield* storage.setWellKnownProbe(crawlId, {
             probes: [...wellKnown.probes, ...notApproved],
@@ -3131,20 +3732,94 @@ export function createCrawler(
             // The robots.txt the crawl already read (#422), when it read one.
             robots
               ? {
-                  answered: robots.data.exists || robots.data.errors.length === 0,
+                  answered:
+                    robots.data.exists || robots.data.errors.length === 0,
                   content: robots.data.content ?? "",
                   linkHeader: robots.linkHeader ?? null,
                 }
-              : undefined,
+              : undefined
           );
-          if (rsl) yield* storage.setRsl(crawlId, { ...rsl, fetchedAt: Date.now() });
+          if (rsl)
+            yield* storage.setRsl(crawlId, { ...rsl, fetchedAt: Date.now() });
         }
       }).pipe(Effect.onInterrupt(() => Effect.sync(() => interrupted.abort())));
     };
 
+    /**
+     * One GET of the seed's www/apex twin (#2257), through the same egress policy as the
+     * seed probe. Returns the URL it settled on when it answered 2xx with HTML that is not
+     * itself a challenge page, else null.
+     */
+    const probeSeedTwin = (
+      twinUrl: string
+    ): Effect.Effect<string | null, never, never> =>
+      Effect.promise(async () => {
+        try {
+          const egress = egressFor(twinUrl);
+          const send = egress
+            ? egressGuardedSend(fetchUndecoded, egress)
+            : undefined;
+          let guardedFinalUrl: string | undefined;
+          const timeoutMs = Math.max(1, Math.min(10_000, config.timeoutMs));
+          const headers = config.userAgent
+            ? { "User-Agent": config.userAgent }
+            : undefined;
+          return await withRequestDeadline(
+            timeoutMs,
+            (signal) =>
+              send
+                ? safeRedirectFetch(
+                    twinUrl,
+                    { method: "GET", signal, ...(headers ? { headers } : {}) },
+                    send
+                  ).then(({ response, finalUrl }) => {
+                    guardedFinalUrl = finalUrl;
+                    return response;
+                  })
+                : fetchUndecoded(twinUrl, {
+                    method: "GET",
+                    signal,
+                    redirect: "follow",
+                    ...(headers ? { headers } : {}),
+                  }),
+            async (response) => {
+              const served = guardedFinalUrl ?? (response.url || twinUrl);
+              const contentType = response.headers.get("content-type") || "";
+              if (
+                response.status < 200 ||
+                response.status >= 300 ||
+                !contentType.includes("text/html") ||
+                isOffSiteFinalUrl(twinUrl, served)
+              ) {
+                await response.body?.cancel().catch(() => {});
+                return null;
+              }
+              const html = await readBodyCapped(
+                response,
+                DEFAULT_MAX_DOCUMENT_BODY_BYTES
+              );
+              const verdict = classifyWafResponse({
+                status: response.status,
+                headers: {
+                  server: response.headers.get("server"),
+                  cfCacheStatus: response.headers.get("cf-cache-status"),
+                  xCache: response.headers.get("x-cache"),
+                  raw: response.headers,
+                },
+                html,
+              });
+              return verdict.verdict === "blocked" ? null : served;
+            }
+          );
+        } catch (error) {
+          logger.debug("seed twin probe failed", twinUrl, error);
+          return null;
+        }
+      });
+
     const start = (
       targetUrl: string,
-      originalUrl?: string,
+      originalUrl?: string
     ): Effect.Effect<string, CrawlerError | StorageError, never> =>
       Effect.gen(function* () {
         stopRequestedEarly = false;
@@ -3163,7 +3838,11 @@ export function createCrawler(
         // site refused; persisted below so the rules say "refused", not "absent".
         const refusals = new RefusalLog(targetUrl);
         crawlRefusals = refusals;
-        const seedPhase = createPhaseBudget(discoveryBudgetMs(config.timeoutMs, config.discoveryDeadlineAt), Date.now(), refusals);
+        const seedPhase = createPhaseBudget(
+          discoveryBudgetMs(config.timeoutMs, config.discoveryDeadlineAt),
+          Date.now(),
+          refusals
+        );
 
         // Follow redirects to get final URL (both HTTP and client-side)
         // A targeted run (#1777) asks for exactly the URLs it was given: the start URL is the site's base,
@@ -3178,12 +3857,20 @@ export function createCrawler(
         // origin from it — a non-http(s) target would make `new URL(...).origin`
         // an opaque "null" origin and corrupt the whole crawl. Scheme-only:
         // internal/private hosts stay allowed.
-        const finalTargetUrl = isHttpOrHttpsUrl(rawFinalTargetUrl) ? rawFinalTargetUrl : targetUrl;
+        let finalTargetUrl = isHttpOrHttpsUrl(rawFinalTargetUrl)
+          ? rawFinalTargetUrl
+          : targetUrl;
         // Use provided originalUrl or fall back to targetUrl for backwards compat
-        const userProvidedUrl = originalUrl || targetUrl;
+        const typedSeedUrl = originalUrl || targetUrl;
+        let userProvidedUrl = typedSeedUrl;
 
         if (finalTargetUrl !== targetUrl) {
-          logger.debug("final URL after redirects", targetUrl, "→", finalTargetUrl);
+          logger.debug(
+            "final URL after redirects",
+            targetUrl,
+            "→",
+            finalTargetUrl
+          );
         }
 
         // SECURITY (#1418): the crawl's base is pinned to the SEED the user
@@ -3201,16 +3888,53 @@ export function createCrawler(
         // `userProvidedUrl`, not `targetUrl`, is the seed: callers (the CLI)
         // resolve redirects themselves and pass the already-resolved URL as
         // `targetUrl` with the user's own URL as `originalUrl`.
-        const seedResolution = resolveSeedRedirect(userProvidedUrl, finalTargetUrl);
+        let seedResolution = resolveSeedRedirect(
+          userProvidedUrl,
+          finalTargetUrl
+        );
+
+        // #2257: the seed host served a bot challenge, but its www/apex twin may
+        // answer normally. The engine already treats the two as one site, so
+        // re-seed from the twin rather than fail an audit whose site is reachable.
+        // Both challenged (or no twin) leaves everything as it was: the audit
+        // fails as blocked.
+        seedTwin = undefined;
+        const refusal = seedProbeBlock;
+        if (refusal && !isTargetedRun() && !seedResolution.offSite) {
+          const twinUrl = seedTwinUrl(seedResolution.seedUrl);
+          const twinFinal = twinUrl ? yield* probeSeedTwin(twinUrl) : null;
+          if (twinFinal) {
+            const fromHost = new URL(seedResolution.seedUrl).host;
+            const twinResolution = resolveSeedRedirect(twinUrl!, twinFinal);
+            const toHost = new URL(twinResolution.baseUrl).host;
+            seedTwin = {
+              fromHost,
+              toHost,
+              status: refusal.status,
+              provider: refusal.block.provider,
+              signal: refusal.block.signal ?? "challenge page",
+              reason:
+                `${fromHost} served a bot challenge (${refusal.status}` +
+                `${refusal.block.provider ? `, ${refusal.block.provider}` : ""}), ` +
+                `so the audit ran on ${toHost}, which answered normally`,
+            };
+            logger.warn("seed twin fallback", seedTwin.reason);
+            userProvidedUrl = twinUrl!;
+            finalTargetUrl = twinFinal;
+            seedResolution = twinResolution;
+          }
+        }
         baseUrl = seedResolution.baseUrl;
         headerSeed = userProvidedUrl;
         crawlEgress = egressFor(baseUrl);
         // The same budget and refusal log, now with the crawl's egress policy.
-        const preamble: PhaseBudget = crawlEgress ? { ...seedPhase, egress: crawlEgress } : seedPhase;
+        const preamble: PhaseBudget = crawlEgress
+          ? { ...seedPhase, egress: crawlEgress }
+          : seedPhase;
         if (seedResolution.offSite) {
           logger.warn(
             "off-site redirect refused",
-            `${userProvidedUrl} → ${finalTargetUrl} leaves the seed's site; auditing ${baseUrl} instead`,
+            `${userProvidedUrl} → ${finalTargetUrl} leaves the seed's site; auditing ${baseUrl} instead`
           );
         }
 
@@ -3233,7 +3957,7 @@ export function createCrawler(
         const crawlId = yield* storage.createCrawl({
           baseUrl,
           seedUrl: finalTargetUrl,
-          originalUrl: userProvidedUrl,
+          originalUrl: typedSeedUrl,
           startedAt: Date.now(),
           status: "running",
           config: {
@@ -3256,7 +3980,13 @@ export function createCrawler(
             allowQueryParams: config.allowQueryParams,
             dropQueryPrefixes: config.dropQueryPrefixes,
             allowedDomains: config.allowedDomains,
-            ...(isTargetedRun() ? { targetUrls: config.targetUrls!.slice(0, MAX_TARGET_URLS) } : {}),
+            ...(config.noCache ? { noCache: true } : {}),
+            ...(isTargetedRun()
+              ? { targetUrls: config.targetUrls!.slice(0, MAX_TARGET_URLS) }
+              : {}),
+            ...(isTargetedRun() && (config.compareUrls?.length ?? 0) > 0
+              ? { compareUrls: config.compareUrls!.slice(0, MAX_TARGET_URLS) }
+              : {}),
           },
           stats: {
             pagesTotal: 0,
@@ -3304,8 +4034,8 @@ export function createCrawler(
             true,
             customHeadersFor(baseUrl),
             preamble,
-            config.robotsUserAgent,
-          ),
+            config.robotsUserAgent
+          )
         );
         if (robotsResult._tag === "Right") {
           robots = robotsResult.right;
@@ -3329,12 +4059,18 @@ export function createCrawler(
         // for. No discovery probes, no sitemaps, no links; only the listed URLs, through the same scope,
         // robots and length checks as any URL, each refusal kept with its reason.
         if (isTargetedRun()) {
-          const all = config.targetUrls ?? [];
+          // The comparison set (#2096) is fetched like a target, once: a URL in both lists is one row.
+          const compareUrls = (config.compareUrls ?? []).slice(
+            0,
+            MAX_TARGET_URLS
+          );
+          const all = [...(config.targetUrls ?? []), ...compareUrls];
           // Bounded input: the list is cut at MAX_TARGET_URLS and the rest only counted.
           const targets = all.slice(0, MAX_TARGET_URLS);
           const overLimit = Math.max(0, all.length - targets.length);
           yield* storage.updateStats(crawlId, {
             targetedRun: true,
+            ...(compareUrls.length > 0 ? { comparisonRun: true } : {}),
             linkDiscoveryOff: true,
             ...(overLimit > 0 ? { targetsOverLimit: overLimit } : {}),
           });
@@ -3358,7 +4094,11 @@ export function createCrawler(
             // short, and keyed with its list position so two oversize targets sharing a prefix stay two rows.
             if (target.length > REPORT_LIMITS.maxUrlLength) {
               const cut = target.slice(0, 180);
-              yield* skippedRow(`${cut}#too-long-${index}`, cut, "url_too_long");
+              yield* skippedRow(
+                `${cut}#too-long-${index}`,
+                cut,
+                "url_too_long"
+              );
               continue;
             }
             const { normalized } = normalizeAndCheckScope(target);
@@ -3386,7 +4126,10 @@ export function createCrawler(
             if ((yield* storage.getPendingCount(crawlId)) > before) accepted++;
           }
           if (accepted === 0) {
-            logger.warn("nothing to crawl", "every target URL was refused (scope, robots or length)");
+            logger.warn(
+              "nothing to crawl",
+              "every target URL was refused (scope, robots or length)"
+            );
           }
           yield* runCrawlLoop(crawlId);
           return crawlId;
@@ -3444,17 +4187,29 @@ export function createCrawler(
             headerScope: getHeaderScope(),
             walkWindowMs: sitemapWalkWindowMs(config.timeoutMs),
             ...(config.discoveryDeadlineAt !== undefined
-              ? { walkTotalMs: Math.max(1, config.discoveryDeadlineAt - Date.now()) }
+              ? {
+                  walkTotalMs: Math.max(
+                    1,
+                    config.discoveryDeadlineAt - Date.now()
+                  ),
+                }
               : {}),
             // Per-host slots and delay, as the pages and the discovery probes (#422).
             gate: probeGate(
-              createPhaseBudget(SITEMAP_WALK_TOTAL_MS, Date.now(), undefined, crawlEgress),
-              sitemapAbort.signal,
+              createPhaseBudget(
+                SITEMAP_WALK_TOTAL_MS,
+                Date.now(),
+                undefined,
+                crawlEgress
+              ),
+              sitemapAbort.signal
             ),
             refusals,
             ...(crawlEgress ? { egress: crawlEgress } : {}),
-          },
-        ).pipe(Effect.onInterrupt(() => Effect.sync(() => sitemapAbort.abort())));
+          }
+        ).pipe(
+          Effect.onInterrupt(() => Effect.sync(() => sitemapAbort.abort()))
+        );
 
         // Every root probe has run (robots, llms, markdown, sitemaps). A site
         // that refused any of them has not told us the file is missing.
@@ -3462,7 +4217,7 @@ export function createCrawler(
         if (refusedFetches.length > 0) {
           logger.warn(
             "root fetches refused",
-            `${refusedFetches.length} root request(s) were refused; absence is unconfirmed`,
+            `${refusedFetches.length} root request(s) were refused; absence is unconfirmed`
           );
           yield* storage.updateStats(crawlId, { refusedFetches });
         }
@@ -3475,9 +4230,11 @@ export function createCrawler(
         if (sitemapResult.truncated) {
           logger.warn(
             "sitemap discovery truncated",
-            "the walk stopped before visiting every entry point; absence is unconfirmed",
+            "the walk stopped before visiting every entry point; absence is unconfirmed"
           );
-          yield* storage.updateStats(crawlId, { sitemapDiscoveryTruncated: true });
+          yield* storage.updateStats(crawlId, {
+            sitemapDiscoveryTruncated: true,
+          });
         }
 
         const sitemapReadState = classifySitemapReadState(sitemapResult);
@@ -3485,9 +4242,14 @@ export function createCrawler(
           yield* storage.updateStats(crawlId, { sitemapReadState });
         }
 
-        const sitemapByUrl = new Map(sitemapResult.all.map((sitemap) => [sitemap.url, sitemap]));
+        const sitemapByUrl = new Map(
+          sitemapResult.all.map((sitemap) => [sitemap.url, sitemap])
+        );
 
-        const computeAggregateUrlCount = (sitemap: SitemapData, visited: Set<string>): number => {
+        const computeAggregateUrlCount = (
+          sitemap: SitemapData,
+          visited: Set<string>
+        ): number => {
           if (visited.has(sitemap.url)) {
             logger.debug("circular sitemap reference", sitemap.url);
             return 0;
@@ -3509,7 +4271,9 @@ export function createCrawler(
 
         // Store ALL sitemaps (including children) so they can be validated
         // For top-level sitemap indices, compute aggregated URL count
-        const discoveredSet = new Set(sitemapResult.discovered.map((s) => s.url));
+        const discoveredSet = new Set(
+          sitemapResult.discovered.map((s) => s.url)
+        );
         for (const sitemap of sitemapResult.all) {
           const isTopLevel = discoveredSet.has(sitemap.url);
           const totalUrls =
@@ -3537,7 +4301,7 @@ export function createCrawler(
                 lastmod: u.lastmod,
                 changefreq: u.changefreq,
                 priority: u.priority,
-              })),
+              }))
             );
           }
         }
@@ -3553,8 +4317,15 @@ export function createCrawler(
         let earlySeedPending = false;
         if (prioritizeSeed) {
           const pendingBeforeSeed = yield* storage.getPendingCount(crawlId);
-          yield* enqueueUrl(crawlId, seedResolution.seedUrl, 0, undefined, "seed");
-          earlySeedPending = (yield* storage.getPendingCount(crawlId)) > pendingBeforeSeed;
+          yield* enqueueUrl(
+            crawlId,
+            seedResolution.seedUrl,
+            0,
+            undefined,
+            "seed"
+          );
+          earlySeedPending =
+            (yield* storage.getPendingCount(crawlId)) > pendingBeforeSeed;
         }
 
         // Seed pages holding open carried findings ahead of generic discovery so
@@ -3573,9 +4344,19 @@ export function createCrawler(
         // Enqueue URLs from ALL sitemaps (including children) for crawling.
         // Round-robin across sitemaps (capped) so coverage modes sample
         // every section instead of just the first sitemap file.
-        const sitemapUrlsToEnqueue = selectSitemapUrls(sitemapResult.all, sitemapUrlCap);
+        const sitemapUrlsToEnqueue = selectSitemapUrls(
+          sitemapResult.all,
+          sitemapUrlCap
+        );
         for (const sitemapUrl of sitemapUrlsToEnqueue) {
-          yield* enqueueUrl(crawlId, sitemapUrl.loc, 0, undefined, "sitemap", sitemapUrl.priority);
+          yield* enqueueUrl(
+            crawlId,
+            sitemapUrl.loc,
+            0,
+            undefined,
+            "sitemap",
+            sitemapUrl.priority
+          );
         }
         config.sitemapUrlCount = sitemapUrlsToEnqueue.length;
         // How many sitemap URLs actually became pending after robots/scope
@@ -3588,7 +4369,8 @@ export function createCrawler(
         const seedAlsoInSitemap =
           earlySeedPending &&
           sitemapUrlsToEnqueue.some(
-            (u) => normalizeAndCheckScope(u.loc).normalized === seedNormalizedUrl,
+            (u) =>
+              normalizeAndCheckScope(u.loc).normalized === seedNormalizedUrl
           );
         config.sitemapPendingCount =
           (yield* storage.getPendingCount(crawlId)) -
@@ -3596,7 +4378,7 @@ export function createCrawler(
           (seedAlsoInSitemap ? 1 : 0);
         logger.debug(
           "sitemaps discovered and stored",
-          `${sitemapResult.discovered.length} discovered, ${sitemapResult.all.length} total, ${config.sitemapPendingCount}/${config.sitemapUrlCount} enqueued (rest filtered)`,
+          `${sitemapResult.discovered.length} discovered, ${sitemapResult.all.length} total, ${config.sitemapPendingCount}/${config.sitemapUrlCount} enqueued (rest filtered)`
         );
         // repo#2729: the gate above is now settled for this crawl. Record that
         // links will not be followed, so links/broken-links can say it did not
@@ -3608,7 +4390,19 @@ export function createCrawler(
         // Origin-only audits retain the old order; deep starts were seeded
         // before the sitemap loop above.
         if (!prioritizeSeed) {
-          yield* enqueueUrl(crawlId, seedResolution.seedUrl, 0, undefined, "seed");
+          const typedStartIsSeed =
+            normalizeAndCheckScope(userProvidedUrl).normalized ===
+            normalizeAndCheckScope(seedResolution.seedUrl).normalized;
+          yield* enqueueUrl(
+            crawlId,
+            seedResolution.seedUrl,
+            0,
+            undefined,
+            "seed",
+            undefined,
+            undefined,
+            typedStartIsSeed
+          );
         }
 
         // If nothing is pending after sitemaps + seed, every candidate URL was
@@ -3619,7 +4413,7 @@ export function createCrawler(
         if (pendingAfterSeed === 0) {
           logger.warn(
             "nothing to crawl",
-            `${config.sitemapUrlCount} sitemap URL(s) and the seed were filtered (robots.txt/scope) — finishing with no pages`,
+            `${config.sitemapUrlCount} sitemap URL(s) and the seed were filtered (robots.txt/scope), finishing with no pages`
           );
         }
 
@@ -3665,13 +4459,15 @@ export function createCrawler(
       });
 
     const resumeFromStorage = (
-      crawlId: string,
+      crawlId: string
     ): Effect.Effect<void, CrawlerError | StorageError, never> =>
       Effect.gen(function* () {
         stopRequestedEarly = false;
         const crawl = yield* storage.getCrawl(crawlId);
         if (!crawl) {
-          return yield* Effect.fail(new CrawlerError("UNKNOWN", `Crawl not found: ${crawlId}`));
+          return yield* Effect.fail(
+            new CrawlerError("UNKNOWN", `Crawl not found: ${crawlId}`)
+          );
         }
 
         baseUrl = crawl.baseUrl;
@@ -3685,7 +4481,8 @@ export function createCrawler(
         Object.assign(config, crawl.config);
         // A crawl recorded before robotsUserAgent existed was matched on its user
         // agent; it keeps that group rather than taking this run's token.
-        if (!("robotsUserAgent" in crawl.config)) config.robotsUserAgent = undefined;
+        if (!("robotsUserAgent" in crawl.config))
+          config.robotsUserAgent = undefined;
 
         // Fetch robots.txt again — always, regardless of respectRobots (#790).
         // Budgeted like every other preamble fetch (squirrelscan/repo#1733).
@@ -3695,9 +4492,14 @@ export function createCrawler(
             config.userAgent,
             true,
             customHeadersFor(baseUrl),
-            createPhaseBudget(discoveryBudgetMs(config.timeoutMs, config.discoveryDeadlineAt), Date.now(), undefined, crawlEgress),
-            config.robotsUserAgent,
-          ),
+            createPhaseBudget(
+              discoveryBudgetMs(config.timeoutMs, config.discoveryDeadlineAt),
+              Date.now(),
+              undefined,
+              crawlEgress
+            ),
+            config.robotsUserAgent
+          )
         );
         if (robotsResult._tag === "Right") {
           robots = robotsResult.right;
@@ -3726,7 +4528,9 @@ export function createCrawler(
 
         // Load the frontier once — shared by the gate restore and breadth-first rebuild.
         const needFrontier = config.disableLinkDiscovery || config.breadthFirst;
-        const frontierEntries = needFrontier ? yield* storage.getAllFrontierEntries(crawlId) : [];
+        const frontierEntries = needFrontier
+          ? yield* storage.getAllFrontierEntries(crawlId)
+          : [];
 
         // (#133) sitemapPendingCount isn't persisted; recompute from the frontier
         // so quick mode stays gated on resume (else it re-enables link discovery).
@@ -3736,7 +4540,7 @@ export function createCrawler(
           config.sitemapPendingCount = gate.sitemapPendingCount;
           logger.debug(
             "restored sitemap-discovery gate",
-            `${gate.sitemapPendingCount}/${gate.sitemapUrlCount} sitemap URL(s) pending`,
+            `${gate.sitemapPendingCount}/${gate.sitemapUrlCount} sitemap URL(s) pending`
           );
           // repo#2729: a crawl interrupted before start() recorded it, or begun
           // on an older release, still says it did not follow links.
@@ -3773,7 +4577,7 @@ export function createCrawler(
           logger.debug(
             "restored breadth-first state",
             `prefixes=${prefixStats.size}`,
-            `pendingDepth1=${pendingDepth1Count}`,
+            `pendingDepth1=${pendingDepth1Count}`
           );
         }
 
@@ -3791,13 +4595,15 @@ export function createCrawler(
 
     const restartCrawl = (
       crawlId: string,
-      newConfig: Partial<CrawlerConfig>,
+      newConfig: Partial<CrawlerConfig>
     ): Effect.Effect<string, CrawlerError | StorageError, never> =>
       Effect.gen(function* () {
         stopRequestedEarly = false;
         const crawl = yield* storage.getCrawl(crawlId);
         if (!crawl) {
-          return yield* Effect.fail(new CrawlerError("UNKNOWN", `Crawl not found: ${crawlId}`));
+          return yield* Effect.fail(
+            new CrawlerError("UNKNOWN", `Crawl not found: ${crawlId}`)
+          );
         }
 
         baseUrl = crawl.baseUrl;
@@ -3857,7 +4663,7 @@ export function createCrawler(
           discoveryBudgetMs(config.timeoutMs, config.discoveryDeadlineAt),
           Date.now(),
           crawlRefusals,
-          crawlEgress,
+          crawlEgress
         );
 
         // Fetch robots.txt — always, regardless of respectRobots (#790).
@@ -3868,8 +4674,8 @@ export function createCrawler(
             true,
             customHeadersFor(baseUrl),
             preamble,
-            config.robotsUserAgent,
-          ),
+            config.robotsUserAgent
+          )
         );
         if (robotsResult._tag === "Right") {
           robots = robotsResult.right;
@@ -3935,12 +4741,15 @@ export function createCrawler(
  *  field stays absent in persisted stats for cold crawls. */
 function mergeCacheHitsByReason(
   current: CacheHitsByReason | undefined,
-  updates: CacheHitsByReason | undefined,
+  updates: CacheHitsByReason | undefined
 ): CacheHitsByReason | undefined {
   if (!current && !updates) return undefined;
   const out: CacheHitsByReason = { ...current };
   if (updates) {
-    for (const [reason, count] of Object.entries(updates) as [CacheHitReason, number][]) {
+    for (const [reason, count] of Object.entries(updates) as [
+      CacheHitReason,
+      number,
+    ][]) {
       out[reason] = (out[reason] ?? 0) + (count ?? 0);
     }
   }
@@ -3970,17 +4779,25 @@ function looksLikeHtml(body: string): boolean {
  * `userAgent` is empty, so storing a value that won't match next time would
  * cause spurious misses). Accept-Encoding is intentionally omitted: it's set by
  * the runtime transport, not by us, so we can't key on it reliably.
+ *
+ * `sentHeaders` are the custom headers this page's request carries (none off
+ * the header scope, #959). A custom `User-Agent` among them replaces
+ * `config.userAgent` on the wire, so it is the agent the key records (#2316).
  */
-function buildCacheRequestContext(config: CrawlerConfig): Record<string, string> {
+function buildCacheRequestContext(
+  config: CrawlerConfig,
+  sentHeaders: Readonly<Record<string, string>> | undefined
+): Record<string, string> {
   const ctx: Record<string, string> = {};
   // We send no Accept-Language of our own (#1355); one set in `[crawler] headers`
   // is the page's request language, so a cached page is keyed on it.
   const configured = Object.entries(config.headers ?? {}).find(
-    ([name]) => name.toLowerCase() === "accept-language",
+    ([name]) => name.toLowerCase() === "accept-language"
   );
   if (configured) ctx["accept-language"] = configured[1];
-  if (config.userAgent) {
-    ctx["user-agent"] = config.userAgent;
+  const userAgent = customUserAgent(sentHeaders) || config.userAgent;
+  if (userAgent) {
+    ctx["user-agent"] = userAgent;
   }
   return ctx;
 }
@@ -3991,12 +4808,12 @@ function buildCacheRequestContext(config: CrawlerConfig): Record<string, string>
  * default is a COMPILE-TIME guarantee: adding a new fresh reason without
  * handling it here fails typecheck rather than silently mislabeling the event.
  */
-function freshnessReasonToEvent(reason: FreshReason): CrawlerPageUnchangedEvent["reason"] {
+function freshnessReasonToEvent(
+  reason: FreshReason
+): CrawlerPageUnchangedEvent["reason"] {
   switch (reason) {
     case "max-age":
       return "max-age";
-    case "s-maxage":
-      return "s-maxage";
     case "expires":
       return "expires";
     case "immutable":

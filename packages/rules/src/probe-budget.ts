@@ -21,7 +21,10 @@
 //
 // Probing rules belong in the site pass. The per-page rule-result cache
 // (audit-engine rule-cache.ts) replays a page rule's verdict when the page is
-// unchanged, and live probe responses are not part of its key.
+// unchanged, and live probe responses are not part of its key. The one page
+// rule that probes, perf/source-maps, is handled there by name: a probing run
+// keys apart from one that does not, and never replays a page whose stored
+// verdict depends on a live answer.
 //
 // Framework-free and clock-injectable for deterministic tests.
 
@@ -72,14 +75,23 @@ export interface ProbeBudget {
   summary(): ProbeBudgetSummary;
 }
 
-const KIND_MIN_LEVEL: Record<ProbeKind, ProbeLevel> = { quiet: "active", loud: "aggressive" };
-const LEVEL_RANK: Record<ProbeLevel, number> = { passive: 0, active: 1, aggressive: 2 };
+const KIND_MIN_LEVEL: Record<ProbeKind, ProbeLevel> = {
+  quiet: "active",
+  loud: "aggressive",
+};
+const LEVEL_RANK: Record<ProbeLevel, number> = {
+  passive: 0,
+  active: 1,
+  aggressive: 2,
+};
 
 export function createProbeBudget(options: ProbeBudgetOptions): ProbeBudget {
   const now = options.now ?? Date.now;
   const { level } = options;
   const budgetMs =
-    Number.isFinite(options.budgetMs) && options.budgetMs > 0 ? options.budgetMs : 0;
+    Number.isFinite(options.budgetMs) && options.budgetMs > 0
+      ? options.budgetMs
+      : 0;
   let startedAt: number | undefined;
   let allowed = 0;
   let requests = 0;

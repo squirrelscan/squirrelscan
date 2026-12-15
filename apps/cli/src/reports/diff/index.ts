@@ -9,7 +9,11 @@ import {
   type SupersededOutcome,
 } from "@squirrelscan/core-contracts/resolution";
 import { skipReasonClass } from "@squirrelscan/core-contracts/rule-outcome";
-import { ruleRuns, type RuleRun } from "@squirrelscan/report";
+import {
+  ruleRuns,
+  scanScopeTargeted,
+  type RuleRun,
+} from "@squirrelscan/report";
 import { loadAllRules, type RuleCheckDecl } from "@squirrelscan/rules";
 
 import type { SeverityLevel } from "@/reports/filters";
@@ -357,6 +361,15 @@ function makeNotComparedJudge(
   const norm = (url: string) => normalizeTargetId(url, current.baseUrl);
   // Empty when the report does not list its pages: nothing then says a page was not crawled.
   const crawled = new Set((current.pages ?? []).map((p) => norm(p.url)));
+  // A targeted current audit (#1778) judged only the listed pages, so a finding that names no page (a
+  // header read off the baseline's entry page, a count over the whole site) has nothing to be compared with.
+  const targetedCurrent = scanScopeTargeted(current) !== null;
+  // Pages of the baseline audit: an item whose id is one of them describes that page (#1835).
+  const baselinePages = new Set(
+    (baseline.pages ?? []).map((p) =>
+      normalizeTargetId(p.url, baseline.baseUrl)
+    )
+  );
 
   return (issue) => {
     if (!sameOrigin) return { reason: "different-scope" };
@@ -415,11 +428,49 @@ function makeNotComparedJudge(
       }
     }
 
+    // A check that capped its own item list (`details.additional > 0`) lists only the first N items, so a
+    // baseline item missing from it may be one that is still failing past the cap (#1781).
+    {
+      const names = new Set([
+        issue.checkName,
+        ...(superseded.get(resolutionCheckKey(issue.ruleId, issue.checkName)) ??
+          []),
+      ]);
+      const capped = (reportRule(current, issue.ruleId)?.checks ?? []).some(
+        (c) => {
+          const extra = c.details?.additional;
+          return (
+            names.has(c.name) &&
+            typeof extra === "number" &&
+            Number.isFinite(extra) &&
+            extra > 0
+          );
+        }
+      );
+      if (capped) return { reason: "items-capped" };
+    }
+
     // The pages the issue sits on: its target for a page issue, its source pages for an item.
+    // An item that is itself a page of the baseline audit (a short title keyed by its URL) sits on that page,
+    // whether or not it lists source pages (#1835).
     const pages =
       issue.target.type === "page"
         ? [issue.target.id]
-        : (issue.sourcePages ?? []).map(norm);
+        : [
+            ...(issue.target.type === "item" &&
+            baselinePages.has(issue.target.id)
+              ? [issue.target.id]
+              : []),
+            ...(issue.sourcePages ?? []).map(norm),
+          ];
+    // robots.txt is fetched by every run, a targeted one included, so its pageless findings are compared.
+    if (
+      pages.length === 0 &&
+      targetedCurrent &&
+      issue.ruleId !== RULE_ID_ROBOTS_TXT
+    ) {
+      return { reason: "targeted-run" };
+    }
     if (pages.length > 0) {
       const rule = reportRule(current, issue.ruleId);
       const skippedHere = new Set<string>();

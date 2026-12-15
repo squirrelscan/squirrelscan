@@ -1,5 +1,8 @@
 // a11y/link-in-text-block - Links distinguishable from text
 
+import { wcag } from "@squirrelscan/core-contracts/wcag";
+
+import type { ChildrenParent } from "../shared/attribute-lookup";
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 const TEXT_BLOCK_SELECTOR = "p, li, td, th, dd, blockquote, figcaption";
@@ -17,7 +20,7 @@ function linksInTextBlocks(doc: Document): Element[] {
   const isBlock = new Set<Element>(doc.querySelectorAll(TEXT_BLOCK_SELECTOR));
   const links: Element[] = [];
   const stack: Array<{ el: Element; inBlock: boolean }> = [];
-  const pushChildren = (parent: ParentNode, inBlock: boolean) => {
+  const pushChildren = (parent: ChildrenParent, inBlock: boolean) => {
     const children = parent.children;
     for (let i = children.length - 1; i >= 0; i--) {
       stack.push({ el: children[i] as Element, inBlock });
@@ -34,6 +37,34 @@ function linksInTextBlocks(doc: Document): Element[] {
   return links;
 }
 
+/** Text of a block outside any link, trimmed. Cached per block. */
+function ownText(block: Element, cache: Map<Element, boolean>): boolean {
+  const hit = cache.get(block);
+  if (hit !== undefined) return hit;
+  let has = false;
+  const walk = (node: Node) => {
+    for (let c = node.firstChild; c && !has; c = c.nextSibling) {
+      if (c.nodeType === 3) {
+        if ((c.textContent ?? "").trim()) has = true;
+      } else if (c.nodeType === 1 && (c as Element).localName !== "a") {
+        walk(c);
+      }
+    }
+  };
+  walk(block);
+  cache.set(block, has);
+  return has;
+}
+
+function accessibleName(link: Element): string {
+  const text = link.textContent?.trim();
+  if (text) return text;
+  const label =
+    link.getAttribute("aria-label")?.trim() ||
+    link.getAttribute("title")?.trim();
+  return label || link.getAttribute("href") || "link";
+}
+
 export const linkInTextBlockRule: Rule = {
   meta: {
     id: "a11y/link-in-text-block",
@@ -43,7 +74,9 @@ export const linkInTextBlockRule: Rule = {
     solution:
       "Links within text blocks must be distinguishable by more than just color (for color-blind users). Use underlines, bold, borders, or other visual indicators. Exception: Links can rely on color alone if the contrast ratio between link and surrounding text is at least 3:1 and you provide additional cues on hover/focus.",
     category: "a11y",
+    wcag: [wcag("1.4.1")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
@@ -58,7 +91,13 @@ export const linkInTextBlockRule: Rule = {
     const linksWithoutUnderline: Element[] = [];
 
     // Check links within text-heavy elements
+    const blockText = new Map<Element, boolean>();
     for (const link of linksInTextBlocks(doc)) {
+      // Icon-only links have no text to underline.
+      if (!link.textContent?.trim()) continue;
+      // A block holding only links is a list of links, not running text.
+      const block = link.closest(TEXT_BLOCK_SELECTOR);
+      if (block && !ownText(block, blockText)) continue;
       linksInText++;
 
       // Check inline styles for text-decoration: none
@@ -74,7 +113,11 @@ export const linkInTextBlockRule: Rule = {
         className.includes("no-underline") ||
         className.includes("text-decoration-none");
 
-      if (hasNoUnderlineStyle || hasNoUnderlineClass) linksWithoutUnderline.push(link);
+      // Another visual cue the solution text accepts.
+      const hasCue = /(^|[;\s])(border|background)/i.test(style);
+
+      if ((hasNoUnderlineStyle || hasNoUnderlineClass) && !hasCue)
+        linksWithoutUnderline.push(link);
     }
 
     if (linksWithoutUnderline.length > 0) {
@@ -84,8 +127,8 @@ export const linkInTextBlockRule: Rule = {
         message: `${linksWithoutUnderline.length} link(s) in text may lack underlines`,
         // Text read for the shown ten only: a link's text is its whole subtree's.
         items: linksWithoutUnderline.slice(0, 10).map((link) => {
-          const text = link.textContent?.trim().slice(0, 30);
-          return { id: `"${text}${text && text.length >= 30 ? "..." : ""}"` };
+          const text = accessibleName(link).slice(0, 30);
+          return { id: `"${text}${text.length >= 30 ? "..." : ""}"` };
         }),
         details: {
           note: "Links need visual distinction beyond color",

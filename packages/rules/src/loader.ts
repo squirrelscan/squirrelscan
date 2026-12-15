@@ -11,6 +11,7 @@ import { rules as contentRules } from "./content";
 // Import rule modules (will be populated as rules are migrated)
 import { rules as coreRules } from "./core";
 import { rules as crawlRules } from "./crawl";
+import { rules as domainTrustRules } from "./domain-trust";
 import { rules as eeatRules } from "./eeat";
 import { rules as gapsRules } from "./gaps";
 import { rules as i18nRules } from "./i18n";
@@ -59,6 +60,7 @@ const builtInNamespaces: RuleNamespace[] = [
   { name: "eeat", rules: eeatRules },
   { name: "adblock", rules: adblockRules },
   { name: "gaps", rules: gapsRules },
+  { name: "domain-trust", rules: domainTrustRules },
 ];
 
 export interface LoaderOptions {

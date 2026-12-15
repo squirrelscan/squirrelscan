@@ -1,7 +1,8 @@
 ---
-title: "Crawler Settings"
+title: "Crawler settings: [crawler] options in squirrel.toml"
+sidebarTitle: "Crawler Settings"
 icon: "waypoints"
-description: "Configure crawl behavior, limits, delays, and URL patterns"
+description: "Configure crawl behavior, limits, delays, and URL patterns with the [crawler] section of squirrel.toml, and its options."
 ---
 
 The `[crawler]` section controls how squirrelscan discovers and fetches pages.
@@ -63,7 +64,7 @@ max_pages = 2000
 
 **CLI override:**
 ```bash
-squirrel audit https://example.com -m 100
+squirrel audit https://nutshop.squirrelscan.com -m 100
 ```
 
 The resolution order is **`--max-pages` / `-m` > non-default `[crawler] max_pages` > the level's page budget** (`quick` 25, `surface` 100, `full` 500). `max_pages = 100` reads as unset because `squirrel init` writes it into every new config.
@@ -117,7 +118,7 @@ coverage = "full"
 
 **CLI override:**
 ```bash
-squirrel audit https://example.com --level surface
+squirrel audit https://nutshop.squirrelscan.com --level surface
 ```
 
 ### `max_depth`
@@ -134,7 +135,7 @@ max_depth = 2
 
 **CLI override:**
 ```bash
-squirrel audit https://example.com --max-depth 2
+squirrel audit https://nutshop.squirrelscan.com --max-depth 2
 ```
 
 The resolution order is **`--max-depth` > `[crawler] max_depth` > unlimited**.
@@ -365,8 +366,8 @@ Both `squirrel audit` and `squirrel crawl` accept `--concurrency <n>` and
 They take precedence over `[crawler] concurrency` / `per_host_concurrency`.
 
 ```bash
-squirrel audit https://example.com --concurrency 10 --per-host 4
-squirrel crawl https://example.com --concurrency 10 --per-host 4
+squirrel audit https://nutshop.squirrelscan.com --concurrency 10 --per-host 4
+squirrel crawl https://nutshop.squirrelscan.com --concurrency 10 --per-host 4
 ```
 
 **Localhost fast path:**
@@ -407,6 +408,7 @@ does not honour, or the compressed body is cut short, the body cannot be read.
 The crawl records that page as failed with a message naming the URL and the declared encoding, for example
 `Could not decode response body from https://example.com/a (content-encoding: gzip): gzip body does not decode (no gzip header)`.
 The CLI lists those messages after the crawl, the first five and a count of the rest, so you can see which pages were lost without opening the crawl database.
+The text report prints the same URLs under the partial notice, and the JSON report lists them in `undecodableFetches` (`url` and `contentEncoding`, up to 20).
 
 The page is missing from the analysis, so a rule that reports an absence cannot
 tell it from a page that really lacks the thing. When any page is lost this way
@@ -778,6 +780,20 @@ user_agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit
 
 **Recommendation:** Leave empty (default) for best results with bot protection.
 
+**Sites that reset browser-like clients:**
+
+Some servers drop any connection whose request claims to be Chrome but whose TLS handshake is not Chrome's. The audit then fails before crawling with a connection reset. With `user_agent` empty, squirrelscan handles this itself: when the reachability probe is reset, it tries once as the honest `SquirrelScan/2.0 (+https://squirrelscan.com)` agent. If the site answers, the whole crawl runs as that agent, the CLI prints one line saying so, and the report notes it (`userAgentFallback` in the JSON report). The honest agent is not pinned, so the next run probes with a browser user agent again.
+
+If the site resets every client, the error reads `connection reset by the site: it may block browser-like clients`. Set `user_agent` to a value the site accepts, for example the honest agent:
+```toml
+[crawler]
+user_agent = "SquirrelScan/2.0 (+https://squirrelscan.com)"
+```
+
+The same fix, with the other firewall and bot protection exceptions, is in [Firewalls, bot protection and custom headers](/guides/firewall-and-bot-protection#resets-browser-like-clients).
+
+An explicit `user_agent` is sent by the reachability probe, the crawl and the rules' own requests, and is never replaced by the fallback. A `User-Agent` set in [`headers`](#headers) counts the same way.
+
 With [`respect_robots`](#respect_robots) on, robots.txt groups are matched on [`robots_user_agent`](#robots_user_agent), not on this value. If you set `user_agent` to your own bot and want robots.txt read as that bot, set `robots_user_agent` to its token too, or to `""` to match on `user_agent`.
 
 ---
@@ -790,6 +806,8 @@ With [`respect_robots`](#respect_robots) on, robots.txt groups are matched on [`
 The product token robots.txt groups are matched against when [`respect_robots`](#respect_robots) is on. A site writes rules for squirrelscan as `User-agent: SquirrelScan`; a site with no such group gets its `User-agent: *` rules.
 
 It is separate from [`user_agent`](#user_agent) because a robots.txt group is matched on the part of the user agent before its first `/`, and the default browser user agent starts `Mozilla/5.0`. Set it to another token to be matched as that crawler, or to `""` to match on the user agent's own token.
+
+The GraphQL probes ([`security/graphql-introspection`](/rules/security/graphql-introspection) and [`security/graphql-get-mutations`](/rules/security/graphql-get-mutations)) skip the paths this group disallows too.
 
 ```toml
 [crawler]
@@ -844,7 +862,7 @@ language without saying so keeps its cached redirect until you run with
 A page that redirects to another page of the crawl is counted once, at the page it
 ends up on: [`content/duplicate-title`](/rules/content/duplicate-title),
 [`content/duplicate-description`](/rules/content/duplicate-description) and
-[`core/title-unique`](/rules/core/title-unique) do not count the requested URL as a
+[`core/title-unique`](/rules/onpage/title-unique) do not count the requested URL as a
 second page carrying the target's title or description. When the target was
 never crawled (nothing links to it), the requested URL is the only page with that
 text and is evaluated as usual.
@@ -864,7 +882,7 @@ headers = { "Signature-Agent" = "\"https://shopify.com\"", "Signature-Input" = "
 **CLI override:**
 
 ```bash
-squirrel audit https://example.com \
+squirrel audit https://nutshop.squirrelscan.com \
   -H 'Signature-Agent: "https://shopify.com"' \
   -H 'Signature-Input: sig1=("@authority");keyid="..."' \
   -H 'Signature: sig1=:...:'
@@ -875,9 +893,10 @@ first colon, so values may contain colons). CLI headers **merge over** the TOML
 `[crawler] headers` map; a flag with the same name wins, whatever the casing of
 either. On a request that carries the custom headers, a custom header replaces
 squirrel's own header of the same name, so `-H "user-agent: ..."` is sent alone,
-never beside squirrel's agent. The requests that send no other custom header, the
-internal link check and the soft-404 confirmation, use that agent too, so the
-crawl and its probes agree. A few requests keep their own agent on purpose: the
+never beside squirrel's agent, even when `user_agent` is also set. The requests
+that send no other custom header, the internal link check, the soft-404
+confirmation and the probe that resolves the start URL's redirects before the
+crawl, use that agent too, so the crawl and its probes agree. A few requests keep their own agent on purpose: the
 reachability check that runs before the crawl, the cloaking probe's browser and
 Googlebot fetches, and the AI agent access probe (which fetches as GPTBot and
 Claude-User). Quoting is preserved verbatim, so
@@ -899,6 +918,38 @@ and refuse a hop to a link-local or cloud metadata address.
   values to a shared `squirrel.toml`; prefer the `-H` flag in CI with the values
   sourced from secrets.
 </Warning>
+
+### `no_cache`
+
+**Type:** `boolean`
+**Default:** `false`
+
+Send `Cache-Control: no-cache` and `Pragma: no-cache` on every page fetch, so a
+CDN or proxy revalidates with your origin instead of serving a copy from before a
+deploy. Use it for audits that start right after a deploy. A custom
+[header](#headers) with the same name wins. It also turns off the local cache
+shortcuts for the run: a page cached by an earlier audit is never reused on the
+strength of its `max-age` or `stale-while-revalidate`, it is revalidated with a
+conditional request, so only a page the origin confirms unchanged (`304`) is reused.
+
+```toml
+[crawler]
+no_cache = true
+```
+
+**CLI override:** `--bypass-cache`.
+
+```bash
+squirrel audit https://example.com --bypass-cache
+```
+
+When it is on, the report notes every page whose response still looks cached: a
+positive `Age` header, or a HIT or STALE value in `X-Cache`, `CF-Cache-Status` or
+`X-Vercel-Cache`. Those pages may describe a copy from before the deploy. The note
+is in the text and markdown reports and as `cacheFreshness` in JSON
+(`noCache`, `freshRender`, `stalePageCount`, `stalePages`). It never changes the
+score. When a caller rendered pages fresh, without the render cache, it can have the
+report state that (`freshRender: true`); the CLI does not set it.
 
 ### `header_hosts`
 
@@ -930,6 +981,8 @@ squirrel audit https://example.com -H 'X-Api-Key: ...' --header-host assets.exam
 If an asset on another host answers 401 or 403 to a request sent without the
 headers, it is reported as not checked rather than as a broken resource, and the
 message names the host to add here.
+
+For every firewall, bot protection and access gateway exception with the cloud setting beside its `squirrel.toml` form, see [Firewalls, bot protection and custom headers](/guides/firewall-and-bot-protection), and its [header scoping](/guides/firewall-and-bot-protection#header-scoping) section.
 
 **Cloud audits:** custom headers for dashboard **cloud** audits are available on
 [every plan](/dashboard/crawl-settings#custom-request-headers), Free included.
@@ -971,7 +1024,12 @@ well-known and markdown probes), for a sitemap that robots.txt or a sitemap
 index points at such an address, and for the redirects the internal link check
 follows. The `security/http-to-https` rule checks the address of each redirect
 it follows the same way. On the CLI, the redirects of the start URL itself,
-resolved before the crawl begins, are checked too (see the next paragraph).
+followed before the crawl begins by the reachability check and the start URL
+redirect check, are checked the same way: an HTTP redirect, a meta refresh or a
+script redirect to such an address is never requested, whether or not the
+site's own hostnames are checked (see the next paragraphs). The start URL then
+counts as reachable and is audited itself, recorded as the redirect it answered
+with.
 
 **The site's own hostnames are checked too.** The CLI resolves the audited
 host, its `www` twin, and the domains in `[project] domains` with all their
@@ -983,9 +1041,14 @@ requested: the page is recorded as failed with "Not requested", and an asset as
 refused. Private networks,
 `localhost` and mDNS `.local` names keep working; a `.local` name that answers
 only a scoped link-local IPv6 address cannot be connected to by address and is
-refused. Two rule probes still go out by name without that check: the `HEAD`
-request `security/http-to-https` sends to the site's `http://` address, and the
-GraphQL probes an active or aggressive probing intensity sends.
+refused. The rule probes `security/http-to-https`,
+`security/graphql-introspection` and `security/graphql-get-mutations` send are
+checked and connected the same way. The other probes an active or aggressive
+probing intensity sends still go out by name without that check: those of
+`crawl/custom-404`, `security/exposed-files`, `security/exposed-actuator`,
+`security/open-redirect`, `security/client-side-authz`,
+`security/unauthenticated-api`, `security/auth-endpoint-disclosure` and
+`security/json-sensitive-fields`.
 
 Two cases send the site's own hostnames by name instead, without that check:
 an HTTP proxy set in the environment (`HTTP_PROXY` or `HTTPS_PROXY`), which
@@ -1081,7 +1144,7 @@ whether AI crawlers get the same homepage a browser does.
 | Probe | Requests | Read by |
 |---|---|---|
 | llms.txt | `/llms.txt`, `/llms-full.txt` | `ax/llms-txt`, `ax/agents-md` |
-| Markdown | `/` with `Accept: text/markdown`, `/index.md` | `ax/markdown-response` |
+| Markdown | `/` with a lenient and a strict `Accept: text/markdown`, `/index.md` | `ax/markdown-response` |
 | Agent access | `/` fetched as a browser, as GPTBot and as Claude-User | `ax/agent-blocking`, `ax/pay-per-crawl` |
 | Agent manifests | `/.well-known/mcp/server-card.json`, `/.well-known/mcp.json`, `/.well-known/mcp`, `/.well-known/mcp-server`, `/.well-known/agent-card.json`, `/.well-known/agent-skills/index.json`, `/ai-plugin.json`, `/.well-known/ai-plugin.json` | `ax/well-known-agent` |
 | API and OAuth discovery | `/.well-known/api-catalog`, `/openapi.json`, `/swagger.json`, `/api/openapi.json`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | `ax/api-discovery` |
@@ -1107,7 +1170,7 @@ Only matters when `HTTPS_PROXY` or `HTTP_PROXY` is set. By default the `security
 tls_proxy_resolves_names = true
 ```
 
-The trade-off is plain: with it on, where those two names go is the proxy's decision, not squirrel's, so the check that a name does not resolve to a link-local, metadata or private address is the proxy's job. Only the audited site's own port is requested by name, and the probe that explains a TLS failure of the start URL during the crawl has no audited site to compare with, so it never does. Every other host (a name found in page content, any other subdomain) is still resolved, vetted and pinned by squirrel, and an IP address, a cloud metadata name or a name the guard refuses on sight never take this path, whatever the setting. See [Behind an HTTP proxy](/rules/security/tls-certificate#behind-an-http-proxy).
+The trade-off is plain: with it on, where those two names go is the proxy's decision, not squirrel's, so the check that a name does not resolve to a link-local, metadata or private address is the proxy's job. Only the audited site's own port is requested by name, and the probe that explains a TLS failure of the start URL during the crawl has no audited site to compare with, so it never does. Every other host (a name found in page content, any other subdomain) is still resolved, vetted and pinned by squirrel, and an IP address, a cloud metadata name or a name the guard refuses on sight never take this path, whatever the setting. See [Behind an HTTP proxy](/rules/domain-trust/tls-certificate#behind-an-http-proxy).
 
 ### `agent_access_all_tokens`
 
@@ -1137,7 +1200,7 @@ disable_discovery_probes = true
 
 **CLI override:**
 ```bash
-squirrel audit https://example.com --disable-discovery-probes
+squirrel audit https://nutshop.squirrelscan.com --disable-discovery-probes
 ```
 
 The flag wins over the config for one run, in both directions:
@@ -1165,7 +1228,7 @@ discovery_probe_paths = ["/llms.txt", "/AGENTS.md"]
 **CLI override:** `--discovery-probe-path` (repeatable or comma-separated) replaces the list for one run.
 
 ```bash
-squirrel audit https://example.com --discovery-probe-path /llms.txt --discovery-probe-path /AGENTS.md
+squirrel audit https://nutshop.squirrelscan.com --discovery-probe-path /llms.txt --discovery-probe-path /AGENTS.md
 ```
 
 With the list set:
@@ -1195,7 +1258,7 @@ audits. A CLI audit comes from your own machine, so for one of those:
   the rule when it matches:
 
   ```bash
-  squirrel audit https://example.com -H "X-Squirrelscan-Auth: <long random value>"
+  squirrel audit https://nutshop.squirrelscan.com -H "X-Squirrelscan-Auth: <long random value>"
   ```
 
   Or set it under [`headers`](#headers). The probes, `robots.txt`, sitemaps
@@ -1213,10 +1276,10 @@ and their requests go with them, with no other setting:
 
 ```bash
 # No discovery probes: every rule that reads one is skipped
-squirrel audit https://example.com --rule-exclude ax
+squirrel audit https://nutshop.squirrelscan.com --rule-exclude ax
 
 # Everything except the OpenAPI, Swagger and OAuth paths
-squirrel audit https://example.com --rule-exclude ax/api-discovery
+squirrel audit https://nutshop.squirrelscan.com --rule-exclude ax/api-discovery
 ```
 
 `[rules] disable` in `squirrel.toml` works the same way.
@@ -1285,13 +1348,13 @@ incremental = true
 
 ```bash
 # Force incremental on for this run — overrides a project config with incremental = false
-squirrel audit https://example.com --incremental
+squirrel audit https://nutshop.squirrelscan.com --incremental
 
 # Disable conditional requests — fetch every page in full
-squirrel audit https://example.com --no-incremental
+squirrel audit https://nutshop.squirrelscan.com --no-incremental
 
 # Full re-scan, ignoring all cached content (alias for a cold crawl)
-squirrel audit https://example.com --refresh
+squirrel audit https://nutshop.squirrelscan.com --refresh
 ```
 
 The resolution order is **`--refresh` (always full) > `--incremental` /

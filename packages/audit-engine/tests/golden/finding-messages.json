@@ -47,6 +47,12 @@
    "aria-input-field-name|pass|All input fields have accessible names||"
   ]
  },
+ "a11y/aria-labels": {
+  "digest": "87548935416827",
+  "lines": [
+   "aria-buttons|skipped|No button in scope on this page||"
+  ]
+ },
  "a11y/aria-meter-name": {
   "digest": "210338339661178",
   "lines": [
@@ -292,9 +298,15 @@
   ]
  },
  "a11y/paste-inputs": {
-  "digest": "173333113103104",
+  "digest": "24722325530017",
   "lines": [
-   "paste-inputs|info|No text inputs found||"
+   "paste-inputs|info|No password or one-time-code fields found||"
+  ]
+ },
+ "a11y/reduced-motion": {
+  "digest": "257640622534600",
+  "lines": [
+   "reduced-motion|pass|No motion that needs reduced-motion handling||"
   ]
  },
  "a11y/select-name": {
@@ -307,6 +319,12 @@
   "digest": "72187721254057",
   "lines": [
    "skip-link|pass|Bypass mechanism available via landmarks||"
+  ]
+ },
+ "a11y/svg-img-alt": {
+  "digest": "4999108006288",
+  "lines": [
+   "svg-img-alt|skipped|No <svg role=\"img\"> element in scope on this page||"
   ]
  },
  "a11y/tabindex": {
@@ -436,6 +454,14 @@
    "search-engine-access|info|Search-engine bots for http://synthetic.example.com: Googlebot allowed; Bingbot allowed; Applebot allowed|\"#/# allowed\"|"
   ]
  },
+ "ax/answer-blocks": {
+  "digest": "213118854664454",
+  "lines": [
+   "answer-blocks|skipped|No question headings, data tables or charts on this page||",
+   "answer-blocks|skipped|Not a content page, answer blocks not assessed||",
+   "ax/answer-blocks|skipped|Skipped: page is set to noindex via robots meta tag||"
+  ]
+ },
  "ax/api-discovery": {
   "digest": "189302838238827",
   "lines": [
@@ -446,6 +472,12 @@
   "digest": "178071044490010",
   "lines": [
    "archive-indexing|skipped|Archive indexing check skipped||"
+  ]
+ },
+ "ax/commerce-readiness": {
+  "digest": "254756646807814",
+  "lines": [
+   "offer-completeness|info|No Product markup on this page, so offer completeness was not judged||"
   ]
  },
  "ax/content-signals": {
@@ -491,10 +523,16 @@
   ]
  },
  "ax/token-weight": {
-  "digest": "133332720164953",
+  "digest": "57304799802810",
   "lines": [
    "token-weight-budget|pass|~#,# estimated tokens (#,# bytes), within budget|#|",
    "token-weight-ratio|pass|~#% of this page's HTML is visible text, above the #% floor|#|"
+  ]
+ },
+ "ax/webmcp": {
+  "digest": "9862646524663",
+  "lines": [
+   "webmcp-declarative-tools|info|No declarative WebMCP tools|\"#\"|"
   ]
  },
  "ax/well-known-agent": {
@@ -523,10 +561,23 @@
    "broken-html|pass|HTML structure appears valid||"
   ]
  },
+ "content/color-sprawl": {
+  "digest": "183425131200754",
+  "lines": [
+   "color-sprawl|skipped|No color declarations found in inline styles on # page(s), so this is not a clean pass (inline styles only; linked stylesheets are not read)||"
+  ]
+ },
  "content/common-misspellings": {
   "digest": "272023290953156",
   "lines": [
    "common-misspellings|pass|No known misspellings or doubled words on English pages||"
+  ]
+ },
+ "content/conversion-path": {
+  "digest": "150628210706818",
+  "lines": [
+   "conversion-path|pass|No prominent call-to-action links to judge||",
+   "conversion-path|skipped|Not a pricing, service or product page||"
   ]
  },
  "content/date-agreement": {
@@ -557,6 +608,12 @@
   "digest": "178332354223484",
   "lines": [
    "duplicate-title|warn|# duplicate title(s) found across # pages||"
+  ]
+ },
+ "content/font-consistency": {
+  "digest": "76787524089036",
+  "lines": [
+   "font-consistency|skipped|No font declarations found in inline styles; linked stylesheets are not read, so this is not a clean pass||"
   ]
  },
  "content/freshness": {
@@ -639,6 +696,12 @@
    "encoding-corruption|pass|No encoding corruption in visible text||"
   ]
  },
+ "content/near-duplicate": {
+  "digest": "237187430664483",
+  "lines": [
+   "near-duplicate|pass|No pages have nearly identical main text||"
+  ]
+ },
  "content/placeholder-contact": {
   "digest": "216641992854744",
   "lines": [
@@ -692,6 +755,19 @@
   "digest": "52786954926447",
   "lines": [
    "title-pattern-outlier|skipped|No title template reaches #% agreement across the crawled titles||"
+  ]
+ },
+ "content/truncation-artifacts": {
+  "digest": "72842454939895",
+  "lines": [
+   "truncation-artifacts|pass|No title, description or body copy looks cut by a character limit||",
+   "truncation-artifacts|skipped|Page is noindex (robots meta tag); it never appears in a search result||"
+  ]
+ },
+ "content/typography": {
+  "digest": "78251070419673",
+  "lines": [
+   "typography|pass|No typographic inconsistencies in body copy||"
   ]
  },
  "content/unrendered-markup": {
@@ -2828,8 +2904,20 @@
    "conflicting-index-signals|pass|No page sends contradictory indexing signals||"
   ]
  },
+ "crawl/custom-404": {
+  "digest": "4454599400909",
+  "lines": [
+   "custom-#-not-checked|skipped|# handling not checked: probing is passive, and this rule sends one request at active. Run with --probe active to check, on a site you own or may test.|\"not-checked\"|"
+  ]
+ },
+ "crawl/home-page-unreachable": {
+  "digest": "52926383030583",
+  "lines": [
+   "home-page-unreachable|pass|The home page loaded||"
+  ]
+ },
  "crawl/html-size": {
-  "digest": "153079876188729",
+  "digest": "25127802299572",
   "lines": [
    "html-size|pass|HTML size OK: #KB|#|"
   ]
@@ -2904,6 +2992,13 @@
    "schema-noindex|pass|No schema+noindex conflicts||"
   ]
  },
+ "crawl/server-errors": {
+  "digest": "173452543819032",
+  "lines": [
+   "server-errors|pass|No crawled page answered with a #xx status||",
+   "server-errors|pass|The page did not answer with a #xx status||"
+  ]
+ },
  "crawl/sitemap-4xx": {
   "digest": "8641590133573",
   "lines": [
@@ -2931,15 +3026,15 @@
   ]
  },
  "crawl/sitemap-lastmod-churn": {
-  "digest": "29354897186413",
+  "digest": "78573430110917",
   "lines": [
-   "sitemap-lastmod-churn|skipped|Only # sitemap URL(s) carry a lastmod; sitemap is too small to judge lastmod churn||"
+   "sitemap-lastmod-churn|pass|# sitemap URL(s) with lastmod spread across # distinct days||"
   ]
  },
  "crawl/sitemap-lastmod-drift": {
-  "digest": "260756701498461",
+  "digest": "161072149299071",
   "lines": [
-   "sitemap-lastmod-drift|skipped|No sitemap URL carries both a lastmod and a page-side date signal||"
+   "sitemap-lastmod-drift|pass|# sitemap URL(s) carry a lastmod consistent with the page's own dateModified||"
   ]
  },
  "crawl/sitemap-valid": {
@@ -2953,6 +3048,48 @@
   "digest": "276299182414346",
   "lines": [
    "soft-#|pass|Page does not serve # content with a success status||"
+  ]
+ },
+ "domain-trust/caa": {
+  "digest": "35190979696193",
+  "lines": [
+   "caa-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/dkim": {
+  "digest": "7214827508803",
+  "lines": [
+   "dkim-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/dmarc": {
+  "digest": "158640071183011",
+  "lines": [
+   "dmarc-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/dnssec": {
+  "digest": "60822560755942",
+  "lines": [
+   "dnssec-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/hsts-preload": {
+  "digest": "23798301096257",
+  "lines": [
+   "hsts-preload-not-applicable|skipped|Not applicable: the site is not served over HTTPS (security/https covers it)||"
+  ]
+ },
+ "domain-trust/mx": {
+  "digest": "32965912413278",
+  "lines": [
+   "mx-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
+  ]
+ },
+ "domain-trust/spf": {
+  "digest": "225462771735055",
+  "lines": [
+   "spf-not-checked|skipped|Not checked: analyze re-reads stored data and makes no live request; run `squirrel audit` to look up the DNS records|\"not-checked\"|"
   ]
  },
  "eeat/about-page": {
@@ -2986,9 +3123,9 @@
   ]
  },
  "eeat/byline-consistency": {
-  "digest": "122352325041062",
+  "digest": "85618577322145",
   "lines": [
-   "byline-consistency|skipped|No page type shows a visible author or date on #% of its pages, so there is no byline convention to measure against||"
+   "byline-consistency|pass|All # page(s) follow the site's own byline convention (article date #%)|#|"
   ]
  },
  "eeat/citations": {
@@ -3177,6 +3314,12 @@
    "brand-impersonation|pass|No brand impersonation found on this page||"
   ]
  },
+ "integrity/chrome-outlier": {
+  "digest": "208323358214522",
+  "lines": [
+   "chrome-outlier|skipped|No dominant site template: the pages use several distinct templates||"
+  ]
+ },
  "integrity/cloaking": {
   "digest": "228774818430987",
   "lines": [
@@ -3249,6 +3392,12 @@
    "anchor-mismatch|pass|Anchor text shares a word with the page it points at||"
   ]
  },
+ "links/anchor-target-conflict": {
+  "digest": "81315312789366",
+  "lines": [
+   "anchor-target-conflict|pass|Each anchor text points at one page and each page keeps a consistent anchor||"
+  ]
+ },
  "links/anchor-text": {
   "digest": "211457743537868",
   "lines": [
@@ -3297,6 +3446,12 @@
    "external-links|info|No external links on page|#|"
   ]
  },
+ "links/generic-anchor-density": {
+  "digest": "145104975846676",
+  "lines": [
+   "generic-anchor-density|pass|#% of internal anchors are generic (# of #), below the #% threshold||"
+  ]
+ },
  "links/https-downgrade": {
   "digest": "277201086173962",
   "lines": [
@@ -3314,6 +3469,12 @@
   "digest": "221863501640831",
   "lines": [
    "invalid-links|pass|No invalid link formats found||"
+  ]
+ },
+ "links/nav-set-divergence": {
+  "digest": "162100231845027",
+  "lines": [
+   "nav-set-divergence|pass|All # judged page(s) carry the site's navigation links|#|"
   ]
  },
  "links/no-contextual-inbound": {
@@ -3382,6 +3543,12 @@
   "digest": "231441121444363",
   "lines": [
    "horizontal-scroll|pass|No obvious horizontal scroll issues detected||"
+  ]
+ },
+ "mobile/input-zoom": {
+  "digest": "225243441640501",
+  "lines": [
+   "input-zoom|skipped|No focusable text field in scope on this page||"
   ]
  },
  "mobile/interstitials": {
@@ -3585,7 +3752,7 @@
   ]
  },
  "perf/total-byte-weight": {
-  "digest": "70907475740515",
+  "digest": "70074227485419",
   "lines": [
    "total-byte-weight|pass|Heaviest page: http://synthetic.example.com/product/# #KB (# over #KB, # over #KB). Not scored: site total #KB across # pages, shared files counted once; average page #KB|\"#KB\"|\"< #KB\""
   ]
@@ -3618,6 +3785,12 @@
   "digest": "248366158152431",
   "lines": [
    "unchecked-resources|info|Partial check: fonts, third-party resources were not measured this audit||"
+  ]
+ },
+ "reliability/js-errors": {
+  "digest": "96331007454476",
+  "lines": [
+   "js-errors|skipped|JavaScript errors were not checked||"
   ]
  },
  "schema/article": {
@@ -3718,9 +3891,9 @@
   ]
  },
  "schema/expected-type": {
-  "digest": "254514333225501",
+  "digest": "37096859135308",
   "lines": [
-   "expected-type|info|Page type not classified with enough confidence to expect structured data||"
+   "expected-type|skipped|Not checked: no page classifier ran on this page||"
   ]
  },
  "schema/faq": {
@@ -3772,9 +3945,22 @@
   ]
  },
  "schema/website-search": {
-  "digest": "238085668331082",
+  "digest": "123502984698907",
   "lines": [
-   "website-schema|info|No WebSite schema on homepage|\"Consider adding for sitelinks searchbox\"|"
+   "website-schema|info|No WebSite schema on homepage|\"Consider adding for sitelinks searchbox\"|",
+   "website-schema|skipped|No WebSite schema in scope on this page||"
+  ]
+ },
+ "security/auth-endpoint-disclosure": {
+  "digest": "37778800347004",
+  "lines": [
+   "auth-endpoint-not-checked|skipped|Probing is passive, so no auth or session endpoint was probed. Run with --probe active to check what they disclose.||"
+  ]
+ },
+ "security/client-side-authz": {
+  "digest": "98304338379794",
+  "lines": [
+   "client-side-authz|skipped|Probing is passive, so no admin endpoint was probed. Run with --probe active to check whether admin APIs answer without credentials.||"
   ]
  },
  "security/cookie-flags": {
@@ -3795,10 +3981,46 @@
    "csp-blocks-own-resources|pass|No enforced Content-Security-Policy to check (security/csp covers a missing policy)||"
   ]
  },
- "security/exposed-files": {
-  "digest": "88417882991078",
+ "security/csp-violations": {
+  "digest": "105653254560301",
   "lines": [
-   "exposed-files-not-checked|skipped|Exposed sensitive files not checked: probing is passive, and this rule only probes at aggressive. Run with --probe aggressive (or --pentest) to check, on a site you own or may test.|\"not-checked\"|"
+   "csp-violations|skipped|CSP violations were not checked: the page was fetched as plain HTML, not rendered in a browser||"
+  ]
+ },
+ "security/debug-endpoints": {
+  "digest": "119356660417570",
+  "lines": [
+   "debug-endpoints-not-checked|skipped|Debug, config and metrics endpoints not checked: probing is passive. Run with --probe active to check them.|\"not-checked\"|"
+  ]
+ },
+ "security/directory-listing": {
+  "digest": "210186121472131",
+  "lines": [
+   "directory-listing-not-checked|skipped|Directory listings not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
+  ]
+ },
+ "security/exposed-actuator": {
+  "digest": "111694927425978",
+  "lines": [
+   "exposed-actuator-not-checked|skipped|Probing is passive, so no Spring Boot Actuator path was probed. Run with --probe active to check for exposed actuator endpoints.||"
+  ]
+ },
+ "security/exposed-backups": {
+  "digest": "278969559234584",
+  "lines": [
+   "exposed-backups-not-checked|skipped|Backup copies of crawled files not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
+  ]
+ },
+ "security/exposed-files": {
+  "digest": "242287976103433",
+  "lines": [
+   "exposed-files-not-checked|skipped|Exposed sensitive files not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
+  ]
+ },
+ "security/firebase-open-rules": {
+  "digest": "90080952884386",
+  "lines": [
+   "firebase-open-rules|skipped|No Firebase Realtime Database URL or Firestore project was found in the site's scripts||"
   ]
  },
  "security/form-captcha": {
@@ -3811,6 +4033,12 @@
   "digest": "105676344445776",
   "lines": [
    "form-https|info|No forms detected||"
+  ]
+ },
+ "security/get-state-change": {
+  "digest": "55322850100400",
+  "lines": [
+   "get-state-change|skipped|No form submitted by GET in scope on this page||"
   ]
  },
  "security/graphql-get-mutations": {
@@ -3831,6 +4059,18 @@
    "hsts-not-applicable|info|HSTS not applicable - site not served over HTTPS||"
   ]
  },
+ "security/html-comment-exposure": {
+  "digest": "95267602098137",
+  "lines": [
+   "html-comment-exposure|pass|No HTML comment holds sensitive information||"
+  ]
+ },
+ "security/http-methods": {
+  "digest": "85143878141028",
+  "lines": [
+   "http-methods-not-checked|skipped|Probing is passive, so no OPTIONS request was sent. Run with --probe active to check for dangerous HTTP methods.||"
+  ]
+ },
  "security/http-to-https": {
   "digest": "246872215480930",
   "lines": [
@@ -3841,6 +4081,12 @@
   "digest": "228426480371389",
   "lines": [
    "https|fail|Page not served over HTTPS|\"http:\"|\"https:\""
+  ]
+ },
+ "security/info-disclosure": {
+  "digest": "41620760712297",
+  "lines": [
+   "info-disclosure|pass|No stack trace, filesystem path, debug page or database error in the page||"
   ]
  },
  "security/json-sensitive-fields": {
@@ -3867,10 +4113,34 @@
    "new-tab-security|info|No external target=\"_blank\" links found||"
   ]
  },
+ "security/next-data-exposure": {
+  "digest": "170510316534770",
+  "lines": [
+   "next-data-exposure|skipped|Probing is passive, so no Next.js data file was requested. Run with --probe active to check pageProps for sensitive data.||"
+  ]
+ },
+ "security/open-redirect": {
+  "digest": "163295195601176",
+  "lines": [
+   "open-redirect|skipped|Probing is passive, so no redirect parameter was probed. Run with --probe active to check for open redirects.||"
+  ]
+ },
+ "security/password-form-get": {
+  "digest": "102529960812293",
+  "lines": [
+   "password-form-get|skipped|No form with a password field in scope on this page||"
+  ]
+ },
  "security/permissions-policy": {
   "digest": "198247508190623",
   "lines": [
    "permissions-policy|info|No Permissions-Policy header|\"Consider restricting browser features\"|"
+  ]
+ },
+ "security/query-error-fuzz": {
+  "digest": "171599704247835",
+  "lines": [
+   "query-error-fuzz-not-checked|skipped|Query parameter error pages not checked: probing is passive, and this rule only probes at aggressive.|\"not-checked\"|"
   ]
  },
  "security/referrer-policy": {
@@ -3885,10 +4155,28 @@
    "security-txt|skipped|security.txt not checked: the discovery probe was not sent|\"not-checked\"|"
   ]
  },
- "security/sri": {
-  "digest": "173702681498471",
+ "security/serialized-account-data": {
+  "digest": "40027771618545",
   "lines": [
-   "sri|info|No cross-origin scripts or stylesheets on this page — SRI not applicable||"
+   "serialized-account-data|pass|No serialised account records found in framework data||"
+  ]
+ },
+ "security/sitemap-sensitive-urls": {
+  "digest": "51605781840100",
+  "lines": [
+   "sitemap-sensitive-urls-clean|pass|No sitemap entry has a sensitive or internal looking path||"
+  ]
+ },
+ "security/sri": {
+  "digest": "215556054092134",
+  "lines": [
+   "sri|info|No cross-origin scripts or stylesheets on this page, SRI not applicable||"
+  ]
+ },
+ "security/supabase-rls": {
+  "digest": "174302948985199",
+  "lines": [
+   "supabase-rls|skipped|No Supabase project with a public anon key was found in the site's scripts||"
   ]
  },
  "security/third-party-cookies": {
@@ -3913,6 +4201,18 @@
   "digest": "244940589461690",
   "lines": [
    "unauthenticated-api-unchecked|skipped|Probing is passive, so no API endpoint was probed. Run with --probe active to check for API endpoints that answer without authentication.||"
+  ]
+ },
+ "security/unpaginated-api": {
+  "digest": "21302860716081",
+  "lines": [
+   "unpaginated-api-unchecked|skipped|Probing is passive, so no API endpoint was probed. Run with --probe active to check for unpaginated API endpoints.||"
+  ]
+ },
+ "security/url-sensitive-params": {
+  "digest": "216985917874707",
+  "lines": [
+   "url-sensitive-params|pass|No sensitive data found in URL query parameters||"
   ]
  },
  "security/version-disclosure": {

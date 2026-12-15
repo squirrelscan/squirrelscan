@@ -1,7 +1,11 @@
 // video/video-accessible - Video accessibility check
 
-import { hasCaptionTrack, partitionDecorativeVideos } from "../shared/decorative-video";
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import {
+  hasCaptionTrack,
+  partitionDecorativeVideos,
+} from "../shared/decorative-video";
 
 export const videoAccessibleRule: Rule = {
   meta: {
@@ -12,9 +16,19 @@ export const videoAccessibleRule: Rule = {
       "Videos need captions for deaf/hard-of-hearing users and transcripts for SEO. Use <track> elements for captions. Provide text transcripts on the page. Auto-generated captions should be reviewed for accuracy. Captions also help when audio can't be played. Required by WCAG 2.1 Level A.",
     category: "video",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "warning",
     weight: 4,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "video-accessible", outcome: "problem" },
+      {
+        name: "video-accessible",
+        outcome: "clean",
+        clears: ["video-accessible"],
+      },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {

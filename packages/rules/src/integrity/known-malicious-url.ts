@@ -47,15 +47,20 @@ export const knownMaliciousUrlRule: Rule = {
     description:
       "Cross-references the site's own URLs and outbound external links against threat-intel feeds (Safe Browsing, URLhaus, ThreatFox, urlscan, VirusTotal, OpenPhish, PhishTank). Opt-in; requires the [intel] feature.",
     solution:
-      "A site URL flagged by a threat feed means the page is serving (or is hosting an injected) phishing/malware payload — likely a compromise. Remove the offending content, rotate credentials, and request a review from the listing provider once clean. A flagged OUTBOUND link points your visitors at a malicious host: remove or replace the link, and check whether it was injected (a compromise signal in its own right).",
+      "A site URL flagged by a threat feed means the page is serving (or is hosting an injected) phishing/malware payload, likely a compromise. Remove the offending content, rotate credentials, and request a review from the listing provider once clean. A flagged OUTBOUND link points your visitors at a malicious host: remove or replace the link, and check whether it was injected (a compromise signal in its own right).",
     category: "integrity",
     scope: "site",
+    findingScope: "page",
     severity: "error",
     weight: 9,
     // Check names by outcome class (#1741).
     checks: [
       { name: "known-malicious-url", outcome: "problem" },
-      { name: "known-malicious-url", outcome: "clean", clears: ["known-malicious-url"] },
+      {
+        name: "known-malicious-url",
+        outcome: "clean",
+        clears: ["known-malicious-url"],
+      },
       { name: "known-malicious-url", outcome: "skipped" },
     ],
     // Compromise detection: an ignore could hide a compromised site (#1262).
@@ -84,7 +89,9 @@ export const knownMaliciousUrlRule: Rule = {
       if (!verdict.listed) continue;
 
       const providers = verdict.sources.map((s) => s.provider);
-      const threats = [...new Set(verdict.sources.map((s) => s.threat).filter(Boolean))];
+      const threats = [
+        ...new Set(verdict.sources.map((s) => s.threat).filter(Boolean)),
+      ];
       const isOwnSite = candidate.origin === "site";
       checks.push({
         name: "known-malicious-url",

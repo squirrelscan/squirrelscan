@@ -1,7 +1,8 @@
 ---
-title: "FAQ"
+title: "squirrelscan FAQ: common questions answered"
+sidebarTitle: "FAQ"
 icon: "circle-help"
-description: "Short answers to the questions people ask first: what is open source, what is sent, what robots.txt does, what it costs, and how it compares"
+description: "Short answers on open source, what is sent, robots.txt, what is stored and for how long, cost, and who is behind it"
 ---
 
 The questions a skeptical developer asks first, answered briefly. Each answer links to the page it comes from, and those pages win if anything here is out of date.
@@ -13,14 +14,14 @@ The `squirrel` CLI, the audit engine and the rule packages are [MIT licensed](ht
 Signed out, a local audit runs the deterministic rules on your machine and needs no account ([Local audits with the CLI](/guides/local-audits-cli)). These need the cloud ([Cloud overview](/cloud)):
 
 - Browser rendering, for JavaScript-heavy sites
-- AI analysis rules, such as [`ai/llm-parsability`](/rules/ai/llm-parsability) ([Cloud rules](/cloud/rules))
+- AI analysis rules, such as [`ai/llm-parsability`](/rules/ax/llm-parsability) ([Cloud rules](/cloud/rules))
 - Shared data: full ad blocker filter lists and a global dead-link cache
 - Publishing reports, issue tracking over time, the dashboard and teams
 - The [hosted MCP server](/developers/mcp)
 
 ## What does telemetry send?
 
-Telemetry is on by default. The CLI sends the event name, the CLI version, a random install ID and a bounded error category. After `squirrel auth login` it also attaches your user ID, so events tie to your account. It does not send API keys, URLs, hosts, paths, email addresses, report contents or raw error messages, and it sends nothing when telemetry is off. The CLI shows this once before its first telemetry-enabled command ([`self` settings](/cli/self#telemetry)).
+Telemetry is on by default. The CLI sends the event name, the CLI version, a random install ID and a bounded error category. A failed `squirrel self update` also sends that category's fixed one-line description, taken from a set list and never the raw error text. After `squirrel auth login` it also attaches your user ID, so events tie to your account. It does not send API keys, URLs, hosts, paths, email addresses, report contents or raw error messages, and it sends nothing when telemetry is off. The CLI shows this once before its first telemetry-enabled command ([`self` settings](/cli/self#telemetry)).
 
 To turn it off:
 
@@ -30,7 +31,11 @@ squirrel self settings set telemetry false
 
 For CI or one-off commands, set `NO_TELEMETRY` (any defined value disables it) or `DO_NOT_TRACK=1`. `squirrel audit --offline` sends no telemetry ([`audit` options](/cli/audit)).
 
-The install script is separate. The host that serves it counts each fetch: script type, a coarse client class and an optional `?source=` tag, with no IP address kept. The script itself sends an anonymous report only when the install fails, and `NO_TELEMETRY` or `DO_NOT_TRACK=1` turns that off too ([Quickstart](/quickstart#installation)). The report is a fixed set of fields: the failing step, OS, architecture, release version, exit code and the tail of the failing command's output. For a failed network request it also names the host (ours or GitHub's, else `custom`) and whether the connection was tried over IPv4 or IPv6. To learn the IP family, the installer then makes one short request to that host (ours or GitHub's, never a custom one), outside any proxy, with a 3 second connect and 5 second total limit; that request is made only after a failure, never delays the install, and nothing else is sent by it. Behind a proxy-only network it may find no address and report `unknown`.
+### What does PostHog receive?
+
+For the install and first-audit funnel, squirrelscan's servers forward to PostHog the event name, the CLI version and a bounded outcome slug; the install event also carries the platform, the install source, whether the install is managed, whether it ran in CI, the auto-update setting and what happened to the PATH setup. The distinct ID is a SHA-256 hash of your random install ID, computed on our servers, so the raw install ID never reaches PostHog. The same events are not forwarded when telemetry is off, or when `NO_TELEMETRY` or `DO_NOT_TRACK=1` is set. When you sign in with `squirrel auth login`, one alias links the hashed install ID to your user ID, so the funnel can be read per account. The install command you copy from the website carries no tracking ID: copies and installs are compared as cohorts, not joined per person.
+
+The install script is separate. The host that serves it counts each fetch: script type, a coarse client class and an optional `?source=` tag, with no IP address kept. The script itself sends an anonymous report only when the install fails, and `NO_TELEMETRY` or `DO_NOT_TRACK=1` turns that off too ([Install](/install#what-the-installer-host-records)). The report is a fixed set of fields: the failing step, OS, architecture, release version, exit code and the tail of the failing command's output. For a failed network request it also names the host (ours or GitHub's, else `custom`) and whether the connection was tried over IPv4 or IPv6. To learn the IP family, the installer then makes one short request to that host (ours or GitHub's, never a custom one), outside any proxy, with a 3 second connect and 5 second total limit; that request is made only after a failure, never delays the install, and nothing else is sent by it. Behind a proxy-only network it may find no address and report `unknown`.
 
 ## Does it obey robots.txt?
 
@@ -50,7 +55,7 @@ Cloud audits have the same switch per website, also off by default. See [`respec
 - **Local audits are free** when you are signed out or pass `--offline`.
 - **Signed in**, every audit spends credits: 50 per audit plus 2 per audited page, including audits you run locally with `squirrel audit`.
 - **Free plan:** 500 credits a month, no card required, one allowance per email inbox.
-- **Pro:** $19 a month ($190 a year) for 3,000 credits a month.
+- **Pro:** \$19 a month (\$190 a year) for 3,000 credits a month.
 
 External link checks, top-ups and the Team plan are in [Credits and pricing](/cloud/credits). If your balance runs out, audits still run locally and cloud rules are skipped.
 
@@ -65,3 +70,21 @@ The audit rules are deterministic. Local audits run only those rules. The rules 
 Lighthouse audits one URL per run and goes deep on that page's performance. squirrelscan crawls the whole site and checks links, security headers, structured data and agent experience together. For one slow page, Lighthouse is still the right first stop. Details: [Lighthouse alternative](https://squirrelscan.com/learn/lighthouse-alternative).
 
 Screaming Frog is a mature desktop crawler, strong at manual, exploratory work: filtering and segmenting a crawl, and custom extraction with XPath or CSS selectors, which squirrelscan does not have. squirrelscan does not render JavaScript locally either; rendering is a cloud feature. What it offers instead is a CLI that runs the same way in CI or inside a coding agent, with output meant for a model. Many teams use both. Details: [Screaming Frog alternative](https://squirrelscan.com/learn/screaming-frog-alternative).
+
+## What does squirrelscan store, and for how long?
+
+- **Local audits** are stored in a database on your machine and kept until you delete them ([Reports](/reports#delete-old-audits)).
+- **Deleting a website** is a soft delete: its past audits, reports and issues are preserved, and published report links keep working ([Dashboard](/dashboard#deleting-a-website)).
+- **Deleting a report** removes it from your lists and from its link. A copy already cached at the edge can still be shown for at most about 3 minutes ([Dashboard](/dashboard#managing-reports)).
+- **Deleted reports, websites and runs** are hidden from your account but not removed straight away. You can ask support to remove them permanently.
+- **Other retention periods in the privacy policy:** published reports stay public until you unpublish or delete them or close your account. Account and billing records are kept while the account is active and as the law requires. Email subscriptions are kept until you unsubscribe. Telemetry is kept as long as it is relevant for product improvement and support ([Privacy policy](https://squirrelscan.com/privacy)).
+
+To have data erased, the privacy policy lists the right to request deletion.
+
+## Who is behind squirrelscan?
+
+squirrelscan is developed by [Nik Cubrilovic](https://squirrelscan.com/about). The service is operated by Nineprimes Pty Ltd, trading as squirrelscan ([Privacy policy](https://squirrelscan.com/privacy)).
+
+## Is there a roadmap, and where do I report bugs?
+
+There is no public roadmap, and GitHub Discussions is not enabled on the repository. To report a bug or ask for a feature, [open an issue](https://github.com/squirrelscan/squirrelscan/issues) on the public repository. For help with an account or an audit, use the [support page](https://squirrelscan.com/support) or email support@squirrelscan.com.

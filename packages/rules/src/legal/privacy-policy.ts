@@ -19,8 +19,15 @@ export const privacyPolicyRule: Rule = {
       "A privacy policy is legally required in many jurisdictions (GDPR, CCPA). Link to your privacy policy from every page, typically in the footer. The policy should explain what data you collect, how it's used, and user rights. Consider using schema.org markup to identify the policy page.",
     category: "legal",
     scope: "site",
+    findingScope: "page",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "privacy-policy", outcome: "problem" },
+      { name: "privacy-policy", outcome: "clean", clears: ["privacy-policy"] },
+      { name: "privacy-policy", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -65,10 +72,10 @@ export const privacyPolicyRule: Rule = {
         name: "privacy-policy",
         status: regime ? "fail" : "warn",
         message: regime
-          ? `No privacy policy link found across site — required under ${regime}`
+          ? `No privacy policy link found across site, required under ${regime}`
           : "No privacy policy link found across site",
         value: regime
-          ? `Add a privacy policy — legally required for your audience (${regime})`
+          ? `Add a privacy policy, legally required for your audience (${regime})`
           : "Add a link to your privacy policy",
       });
     }

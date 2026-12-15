@@ -1,28 +1,24 @@
-/// <reference path="../types/bun-sqlite.d.ts" />
-
 // SQLite storage implementation for the crawler
 // Best for medium to large sites (1000+ pages)
 // Uses bun:sqlite for native SQLite bindings
 
-import type { Database } from "bun:sqlite";
-import { restrictToOwner } from "./file-mode";
-import { enableWal, openSqlite } from "./sqlite-open";
-import { createHash, randomUUID } from "node:crypto";
-import { Effect } from "effect";
-
 import type { CheckResult } from "@squirrelscan/core-contracts";
+import type { Database } from "bun:sqlite";
+
+import {
+  FRONTIER_STATUS_TRANSITIONS,
+  RATE_LIMITED_FRONTIER_REASON_PREFIX,
+  isCacheHitReason,
+  parseUnverifiedReason,
+} from "@squirrelscan/core-contracts";
 import {
   packComponentOccurrences,
   unpackComponentOccurrences,
 } from "@squirrelscan/core-contracts/component-evidence";
-import {
-  FRONTIER_STATUS_TRANSITIONS,
-  isCacheHitReason,
-  parseUnverifiedReason,
-} from "@squirrelscan/core-contracts";
 import { urlHostKey } from "@squirrelscan/utils/url";
+import { Effect } from "effect";
+import { createHash, randomUUID } from "node:crypto";
 
-import { CRAWL_STATUS_GUARD_SQL, crawlStatusAllowedFrom } from "./crawl-status-write";
 import type {
   CrawlStorage,
   CrawlMetadata,
@@ -55,6 +51,7 @@ import type {
   PageFeatureRow,
   PageReportScalars,
   HreflangAlternate,
+  NavLinkSet,
   PageLinkRow,
   PageFeatureDuplicateField,
   DuplicateGroup,
@@ -69,6 +66,12 @@ import {
   type LeaseEnv,
 } from "./crawl-liveness";
 import {
+  CRAWL_STATUS_GUARD_SQL,
+  crawlStatusAllowedFrom,
+} from "./crawl-status-write";
+import { restrictToOwner } from "./file-mode";
+import { enableWal, openSqlite } from "./sqlite-open";
+import {
   ABANDONED_IDLE_MS,
   INTERRUPTED_REPORT_IDLE_MS,
   INTERRUPTED_REPORT_LEGACY_IDLE_MS,
@@ -79,7 +82,12 @@ import {
 /** A body that is an HTML document, not a script. */
 function looksLikeHtml(body: string): boolean {
   const head = body.slice(0, 256).trimStart().toLowerCase();
-  return head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("<head") || head.startsWith("<body");
+  return (
+    head.startsWith("<!doctype html") ||
+    head.startsWith("<html") ||
+    head.startsWith("<head") ||
+    head.startsWith("<body")
+  );
 }
 
 /** One fetched script handed to {@link SQLiteStorage.storeCrawlScripts}. */
@@ -163,7 +171,33 @@ interface UnfinishedCrawlRow extends LeaseCrawlRow {
   last_activity: number;
 }
 
-export const SCHEMA_VERSION = 43;
+export const SCHEMA_VERSION = 49;
+
+/**
+ * Most node keys one page's `entity_map_pages.refs` row stores (#2135). A relative
+ * `@id` reference expands to the full page URL, so a hostile page can turn 300 KB
+ * of JSON-LD into a row past SQLite's value limit. Keys are kept in sorted order.
+ */
+export const MAX_STORED_PAGE_REFS = 1000;
+
+/** Most `entity_edges` rows stored per source entity (#2135), same reasoning. */
+export const MAX_STORED_EDGES_PER_SOURCE = 1000;
+
+/** Decode a stored `refs` column: a bare array, or `{keys, total}` once capped. */
+function decodeStoredRefs(raw: string): { keys: string[]; total: number } {
+  const parsed: unknown = JSON.parse(raw);
+  if (Array.isArray(parsed))
+    return { keys: parsed as string[], total: parsed.length };
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    Array.isArray((parsed as { keys?: unknown }).keys)
+  ) {
+    const { keys, total } = parsed as { keys: string[]; total?: unknown };
+    return { keys, total: typeof total === "number" ? total : keys.length };
+  }
+  throw new Error("refs is not an array");
+}
 
 // Migrations to run when upgrading from older versions
 const MIGRATIONS: Record<number, string[]> = {
@@ -234,9 +268,9 @@ const MIGRATIONS: Record<number, string[]> = {
   ],
   // Version 11: Store request headers for Vary-aware cache keying (browser-cache emulation)
   11: ["ALTER TABLE pages ADD COLUMN request_headers TEXT"],
-  // Version 12: Smart audits — site-scoped, cross-crawl finding + page store (#110).
+  // Version 12: Smart audits, site-scoped, cross-crawl finding + page store (#110).
   // ADDITIVE: new tables only (no column changes), gated at runtime behind the
-  // `smart_audits` config flag. Local sqlite only — NOT a prod migration.
+  // `smart_audits` config flag. Local sqlite only, NOT a prod migration.
   12: [
     `CREATE TABLE IF NOT EXISTS page_findings (
       site_key TEXT NOT NULL,
@@ -293,16 +327,16 @@ const MIGRATIONS: Record<number, string[]> = {
     "CREATE INDEX IF NOT EXISTS idx_resource_sizes_lookup ON resource_sizes(type, url, crawl_id)",
   ],
   // Version 14: Persist per-page fetch egress/method + fallback reason (#512).
-  // Local sqlite only (crawler's own store) — NOT a prod migration.
+  // Local sqlite only (crawler's own store), NOT a prod migration.
   14: [
     "ALTER TABLE pages ADD COLUMN fetcher_id TEXT",
     "ALTER TABLE pages ADD COLUMN fallback_reason TEXT",
   ],
   // Version 15: Normalized-source fingerprint for render reuse (#839).
-  // Local sqlite only (crawler's own store) — NOT a prod migration.
+  // Local sqlite only (crawler's own store), NOT a prod migration.
   15: ["ALTER TABLE pages ADD COLUMN source_hash TEXT"],
-  // Version 16: Project-scoped key/value meta — sticky user-agent (#875).
-  // Local sqlite only (crawler's own store) — NOT a prod migration.
+  // Version 16: Project-scoped key/value meta, sticky user-agent (#875).
+  // Local sqlite only (crawler's own store), NOT a prod migration.
   16: [
     `CREATE TABLE IF NOT EXISTS project_meta (
       key TEXT PRIMARY KEY,
@@ -312,17 +346,17 @@ const MIGRATIONS: Record<number, string[]> = {
   ],
   // Version 17: Persist the ax/markdown-response header fingerprints (Vary,
   // Cloudflare x-markdown-tokens/x-original-tokens, Link rel=alternate).
-  // Local sqlite only (crawler's own store) — NOT a prod migration.
+  // Local sqlite only (crawler's own store), NOT a prod migration.
   17: [
     "ALTER TABLE markdown_response ADD COLUMN negotiated_vary TEXT",
     "ALTER TABLE markdown_response ADD COLUMN markdown_tokens_header TEXT",
     "ALTER TABLE markdown_response ADD COLUMN original_tokens_header TEXT",
     "ALTER TABLE markdown_response ADD COLUMN alternate_markdown_url TEXT",
   ],
-  // Version 18: page_features accumulator — one row/URL of the per-page scalars
+  // Version 18: page_features accumulator, one row/URL of the per-page scalars
   // the site rules read, so streaming rules can query bounded SQL aggregates
   // instead of holding every parsed page resident (#1022). ADDITIVE: new table +
-  // indexes only, nothing reads it yet. Local sqlite only — NOT a prod migration.
+  // indexes only, nothing reads it yet. Local sqlite only, NOT a prod migration.
   // Existing ~/.squirrel crawl stores migrate by creating the table on open.
   18: [
     `CREATE TABLE IF NOT EXISTS page_features (
@@ -354,14 +388,14 @@ const MIGRATIONS: Record<number, string[]> = {
     `CREATE INDEX IF NOT EXISTS idx_page_features_template ON page_features(crawl_id, template_fp)`,
     `CREATE INDEX IF NOT EXISTS idx_page_features_type ON page_features(crawl_id, page_type, normalized_url)`,
   ],
-  // Version 19: page_features indexability scalars — meta-only noindex + the
+  // Version 19: page_features indexability scalars, meta-only noindex + the
   // meta/header isPageIndexable reasons + rich-result @types, so the noindex /
   // schema-noindex site rules can query them instead of re-deriving from every
   // parsed page (#1022, PR-D). ADDITIVE columns; ALTER is idempotent (the runner
   // swallows "duplicate column name"). Local sqlite only.
   //
   // No backfill: the new columns are nullable and read as false/[] when NULL. That
-  // is safe because page_features is still DARK — `extractPageFeatures` is its
+  // is safe because page_features is still DARK, `extractPageFeatures` is its
   // first and only writer and always lands a FULL row (all v19 columns) via
   // INSERT OR REPLACE keyed by (crawl_id, normalized_url). No pre-v19 populated
   // rows exist, and each crawl writes its own crawl_id's rows, so a prior crawl's
@@ -372,16 +406,16 @@ const MIGRATIONS: Record<number, string[]> = {
     `ALTER TABLE page_features ADD COLUMN indexable_reasons TEXT`,
     `ALTER TABLE page_features ADD COLUMN rich_result_types TEXT`,
   ],
-  // Version 20: page_features NAP scalars — the per-page Name/Address/Phone the
+  // Version 20: page_features NAP scalars, the per-page Name/Address/Phone the
   // local/nap-consistency rule compares across pages to find contact-detail drift
   // (#1373), so its streaming path reads these instead of re-holding every parsed
   // page. ADDITIVE columns; ALTER is idempotent (the runner swallows "duplicate
-  // column name"). Local sqlite only — NOT a prod migration.
+  // column name"). Local sqlite only, NOT a prod migration.
   //
   // No backfill, for the v19 reason: `extractPageFeatures` always writes a FULL
   // row via INSERT OR REPLACE keyed by (crawl_id, normalized_url), each crawl
   // writes only its own crawl_id, and the streaming loop re-extracts every scored
-  // page in the current run — so no pre-v20 row is ever read. NULL reads back as
+  // page in the current run, so no pre-v20 row is ever read. NULL reads back as
   // null / [] / false, which is the same as "this page declared no NAP".
   20: [
     `ALTER TABLE page_features ADD COLUMN nap_name TEXT`,
@@ -397,14 +431,14 @@ const MIGRATIONS: Record<number, string[]> = {
   // collapse onto 1-2 days; without this flag crawl/sitemap-lastmod-churn accused
   // every publisher that has one of build-stamping lastmod. NULL reads back as
   // false, which is the pre-v21 behaviour for every already-stored sitemap.
-  // Local sqlite only (crawler's own store) — NOT a prod migration.
+  // Local sqlite only (crawler's own store), NOT a prod migration.
   21: ["ALTER TABLE sitemaps ADD COLUMN is_news_sitemap INTEGER"],
-  // Version 22: page_features site-chrome scalars — the per-page favicon,
+  // Version 22: page_features site-chrome scalars, the per-page favicon,
   // theme-color and default OG image the social/asset-divergence rule compares
   // across the corpus to find pages running a stale layout (#1371), so its
   // streaming path reads these instead of re-holding every parsed page. ADDITIVE
   // columns; ALTER is idempotent (the runner swallows "duplicate column name").
-  // Local sqlite only — NOT a prod migration.
+  // Local sqlite only, NOT a prod migration.
   //
   // Authored as 21 before #115 took that number; renumbered to 22 on rebase.
   // The two are independent ALTERs on different tables, so ordering is moot.
@@ -412,7 +446,7 @@ const MIGRATIONS: Record<number, string[]> = {
   // No backfill, for the v19/v20 reason: `extractPageFeatures` always writes a
   // FULL row via INSERT OR REPLACE keyed by (crawl_id, normalized_url), each
   // crawl writes only its own crawl_id, and the streaming loop re-extracts every
-  // scored page in the current run — so no pre-v22 row is ever read. NULL reads
+  // scored page in the current run, so no pre-v22 row is ever read. NULL reads
   // back as null, which is the same as "this page declared no such asset".
   22: [
     `ALTER TABLE page_features ADD COLUMN favicon_href TEXT`,
@@ -424,16 +458,16 @@ const MIGRATIONS: Record<number, string[]> = {
   // probe the crawl budget cut short), and the weight-8 crawl/robots-txt rule
   // reported the second as a definite "No robots.txt found"
   // (squirrelscan/repo#1733). ADDITIVE; ALTER is idempotent (the runner swallows
-  // "duplicate column name"). Local sqlite only — NOT a prod migration.
+  // "duplicate column name"). Local sqlite only, NOT a prod migration.
   23: [`ALTER TABLE robots_txt ADD COLUMN error TEXT`],
   // Version 24: rate-limited link + sitemap-URL targets (squirrelscan/repo#1829).
   // A 429/430 (or a 503 carrying Retry-After) means the target's real status is
-  // UNKNOWN, not that it is dead — but the rules only ever see the stored row,
+  // UNKNOWN, not that it is dead, but the rules only ever see the stored row,
   // and the 503 case cannot be recovered from the status code alone. Persisting
   // the verdict is what stops `links/broken-external-links` and
   // `crawl/sitemap-4xx` reporting a throttled URL as broken. ADDITIVE; ALTER is
   // idempotent (the runner swallows "duplicate column name"). Local sqlite
-  // only — NOT a prod migration.
+  // only, NOT a prod migration.
   24: [
     `ALTER TABLE links ADD COLUMN rate_limited INTEGER`,
     `ALTER TABLE sitemap_url_statuses ADD COLUMN rate_limited INTEGER`,
@@ -441,16 +475,16 @@ const MIGRATIONS: Record<number, string[]> = {
   // Version 25: when an audit's data was reclaimed (squirrelscan/repo#1912).
   // `self disk --prune` deletes a crawl's derived rows and leaves the `crawls`
   // row, so without this the audit still reads as `completed` and the report
-  // path rebuilds a CONFIDENT EMPTY report from whatever pages survive — worse
+  // path rebuilds a CONFIDENT EMPTY report from whatever pages survive, worse
   // than the disk it saved. Stamped by `retireCrawls`; NULL for every audit that
   // has not been reclaimed, which is all of them until someone prunes. ADDITIVE;
   // ALTER is idempotent (the runner swallows "duplicate column name"). Local
-  // sqlite only — NOT a prod migration.
+  // sqlite only, NOT a prod migration.
   25: [`ALTER TABLE crawls ADD COLUMN retired_at INTEGER`],
   // Version 26: make the superseded-pages predicate a seek instead of a scan
   // (squirrelscan/repo#1912, criterion 5). `pages` is keyed on
   // (crawl_id, normalized_url), so nothing could serve a lookup by
-  // normalized_url ALONE — and both readers that need one are hot:
+  // normalized_url ALONE, and both readers that need one are hot:
   //
   //  - `getCachedPage` runs it once per url on every incremental re-audit,
   //  - the retention/prune delete runs it once per candidate page row, with a
@@ -468,7 +502,7 @@ const MIGRATIONS: Record<number, string[]> = {
   ],
   // Version 27: what the audit this crawl produced actually SAID
   // (squirrelscan/repo#1912). `crawls.status` is the crawl's lifecycle, and it
-  // reads `analyzed` for a run whose report came out `failed` or `blocked` —
+  // reads `analyzed` for a run whose report came out `failed` or `blocked` ,
   // a site that was down, or answered 403 to everything. Automatic retention
   // needs to tell those apart from real audits, or a week of downtime fills the
   // window and the next successful run deletes every audit from before the
@@ -479,7 +513,7 @@ const MIGRATIONS: Record<number, string[]> = {
   27: [`ALTER TABLE crawls ADD COLUMN report_status TEXT`],
   // Version 28: the per-page rule-result cache (squirrelscan/repo#1990) and the
   // exact-bytes HTML hash its key is built on. `pages.content_hash` is
-  // whitespace-normalized, so it cannot serve as that key — see
+  // whitespace-normalized, so it cannot serve as that key, see
   // `PageRecord.htmlHash`. ADDITIVE; both statements are idempotent, and
   // `html_hash` is also in PAGES_ALTER_COLUMNS so a version-collision cannot
   // leave it missing.
@@ -498,7 +532,7 @@ const MIGRATIONS: Record<number, string[]> = {
       ON page_rule_cache(cache_key, created_at DESC)`,
   ],
   // Version 29: the structured entity map (squirrelscan/repo#2091). One row per
-  // collapsed entity, one per typed reference, one per (entity, page) pair — see
+  // collapsed entity, one per typed reference, one per (entity, page) pair, see
   // the base schema below for what each column holds.
   29: [
     `CREATE TABLE IF NOT EXISTS entities (
@@ -541,18 +575,18 @@ const MIGRATIONS: Record<number, string[]> = {
   // Version 30: the per-page scalars the REPORT needs, captured while the DOM is
   // live (squirrelscan/repo#2343). Without them `reconstructReport` re-parsed
   // every stored page to recover a title, an og:title, an h1 count and a
-  // thin-content flag — a second full DOM build per page (2.4-4.8 ms, ~19 s on a
+  // thin-content flag, a second full DOM build per page (2.4-4.8 ms, ~19 s on a
   // 4,000-page crawl) for ~200 bytes of output. One nullable JSON column rather
   // than nine: none of these is a rule input or a query key, so widening the
   // table's aggregate surface for them would misdescribe what they are. ADDITIVE;
   // ALTER is idempotent (the runner swallows "duplicate column name"). Local
-  // sqlite only — NOT a prod migration.
+  // sqlite only, NOT a prod migration.
   //
   // No backfill, for the v19/v20/v22 reason: `extractPageFeatures` always writes a
   // FULL row via INSERT OR REPLACE keyed by (crawl_id, normalized_url), each crawl
   // writes only its own crawl_id, and the streaming loop re-extracts every scored
   // page in the current run. NULL reads back as null, which the report treats as
-  // "this page has no captured scalars" and falls back to parsing it — which is
+  // "this page has no captured scalars" and falls back to parsing it, which is
   // exactly what an audit stored before this version gets.
   30: [`ALTER TABLE page_features ADD COLUMN report_scalars TEXT`],
   // Version 31: an edge's example pages (squirrelscan/squirrelscan#492). The
@@ -655,6 +689,55 @@ const MIGRATIONS: Record<number, string[]> = {
   // Version 43: a page's bounded variant-count map (content/terminology-consistency), JSON text.
   // ADDITIVE and nullable: a row written before this reads as no sample for the rule.
   43: [`ALTER TABLE page_features ADD COLUMN terminology_variants TEXT`],
+  // Version 44: the report's JavaScript shipped block (squirrelscan/repo#3397).
+  // ADDITIVE and nullable: NULL means the crawl predates it, so a reconstructed
+  // report omits the line. Local sqlite only.
+  44: [`ALTER TABLE crawls ADD COLUMN javascript_shipped TEXT`],
+  // Version 45: a page's navigation link set as JSON (links/nav-set-divergence). ADDITIVE and
+  // nullable: a row written before this reads as no set, so the page is not compared.
+  45: [`ALTER TABLE page_features ADD COLUMN nav_link_set TEXT`],
+  // Version 46: a page's main-text simhash (content/near-duplicate). ADDITIVE and nullable: a row
+  // written before this reads as not hashed, so the rule does not judge the page.
+  46: [`ALTER TABLE page_features ADD COLUMN content_simhash TEXT`],
+  // Version 47: the entity-map facts a reconstruction could not recover
+  // (squirrelscan/repo#2105). `entity_map_runs` has one row per crawl whose map
+  // was WRITTEN, so a completed empty map is distinguishable from a crawl that
+  // never wrote one. `entity_map_pages` keeps the per-page declaration count and
+  // the referenced keys the document carries. ADDITIVE: two new tables, no
+  // existing column touched, so a store written by the previous version opens
+  // unchanged and its crawls read as "no map recorded". Local sqlite only.
+  47: [
+    `CREATE TABLE IF NOT EXISTS entity_map_runs (
+      crawl_id TEXT PRIMARY KEY,
+      written_at INTEGER NOT NULL,
+      FOREIGN KEY (crawl_id) REFERENCES crawls(id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS entity_map_pages (
+      crawl_id TEXT NOT NULL,
+      normalized_url TEXT NOT NULL,
+      entity_count INTEGER NOT NULL,
+      refs TEXT NOT NULL,
+      PRIMARY KEY (crawl_id, normalized_url),
+      FOREIGN KEY (crawl_id) REFERENCES crawls(id)
+    )`,
+  ],
+  // Version 48: ax/markdown-response negotiation status codes, including the strict
+  // `Accept: text/markdown` probe, and whether the strict and `/index.md` probes got an
+  // answer (repo#1322). ADDITIVE, nullable (a row written before reads as unknown);
+  // also listed in MARKDOWN_RESPONSE_ALTER_COLUMNS. Local sqlite only: NOT a prod migration.
+  48: [
+    "ALTER TABLE markdown_response ADD COLUMN negotiated_status INTEGER",
+    "ALTER TABLE markdown_response ADD COLUMN strict_negotiated_status INTEGER",
+    "ALTER TABLE markdown_response ADD COLUMN strict_negotiated_content_type TEXT",
+    "ALTER TABLE markdown_response ADD COLUMN strict_negotiation_answered INTEGER",
+    "ALTER TABLE markdown_response ADD COLUMN md_variant_answered INTEGER",
+  ],
+  // Version 49: the page checks a page's last crawl did not evaluate (pub#2099),
+  // JSON text (`SitePageRecord.notEvaluated`), so a local smart re-audit that
+  // carries the page scores it as the full audit did. ADDITIVE and nullable: a row
+  // written before this reads as nothing recorded, and an older CLI's named-column
+  // INSERT leaves it NULL. Also listed in SITE_PAGES_ALTER_COLUMNS. Local sqlite only.
+  49: ["ALTER TABLE site_pages ADD COLUMN not_evaluated TEXT"],
 };
 
 // Every `pages` column but the two that hold a page's body, for
@@ -690,7 +773,7 @@ const PAGE_COLUMNS_WITHOUT_BODIES = [
 
 // Nullable columns added to `pages` via ALTER migrations over time, with the
 // types they were added with. `reconcilePagesColumns` re-adds any that are
-// missing on open, INDEPENDENT of the schema_version counter — because a
+// missing on open, INDEPENDENT of the schema_version counter, because a
 // migration renumbering collision can leave a DB recorded at the current
 // version yet missing a column. It happened: a beta bumped SCHEMA_VERSION to 16
 // with migration 15 = project_meta (#875); the release redefined 15 =
@@ -727,14 +810,13 @@ const SITEMAPS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
 // has now bitten `pages` and `sitemaps` in turn, so the column goes on the list
 // at the same time it goes in the migration. Any new ALTER-added `robots_txt`
 // column MUST be listed here.
-const ROBOTS_TXT_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
-  { name: "error", type: "TEXT" },
-];
+const ROBOTS_TXT_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> =
+  [{ name: "error", type: "TEXT" }];
 
 // Same guard for `links` and `sitemap_url_statuses`. Migration 24 added
 // `rate_limited` to both; a DB stamped past 24 by a build that numbered its own
 // migration 24 would skip it forever and then every upsertLink INSERT throws
-// "no column named rate_limited" — which fails the whole external-link phase,
+// "no column named rate_limited", which fails the whole external-link phase,
 // not just the new field. The guard goes on the list at the same time as the
 // migration, per the three tables this has already bitten.
 const LINKS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
@@ -744,22 +826,23 @@ const LINKS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
   { name: "unverified_reason", type: "TEXT" },
 ];
 
-const SITEMAP_URL_STATUSES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
-  { name: "rate_limited", type: "INTEGER" },
-];
+const SITEMAP_URL_STATUSES_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [{ name: "rate_limited", type: "INTEGER" }];
 
 // Same guard for `crawls`. Migration 25 added `retired_at`; a DB stamped past 25
 // by a build that numbered its own migration 25 would skip it forever. The
 // failure is quieter than the four tables before it and worse for that: reads
 // are `SELECT *` mapped by key, so a missing column does not throw, it yields
-// `undefined` — every retired audit silently reads as NOT retired and renders
+// `undefined`, every retired audit silently reads as NOT retired and renders
 // the empty report this column exists to prevent. The prune's own UPDATE is the
 // only part that fails loudly. So the column goes on the list at the same time
 // it goes in the migration, like the five before it.
 const CRAWLS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
   { name: "retired_at", type: "INTEGER" },
   // Same reasoning one row down: a missing `report_status` reads as `undefined`
-  // rather than throwing, and undefined is treated as "an ordinary audit" — so
+  // rather than throwing, and undefined is treated as "an ordinary audit", so
   // a database that skipped migration 27 would quietly put failed runs back in
   // the retention window instead of failing loudly.
   { name: "report_status", type: "TEXT" },
@@ -773,13 +856,18 @@ const CRAWLS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
   { name: "scan_scope", type: "TEXT" },
   // Migration 40 (#288): when the `building` sentinel was stamped.
   { name: "building_at", type: "INTEGER" },
+  // Migration 44 (squirrelscan/repo#3397): the same, for the JavaScript block.
+  { name: "javascript_shipped", type: "TEXT" },
 ];
 
 // Same guard for `entity_edges` (#492). Migration 31 added both columns, and
 // `saveEntityMap` writes them, so a DB stamped past 31 without them would fail
 // every entity map write. That write is caught and logged rather than failing
 // the audit, which would leave `squirrel entities` reading the previous map.
-const ENTITY_EDGES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
+const ENTITY_EDGES_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
   { name: "pages", type: "TEXT" },
   { name: "more_pages", type: "INTEGER" },
 ];
@@ -787,7 +875,10 @@ const ENTITY_EDGES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> 
 // Same guard for `resource_sizes` (#470). Migration 32 added the three header
 // columns and `saveResourceSizes` writes them, so a DB stamped past 32 without
 // them would throw on every resource write, after the rules had run.
-const RESOURCE_SIZES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
+const RESOURCE_SIZES_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
   { name: "natural_width", type: "INTEGER" },
   { name: "natural_height", type: "INTEGER" },
   { name: "animated", type: "INTEGER" },
@@ -796,10 +887,15 @@ const RESOURCE_SIZES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }
 // Same guard for `page_features` (#489). Migration 33 added
 // `hreflang_alternates` and every page-features write names it, so a DB stamped
 // past 33 without it would fail the streamed rule loop's first upsert.
-const PAGE_FEATURES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
+const PAGE_FEATURES_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
   { name: "hreflang_alternates", type: "TEXT" },
   { name: "reading_level", type: "INTEGER" },
   { name: "terminology_variants", type: "TEXT" },
+  { name: "nav_link_set", type: "TEXT" },
+  { name: "content_simhash", type: "TEXT" },
 ];
 
 // Same guard for `rule_results`. Migrations 37 and 38 added the component-evidence
@@ -807,15 +903,73 @@ const PAGE_FEATURES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }>
 // numbering its own migration 37 would skip them forever. The failure splits both
 // ways this file has already seen: every saveRuleResults INSERT names the columns, so writes throw and the
 // audit stores no checks at all, while `SELECT *` reads map by key and would
-// merely yield `undefined` — a silent return to exactly the evidence-less report
+// merely yield `undefined`, a silent return to exactly the evidence-less report
 // that #2307 exists to fix. On the list at the same time as the migration.
-const RULE_RESULTS_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> = [
+const RULE_RESULTS_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
   { name: "component_occurrences", type: "TEXT" },
   { name: "component_evidence", type: "TEXT" },
   { name: "site_resource_occurrences", type: "TEXT" },
   { name: "site_resource_evidence", type: "TEXT" },
   { name: "observation", type: "TEXT" },
 ];
+
+// Same guard for `markdown_response`. Every setMarkdownProbe INSERT names the
+// columns migrations 17 and 48 added (repo#1322), so a DB stamped past either by a
+// build numbering its own migration would fail the markdown probe write.
+const MARKDOWN_RESPONSE_ALTER_COLUMNS: ReadonlyArray<{
+  name: string;
+  type: string;
+}> = [
+  { name: "negotiated_vary", type: "TEXT" },
+  { name: "markdown_tokens_header", type: "TEXT" },
+  { name: "original_tokens_header", type: "TEXT" },
+  { name: "alternate_markdown_url", type: "TEXT" },
+  { name: "negotiated_status", type: "INTEGER" },
+  { name: "strict_negotiated_status", type: "INTEGER" },
+  { name: "strict_negotiated_content_type", type: "TEXT" },
+  { name: "strict_negotiation_answered", type: "INTEGER" },
+  { name: "md_variant_answered", type: "INTEGER" },
+];
+
+// Same guard for `site_pages`. Every upsertSitePages INSERT names the column
+// migration 49 added (pub#2099), so a DB stamped past 49 without it would fail
+// every smart-audit page write.
+const SITE_PAGES_ALTER_COLUMNS: ReadonlyArray<{ name: string; type: string }> =
+  [{ name: "not_evaluated", type: "TEXT" }];
+
+/**
+ * (pub#2099) A `site_pages.not_evaluated` cell read back. NULL (a row written
+ * before the column, or a page evaluated in full), malformed JSON, or anything
+ * but a non-empty array of strings reads as nothing recorded: null, never a
+ * throw, so a damaged cell costs only the exact carried tally, not the audit.
+ */
+function parseNotEvaluated(value: unknown): string[] | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  if (!parsed.every((k): k is string => typeof k === "string")) return null;
+  return parsed;
+}
+
+// A nullable 0/1 column read back as an optional boolean: NULL (a row written
+// before the column existed) stays absent, so it reads as unknown, not false.
+function answeredFlag<K extends string>(
+  key: K,
+  value: unknown
+): Partial<Record<K, boolean>> {
+  if (value === null || value === undefined) return {};
+  return { [key]: value === 1 || value === true } as Partial<
+    Record<K, boolean>
+  >;
+}
 
 const SCHEMA = `
 -- Crawl sessions
@@ -845,7 +999,10 @@ CREATE TABLE IF NOT EXISTS crawls (
   building_at INTEGER,
   -- Exact report coverage for a later database reconstruction (#1050). NULL
   -- on crawls stored before schema 36, which means "scope not recorded".
-  scan_scope TEXT
+  scan_scope TEXT,
+  -- The report's JavaScript shipped block (squirrelscan/repo#3397). NULL on
+  -- crawls stored before schema 44, or with no script measured.
+  javascript_shipped TEXT
 );
 -- NO index on retired_at here. SCHEMA is exec'd BEFORE runMigrations(), and on a
 -- database written before migration 25 the crawls table exists WITHOUT the
@@ -1031,6 +1188,11 @@ CREATE TABLE IF NOT EXISTS markdown_response (
   markdown_tokens_header TEXT,
   original_tokens_header TEXT,
   alternate_markdown_url TEXT,
+  negotiated_status INTEGER,
+  strict_negotiated_status INTEGER,
+  strict_negotiated_content_type TEXT,
+  strict_negotiation_answered INTEGER,
+  md_variant_answered INTEGER,
   fetched_at INTEGER NOT NULL,
   FOREIGN KEY (crawl_id) REFERENCES crawls(id)
 );
@@ -1218,6 +1380,8 @@ CREATE TABLE IF NOT EXISTS site_pages (
   state TEXT NOT NULL,
   last_seen_crawl_id TEXT NOT NULL,
   last_seen_at INTEGER NOT NULL,
+  -- JSON array of "ruleId|checkName" the page's last crawl did not evaluate (pub#2099)
+  not_evaluated TEXT,
   PRIMARY KEY (site_key, normalized_url)
 );
 
@@ -1232,7 +1396,7 @@ CREATE TABLE IF NOT EXISTS project_meta (
 
 -- Page-features accumulator: one row/URL of the per-page scalars site rules
 -- read, so streaming rules query bounded SQL aggregates instead of holding
--- every parsed page resident (#1022). Purely additive — nothing reads it yet.
+-- every parsed page resident (#1022). Purely additive, nothing reads it yet.
 CREATE TABLE IF NOT EXISTS page_features (
   crawl_id TEXT NOT NULL,
   normalized_url TEXT NOT NULL,
@@ -1270,6 +1434,8 @@ CREATE TABLE IF NOT EXISTS page_features (
   hreflang_alternates TEXT,
   reading_level INTEGER,
   terminology_variants TEXT,
+  nav_link_set TEXT,
+  content_simhash TEXT,
   PRIMARY KEY (crawl_id, normalized_url),
   FOREIGN KEY (crawl_id) REFERENCES crawls(id)
 );
@@ -1297,7 +1463,7 @@ CREATE TABLE IF NOT EXISTS page_rule_cache (
 
 -- The lookup: newest entry for a key, across crawls. created_at DESC is in the
 -- index so a hit is a single index seek and never a scan of a url's history
--- (#1908 — nothing here may grow a per-audit full scan).
+-- (#1908, nothing here may grow a per-audit full scan).
 CREATE INDEX IF NOT EXISTS idx_page_rule_cache_key
   ON page_rule_cache(cache_key, created_at DESC);
 
@@ -1346,6 +1512,28 @@ CREATE TABLE IF NOT EXISTS entity_edges (
 );
 CREATE INDEX IF NOT EXISTS idx_entity_edges_target ON entity_edges(crawl_id, target);
 
+-- One row per crawl whose entity map was written (#2105). Zero entity rows is
+-- both "a site that declares no JSON-LD" and "a crawl that never wrote a map";
+-- this row is what tells them apart.
+CREATE TABLE IF NOT EXISTS entity_map_runs (
+  crawl_id TEXT PRIMARY KEY,
+  written_at INTEGER NOT NULL,
+  FOREIGN KEY (crawl_id) REFERENCES crawls(id)
+);
+
+-- Per-page figures the entity tables cannot rebuild (#2105): declarations
+-- BEFORE collapsing, and the keys a page references without declaring. Only
+-- pages with a declaration or a reference have a row; on a crawl in
+-- entity_map_runs a missing row means zero and none.
+CREATE TABLE IF NOT EXISTS entity_map_pages (
+  crawl_id TEXT NOT NULL,
+  normalized_url TEXT NOT NULL,
+  entity_count INTEGER NOT NULL,
+  refs TEXT NOT NULL,           -- JSON array of node keys
+  PRIMARY KEY (crawl_id, normalized_url),
+  FOREIGN KEY (crawl_id) REFERENCES crawls(id)
+);
+
 -- Entity x page. The document caps a node's pages[] for size; this table does
 -- not, so "every page that declares this Organization" is answerable in full.
 CREATE TABLE IF NOT EXISTS entity_occurrences (
@@ -1380,16 +1568,19 @@ CREATE INDEX IF NOT EXISTS idx_page_features_type
 // LEVEL 1, not the default 6. This runs once per page on every COLD audit, which
 // is the run that gets nothing back from the cache, so its cost is the one paid
 // by a first-time user. Level 1 is several times faster and the rows are retired
-// with their crawl, so the extra bytes live no longer than the audit does — the
+// with their crawl, so the extra bytes live no longer than the audit does, the
 // wrong end of the trade to optimise.
 function gzipped(payload: string): Uint8Array<ArrayBuffer> {
   const out = Bun.gzipSync(Buffer.from(payload), { level: 1 });
-  return new Uint8Array(out.buffer as ArrayBuffer, out.byteOffset, out.byteLength);
+  return new Uint8Array(
+    out.buffer as ArrayBuffer,
+    out.byteOffset,
+    out.byteLength
+  );
 }
 
-
 // Conservative hardcoded compaction bounds (#197). No squirrel.toml surface in
-// v1 — these are the only defaults `compactFindings` uses unless a test overrides.
+// v1, these are the only defaults `compactFindings` uses unless a test overrides.
 const COMPACT_DEFAULT_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000; // ~90 days
 const COMPACT_DEFAULT_MAX_TERMINAL_FINDINGS = 5000;
 
@@ -1403,7 +1594,7 @@ const PAGE_FEATURE_DEFAULT_MAX_URLS_PER_GROUP = 200;
 const PAGE_FEATURE_DEFAULT_PAGE_SIZE = 500;
 
 // Injection-safe whitelist mapping the typed duplicate-scan field to fixed
-// column names. The raw `field` is NEVER interpolated into SQL — only these
+// column names. The raw `field` is NEVER interpolated into SQL, only these
 // constant column names / the NULL literal are ever spliced into the query.
 const DUP_FIELD_COLUMNS: Record<
   PageFeatureDuplicateField,
@@ -1599,12 +1790,17 @@ export class SQLiteStorage implements CrawlStorage {
     this.reconcileColumns("sitemaps", SITEMAPS_ALTER_COLUMNS);
     this.reconcileColumns("robots_txt", ROBOTS_TXT_ALTER_COLUMNS);
     this.reconcileColumns("links", LINKS_ALTER_COLUMNS);
-    this.reconcileColumns("sitemap_url_statuses", SITEMAP_URL_STATUSES_ALTER_COLUMNS);
+    this.reconcileColumns(
+      "sitemap_url_statuses",
+      SITEMAP_URL_STATUSES_ALTER_COLUMNS
+    );
     this.reconcileColumns("crawls", CRAWLS_ALTER_COLUMNS);
     this.reconcileColumns("entity_edges", ENTITY_EDGES_ALTER_COLUMNS);
     this.reconcileColumns("resource_sizes", RESOURCE_SIZES_ALTER_COLUMNS);
     this.reconcileColumns("page_features", PAGE_FEATURES_ALTER_COLUMNS);
     this.reconcileColumns("rule_results", RULE_RESULTS_ALTER_COLUMNS);
+    this.reconcileColumns("markdown_response", MARKDOWN_RESPONSE_ALTER_COLUMNS);
+    this.reconcileColumns("site_pages", SITE_PAGES_ALTER_COLUMNS);
     this.indexesAfterMigrations();
   }
 
@@ -1639,7 +1835,7 @@ export class SQLiteStorage implements CrawlStorage {
   /**
    * Add any expected `pages` column that is missing, regardless of the recorded
    * schema version. Guards against migration renumbering collisions that leave
-   * a DB recorded as current but missing a column the INSERT references — which
+   * a DB recorded as current but missing a column the INSERT references, which
    * otherwise fails every page write and stores 0 pages. Idempotent and cheap
    * (one PRAGMA read + at most one ALTER per missing column).
    */
@@ -1658,16 +1854,20 @@ export class SQLiteStorage implements CrawlStorage {
       | "entity_edges"
       | "resource_sizes"
       | "page_features"
-      | "rule_results",
+      | "rule_results"
+      | "markdown_response"
+      | "site_pages",
     columns: ReadonlyArray<{ name: string; type: string }>
   ): void {
     const db = this.getDb();
     const existing = new Set(
-      (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
-        (c) => c.name
-      )
+      (
+        db.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+          name: string;
+        }>
+      ).map((c) => c.name)
     );
-    // No table yet (shouldn't happen — SCHEMA creates it first) → nothing to
+    // No table yet (shouldn't happen, SCHEMA creates it first) → nothing to
     // reconcile; a fresh CREATE TABLE already has every column.
     if (existing.size === 0) return;
 
@@ -1793,19 +1993,23 @@ export class SQLiteStorage implements CrawlStorage {
           sets.push("scan_scope = ?");
           values.push(JSON.stringify(updates.scanScope));
         }
+        if (updates.javascript !== undefined) {
+          sets.push("javascript_shipped = ?");
+          values.push(JSON.stringify(updates.javascript));
+        }
 
         if (sets.length > 0) {
           values.push(id);
           // Cached, and safe to cache even though the SQL is built here. The
-          // cache is keyed by TEXT and `sets` is drawn from nine fixed
-          // optional columns in a fixed order, so there are at most 511 distinct
-          // texts however a caller mixes them.
+          // cache is keyed by TEXT and `sets` is drawn from ten fixed
+          // optional columns in a fixed order, so there are at most 1,023
+          // distinct texts however a caller mixes them.
           //
           // The hazard is not an unbounded cache. On Bun 1.3.14 the cache holds
           // the first 20 texts PER DATABASE and NEVER EVICTS, so a statement
           // that gets in stays in and one that arrives late never gets in at
           // all: it recompiles on every call, forever and silently. Measured on
-          // a fresh database — 25 distinct texts, then three passes over the
+          // a fresh database, 25 distinct texts, then three passes over the
           // same 25, gave 15 compilations rather than 0, which is the five that
           // never made it, three times each.
           //
@@ -1822,7 +2026,9 @@ export class SQLiteStorage implements CrawlStorage {
           // A write the table does not allow changes nothing, the other columns it
           // carried included.
           const allowedFrom =
-            updates.status !== undefined ? crawlStatusAllowedFrom(updates.status) : null;
+            updates.status !== undefined
+              ? crawlStatusAllowedFrom(updates.status)
+              : null;
           const stmt = db.query(
             `UPDATE crawls SET ${sets.join(", ")} WHERE id = ? AND ${CRAWL_STATUS_GUARD_SQL}`
           );
@@ -1946,6 +2152,13 @@ export class SQLiteStorage implements CrawlStorage {
               undefined as CrawlMetadata["scanScope"]
             )
           : undefined,
+      javascript:
+        typeof row.javascript_shipped === "string"
+          ? this.safeJsonParse(
+              row.javascript_shipped,
+              undefined as CrawlMetadata["javascript"]
+            )
+          : undefined,
     };
   }
 
@@ -1969,7 +2182,7 @@ export class SQLiteStorage implements CrawlStorage {
         // content-addressed by `sha256(bytes)`, so `put` has already computed
         // it. Without a store (the cloud, which inlines HTML in the DB and has
         // no project.db to cache into) it stays NULL rather than paying a second
-        // hash over every page on the path #1862 made memory-critical — a NULL
+        // hash over every page on the path #1862 made memory-critical, a NULL
         // means "this page does not participate in the rule-result cache", which
         // is the safe answer, never a wrong one.
         let exactHtmlHash: string | null = null;
@@ -2044,6 +2257,30 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
+  /**
+   * Just `parsed_data` for one page (repo#4525): `getPage` is `SELECT *`, so a
+   * caller that needs only the parse pays for the HTML too. Null when the page
+   * is absent or has no stored parse.
+   */
+  getPageParsedData(
+    crawlId: string,
+    normalizedUrl: string
+  ): Effect.Effect<string | null, StorageError, never> {
+    return Effect.try({
+      try: () => {
+        const row = this.getDb()
+          .query(
+            "SELECT parsed_data FROM pages WHERE crawl_id = ? AND normalized_url = ?"
+          )
+          .get(crawlId, normalizedUrl) as
+          | { parsed_data: string | null }
+          | undefined;
+        return row?.parsed_data ?? null;
+      },
+      catch: (e) => StorageError.read(e),
+    });
+  }
+
   getPages(
     crawlId: string,
     options?: PaginationOptions
@@ -2052,7 +2289,7 @@ export class SQLiteStorage implements CrawlStorage {
       try: () => {
         const db = this.getDb();
         // Deterministic order so repeat audits emit pages/affected-URLs in a
-        // stable order (#150) — normalized_url is the per-page primary key and
+        // stable order (#150), normalized_url is the per-page primary key and
         // how findings are keyed, so sorting by it keeps report diffs minimal.
         let query =
           "SELECT * FROM pages WHERE crawl_id = ? ORDER BY normalized_url ASC";
@@ -2174,6 +2411,51 @@ export class SQLiteStorage implements CrawlStorage {
   }
 
   /**
+   * The `getPageLinkRows` columns for just the named pages (#1022), so a caller that needs a few
+   * pages' parses (a click-depth frontier) reads only those rows instead of the whole crawl. Same
+   * shape and `normalized_url ASC` order as `getPageLinkRows`; a URL with no stored page is simply
+   * absent. Statements are chunked at 500 URLs, and empty input runs no query.
+   */
+  getPageLinkRowsByUrls(
+    crawlId: string,
+    normalizedUrls: readonly string[]
+  ): Effect.Effect<PageLinkRow[], StorageError, never> {
+    return Effect.try({
+      try: () => {
+        if (normalizedUrls.length === 0) return [];
+        const db = this.getDb();
+        const out: PageLinkRow[] = [];
+        for (let i = 0; i < normalizedUrls.length; i += 500) {
+          const chunk = normalizedUrls.slice(i, i + 500);
+          const marks = chunk.map(() => "?").join(",");
+          const rows = db
+            .prepare(
+              `SELECT normalized_url, parsed_data, status, content_type FROM pages WHERE crawl_id = ? AND normalized_url IN (${marks}) ORDER BY normalized_url ASC`
+            )
+            .all(crawlId, ...chunk) as Record<string, unknown>[];
+          for (const row of rows) {
+            out.push({
+              normalizedUrl: row.normalized_url as string,
+              parsedData: row.parsed_data as string | null,
+              status: (row.status as number | null) ?? null,
+              contentType: (row.content_type as string | null) ?? null,
+            });
+          }
+        }
+        // Chunks are each sorted; sort the whole so the order holds across them.
+        return out.sort((a, b) =>
+          a.normalizedUrl < b.normalizedUrl
+            ? -1
+            : a.normalizedUrl > b.normalizedUrl
+              ? 1
+              : 0
+        );
+      },
+      catch: (e) => StorageError.read(e),
+    });
+  }
+
+  /**
    * Just the normalized URLs this crawl visited (#2092).
    *
    * One indexed column, no `parsed_data` and no HTML: `getPageLinkRows` exists
@@ -2183,7 +2465,7 @@ export class SQLiteStorage implements CrawlStorage {
    *
    * The entity-map diff needs exactly this. Its "was this page crawled again?"
    * test cannot use the entity tables, because a page the newer crawl DID visit
-   * and which now declares nothing has no row there — and treating that as
+   * and which now declares nothing has no row there, and treating that as
    * "not crawled" would hide the single most important thing a diff can report,
    * a site that dropped its structured data.
    *
@@ -2193,7 +2475,9 @@ export class SQLiteStorage implements CrawlStorage {
    * this set that no entity row can ever name, and a 404's markup is not part
    * of the site's graph at all.
    */
-  getCrawlPageUrls(crawlId: string): Effect.Effect<string[], StorageError, never> {
+  getCrawlPageUrls(
+    crawlId: string
+  ): Effect.Effect<string[], StorageError, never> {
     return Effect.try({
       try: () => {
         const db = this.getDb();
@@ -2334,7 +2618,9 @@ export class SQLiteStorage implements CrawlStorage {
    * the rules phase, so without this the resumed crawl's own puts could evict
    * them first. Returns how many bodies were still there.
    */
-  retainPageBodies(crawlId: string): Effect.Effect<number, StorageError, never> {
+  retainPageBodies(
+    crawlId: string
+  ): Effect.Effect<number, StorageError, never> {
     return Effect.try({
       try: () => {
         const store = this.contentStore;
@@ -2404,13 +2690,27 @@ export class SQLiteStorage implements CrawlStorage {
             if (script.fetchSkipReason) {
               // Referenced but never requested (the fetch hit its memory or time
               // bound): no size, no body, and the reason is the whole record.
-              insert.run(crawlId, script.url, null, null, "skipped", script.fetchSkipReason, JSON.stringify(script.sourcePages), null);
+              insert.run(
+                crawlId,
+                script.url,
+                null,
+                null,
+                "skipped",
+                script.fetchSkipReason,
+                JSON.stringify(script.sourcePages),
+                null
+              );
               summary.skipped++;
               summary.skippedByReason[script.fetchSkipReason] =
                 (summary.skippedByReason[script.fetchSkipReason] ?? 0) + 1;
               continue;
             }
-            if (script.status === null || script.status < 200 || script.status >= 300) continue;
+            if (
+              script.status === null ||
+              script.status < 200 ||
+              script.status >= 300
+            )
+              continue;
             const size =
               script.content !== null
                 ? Buffer.byteLength(script.content)
@@ -2418,9 +2718,19 @@ export class SQLiteStorage implements CrawlStorage {
             if (size === null) continue;
             const pages = JSON.stringify(script.sourcePages);
             const skip = (reason: StoredScriptSkipReason): void => {
-              insert.run(crawlId, script.url, null, size, "skipped", reason, pages, script.finalUrl ?? null);
+              insert.run(
+                crawlId,
+                script.url,
+                null,
+                size,
+                "skipped",
+                reason,
+                pages,
+                script.finalUrl ?? null
+              );
               summary.skipped++;
-              summary.skippedByReason[reason] = (summary.skippedByReason[reason] ?? 0) + 1;
+              summary.skippedByReason[reason] =
+                (summary.skippedByReason[reason] ?? 0) + 1;
             };
             if (size > limits.maxBytes) {
               skip("too-large");
@@ -2435,7 +2745,9 @@ export class SQLiteStorage implements CrawlStorage {
               skip("not-javascript");
               continue;
             }
-            const hash = createHash("sha256").update(script.content).digest("hex");
+            const hash = createHash("sha256")
+              .update(script.content)
+              .digest("hex");
             if (!seen.has(hash)) {
               if (distinctBytes + size > limits.totalBytes) {
                 skip("total-cap");
@@ -2452,11 +2764,29 @@ export class SQLiteStorage implements CrawlStorage {
               distinctBytes += size;
               summary.distinct++;
               summary.distinctBytes = distinctBytes;
-              insert.run(crawlId, script.url, stored, size, "stored", null, pages, script.finalUrl ?? null);
+              insert.run(
+                crawlId,
+                script.url,
+                stored,
+                size,
+                "stored",
+                null,
+                pages,
+                script.finalUrl ?? null
+              );
               summary.stored++;
               continue;
             }
-            insert.run(crawlId, script.url, hash, size, "stored", null, pages, script.finalUrl ?? null);
+            insert.run(
+              crawlId,
+              script.url,
+              hash,
+              size,
+              "stored",
+              null,
+              pages,
+              script.finalUrl ?? null
+            );
             summary.stored++;
           }
           if (fetch) {
@@ -2504,7 +2834,8 @@ export class SQLiteStorage implements CrawlStorage {
             contentHash: row.content_hash,
             sizeBytes: row.size_bytes,
             status: row.status === "stored" ? "stored" : "skipped",
-            skipReason: (row.skip_reason as StoredScriptSkipReason | null) ?? null,
+            skipReason:
+              (row.skip_reason as StoredScriptSkipReason | null) ?? null,
             sourcePages: JSON.parse(row.source_pages) as string[],
             finalUrl: row.final_url,
             evicted:
@@ -2535,9 +2866,14 @@ export class SQLiteStorage implements CrawlStorage {
           .prepare(
             "SELECT fetch_limit, dropped_by_limit FROM crawl_scripts_summary WHERE crawl_id = ?"
           )
-          .get(crawlId) as { fetch_limit: number | null; dropped_by_limit: number } | undefined;
+          .get(crawlId) as
+          | { fetch_limit: number | null; dropped_by_limit: number }
+          | undefined;
         return row
-          ? { fetchLimit: row.fetch_limit, droppedByLimit: row.dropped_by_limit }
+          ? {
+              fetchLimit: row.fetch_limit,
+              droppedByLimit: row.dropped_by_limit,
+            }
           : null;
       },
       catch: (e) => StorageError.read(e),
@@ -2630,7 +2966,12 @@ export class SQLiteStorage implements CrawlStorage {
     const contentHash = row.content_hash as string;
     // An empty inline string is a captured zero-byte response, not a missing
     // body. Only a null column means the body may live in the content store.
-    if (opts?.body !== false && html === null && contentHash && this.contentStore) {
+    if (
+      opts?.body !== false &&
+      html === null &&
+      contentHash &&
+      this.contentStore
+    ) {
       html = this.contentStore.getString(contentHash);
     }
 
@@ -2840,13 +3181,52 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  getRobotsDisallowedCount(crawlId: string): Effect.Effect<number, StorageError, never> {
+  getRobotsDisallowedCount(
+    crawlId: string
+  ): Effect.Effect<number, StorageError, never> {
     return Effect.try({
       try: () => {
         const row = this.getDb()
-          .query("SELECT COUNT(*) as count FROM frontier WHERE crawl_id = ? AND status = 'skipped' AND reason = 'robots_disallowed'")
+          .query(
+            "SELECT COUNT(*) as count FROM frontier WHERE crawl_id = ? AND status = 'skipped' AND reason = 'robots_disallowed'"
+          )
           .get(crawlId) as { count: number };
         return row.count;
+      },
+      catch: (e) => StorageError.read(e),
+    });
+  }
+
+  getRateLimitedFrontierUrls(
+    crawlId: string,
+    limit: number
+  ): Effect.Effect<
+    Array<{ url: string; status: number }>,
+    StorageError,
+    never
+  > {
+    return Effect.try({
+      try: () => {
+        // substr, not LIKE: LIKE is case-insensitive and treats `_` and `%` in
+        // the prefix as wildcards.
+        const rows = this.getDb()
+          .query(
+            "SELECT f.normalized_url AS url, f.reason AS reason FROM frontier f WHERE f.crawl_id = ? AND f.status = 'failed' AND substr(f.reason, 1, ?) = ? AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.crawl_id = f.crawl_id AND p.normalized_url = f.normalized_url) ORDER BY f.enqueued_at, f.normalized_url LIMIT ?"
+          )
+          .all(
+            crawlId,
+            RATE_LIMITED_FRONTIER_REASON_PREFIX.length,
+            RATE_LIMITED_FRONTIER_REASON_PREFIX,
+            Math.max(0, Math.floor(limit))
+          ) as Array<{ url: string; reason: string }>;
+        return rows.map((row) => {
+          // The fetcher writes "Rate limited (430)"; the crawler's own backoff
+          // writes "Rate limited by <host>", which names no status.
+          const named = /^ \((\d{3})\)/.exec(
+            row.reason.slice(RATE_LIMITED_FRONTIER_REASON_PREFIX.length)
+          );
+          return { url: row.url, status: named ? Number(named[1]) : 429 };
+        });
       },
       catch: (e) => StorageError.read(e),
     });
@@ -2909,7 +3289,14 @@ export class SQLiteStorage implements CrawlStorage {
             WHERE crawl_id = ? AND normalized_url = ? AND instr(?, ',' || status || ',') > 0
           `
                 )
-                .run(status, reason, fetchedAt, crawlId, normalizedUrl, allowedFrom)
+                .run(
+                  status,
+                  reason,
+                  fetchedAt,
+                  crawlId,
+                  normalizedUrl,
+                  allowedFrom
+                )
             : db
                 .query(
                   `
@@ -3028,8 +3415,12 @@ export class SQLiteStorage implements CrawlStorage {
         db.prepare("DELETE FROM sitemaps WHERE crawl_id = ?").run(crawlId);
         db.prepare("DELETE FROM robots_txt WHERE crawl_id = ?").run(crawlId);
         db.prepare("DELETE FROM llms_txt WHERE crawl_id = ?").run(crawlId);
-        db.prepare("DELETE FROM markdown_response WHERE crawl_id = ?").run(crawlId);
-        db.prepare("DELETE FROM agent_well_known WHERE crawl_id = ?").run(crawlId);
+        db.prepare("DELETE FROM markdown_response WHERE crawl_id = ?").run(
+          crawlId
+        );
+        db.prepare("DELETE FROM agent_well_known WHERE crawl_id = ?").run(
+          crawlId
+        );
         db.prepare("DELETE FROM agent_access WHERE crawl_id = ?").run(crawlId);
         db.prepare("DELETE FROM agent_rsl WHERE crawl_id = ?").run(crawlId);
         // NOTE: pages intentionally NOT cleared - used for conditional GET cache
@@ -3509,7 +3900,10 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  setLlmsTxt(crawlId: string, llms: LlmsTxtRecord): Effect.Effect<void, StorageError, never> {
+  setLlmsTxt(
+    crawlId: string,
+    llms: LlmsTxtRecord
+  ): Effect.Effect<void, StorageError, never> {
     return Effect.try({
       try: () => {
         const db = this.getDb();
@@ -3534,7 +3928,9 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  getLlmsTxt(crawlId: string): Effect.Effect<LlmsTxtRecord | null, StorageError, never> {
+  getLlmsTxt(
+    crawlId: string
+  ): Effect.Effect<LlmsTxtRecord | null, StorageError, never> {
     return Effect.try({
       try: () => {
         const db = this.getDb();
@@ -3569,8 +3965,8 @@ export class SQLiteStorage implements CrawlStorage {
       try: () => {
         const db = this.getDb();
         const stmt = db.prepare(`
-          INSERT OR REPLACE INTO markdown_response (crawl_id, negotiated_url, negotiated_content_type, serves_markdown, md_variant_url, md_variant_exists, md_variant_content_type, negotiated_vary, markdown_tokens_header, original_tokens_header, alternate_markdown_url, fetched_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT OR REPLACE INTO markdown_response (crawl_id, negotiated_url, negotiated_content_type, serves_markdown, md_variant_url, md_variant_exists, md_variant_content_type, negotiated_vary, markdown_tokens_header, original_tokens_header, alternate_markdown_url, negotiated_status, strict_negotiated_status, strict_negotiated_content_type, strict_negotiation_answered, md_variant_answered, fetched_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         stmt.run(
           crawlId,
@@ -3584,6 +3980,19 @@ export class SQLiteStorage implements CrawlStorage {
           probe.markdownTokensHeader ?? null,
           probe.originalTokensHeader ?? null,
           probe.alternateMarkdownUrl ?? null,
+          probe.negotiatedStatus ?? null,
+          probe.strictNegotiatedStatus ?? null,
+          probe.strictNegotiatedContentType ?? null,
+          probe.strictNegotiationAnswered === undefined
+            ? null
+            : probe.strictNegotiationAnswered
+              ? 1
+              : 0,
+          probe.mdVariantAnswered === undefined
+            ? null
+            : probe.mdVariantAnswered
+              ? 1
+              : 0,
           probe.fetchedAt
         );
       },
@@ -3597,7 +4006,9 @@ export class SQLiteStorage implements CrawlStorage {
     return Effect.try({
       try: () => {
         const db = this.getDb();
-        const stmt = db.prepare("SELECT * FROM markdown_response WHERE crawl_id = ?");
+        const stmt = db.prepare(
+          "SELECT * FROM markdown_response WHERE crawl_id = ?"
+        );
         const row = stmt.get(crawlId) as Record<string, unknown> | undefined;
         if (!row) return null;
         return {
@@ -3607,13 +4018,29 @@ export class SQLiteStorage implements CrawlStorage {
           mdVariantUrl: row.md_variant_url as string,
           mdVariantExists: (row.md_variant_exists as number) === 1,
           mdVariantContentType: row.md_variant_content_type as string | null,
-          // Columns added in schema v17 — undefined (not null) on rows persisted
+          // Columns added in schema v17, undefined (not null) on rows persisted
           // before this migration ran, since `row.x` is `undefined` for a column
           // SQLite has no value for yet vs. a column that exists and is NULL.
-          negotiatedVary: (row.negotiated_vary as string | null | undefined) ?? null,
-          markdownTokensHeader: (row.markdown_tokens_header as string | null | undefined) ?? null,
-          originalTokensHeader: (row.original_tokens_header as string | null | undefined) ?? null,
-          alternateMarkdownUrl: (row.alternate_markdown_url as string | null | undefined) ?? null,
+          negotiatedVary:
+            (row.negotiated_vary as string | null | undefined) ?? null,
+          markdownTokensHeader:
+            (row.markdown_tokens_header as string | null | undefined) ?? null,
+          originalTokensHeader:
+            (row.original_tokens_header as string | null | undefined) ?? null,
+          alternateMarkdownUrl:
+            (row.alternate_markdown_url as string | null | undefined) ?? null,
+          negotiatedStatus:
+            (row.negotiated_status as number | null | undefined) ?? null,
+          strictNegotiatedStatus:
+            (row.strict_negotiated_status as number | null | undefined) ?? null,
+          strictNegotiatedContentType:
+            (row.strict_negotiated_content_type as string | null | undefined) ??
+            null,
+          ...answeredFlag(
+            "strictNegotiationAnswered",
+            row.strict_negotiation_answered
+          ),
+          ...answeredFlag("mdVariantAnswered", row.md_variant_answered),
           fetchedAt: row.fetched_at as number,
         };
       },
@@ -3621,7 +4048,7 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  // AX: well-known/agent-file probes — JSON blob per crawl.
+  // AX: well-known/agent-file probes, JSON blob per crawl.
   setWellKnownProbe(
     crawlId: string,
     probe: WellKnownProbeRecord
@@ -3645,11 +4072,16 @@ export class SQLiteStorage implements CrawlStorage {
     return Effect.try({
       try: () => {
         const db = this.getDb();
-        const stmt = db.prepare("SELECT * FROM agent_well_known WHERE crawl_id = ?");
+        const stmt = db.prepare(
+          "SELECT * FROM agent_well_known WHERE crawl_id = ?"
+        );
         const row = stmt.get(crawlId) as Record<string, unknown> | undefined;
         if (!row) return null;
         return {
-          probes: this.safeJsonParse<WellKnownProbeRecord["probes"]>(row.probes as string, []),
+          probes: this.safeJsonParse<WellKnownProbeRecord["probes"]>(
+            row.probes as string,
+            []
+          ),
           fetchedAt: row.fetched_at as number,
         };
       },
@@ -3657,7 +4089,7 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  // AX: homepage access probes (browser/gptbot/claude-user) — JSON blob per crawl.
+  // AX: homepage access probes (browser/gptbot/claude-user), JSON blob per crawl.
   setAgentAccess(
     crawlId: string,
     access: AgentAccessRecord
@@ -3681,11 +4113,16 @@ export class SQLiteStorage implements CrawlStorage {
     return Effect.try({
       try: () => {
         const db = this.getDb();
-        const stmt = db.prepare("SELECT * FROM agent_access WHERE crawl_id = ?");
+        const stmt = db.prepare(
+          "SELECT * FROM agent_access WHERE crawl_id = ?"
+        );
         const row = stmt.get(crawlId) as Record<string, unknown> | undefined;
         if (!row) return null;
         return {
-          probes: this.safeJsonParse<AgentAccessRecord["probes"]>(row.probes as string, []),
+          probes: this.safeJsonParse<AgentAccessRecord["probes"]>(
+            row.probes as string,
+            []
+          ),
           fetchedAt: row.fetched_at as number,
         };
       },
@@ -3694,7 +4131,10 @@ export class SQLiteStorage implements CrawlStorage {
   }
 
   // AX: robots.txt-derived RSL licensing fetch.
-  setRsl(crawlId: string, rsl: RslRecord): Effect.Effect<void, StorageError, never> {
+  setRsl(
+    crawlId: string,
+    rsl: RslRecord
+  ): Effect.Effect<void, StorageError, never> {
     return Effect.try({
       try: () => {
         const db = this.getDb();
@@ -3715,7 +4155,9 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  getRsl(crawlId: string): Effect.Effect<RslRecord | null, StorageError, never> {
+  getRsl(
+    crawlId: string
+  ): Effect.Effect<RslRecord | null, StorageError, never> {
     return Effect.try({
       try: () => {
         const db = this.getDb();
@@ -3723,10 +4165,16 @@ export class SQLiteStorage implements CrawlStorage {
         const row = stmt.get(crawlId) as Record<string, unknown> | undefined;
         if (!row) return null;
         return {
-          licenseUrls: this.safeJsonParse<string[]>(row.license_urls as string, []),
+          licenseUrls: this.safeJsonParse<string[]>(
+            row.license_urls as string,
+            []
+          ),
           robotsHasLicense: (row.robots_has_license as number) === 1,
           linkHeaderPresent: (row.link_header_present as number) === 1,
-          documents: this.safeJsonParse<RslRecord["documents"]>(row.documents as string, []),
+          documents: this.safeJsonParse<RslRecord["documents"]>(
+            row.documents as string,
+            []
+          ),
           fetchedAt: row.fetched_at as number,
         };
       },
@@ -3778,7 +4226,7 @@ export class SQLiteStorage implements CrawlStorage {
           ),
           errors: this.safeJsonParse<string[]>(row.errors as string, []),
           fetchedAt: row.fetched_at as number,
-          // NULL on any sitemap stored before v21 — reads back false, the old behaviour.
+          // NULL on any sitemap stored before v21, reads back false, the old behaviour.
           isNewsSitemap: Boolean(row.is_news_sitemap),
         }));
       },
@@ -3932,7 +4380,7 @@ export class SQLiteStorage implements CrawlStorage {
         // The single most-recent resource per (type, url) across all OTHER
         // crawls, paired with that crawl's start time (resource_sizes has no
         // per-row timestamp). "Most recent" is ordered by (started_at, crawl_id)
-        // so ties on started_at resolve deterministically to ONE row — exactly
+        // so ties on started_at resolve deterministically to ONE row, exactly
         // one row per (type, url), no dupes. Expressed as a NOT EXISTS
         // anti-join (no window functions) for the bun:sqlite version in use.
         const stmt = db.prepare(`
@@ -4056,16 +4504,22 @@ export class SQLiteStorage implements CrawlStorage {
               check.pages ? JSON.stringify(check.pages) : null,
               check.skipReason || null,
               check.componentOccurrences?.length
-                ? JSON.stringify(packComponentOccurrences(check.componentOccurrences))
+                ? JSON.stringify(
+                    packComponentOccurrences(check.componentOccurrences)
+                  )
                 : null,
-              check.componentEvidence ? JSON.stringify(check.componentEvidence) : null,
+              check.componentEvidence
+                ? JSON.stringify(check.componentEvidence)
+                : null,
               // Stored unpacked: unlike component occurrences, which repeat six
               // 128-bit digests per row, a resource occurrence is four short
               // strings, so a shape table would cost more than it saves.
               check.siteResourceOccurrences?.length
                 ? JSON.stringify(check.siteResourceOccurrences)
                 : null,
-              check.siteResourceEvidence ? JSON.stringify(check.siteResourceEvidence) : null,
+              check.siteResourceEvidence
+                ? JSON.stringify(check.siteResourceEvidence)
+                : null,
               check.observation ? JSON.stringify(check.observation) : null,
               timestamp
             );
@@ -4141,14 +4595,14 @@ export class SQLiteStorage implements CrawlStorage {
           const placeholders = chunk.map(() => "?").join(",");
           // ONE row per key, chosen in SQL. Every retained audit holds a row for
           // an unchanged page, so selecting them all and letting the last write
-          // win would decompress (pages x retained audits) payloads per audit —
+          // win would decompress (pages x retained audits) payloads per audit ,
           // work that grows with history rather than with the crawl, which is
           // exactly what a per-page cache must not do (#1908).
           //
           // `max(created_at)` with bare columns is SQLite's documented
           // min/max-aggregate case: the other columns come from the row holding
           // the maximum. Rows tie when two audits land in the same millisecond and
-          // SQLite may then return either — harmless HERE and only here, because
+          // SQLite may then return either, harmless HERE and only here, because
           // the key covers every input that determines the payload, so two rows
           // sharing a key hold the same bytes.
           const rows = db
@@ -4158,9 +4612,15 @@ export class SQLiteStorage implements CrawlStorage {
                WHERE cache_key IN (${placeholders})
                GROUP BY cache_key`
             )
-            .all(...chunk) as Array<{ cache_key: string; payload: Uint8Array<ArrayBuffer> }>;
+            .all(...chunk) as Array<{
+            cache_key: string;
+            payload: Uint8Array<ArrayBuffer>;
+          }>;
           for (const row of rows) {
-            out.set(row.cache_key, Buffer.from(Bun.gunzipSync(row.payload)).toString("utf8"));
+            out.set(
+              row.cache_key,
+              Buffer.from(Bun.gunzipSync(row.payload)).toString("utf8")
+            );
           }
         }
         return out;
@@ -4173,13 +4633,17 @@ export class SQLiteStorage implements CrawlStorage {
    * Write this crawl's page-rule cache entries (#1990), gzipped, in one
    * transaction.
    *
-   * Called with EVERY page the audit scored, replayed pages included — that
+   * Called with EVERY page the audit scored, replayed pages included, that
    * carry-forward is what lets `retireCrawls` delete an older crawl's rows
    * without making the next audit cold.
    */
   savePageRuleCacheBatch(
     crawlId: string,
-    entries: ReadonlyArray<{ normalizedUrl: string; cacheKey: string; payload: string }>
+    entries: ReadonlyArray<{
+      normalizedUrl: string;
+      cacheKey: string;
+      payload: string;
+    }>
   ): Effect.Effect<void, StorageError, never> {
     return Effect.try({
       try: () => {
@@ -4246,6 +4710,12 @@ export class SQLiteStorage implements CrawlStorage {
         morePages: number;
       }>;
       occurrences: ReadonlyArray<{ key: string; normalizedUrl: string }>;
+      /** Per-page figures (#2105). Omitted by a caller that has none. */
+      pages?: ReadonlyArray<{
+        url: string;
+        entityCount: number;
+        references: readonly string[];
+      }>;
     }
   ): Effect.Effect<void, StorageError, never> {
     return Effect.try({
@@ -4273,8 +4743,18 @@ export class SQLiteStorage implements CrawlStorage {
         `);
 
         const transaction = db.transaction(() => {
-          db.prepare("DELETE FROM entity_occurrences WHERE crawl_id = ?").run(crawlId);
-          db.prepare("DELETE FROM entity_edges WHERE crawl_id = ?").run(crawlId);
+          db.prepare("DELETE FROM entity_map_pages WHERE crawl_id = ?").run(
+            crawlId
+          );
+          db.prepare("DELETE FROM entity_map_runs WHERE crawl_id = ?").run(
+            crawlId
+          );
+          db.prepare("DELETE FROM entity_occurrences WHERE crawl_id = ?").run(
+            crawlId
+          );
+          db.prepare("DELETE FROM entity_edges WHERE crawl_id = ?").run(
+            crawlId
+          );
           db.prepare("DELETE FROM entities WHERE crawl_id = ?").run(crawlId);
 
           for (const node of map.nodes) {
@@ -4292,7 +4772,11 @@ export class SQLiteStorage implements CrawlStorage {
               node.pageLocal ? 1 : 0
             );
           }
+          const edgesPerSource = new Map<string, number>();
           for (const edge of map.edges) {
+            const kept = edgesPerSource.get(edge.source) ?? 0;
+            if (kept >= MAX_STORED_EDGES_PER_SOURCE) continue;
+            edgesPerSource.set(edge.source, kept + 1);
             insertEdge.run(
               crawlId,
               edge.source,
@@ -4307,6 +4791,34 @@ export class SQLiteStorage implements CrawlStorage {
           for (const row of map.occurrences) {
             insertOccurrence.run(crawlId, row.key, row.normalizedUrl);
           }
+          const insertPage = db.prepare(`
+            INSERT OR REPLACE INTO entity_map_pages (crawl_id, normalized_url, entity_count, refs)
+            VALUES (?, ?, ?, ?)
+          `);
+          for (const page of map.pages ?? []) {
+            if (page.entityCount === 0 && page.references.length === 0)
+              continue;
+            const sorted =
+              page.references.length > MAX_STORED_PAGE_REFS
+                ? [...page.references].sort()
+                : page.references;
+            insertPage.run(
+              crawlId,
+              page.url,
+              page.entityCount,
+              JSON.stringify(
+                sorted.length > MAX_STORED_PAGE_REFS
+                  ? {
+                      keys: sorted.slice(0, MAX_STORED_PAGE_REFS),
+                      total: sorted.length,
+                    }
+                  : sorted
+              )
+            );
+          }
+          db.prepare(
+            "INSERT OR REPLACE INTO entity_map_runs (crawl_id, written_at) VALUES (?, ?)"
+          ).run(crawlId, Date.now());
         });
         transaction();
       },
@@ -4347,6 +4859,19 @@ export class SQLiteStorage implements CrawlStorage {
         morePages: number;
       }>;
       occurrences: Array<{ key: string; normalizedUrl: string }>;
+      /** True when this crawl's map was written, even if it came out empty (#2105). */
+      written: boolean;
+      /** Per-page figures; empty on a crawl that did not record them. */
+      pages: Array<{
+        url: string;
+        entityCount: number;
+        /** At most MAX_STORED_PAGE_REFS sorted keys (#2135). */
+        references: string[];
+        /** Distinct keys the page referenced before the cap. */
+        referencesTotal: number;
+      }>;
+      /** Rows skipped because they could not be decoded (#2135). */
+      warnings: string[];
     },
     StorageError,
     never
@@ -4393,7 +4918,49 @@ export class SQLiteStorage implements CrawlStorage {
           )
           .all(crawlId) as Array<{ key: string; normalized_url: string }>;
 
+        const written =
+          db
+            .prepare("SELECT 1 AS one FROM entity_map_runs WHERE crawl_id = ?")
+            .get(crawlId) != null;
+        const pageRows = db
+          .prepare(
+            `SELECT normalized_url, entity_count, refs FROM entity_map_pages
+             WHERE crawl_id = ? ORDER BY normalized_url`
+          )
+          .all(crawlId) as Array<{
+          normalized_url: string;
+          entity_count: number;
+          refs: string;
+        }>;
+
+        const warnings: string[] = [];
+        const pages: Array<{
+          url: string;
+          entityCount: number;
+          references: string[];
+          referencesTotal: number;
+        }> = [];
+        for (const row of pageRows) {
+          try {
+            const { keys, total } = decodeStoredRefs(row.refs);
+            pages.push({
+              url: row.normalized_url,
+              entityCount: row.entity_count,
+              references: keys,
+              referencesTotal: total,
+            });
+          } catch (e) {
+            // One corrupt row must not fail the whole crawl's map (#2135).
+            warnings.push(
+              `skipped corrupt entity refs for ${row.normalized_url}: ${e instanceof Error ? e.message : String(e)}`
+            );
+          }
+        }
+
         return {
+          written,
+          warnings,
+          pages,
           nodes: nodeRows.map((row) => ({
             key: row.key,
             id: row.entity_id,
@@ -4414,7 +4981,8 @@ export class SQLiteStorage implements CrawlStorage {
             target: row.target,
             dangling: row.dangling === 1,
             occurrences: row.occurrences,
-            pages: row.pages === null ? null : (JSON.parse(row.pages) as string[]),
+            pages:
+              row.pages === null ? null : (JSON.parse(row.pages) as string[]),
             morePages: row.more_pages ?? 0,
           })),
           occurrences: occurrenceRows.map((row) => ({
@@ -4435,7 +5003,7 @@ export class SQLiteStorage implements CrawlStorage {
    * would put a full serialize + gzip of every page back on the warm run, which is
    * the run the whole feature exists to make cheap.
    *
-   * Silently skips a key with no row — the only way that happens is the entry
+   * Silently skips a key with no row, the only way that happens is the entry
    * being retired between the read and the write, and a missing carry-forward
    * costs the NEXT audit a page's rules, never this one's correctness.
    */
@@ -4513,9 +5081,13 @@ export class SQLiteStorage implements CrawlStorage {
                   check.pages ? JSON.stringify(check.pages) : null,
                   check.skipReason || null,
                   check.componentOccurrences?.length
-                    ? JSON.stringify(packComponentOccurrences(check.componentOccurrences))
+                    ? JSON.stringify(
+                        packComponentOccurrences(check.componentOccurrences)
+                      )
                     : null,
-                  check.componentEvidence ? JSON.stringify(check.componentEvidence) : null,
+                  check.componentEvidence
+                    ? JSON.stringify(check.componentEvidence)
+                    : null,
                   check.siteResourceOccurrences?.length
                     ? JSON.stringify(check.siteResourceOccurrences)
                     : null,
@@ -4753,7 +5325,9 @@ export class SQLiteStorage implements CrawlStorage {
    * under the empty page url and are not counted. One indexed GROUP BY, no checks
    * materialized.
    */
-  getRuleCountsByPage(crawlId: string): Effect.Effect<Map<string, number>, StorageError, never> {
+  getRuleCountsByPage(
+    crawlId: string
+  ): Effect.Effect<Map<string, number>, StorageError, never> {
     return Effect.try({
       try: () => {
         const rows = this.getDb()
@@ -4774,17 +5348,38 @@ export class SQLiteStorage implements CrawlStorage {
    */
   getUnstoredFrontierEntries(
     crawlId: string,
-    limit: number,
-  ): Effect.Effect<{ entries: Array<{ url: string; status: "failed" | "skipped"; reason: string | null }>; total: number }, StorageError, never> {
+    limit: number
+  ): Effect.Effect<
+    {
+      entries: Array<{
+        url: string;
+        status: "failed" | "skipped";
+        reason: string | null;
+      }>;
+      total: number;
+    },
+    StorageError,
+    never
+  > {
     return Effect.try({
       try: () => {
         const db = this.getDb();
         const unstored =
           "FROM frontier f WHERE f.crawl_id = ? AND f.status IN ('failed', 'skipped') AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.crawl_id = f.crawl_id AND p.normalized_url = f.normalized_url)";
         const rows = db
-          .prepare(`SELECT f.normalized_url AS url, f.status AS status, f.reason AS reason ${unstored} ORDER BY (f.status = 'skipped'), f.enqueued_at, f.normalized_url LIMIT ?`)
-          .all(crawlId, Math.max(0, Math.floor(limit))) as Array<{ url: string; status: "failed" | "skipped"; reason: string | null }>;
-        const total = (db.prepare(`SELECT COUNT(*) AS n ${unstored}`).get(crawlId) as { n: number }).n;
+          .prepare(
+            `SELECT f.normalized_url AS url, f.status AS status, f.reason AS reason ${unstored} ORDER BY (f.status = 'skipped'), f.enqueued_at, f.normalized_url LIMIT ?`
+          )
+          .all(crawlId, Math.max(0, Math.floor(limit))) as Array<{
+          url: string;
+          status: "failed" | "skipped";
+          reason: string | null;
+        }>;
+        const total = (
+          db.prepare(`SELECT COUNT(*) AS n ${unstored}`).get(crawlId) as {
+            n: number;
+          }
+        ).n;
         return { entries: rows, total };
       },
       catch: (e) => StorageError.read(e),
@@ -4882,6 +5477,66 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
+  /** How many rule_results rows a crawl has: one indexed COUNT, no row materialized (repo#2352). */
+  countRuleResults(
+    crawlId: string
+  ): Effect.Effect<number, StorageError, never> {
+    return Effect.try({
+      try: () =>
+        (
+          this.getDb()
+            .prepare(
+              "SELECT COUNT(*) AS n FROM rule_results WHERE crawl_id = ?"
+            )
+            .get(crawlId) as { n: number }
+        ).n,
+      catch: (e) => StorageError.read(e),
+    });
+  }
+
+  /**
+   * Visit a crawl's rule results one RULE at a time, in rule id order, handing the
+   * visitor that rule's checks and dropping them before the next rule is read
+   * (repo#2352). The bounded twin of {@link getRuleResultsGrouped}: resident
+   * checks are one rule's, never the crawl's. Site checks (`page_url = ''`) are
+   * included in their rule's group like any other.
+   */
+  forEachRuleResultGroup(
+    crawlId: string,
+    visit: (ruleId: string, checks: CheckResult[]) => void
+  ): Effect.Effect<void, StorageError, never> {
+    return Effect.try({
+      try: () => {
+        const db = this.getDb();
+        const strings = new Map<string, string>();
+        const intern = (s: string): string => {
+          const hit = strings.get(s);
+          if (hit !== undefined) return hit;
+          strings.set(s, s);
+          return s;
+        };
+        let current: string | undefined;
+        let checks: CheckResult[] = [];
+        for (const row of db
+          .prepare(
+            "SELECT * FROM rule_results WHERE crawl_id = ? ORDER BY rule_id, id"
+          )
+          .iterate(crawlId) as Iterable<Record<string, unknown>>) {
+          const ruleId = row.rule_id as string;
+          if (current !== undefined && ruleId !== current) {
+            visit(current, checks);
+            checks = [];
+            strings.clear();
+          }
+          current = ruleId;
+          checks.push(this.rowToCheckResult(row, intern));
+        }
+        if (current !== undefined) visit(current, checks);
+      },
+      catch: (e) => StorageError.read(e),
+    });
+  }
+
   /**
    * The pages each of `ruleIds` failed or warned on, for the page map's flags (#701). A page
    * rule stores its page in `page_url`; a site rule stores the pages it names in `items`
@@ -4914,7 +5569,10 @@ export class SQLiteStorage implements CrawlStorage {
               const items = JSON.parse(row.items) as unknown;
               if (Array.isArray(items)) {
                 for (const item of items) {
-                  const entry = item as { id?: unknown; sourcePages?: unknown } | null;
+                  const entry = item as {
+                    id?: unknown;
+                    sourcePages?: unknown;
+                  } | null;
                   // A duplicate group names its pages in `sourcePages` (its id is the title);
                   // an orphan names the page as its id.
                   if (Array.isArray(entry?.sourcePages)) {
@@ -4922,7 +5580,10 @@ export class SQLiteStorage implements CrawlStorage {
                       if (typeof page === "string") urls.add(page);
                     }
                   }
-                  if (typeof entry?.id === "string" && /^https?:\/\//.test(entry.id)) {
+                  if (
+                    typeof entry?.id === "string" &&
+                    /^https?:\/\//.test(entry.id)
+                  ) {
                     urls.add(entry.id);
                   }
                 }
@@ -4951,7 +5612,7 @@ export class SQLiteStorage implements CrawlStorage {
    * mutate checks. */
   private rowToCheckResult(
     row: Record<string, unknown>,
-    intern: (s: string) => string = (s) => s,
+    intern: (s: string) => string = (s) => s
   ): CheckResult {
     const pageUrl = row.page_url as string;
     const check: CheckResult = {
@@ -4978,12 +5639,12 @@ export class SQLiteStorage implements CrawlStorage {
     // Reads BOTH the hoisted form and a plain occurrence array (see the codec).
     if (row.component_occurrences) {
       check.componentOccurrences = unpackComponentOccurrences(
-        JSON.parse(row.component_occurrences as string),
+        JSON.parse(row.component_occurrences as string)
       );
     }
     if (row.component_evidence) {
       check.componentEvidence = JSON.parse(
-        row.component_evidence as string,
+        row.component_evidence as string
       ) as CheckResult["componentEvidence"];
     }
     // #2341, same contract: absent on rows written before the v31 column,
@@ -4991,24 +5652,26 @@ export class SQLiteStorage implements CrawlStorage {
     // "recorded nothing" and a legacy audit renders as it always did.
     if (row.site_resource_occurrences) {
       check.siteResourceOccurrences = JSON.parse(
-        row.site_resource_occurrences as string,
+        row.site_resource_occurrences as string
       ) as CheckResult["siteResourceOccurrences"];
     }
     if (row.site_resource_evidence) {
       check.siteResourceEvidence = JSON.parse(
-        row.site_resource_evidence as string,
+        row.site_resource_evidence as string
       ) as CheckResult["siteResourceEvidence"];
     }
     // repo#2302: absent on rows written before the v42 column, so a legacy
     // audit's report leaves the field out exactly as it always did.
     if (row.observation) {
-      check.observation = JSON.parse(row.observation as string) as CheckResult["observation"];
+      check.observation = JSON.parse(
+        row.observation as string
+      ) as CheckResult["observation"];
     }
     return check;
   }
 
   /**
-   * Tables holding a crawl's DERIVED output — everything that can be recomputed
+   * Tables holding a crawl's DERIVED output, everything that can be recomputed
    * by auditing again, and nothing another crawl reads (#1912).
    *
    * Deliberately excluded, and why:
@@ -5042,6 +5705,8 @@ export class SQLiteStorage implements CrawlStorage {
     "entities",
     "entity_edges",
     "entity_occurrences",
+    "entity_map_runs",
+    "entity_map_pages",
     "sitemap_urls",
     "sitemaps",
     "sitemap_url_statuses",
@@ -5094,7 +5759,7 @@ export class SQLiteStorage implements CrawlStorage {
    * `started_at DESC` alone, because which audits fall outside the window has to
    * be decided the same way every time. Two crawls stamped in the same
    * millisecond tie, and SQLite's pick between tied rows is whatever the plan
-   * happens to produce — an index added later can flip it. `rowid` is insert
+   * happens to produce, an index added later can flip it. `rowid` is insert
    * order on this table, so DESC breaks the tie toward the newer row.
    *
    * Reads three small columns from `crawls`, which holds one row per audit, so
@@ -5155,9 +5820,7 @@ export class SQLiteStorage implements CrawlStorage {
              WHERE ${SQLiteStorage.interruptedReportSql(this.leaseEnv.now())}
              ORDER BY started_at DESC, rowid DESC`
           )
-          .all() as Array<
-          { id: string; started_at: number } & LeaseCrawlRow
-        >;
+          .all() as Array<{ id: string; started_at: number } & LeaseCrawlRow>;
         // A crawl whose owner is demonstrably alive is building its report right
         // now, however long ago it last touched a page.
         return rows
@@ -5216,7 +5879,10 @@ export class SQLiteStorage implements CrawlStorage {
                 `SELECT id, heartbeat_at, owner_pid, owner_host FROM crawls WHERE ${SQLiteStorage.interruptedReportSql(this.leaseEnv.now())}`
               )
               .all() as Array<
-              { id: string } & Pick<LeaseCrawlRow, "heartbeat_at" | "owner_pid" | "owner_host">
+              { id: string } & Pick<
+                LeaseCrawlRow,
+                "heartbeat_at" | "owner_pid" | "owner_host"
+              >
             >
           )
             .filter((row) => !isLeaseLive(row, this.leaseEnv))
@@ -5237,7 +5903,8 @@ export class SQLiteStorage implements CrawlStorage {
    */
   static readonly SUPERSEDED_REPAIR_SQL = {
     probe: "SELECT 1 FROM maintenance_marks WHERE name = 'superseded-pages'",
-    cursor: "SELECT done_at AS at FROM maintenance_marks WHERE name = 'superseded-pages-cursor'",
+    cursor:
+      "SELECT done_at AS at FROM maintenance_marks WHERE name = 'superseded-pages-cursor'",
     chunkUpper: `SELECT MAX(rid) AS upper FROM (
                    SELECT p.rowid AS rid FROM pages p
                    WHERE p.rowid > ?
@@ -5414,9 +6081,13 @@ export class SQLiteStorage implements CrawlStorage {
             ...(row.owner_pid != null || row.owner_host != null
               ? {
                   ownerPid:
-                    typeof row.owner_pid === "number" ? row.owner_pid : undefined,
+                    typeof row.owner_pid === "number"
+                      ? row.owner_pid
+                      : undefined,
                   ownerHost:
-                    typeof row.owner_host === "string" ? row.owner_host : undefined,
+                    typeof row.owner_host === "string"
+                      ? row.owner_host
+                      : undefined,
                   heartbeatAt:
                     typeof row.heartbeat_at === "number"
                       ? row.heartbeat_at
@@ -5495,7 +6166,7 @@ export class SQLiteStorage implements CrawlStorage {
    * `freelistPages * pageSize` is what deleting has already freed INSIDE the
    * file: reused by the next audit's inserts, but not returned to the
    * filesystem until something rewrites the file. That is the number a caller
-   * needs to decide whether a rewrite is worth it — see {@link vacuum} for why
+   * needs to decide whether a rewrite is worth it, see {@link vacuum} for why
    * it must not be routine.
    */
   databasePageStats(): Effect.Effect<
@@ -5531,7 +6202,7 @@ export class SQLiteStorage implements CrawlStorage {
    * without this a retention pass leaves the project MEASURABLY larger on disk
    * than it started, having deleted rows. Cheap: the work is proportional to
    * the log, which is being written either way. A checkpoint that cannot get
-   * its lock returns busy rather than failing, which is the right answer here —
+   * its lock returns busy rather than failing, which is the right answer here ,
    * the next one will do it.
    */
   checkpointWal(): Effect.Effect<void, StorageError, never> {
@@ -5551,7 +6222,11 @@ export class SQLiteStorage implements CrawlStorage {
    * real number.
    */
   previewRetireCrawls(crawlIds: string[]): Effect.Effect<
-    { rowsByTable: Record<string, number>; supersededPages: number; totalRows: number },
+    {
+      rowsByTable: Record<string, number>;
+      supersededPages: number;
+      totalRows: number;
+    },
     StorageError,
     never
   > {
@@ -5591,7 +6266,7 @@ export class SQLiteStorage implements CrawlStorage {
    *
    * `getCachedPage` reads `ORDER BY fetched_at DESC, rowid DESC LIMIT 1`, so a
    * row with a newer sibling for the same url can never be returned by it. The
-   * predicate is that ordering, inverted — which is why these rows are dead to
+   * predicate is that ordering, inverted, which is why these rows are dead to
    * the crawler even though the crawl they belong to is being retired for a
    * different reason. A page whose ONLY row belongs to a retired crawl is kept:
    * it is still the freshest thing known about that url.
@@ -5607,7 +6282,7 @@ export class SQLiteStorage implements CrawlStorage {
    *   row value: SEARCH newer USING COVERING INDEX (normalized_url=? AND fetched_at>?)
    *
    * `fetched_at` is NOT NULL and every row has a rowid, so the comparison can
-   * never meet a NULL and the two forms select the same rows — including the
+   * never meet a NULL and the two forms select the same rows, including the
    * ties, which is the case the rowid half exists for.
    */
   private supersededPagesSql(select: string, placeholders: string): string {
@@ -5630,9 +6305,7 @@ export class SQLiteStorage implements CrawlStorage {
    */
   private unfinishedCrawlRows(ids?: string[]): UnfinishedCrawlRow[] {
     const now = this.leaseEnv.now();
-    const where = ids
-      ? `AND id IN (${ids.map(() => "?").join(", ")})`
-      : "";
+    const where = ids ? `AND id IN (${ids.map(() => "?").join(", ")})` : "";
     return this.getDb()
       .prepare(
         `SELECT id, status, started_at, heartbeat_at, owner_pid, owner_host,
@@ -5684,7 +6357,7 @@ export class SQLiteStorage implements CrawlStorage {
    * Their reports stop being renderable and they are stamped `retired_at`, which
    * is what lets `report` say so instead of rebuilding an empty one; the crawl
    * rows remain, so the audits are still listed. Everything the NEXT crawl reads
-   * is preserved — see RETIREABLE_TABLES for what is excluded
+   * is preserved, see RETIREABLE_TABLES for what is excluded
    * and why. One transaction, so a crash cannot leave a half-retired crawl that
    * renders a partial report.
    */
@@ -5767,13 +6440,18 @@ export class SQLiteStorage implements CrawlStorage {
                       `SELECT id, heartbeat_at, owner_pid, owner_host FROM crawls WHERE id IN (${marks(building.length)}) AND ${SQLiteStorage.interruptedReportSql(this.leaseEnv.now())}`
                     )
                     .all(...building) as Array<
-                    { id: string } & Pick<LeaseCrawlRow, "heartbeat_at" | "owner_pid" | "owner_host">
+                    { id: string } & Pick<
+                      LeaseCrawlRow,
+                      "heartbeat_at" | "owner_pid" | "owner_host"
+                    >
                   >
                 )
                   .filter((row) => !isLeaseLive(row, this.leaseEnv))
                   .map((c) => c.id)
           );
-          const liveBuilding = new Set(building.filter((id) => !stillInterrupted.has(id)));
+          const liveBuilding = new Set(
+            building.filter((id) => !stillInterrupted.has(id))
+          );
           // Re-decided HERE, inside the transaction, from the rows as they are
           // now (a heartbeat may have landed since the listing). The pid probe
           // is a synchronous syscall, so it is legal in this transaction.
@@ -5830,7 +6508,7 @@ export class SQLiteStorage implements CrawlStorage {
    *
    * {@link retireCrawls} runs the same predicate once, at the moment it retires
    * a crawl, and keeps any page whose row is then the freshest known record of
-   * its url — correctly, because that row is the next crawl's cache entry. But
+   * its url, correctly, because that row is the next crawl's cache entry. But
    * a LATER audit can crawl that url again and supersede it, and by then the
    * crawl it belongs to is retired and nothing looks at it again. On a site
    * whose url set moves between audits, one dead row per such url stays
@@ -6048,7 +6726,7 @@ export class SQLiteStorage implements CrawlStorage {
   }
 
   // ============================================
-  // SMART AUDITS — SITE-SCOPED FINDING STORE (#110)
+  // SMART AUDITS, SITE-SCOPED FINDING STORE (#110)
   // ============================================
 
   /**
@@ -6105,10 +6783,10 @@ export class SQLiteStorage implements CrawlStorage {
     return Effect.try({
       try: () => {
         const db = this.getDb();
-        // Optional state filter — the merge hot-path passes ["open"] so it never
+        // Optional state filter, the merge hot-path passes ["open"] so it never
         // scans the resolved/stale history (can be large on churny sites, #197).
         // Deterministic order so repeat audits emit findings in a stable order
-        // (#150) — normalized_url is how findings are keyed (diff-friendly);
+        // (#150), normalized_url is how findings are keyed (diff-friendly);
         // the rest of the primary key tie-breaks for total determinism.
         const orderBy =
           " ORDER BY normalized_url ASC, rule_id ASC, check_name ASC, locator ASC";
@@ -6173,8 +6851,9 @@ export class SQLiteStorage implements CrawlStorage {
         const db = this.getDb();
         const stmt = db.prepare(`
           INSERT OR REPLACE INTO site_pages (
-            site_key, normalized_url, last_status, state, last_seen_crawl_id, last_seen_at
-          ) VALUES (?, ?, ?, ?, ?, ?)
+            site_key, normalized_url, last_status, state, last_seen_crawl_id, last_seen_at,
+            not_evaluated
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
         `);
         const insertAll = db.transaction(() => {
           for (const p of pages) {
@@ -6184,7 +6863,12 @@ export class SQLiteStorage implements CrawlStorage {
               p.lastStatus,
               p.state,
               p.lastSeenCrawlId,
-              p.lastSeenAt
+              p.lastSeenAt,
+              // (pub#2099) NULL when absent, so a re-crawl that evaluated the
+              // page in full clears the record an earlier crawl left.
+              p.notEvaluated && p.notEvaluated.length > 0
+                ? JSON.stringify(p.notEvaluated)
+                : null
             );
           }
         });
@@ -6201,19 +6885,25 @@ export class SQLiteStorage implements CrawlStorage {
       try: () => {
         const db = this.getDb();
         // Deterministic order so repeat audits emit pages in a stable order
-        // (#150) — normalized_url is the per-page key here.
+        // (#150), normalized_url is the per-page key here.
         const stmt = db.prepare(
-          "SELECT * FROM site_pages WHERE site_key = ? ORDER BY normalized_url ASC"
+          `SELECT site_key, normalized_url, last_status, state, last_seen_crawl_id,
+                  last_seen_at, not_evaluated
+             FROM site_pages WHERE site_key = ? ORDER BY normalized_url ASC`
         );
         const rows = stmt.all(siteKey) as Record<string, unknown>[];
-        return rows.map((row) => ({
-          siteKey: row.site_key as string,
-          normalizedUrl: row.normalized_url as string,
-          lastStatus: row.last_status as number,
-          state: row.state as SitePageRecord["state"],
-          lastSeenCrawlId: row.last_seen_crawl_id as string,
-          lastSeenAt: row.last_seen_at as number,
-        }));
+        return rows.map((row) => {
+          const notEvaluated = parseNotEvaluated(row.not_evaluated);
+          return {
+            siteKey: row.site_key as string,
+            normalizedUrl: row.normalized_url as string,
+            lastStatus: row.last_status as number,
+            state: row.state as SitePageRecord["state"],
+            lastSeenCrawlId: row.last_seen_crawl_id as string,
+            lastSeenAt: row.last_seen_at as number,
+            ...(notEvaluated ? { notEvaluated } : {}),
+          };
+        });
       },
       catch: (e) => StorageError.read(e),
     });
@@ -6272,7 +6962,7 @@ export class SQLiteStorage implements CrawlStorage {
           // 3. Cap terminal findings per site, keeping the NEWEST. Scoped to
           //    terminal states in BOTH the count and the delete so 'open' rows
           //    never count toward the cap nor get pruned. Keyed on the implicit
-          //    `rowid` (page_findings is not WITHOUT ROWID) — simpler and faster
+          //    `rowid` (page_findings is not WITHOUT ROWID), simpler and faster
           //    than a 4-column tuple NOT IN. rowid is stable within this tx.
           const terminalCount = (
             db
@@ -6308,7 +6998,7 @@ export class SQLiteStorage implements CrawlStorage {
     });
   }
 
-  // Project meta — cross-crawl key/value store (sticky user-agent, #875)
+  // Project meta, cross-crawl key/value store (sticky user-agent, #875)
   getProjectMeta(
     key: string
   ): Effect.Effect<string | null, StorageError, never> {
@@ -6367,7 +7057,7 @@ export class SQLiteStorage implements CrawlStorage {
   // ============================================
   //
   // Additive read/write surface over the page_features table. Nothing in the v1
-  // pipeline reads these rows yet — the streaming rule loop (PR-E) will. Methods
+  // pipeline reads these rows yet, the streaming rule loop (PR-E) will. Methods
   // are SQLite-only (not on the CrawlStorage interface), matching the existing
   // getAllLinkAppearancesByHref / getRuleResultsByPage precedent.
 
@@ -6380,8 +7070,9 @@ export class SQLiteStorage implements CrawlStorage {
       meta_noindex, indexable_reasons, rich_result_types,
       nap_name, nap_phones, nap_phone_formats, nap_address, nap_address_format,
       nap_tel_link, nap_mailto_link,
-      favicon_href, theme_color, og_image, report_scalars, hreflang_alternates, reading_level, terminology_variants
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      favicon_href, theme_color, og_image, report_scalars, hreflang_alternates, reading_level, terminology_variants, nav_link_set,
+      content_simhash
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   private pageFeatureParams(
@@ -6409,11 +7100,17 @@ export class SQLiteStorage implements CrawlStorage {
       row.templateFp,
       row.secretHits ?? null,
       row.metaNoindex ? 1 : 0,
-      row.indexableReasons.length > 0 ? JSON.stringify(row.indexableReasons) : null,
-      row.richResultTypes.length > 0 ? JSON.stringify(row.richResultTypes) : null,
+      row.indexableReasons.length > 0
+        ? JSON.stringify(row.indexableReasons)
+        : null,
+      row.richResultTypes.length > 0
+        ? JSON.stringify(row.richResultTypes)
+        : null,
       row.napName,
       row.napPhones.length > 0 ? JSON.stringify(row.napPhones) : null,
-      row.napPhoneFormats.length > 0 ? JSON.stringify(row.napPhoneFormats) : null,
+      row.napPhoneFormats.length > 0
+        ? JSON.stringify(row.napPhoneFormats)
+        : null,
       row.napAddress,
       row.napAddressFormat,
       row.napTelLink ? 1 : 0,
@@ -6424,12 +7121,16 @@ export class SQLiteStorage implements CrawlStorage {
       row.reportScalars ? JSON.stringify(row.reportScalars) : null,
       // Optional-chained: a rule-cache payload stored before #489 replays a
       // features object without the field, and stores as "no alternates".
-      row.hreflangAlternates?.length ? JSON.stringify(row.hreflangAlternates) : null,
+      row.hreflangAlternates?.length
+        ? JSON.stringify(row.hreflangAlternates)
+        : null,
       row.readingLevel ?? null,
       // Bounded by the variant table; an empty map stores as null, like no alternates.
       row.terminologyVariants && Object.keys(row.terminologyVariants).length > 0
         ? JSON.stringify(row.terminologyVariants)
         : null,
+      row.navLinkSet ? JSON.stringify(row.navLinkSet) : null,
+      row.contentSimhash ?? null,
     ];
   }
 
@@ -6532,7 +7233,7 @@ export class SQLiteStorage implements CrawlStorage {
    * Keyset-paginated page scan (the cursor primitive PR-E wraps into
    * SiteQuery.pagesMatching). Ordered by normalized_url ASC; pass the last
    * returned `normalizedUrl` as `after` to fetch the next page. Never returns a
-   * full resident array — the caller bounds residency by consuming page-by-page.
+   * full resident array, the caller bounds residency by consuming page-by-page.
    */
   getPageFeaturesPage(
     crawlId: string,
@@ -6677,7 +7378,7 @@ export class SQLiteStorage implements CrawlStorage {
    * caps the number of groups (LIMIT) and the ROW_NUMBER filter caps URLs per
    * group, so the result set is bounded regardless of crawl size. `hashCol` and
    * `valueExpr` are ONLY ever class-internal constants (DUP_FIELD_COLUMNS /
-   * "template_fp" / "NULL") — never user input — so splicing them is
+   * "template_fp" / "NULL"), never user input, so splicing them is
    * injection-safe.
    */
   private groupedByColumn(
@@ -6686,7 +7387,12 @@ export class SQLiteStorage implements CrawlStorage {
     valueExpr: string,
     maxGroups: number,
     maxUrlsPerGroup: number
-  ): Array<{ key: string; sample: string | null; urls: string[]; count: number }> {
+  ): Array<{
+    key: string;
+    sample: string | null;
+    urls: string[];
+    count: number;
+  }> {
     const db = this.getDb();
     const stmt = db.prepare(`
       SELECT hash, sample, cnt, normalized_url FROM (
@@ -6792,15 +7498,31 @@ export class SQLiteStorage implements CrawlStorage {
       themeColor: (row.theme_color as string | null) ?? null,
       ogImage: (row.og_image as string | null) ?? null,
       reportScalars: row.report_scalars
-        ? this.safeJsonParse(row.report_scalars as string, null as PageReportScalars | null)
+        ? this.safeJsonParse(
+            row.report_scalars as string,
+            null as PageReportScalars | null
+          )
         : null,
       hreflangAlternates: row.hreflang_alternates
-        ? this.safeJsonParse(row.hreflang_alternates as string, null as HreflangAlternate[] | null)
+        ? this.safeJsonParse(
+            row.hreflang_alternates as string,
+            null as HreflangAlternate[] | null
+          )
         : null,
       readingLevel: (row.reading_level as number | null) ?? null,
       terminologyVariants: row.terminology_variants
-        ? this.safeJsonParse(row.terminology_variants as string, null as Record<string, number> | null)
+        ? this.safeJsonParse(
+            row.terminology_variants as string,
+            null as Record<string, number> | null
+          )
         : null,
+      navLinkSet: row.nav_link_set
+        ? this.safeJsonParse(
+            row.nav_link_set as string,
+            null as NavLinkSet | null
+          )
+        : null,
+      contentSimhash: (row.content_simhash as string | null) ?? null,
     };
   }
 }

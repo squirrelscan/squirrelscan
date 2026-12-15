@@ -2,15 +2,17 @@
 
 import { UNCONFIRMED_CHECK_SUFFIX } from "@squirrelscan/core-contracts/resolution";
 
-import { createStaticVisibility } from "../shared/static-hidden";
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
+
+import { createStaticVisibility } from "../shared/static-hidden";
 
 /** On the details when some H1s are hidden or may be: the audit reads markup, not rendered CSS. */
 const RENDERING_NOTE =
   "visibility is read from the HTML, inline styles and <style> blocks; an HTTP-only audit cannot resolve visibility set by external stylesheets or scripts";
 
 /** The same limit, short enough for the message, which the report groups across pages. */
-const RENDERING_LIMIT = "an HTTP-only audit cannot resolve CSS or script visibility";
+const RENDERING_LIMIT =
+  "an HTTP-only audit cannot resolve CSS or script visibility";
 
 /** How many of the page's H1s are exposed, hidden, or hidden by a style squirrel cannot settle. */
 interface H1Exposure {
@@ -68,11 +70,18 @@ export const h1Rule: Rule = {
       "Each page should have exactly one H1 tag that clearly describes the main topic. The H1 is the primary heading users and search engines see, and it should align with the page title while being more detailed. If missing, add an H1 at the top of your main content. If you have multiple H1s, demote extras to H2 or lower. Ensure the H1 is descriptive and contains relevant keywords naturally. When a page has several H1s and only one is shown (the others carry the hidden attribute or display:none), it still warns, because crawlers that do not render the page read every H1, and the message gives the shown count beside the count in the HTML.",
     category: "core",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     // Search-result presentation only: skipped on noindex pages (pub#457).
     skipOnNoindex: true,
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "h1", outcome: "problem" },
+      { name: "h1-unconfirmed", outcome: "problem" },
+      { name: "h1", outcome: "clean", clears: ["h1"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -101,12 +110,20 @@ export const h1Rule: Rule = {
             rawCount: seen.raw,
             exposedCount: seen.exposed,
             hiddenCount: seen.hidden,
-            ...(seen.unconfirmed > 0 ? { unconfirmedCount: seen.unconfirmed } : {}),
-            ...(seen.hidden + seen.unconfirmed > 0 ? { note: RENDERING_NOTE } : {}),
+            ...(seen.unconfirmed > 0
+              ? { unconfirmedCount: seen.unconfirmed }
+              : {}),
+            ...(seen.hidden + seen.unconfirmed > 0
+              ? { note: RENDERING_NOTE }
+              : {}),
           }
         : undefined;
 
-      if (!seen || seen.hidden + seen.unconfirmed === 0 || seen.exposed + seen.unconfirmed === 0) {
+      if (
+        !seen ||
+        seen.hidden + seen.unconfirmed === 0 ||
+        seen.exposed + seen.unconfirmed === 0
+      ) {
         // Every H1 is exposed, or every one is hidden: the raw count is the
         // finding, as before.
         checks.push({

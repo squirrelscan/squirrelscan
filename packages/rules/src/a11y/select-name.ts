@@ -1,11 +1,14 @@
 // a11y/select-name - Select elements have accessible names
 
-import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
-import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
-import { labelsFor } from "../shared/attribute-lookup";
-import { elementSelector } from "../element-path";
+import { wcag } from "@squirrelscan/core-contracts/wcag";
 
-function hasAccessibleName(el: Element, doc: Document): boolean {
+import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
+import { elementSelector } from "../element-path";
+import { labelsFor, type AttrReadable } from "../shared/attribute-lookup";
+import { sortUnnamedControls, unconfirmedRow } from "../shared/static-hidden";
+
+function hasAccessibleName(el: AttrReadable, doc: Document): boolean {
   // Check aria-label
   if (el.getAttribute("aria-label")?.trim()) return true;
 
@@ -43,7 +46,9 @@ export const selectNameRule: Rule = {
     solution:
       "Select elements need accessible labels. Use <label for='selectId'>Label</label>, wrap in <label>, or use aria-label/aria-labelledby. A select hidden by the hidden attribute, aria-hidden, a closed dialog or an inline style='display:none' is out of the accessibility tree and is not reported, but it needs a name before it is shown. A <style> rule squirrel can decide counts too. A select carrying a no-js class (itself or an ancestor other than <html>) on a page with an external stylesheet or @import is reported as unconfirmed, because the theme may hide it when JavaScript runs. A select a style may hide but squirrel cannot settle (a pseudo-class, a media query, a page that also loads an external stylesheet) is reported as unconfirmed. External stylesheets are not read, so a select hidden only by one is still reported.",
     category: "a11y",
+    wcag: [wcag("1.3.1"), wcag("4.1.2")],
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "error",
     weight: 8,
@@ -56,7 +61,7 @@ export const selectNameRule: Rule = {
     if (!doc) return { checks: [] };
     const checks: CheckResult[] = [];
 
-    const selects = doc.querySelectorAll("select");
+    const selects = doc.querySelectorAll<Element>("select");
     // pub#991: a select out of the accessibility tree is not reported, and
     // one a style may hide is unconfirmed, like the other naming checks.
     const unnamed = sortUnnamedControls<{ id: string; selector?: string }>();
@@ -67,7 +72,9 @@ export const selectNameRule: Rule = {
         const id = select.getAttribute("id") || "";
         unnamed.add(select, {
           id: name ? `select[name="${name}"]` : id ? `select#${id}` : "select",
-          ...(ctx.wantsItemSelectors ? { selector: elementSelector(select) } : {}),
+          ...(ctx.wantsItemSelectors
+            ? { selector: elementSelector(select) }
+            : {}),
         });
       }
     }
@@ -86,8 +93,8 @@ export const selectNameRule: Rule = {
         unconfirmedRow(
           "select-name",
           "select element(s) without accessible names",
-          unnamed.unconfirmed,
-        ),
+          unnamed.unconfirmed
+        )
       );
     }
     if (selects.length === 0) {
@@ -104,7 +111,9 @@ export const selectNameRule: Rule = {
           unnamed.hidden > 0
             ? "All select elements in the accessibility tree have accessible names"
             : `${selects.length} select element(s) have accessible names`,
-        ...(unnamed.hidden > 0 ? { details: { hiddenWithoutName: unnamed.hidden } } : {}),
+        ...(unnamed.hidden > 0
+          ? { details: { hiddenWithoutName: unnamed.hidden } }
+          : {}),
       });
     }
 

@@ -1,8 +1,10 @@
 // core/title-unique - Unique title check (site-scope)
 
-import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 import type { SiteQuery } from "@squirrelscan/core-contracts";
+
 import { crawledPageKeys, redirectedAway } from "@squirrelscan/utils/url";
+
+import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import { excludesNoindexPage, skipsNoindexPages } from "../shared/noindex";
 import { RegionVariantIndex } from "../shared/region-variants";
@@ -24,7 +26,8 @@ function normalizeTitle(rawTitle: string): string {
 function findDuplicates(
   titleMap: Map<string, string[]>
 ): Array<{ title: string; count: number; urls: string[] }> {
-  const duplicates: Array<{ title: string; count: number; urls: string[] }> = [];
+  const duplicates: Array<{ title: string; count: number; urls: string[] }> =
+    [];
   for (const [title, urls] of titleMap) {
     if (urls.length > 1) {
       duplicates.push({ title, count: urls.length, urls });
@@ -69,7 +72,10 @@ function buildCheck(
 // pages are left out of both paths (pub#457): their titles never meet in search.
 // Reciprocal same-language hreflang variants count as one page on both paths
 // (#489), read from the same parser-extracted alternates.
-async function runViaSiteQuery(siteQuery: SiteQuery, skipNoindex: boolean): Promise<RuleResult> {
+async function runViaSiteQuery(
+  siteQuery: SiteQuery,
+  skipNoindex: boolean
+): Promise<RuleResult> {
   const checks: CheckResult[] = [];
   if (siteQuery.pageCount() < 2) {
     checks.push(SKIP_CHECK);
@@ -92,9 +98,11 @@ async function runViaSiteQuery(siteQuery: SiteQuery, skipNoindex: boolean): Prom
   const duplicates = findDuplicates(titleMap);
   const variants = await RegionVariantIndex.fromSiteQuery(
     siteQuery,
-    duplicates.flatMap((d) => d.urls),
+    duplicates.flatMap((d) => d.urls)
   );
-  checks.push(buildCheck(variants.withoutVariantOnlyGroups(duplicates, (d) => d.urls)));
+  checks.push(
+    buildCheck(variants.withoutVariantOnlyGroups(duplicates, (d) => d.urls))
+  );
   return { checks };
 }
 
@@ -107,8 +115,15 @@ export const titleUniqueRule: Rule = {
       "Each page should have a unique title that accurately describes its content. Duplicate titles confuse search engines and users about which page to display. Use a pattern like 'Page Topic | Brand Name' to ensure uniqueness. CMS often generate duplicate titles - audit and customize them.",
     category: "core",
     scope: "site",
+    findingScope: "resource",
     severity: "warning",
     weight: 5,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "title-unique", outcome: "problem" },
+      { name: "title-unique", outcome: "clean", clears: ["title-unique"] },
+      { name: "title-unique", outcome: "skipped" },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult | Promise<RuleResult> {
@@ -145,9 +160,11 @@ export const titleUniqueRule: Rule = {
     const duplicates = findDuplicates(titleMap);
     const variants = RegionVariantIndex.fromPages(
       ctx.site.pages,
-      duplicates.flatMap((d) => d.urls),
+      duplicates.flatMap((d) => d.urls)
     );
-    checks.push(buildCheck(variants.withoutVariantOnlyGroups(duplicates, (d) => d.urls)));
+    checks.push(
+      buildCheck(variants.withoutVariantOnlyGroups(duplicates, (d) => d.urls))
+    );
     return { checks };
   },
 };

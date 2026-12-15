@@ -11,9 +11,15 @@ export const svgInlineRule: Rule = {
       "Large inline SVGs increase HTML size and block rendering. Move SVGs >4KB to external files and reference with <img> or CSS background. Inline small, critical SVGs (icons, logos) only. Use SVGO to optimize. Consider SVG sprites for icon sets. Inline SVGs can't be cached separately from HTML.",
     category: "images",
     scope: "page",
+    findingScope: "page",
     verdictScope: "page",
     severity: "info",
     weight: 3,
+    // Check names by outcome class (#1741, #2347).
+    checks: [
+      { name: "svg-inline", outcome: "problem" },
+      { name: "svg-inline", outcome: "clean", clears: ["svg-inline"] },
+    ],
   },
 
   run(ctx: RuleContext): RuleResult {
