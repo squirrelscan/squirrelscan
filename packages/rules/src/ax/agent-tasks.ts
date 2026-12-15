@@ -237,6 +237,7 @@ export const agentTasksRule: Rule = {
       "Each task is a fixed script over the crawled HTML with no LLM and no submission. find-contact follows internal links up to the click budget and expects a contact page with a tel: link for any phone number and a mailto: link or a form. reach-form expects the primary form to need no login, to have labelled fields and to show no challenge before the first field. find-price (shops, SaaS and similar sites) expects a price in the served HTML of the pricing or product page, not only after JavaScript runs. A task reports pass, fail with the step that failed, or blocked when a bot wall answered. Results are advisory and never change the score. Force a task on or off with [rule_options.\"ax/agent-tasks\"] tasks.",
     category: "ax",
     scope: "site",
+    findingScope: "page",
     severity: "info",
     weight: 1,
     optionsSchema,
