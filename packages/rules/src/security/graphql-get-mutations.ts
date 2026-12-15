@@ -53,6 +53,16 @@ export const graphqlGetMutationsRule: Rule = {
     findingScope: "page",
     severity: "error",
     weight: 7,
+    // Check names by outcome class (#1741, #2218).
+    checks: [
+      { name: "graphql-get-mutations", outcome: "problem" },
+      {
+        name: "graphql-get-mutations",
+        outcome: "clean",
+        clears: ["graphql-get-mutations"],
+      },
+      { name: "graphql-get-mutations", outcome: "skipped" },
+    ],
   },
 
   async run(ctx: RuleContext): Promise<RuleResult> {
@@ -92,10 +102,15 @@ export const graphqlGetMutationsRule: Rule = {
     const executed: Array<{ candidate: GraphqlCandidate; typename: string }> =
       [];
     for (const candidate of selection.candidates) {
-      const outcome = await sendGraphqlProbe(ctx.probe, candidate.url, {
-        op: "noop-mutation",
-        method: "GET",
-      });
+      const outcome = await sendGraphqlProbe(
+        ctx.probe,
+        candidate.url,
+        {
+          op: "noop-mutation",
+          method: "GET",
+        },
+        ctx.ownHostEgress
+      );
       if (!outcome.sent) {
         budgetStopped = true;
         break;

@@ -106,15 +106,25 @@ describe("reportUrl", () => {
 });
 
 describe("techIconBaseUrl", () => {
-  test("technology logos load from the given host", () => {
+  test("an online render with a base loads the colour logo over the inline fallback", () => {
     const html = renderHtml(report({ technologies: TECH }), {
       offline: false,
       techIconBaseUrl: "https://assets.squirrel.report/tech-icons/",
     });
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
     expect(html).toContain(
       'src="https://assets.squirrel.report/tech-icons/nextjs.png"'
     );
-    expect(html).not.toContain("squirrelscan.com/tech-icons");
+    expect(html).toContain("data-tech-img");
+  });
+
+  test("an offline (local) render never loads a logo, whatever the base", () => {
+    const html = renderHtml(report({ technologies: TECH }), {
+      techIconBaseUrl: "https://assets.squirrel.report/tech-icons/",
+    });
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
+    expect(html).not.toContain("assets.squirrel.report");
+    expect(html).not.toContain("<img");
   });
 
   test("trailing slashes on the base are dropped, in linear time", () => {
@@ -128,11 +138,10 @@ describe("techIconBaseUrl", () => {
     expect(performance.now() - started).toBeLessThan(250);
   });
 
-  test("the default is unchanged", () => {
+  test("the default renders inline SVG, not a remote image", () => {
     const html = renderHtml(report({ technologies: TECH }), { offline: false });
-    expect(html).toContain(
-      'src="https://squirrelscan.com/tech-icons/nextjs.png"'
-    );
+    expect(html).toMatch(/<svg\b[^>]*data-tech-icon="nextjs"/);
+    expect(html).not.toContain("squirrelscan.com/tech-icons");
   });
 });
 

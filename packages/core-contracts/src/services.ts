@@ -4,10 +4,13 @@
 
 import type {
   DomainStatsMetrics,
+  EditorSummaryCategory,
+  EditorSummaryWin,
   EditorSummaryPriority,
   ReportTechnology,
   SoftwareAdvisory,
 } from "./index";
+import type { RenderLayout } from "./render-layout";
 
 export type CloudServiceId =
   | "ai-parse"
@@ -486,6 +489,10 @@ export interface EditorSummaryResponse {
    * `bigTicket` is still sent for older clients.
    */
   priorities?: EditorSummaryPriority[];
+  /** The fix text per scored category (see `EditorSummary.categories`). */
+  categories?: EditorSummaryCategory[];
+  /** Top wins (see `EditorSummary.wins`). */
+  wins?: EditorSummaryWin[];
   /** Model id that produced this (e.g. "openai/gpt-6-luna"). */
   model: string;
   /** ISO timestamp the summary was generated. */
@@ -560,8 +567,19 @@ export interface ArchiveIndexingRequest {
 
 /** One archive's verdict for the domain. */
 export interface ArchivePresence {
-  /** At least one capture of the domain exists in this archive. */
+  /**
+   * At least one capture of the domain exists in this archive. Always `false`
+   * when `unknown` is true: read `unknown` first, never treat that `false` as
+   * "not indexed".
+   */
   indexed: boolean;
+  /**
+   * The lookup against this archive failed (5xx, timeout), so nothing is known
+   * about the domain. Distinct from `indexed: false`, which means the archive
+   * answered and holds no capture. Optional so payloads that predate it parse
+   * unchanged (absent means the lookup answered).
+   */
+  unknown?: boolean;
   /** ISO timestamp of the most recent capture found (absent when not indexed). */
   latestCapture?: string;
   /** Human id of the index consulted (e.g. Common Crawl "CC-MAIN-2026-26"). */
@@ -721,6 +739,11 @@ export interface RenderResultItem {
    * code removed after hydration, so the script rules still see them.
    */
   serverHtml?: string;
+  /**
+   * Layout measured at a mobile viewport (repo#4218, prerequisite for repo#1381). Present only when the render
+   * ran the mobile pass; absent on older results and renders without it, and then nothing changes.
+   */
+  layout?: RenderLayout;
   /**
    * The XHR and fetch requests the page issued while it rendered. Absent from services that do not send
    * it, and then nothing changes: endpoint discovery stays static.

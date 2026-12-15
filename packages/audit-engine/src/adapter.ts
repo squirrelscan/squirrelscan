@@ -39,6 +39,7 @@ import type {
   EndpointSurface,
   ParsedPage,
   RuleRunResult,
+  SecretSourceData,
   SiteData,
   StylesheetBackgroundData,
   StylesheetMotionData,
@@ -65,6 +66,7 @@ import {
 import {
   applySiteFindingBudget,
   buildCollectedPageSignal,
+  buildSitePageView,
   createSiteFindingBudget,
   createRunner,
   isRuleEnabled,
@@ -167,6 +169,7 @@ import {
 import {
   bindRuleCache,
   lateBoundRuleCache,
+  withoutReplayingProbedVerdicts,
   withoutStoringAfterIgnoreTimeout,
   computeRunContextHash,
   type RuleCacheDisabledReason,
@@ -186,6 +189,7 @@ import {
   type ScriptContentCache,
   type ScriptFetchResult,
 } from "./script-fetcher";
+import { fetchSecretSources } from "./secret-sources";
 // Site-context + header helpers live in ./site-fetch so ./streaming and
 // ./page-features need not import this module back (#1409). Re-exported below
 // to keep the package barrel (index.ts) and every ./adapter importer unchanged.
@@ -380,6 +384,9 @@ const BROKEN_RESOURCES_RULE_ID = "reliability/broken-resources";
 /** The one rule that reads the web app manifest fetch (#710). */
 const WEB_APP_MANIFEST_RULE_ID = "mobile/web-app-manifest";
 
+/** The one rule that reads the source map and config endpoint fetch (#362). */
+const LEAKED_SECRETS_RULE_ID = "security/leaked-secrets";
+
 /** Most script URLs kept for scripts held back from the rules (#1757). */
 export const SCRIPTS_NOT_READ_URLS_CAP = 20;
 
@@ -443,6 +450,12 @@ export interface PreFetchedAssets {
    * cross-origin, budget, error). NEVER published: rules emit derived signals only.
    */
   stylesheets?: StylesheetContentData[];
+  /**
+   * Same-origin source maps and config endpoints the rule scripts reference, fetched for
+   * security/leaked-secrets (`ctx.site.secretSources`, #362), at most SECRET_SOURCE_FETCH_LIMITS.MAX_FETCHES
+   * requests per audit. NEVER published. Absent when the rule is off or the asset phase did not run.
+   */
+  secretSources?: SecretSourceData[];
   /**
    * Same-site chunks a page preloads (`modulepreload`, `preload as=script`) that
    * no `<script src>` names. Held apart from `scripts` so the file-size,
@@ -953,22 +966,18 @@ export function fetchAssetsFromOccurrences(
 
     const maxResources = overrides?.resourceCheckMaxItems;
 
-    // #1252: cloud passes resourceCheckBudgetMs → a shared tarpit-aware budget
-    // bounds CSS + images + scripts + PDFs + sitemap fetches together. Once the
-    // budget is spent or a host escalates its latency (activera.com.au), the
-    // REMAINING fetches skip fast instead of re-hitting a tarpit for minutes.
-    // Unset (the CLI) → undefined → fetch as today. One budget for both
-    // fetchers so a slow origin is detected across resource types, not
-    // per-category.
+    // #1252: one shared tarpit-aware budget covers CSS + images + scripts +
+    // PDFs + sitemap fetches, so a host that escalates its latency
+    // (activera.com.au) has its REMAINING fetches skipped fast instead of
+    // being re-hit for minutes. #2340: it is always built, so a plain CLI
+    // audit is protected too; `resourceCheckBudgetMs` (cloud, or the CLI's
+    // --max-duration) only adds the wall-clock bound on top.
     const budgetMs = overrides?.resourceCheckBudgetMs;
-    const fetchBudget: FetchBudget | undefined =
-      budgetMs && budgetMs > 0
-        ? createFetchBudget({
-            totalBudgetMs: budgetMs,
-            tarpitLatencyMs: CLOUD_RESOURCE_CHECK.tarpitLatencyMs,
-            tarpitStrikes: CLOUD_RESOURCE_CHECK.tarpitStrikes,
-          })
-        : undefined;
+    const fetchBudget: FetchBudget = createFetchBudget({
+      ...(budgetMs && budgetMs > 0 ? { totalBudgetMs: budgetMs } : {}),
+      tarpitLatencyMs: CLOUD_RESOURCE_CHECK.tarpitLatencyMs,
+      tarpitStrikes: CLOUD_RESOURCE_CHECK.tarpitStrikes,
+    });
 
     // repo#2764: the site's own assets may not reach a link-local or cloud
     // metadata address. An open redirect on the site
@@ -1258,6 +1267,14 @@ export function fetchAssetsFromOccurrences(
       .sort((a, b) => b[1].size - a[1].size)
       .map(([url]) => url)
       .slice(0, STYLESHEET_BACKGROUND_FETCH_LIMIT);
+    const probeSecretSources = isRuleEnabled(
+      LEAKED_SECRETS_RULE_ID,
+      config.rules?.enable ?? [],
+      config.rules?.disable ?? [],
+      (
+        config.rule_options as Record<string, { enabled?: boolean }> | undefined
+      )?.[LEAKED_SECRETS_RULE_ID]
+    );
     const probeWebAppManifests = isRuleEnabled(
       WEB_APP_MANIFEST_RULE_ID,
       config.rules?.enable ?? [],
@@ -1555,6 +1572,24 @@ export function fetchAssetsFromOccurrences(
       ? scriptRuleLimit(occurrences.pageCount, maxResources)
       : resourceResults.scripts.length;
     const ruleScripts = resourceResults.scripts.slice(0, ruleScriptCount);
+    // #362: the same-origin source maps and config endpoints those scripts name, for security/leaked-secrets. A
+    // second step because the URLs come out of the script bodies; on the same budget, egress and headers, at most
+    // SECRET_SOURCE_FETCH_LIMITS.MAX_FETCHES requests, one per URL. Skipped when the asset step timed out (no scripts).
+    const secretSources = probeSecretSources
+      ? yield* fetchSecretSources(
+          ruleScripts.map((fetch) => ({
+            url: fetch.url,
+            content: fetch.content,
+            sourcePages: Array.from(
+              resourceOccurrences.scripts.get(fetch.url) ?? []
+            ),
+            ...(fetch.sourceMapHeader !== undefined
+              ? { sourceMapHeader: fetch.sourceMapHeader }
+              : {}),
+          })),
+          nonStoreScriptOptions
+        )
+      : null;
     const storedOnlyScripts = resourceResults.scripts.slice(ruleScriptCount);
     // The first timed script of each origin carries the connection setup in its response time (#1751).
     const timedHosts = new Set<string>();
@@ -1603,6 +1638,7 @@ export function fetchAssetsFromOccurrences(
     });
 
     const result: PreFetchedAssets = {
+      ...(secretSources ? { secretSources: secretSources.sources } : {}),
       // Absent on the timeout fallback: not checked, rather than "no manifest linked".
       ...(resourceResults.webAppManifests
         ? {
@@ -2043,6 +2079,13 @@ export function runRulesOnStorage(
         // 3xx is stored only when its redirect never resolved: no answer.
         if (answeredOutsidePages(page)) {
           fetchedTargets.push({ url: page.normalizedUrl, status: page.status });
+        } else if (isRateLimitStatus(page.status)) {
+          // A bodiless 429 never parses, but its status is still unverified (#2419).
+          fetchedTargets.push({
+            url: page.normalizedUrl,
+            status: page.status,
+            rateLimited: true,
+          });
         }
         continue;
       }
@@ -2340,11 +2383,18 @@ export function runRulesOnStorage(
       stylesheetBackgrounds,
       stylesheetMotion,
       stylesheets,
+      secretSources,
       pdfSizes,
       sitemapUrlStatuses,
       webAppManifests,
       webAppManifestsDropped,
     } = assets;
+    yield* appendRateLimitedTargets(
+      storage,
+      crawlId,
+      fetchedTargets,
+      sitemapUrlStatuses
+    );
 
     // Differential cloaking probe (#118) — opt-in, bounded. Re-fetches suspicious
     // paths (orphan / recently-modified) with a googlebot UA + query variation and
@@ -2478,6 +2528,7 @@ export function runRulesOnStorage(
       stylesheetBackgrounds,
       stylesheetMotion,
       stylesheets,
+      secretSources,
       pdfSizes,
       sitemapUrlStatuses,
       webAppManifests,
@@ -2774,6 +2825,7 @@ export function runRulesOnStorage(
       resourceSizes,
       sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(scope?.siteMetadata ? { siteMetadata: scope.siteMetadata } : {}),
     };
   });
 }
@@ -2797,9 +2849,8 @@ export function runRulesOnStorage(
 // six all-pages DOM scanners read `ctx.collectedSignals` captured page-time
 // (buildCollectedPageSignal) and every other site rule reads scalars, so no page
 // DOM is ever resident — the peak-RSS win (E-E2 (a) removed E-E's
-// materializeDomSitePages re-parse seam). The site pass runs WITHOUT a siteQuery
-// for now; wiring createSiteQuery (with the raw-getPages→v1 universe
-// reconciliation) is E-E2 (b) work.
+// materializeDomSitePages re-parse seam). The site pass receives a siteQuery from
+// createSiteQuery, whose universe is reconciled to v1's site.pages (E-E2 (b)).
 
 /** One parsed page in the streamed universe — same shape as runRulesOnStorage's `parsedPages` entries. */
 type StreamParsedPage = {
@@ -2838,6 +2889,51 @@ function answeredOutsidePages(
 ): boolean {
   if (page.status < 200 || page.status >= 400) return false;
   return page.status < 300 || page.redirectChain?.endsInError !== true;
+}
+
+/**
+ * Add the URLs the host rate limited to `fetchedTargets` (#2419). The crawler
+ * stores no page for a throttled fetch: it marks the frontier entry failed, so
+ * only the frontier knows. A sitemap URL the status probe was throttled on is
+ * just as unverified. Without these, the orphan checks blame a page whose
+ * linker was never read, and call a throttled sitemap URL an orphan.
+ *
+ * A failed read adds none: a coverage caveat must never fail the audit.
+ */
+function appendRateLimitedTargets(
+  storage: CrawlStorage,
+  crawlId: string,
+  fetchedTargets: NonNullable<SiteData["fetchedTargets"]>,
+  // Optional in practice: some callers hand over assets without the probe.
+  sitemapUrlStatuses: readonly SitemapUrlStatusData[] | undefined
+): Effect.Effect<void, never, never> {
+  return Effect.gen(function* () {
+    const keyOf = (url: string): string | null => {
+      try {
+        return normalizeUrl(url);
+      } catch {
+        return null;
+      }
+    };
+    const known = new Set<string>();
+    for (const target of fetchedTargets) {
+      const key = keyOf(target.url);
+      if (key) known.add(key);
+    }
+    const add = (url: string, status: number) => {
+      const key = keyOf(url);
+      if (!key || known.has(key)) return;
+      known.add(key);
+      fetchedTargets.push({ url: key, status, rateLimited: true });
+    };
+    const throttled = yield* Effect.suspend(() =>
+      storage.getRateLimitedFrontierUrls(crawlId, REPORT_LIMITS.maxPages)
+    ).pipe(Effect.catchAllCause(() => Effect.succeed([])));
+    for (const entry of throttled) add(entry.url, entry.status);
+    for (const check of sitemapUrlStatuses ?? []) {
+      if (check.rateLimited === true) add(check.url, check.status ?? 429);
+    }
+  });
 }
 
 interface StreamPageIdentity {
@@ -2932,6 +3028,12 @@ function createParsedUniverseAccumulator(): {
             fetchedTargets.push({
               url: page.normalizedUrl,
               status: page.status,
+            });
+          } else if (isRateLimitStatus(page.status)) {
+            fetchedTargets.push({
+              url: page.normalizedUrl,
+              status: page.status,
+              rateLimited: true,
             });
           }
           continue;
@@ -3391,11 +3493,18 @@ function buildStreamingSiteData(
       stylesheetBackgrounds,
       stylesheetMotion,
       stylesheets,
+      secretSources,
       pdfSizes,
       sitemapUrlStatuses,
       webAppManifests,
       webAppManifestsDropped,
     } = assets;
+    yield* appendRateLimitedTargets(
+      storage,
+      crawlId,
+      fetchedTargets,
+      sitemapUrlStatuses
+    );
 
     const cloakingSite = {
       baseUrl: crawl?.baseUrl ?? "",
@@ -3548,6 +3657,7 @@ function buildStreamingSiteData(
       stylesheetBackgrounds,
       stylesheetMotion,
       stylesheets,
+      secretSources,
       pdfSizes,
       sitemapUrlStatuses,
       webAppManifests,
@@ -3583,9 +3693,9 @@ function buildStreamingSiteData(
  * resident here. This is the full peak-RSS win: it replaces E-E's
  * materializeDomSitePages re-parse seam (#1021 E-E2 (a)). `wafBlockedPages` is
  * threaded from Pass 1 (no re-fetch/re-parse); soft-404 verdicts were applied in
- * place on the Pass-1 parsed objects (same objects v1 mutates). Runs WITHOUT a
- * siteQuery for now — createSiteQuery wiring + the universe reconciliation land in
- * E-E2 (b). Appends the WAF + asset-fetch-degraded advisory checks verbatim from
+ * place on the Pass-1 parsed objects (same objects v1 mutates). Receives the
+ * siteQuery built in runStreamingRules, with its universe reconciled to v1 (E-E2 (b)).
+ * Appends the WAF + asset-fetch-degraded advisory checks verbatim from
  * runRulesOnStorage.
  */
 function runSitePass(
@@ -4154,6 +4264,12 @@ export function runStreamingRules(
       } else if (pluginRulePack.length > 0) {
         ruleCacheDisabled = "plugin-rules";
       } else {
+        // perf/source-maps confirms a referenced map with a live request when
+        // the level allows one (#2333). Only the pages whose verdict depends on
+        // that answer skip replay; every other page keeps its cache hit.
+        const probing =
+          effectiveScope?.probe !== undefined &&
+          effectiveScope.probe.level !== "passive";
         const runContextHash = (
           cloud: Pick<RunnerScope, "siteMetadata" | "cloudResults"> | undefined
         ) =>
@@ -4173,15 +4289,18 @@ export function runStreamingRules(
             utcYear: new Date().getUTCFullYear(),
             utcMonth: new Date().getUTCMonth(),
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            probing,
           });
         // An `[[ignore]]` entry that ran over its work budget stops waiving from that
         // point, so a verdict computed after it is not the one the list gives with its
         // full budget: never stored, so a later run re-evaluates the page and says so.
-        const bind = (hash: string) =>
-          withoutStoringAfterIgnoreTimeout(
+        const bind = (hash: string) => {
+          const bound = withoutStoringAfterIgnoreTimeout(
             bindRuleCache(ruleCacheOpts.store, hash),
             () => runner.ignoreTimedOutEntries().length
           );
+          return probing ? withoutReplayingProbedVerdicts(bound) : bound;
+        };
         if (lateCloud) {
           // pub#2121: the run-context key hashes the whole cloud store, which is only
           // known once the prefetch settles. It is then hashed from the settled store,
@@ -4224,7 +4343,8 @@ export function runStreamingRules(
       // makes every older entry a miss, so each site's first audit after the upgrade runs fresh once.
       // v6: colorUsage joined the record (content/color-sprawl, repo#1377), same reason.
       // v5: fontUsage joined the record (content/font-consistency, repo#1376), same reason. v4: contentFingerprint joined the record too (content/duplicate-content, #1690), same reason.
-      id: "site-dom-signals-v6",
+      // v7: nextData joined the record (security/next-data-exposure, #2324), same reason.
+      id: "site-dom-signals-v7",
       collect(page, parsed, shared) {
         const signal = detachFromPage(
           // `shared.fingerprint` is the one the loop already built for
@@ -4317,6 +4437,9 @@ export function runStreamingRules(
           .filter((p) => !p.redirectSource)
           .map((p) => p.url),
         pageScanBatchSize: batchSize,
+        // The scalars the sitemap, hreflang and E-E-A-T site rules read (#2309), from the
+        // same pages `site.pages` holds, so the rules see one universe on both paths.
+        pageViews: () => parsedPages.map(buildSitePageView),
         // Only a run with links/anchor-mismatch or links/anchor-target-conflict enabled pays for
         // the anchor graph (#110, #1372).
         anchorGraph: [
@@ -4450,6 +4573,9 @@ export function runStreamingRules(
       resourceSizes: assets.resourceSizes,
       sitemapUrlStatuses: assets.sitemapUrlStatuses,
       ...javascriptShippedFrom(assets),
+      ...(runnerScope?.siteMetadata
+        ? { siteMetadata: runnerScope.siteMetadata }
+        : {}),
       tallies,
       peakLiveDocsPageStream: streamed.peakLiveDocs,
       pagesNotEvaluated: streamed.pagesNotEvaluated,

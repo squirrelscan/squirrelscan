@@ -3,6 +3,7 @@ import type {
   AuditFailureSource,
   RedirectChain,
   RedirectHop,
+  RenderLayout,
   RenderedRequest,
   RenderRuntimeDiagnostics,
   ResponseHeaders,
@@ -16,6 +17,7 @@ import {
   classifyFetchErrorCode,
   fetchErrorCode,
 } from "@squirrelscan/core-contracts/failure-reason";
+import { RATE_LIMITED_FRONTIER_REASON_PREFIX } from "@squirrelscan/core-contracts/storage";
 import {
   CHROME_SEC_CH_UA,
   TECH_DETECT_HEADER_MAX_CHARS,
@@ -51,6 +53,8 @@ import {
   type WafChallengeDetail,
 } from "@squirrelscan/utils/waf";
 import { Effect, Duration, Schedule, pipe } from "effect";
+
+import { detectPayment } from "./agent-access";
 
 export type CrawlErrorType =
   | "timeout"
@@ -205,7 +209,7 @@ export class CrawlError extends Error {
     return new CrawlError(
       url,
       "rate_limit",
-      `Rate limited${suffix}${wait}`,
+      `${RATE_LIMITED_FRONTIER_REASON_PREFIX}${suffix}${wait}`,
       retryAfterMs,
       status ?? 429
     );
@@ -633,6 +637,8 @@ export interface FetchResult {
   sourceHash?: string;
   /** The HTML the server sent, on a rendered page whose probe succeeded (#1769). */
   serverHtml?: string;
+  /** Mobile-viewport layout payload, when the cloud render ran the mobile pass (repo#4218). */
+  layout?: RenderLayout;
   /** A 304 synthesized from a full 200 by the conditional-render gate: its headers are complete (repo#4765). */
   synthesizedNotModified?: boolean;
   /** XHR and fetch requests the rendered page issued, when the render service reported them. */
@@ -643,6 +649,13 @@ export interface FetchResult {
   renderTimeMs?: number;
   /** Queue delivery lag + browser-pool acquisition + concurrency-slot wait before rendering started (#826). Absent for non-rendered fetches. */
   queueWaitMs?: number;
+  /**
+   * What a 402 carried (#2474): the `detectPayment` signal (`crawler-price`,
+   * `crawler-error`, `x402-body`, or `http-402` for a bare 402). Set on a 402
+   * only; the entry-failure classifier reads it to tell a site that charges
+   * crawlers from a paused or unpaid account.
+   */
+  paymentSignal?: string;
 }
 
 /** Structured context emitted when a TLS/status-0 failure or fallback occurs. */
@@ -1031,6 +1044,10 @@ export function applyStatusGuards(
   // cloudflare alone is not enough, because ordinary auth/geo blocks carry it
   // too (#446).
   const challenge = inspectWafBlock(status, headers, body);
+  // `cf-mitigated: challenge` is a challenge at every status, 429 included
+  // (#2474): Cloudflare uses it on throttled-looking 429s too, but retrying
+  // never clears a challenge, so it is a refusal with its own next step and
+  // never a rate limit.
   if (challenge)
     return Effect.fail(wafBlockedError(url, status, challenge, servedAt));
 
@@ -1081,6 +1098,16 @@ export function applyStatusGuards(
   }
 
   return Effect.void;
+}
+
+export function paymentSignalOf(
+  status: number,
+  headers: Headers,
+  body: string
+): { paymentSignal: string } | Record<string, never> {
+  if (status !== 402) return {};
+  const signal = detectPayment(status, headers, body);
+  return signal ? { paymentSignal: signal } : {};
 }
 
 function fetchWithDocumentFetcher(
@@ -1194,9 +1221,11 @@ function fetchWithDocumentFetcher(
       // and rendered — persisted as the page's source_hash for next-run reuse (#839).
       sourceHash: response.sourceHash,
       serverHtml: response.serverHtml,
+      ...(response.layout ? { layout: response.layout } : {}),
       synthesizedNotModified: response.synthesizedNotModified,
       renderedRequests: response.renderedRequests,
       renderRuntime: response.renderRuntime,
+      ...paymentSignalOf(response.status, responseHeaders, response.body),
       // Queue-wait vs render-time breakdown, set only by the browser-queue
       // fetcher (#826).
       renderTimeMs: response.renderTimeMs,
@@ -1557,6 +1586,7 @@ function fetchPageStandardOnce(
       redirectChain,
       // Plain-HTTP path — served directly by `fetch`, no cloud render (#512).
       fetcherId: "fetch",
+      ...paymentSignalOf(finalResponse.status, finalResponse.headers, body),
     };
   }).pipe(Effect.ensuring(Effect.sync(release)));
 }

@@ -1,9 +1,11 @@
 // Markdown report output
 
-import type { ReportBranding } from "@squirrelscan/core-contracts";
-
+import {
+  validateBrandColor,
+  type ReportBranding,
+} from "@squirrelscan/core-contracts";
 import { isAuditFailed } from "@squirrelscan/core-contracts";
-import { AUDIT_FAILURE_NEXT_STEP } from "@squirrelscan/core-contracts/failure-reason";
+import { auditFailureNextStep } from "@squirrelscan/core-contracts/failure-reason";
 import { wcagLabel } from "@squirrelscan/core-contracts/wcag";
 
 import type { AuditReport } from "../types";
@@ -22,7 +24,7 @@ import {
   cacheReasonsLabel,
   cacheStatsSummaryLine,
 } from "../cache-stats";
-import { getGroupName, getSubcategoryName, severityLabel } from "../categories";
+import { getSubcategoryName, severityLabel } from "../categories";
 import {
   fixRollupLine,
   fixUnits,
@@ -39,6 +41,7 @@ import {
   fetchFallbacksLine,
   userAgentFallbackLine,
   fullScanHint,
+  creditClampLineAfter,
   scanScopeLine,
   publishedReportNote,
   auditLevelLine,
@@ -81,6 +84,7 @@ import {
   lockedRulesMessage,
 } from "../locked-rules";
 import { notCheckedDetailLines } from "../not-checked";
+import { pageShareSuffix } from "../page-share";
 import { privateTargetLine } from "../private-target";
 import {
   checkPagesScopedAway,
@@ -299,6 +303,9 @@ function scanDetailLines(report: AuditReport): string[] {
   if (privateTarget) out.push(privateTarget);
   const hint = fullScanHint(report);
   if (hint) out.push(hint);
+  // #2476: a credit clamp is named even when no partial-scan hint fires.
+  const clampLine = creditClampLineAfter(report, hint);
+  if (clampLine) out.push(clampLine);
   const fallbacks = fetchFallbacksLine(report);
   if (fallbacks) out.push(fallbacks);
   const uaFallback = userAgentFallbackLine(report);
@@ -395,6 +402,10 @@ export function renderMarkdown(
   lines.push(`**Date:** ${formatReportDate(report.timestamp)}  `);
   lines.push(`**Pages:** ${report.totalPages}  `);
   if (version) lines.push(`**Version:** ${version}`);
+  const brand = validateBrandColor(
+    whiteLabel ? options?.branding?.brandColor : undefined
+  );
+  if (brand.ok) lines.push(`**Brand colour:** ${brand.color}`);
   lines.push("");
 
   // Editor's summary — report-only (Pro exec-email narrative), surfaced first.
@@ -500,7 +511,7 @@ export function renderMarkdown(
         lines.push(escapeMarkdownInline(report.statusReason));
         lines.push("");
       }
-      lines.push(AUDIT_FAILURE_NEXT_STEP[code]);
+      lines.push(auditFailureNextStep(code, "second", report.statusReason));
     }
     // Name what was refused, so a missing robots.txt or sitemap reads as
     // "the site would not say" and never as "the site has none".
@@ -551,18 +562,16 @@ export function renderMarkdown(
         ? `| **Overall** | **N/A** |`
         : `| **Overall** | **${score}/100 (${getScoreGrade(score)})** |`
     );
-    // Group scores (#626) — bolded, above the finer categories. Name derives
-    // from the group CODE so renames apply to already-stored reports.
-    for (const g of report.healthScore.groups ?? []) {
-      lines.push(`| **${getGroupName(g.group)}** | **${g.score}/100** |`);
-    }
     for (const cat of report.healthScore.categories) {
       lines.push(`| ${cat.name} | ${cat.score}/100 |`);
+    }
+    for (const na of report.healthScore.notApplicable ?? []) {
+      lines.push(`| ${na.name} | Not applicable |`);
     }
     lines.push("");
     const adjustmentNote = scoreAdjustmentNoteFor(report.healthScore);
     if (adjustmentNote) lines.push(`_${adjustmentNote}_`, "");
-    if ((report.healthScore.groups ?? []).some((g) => g.group === "ai")) {
+    if (report.healthScore.categories.some((c) => c.category === "ax")) {
       for (const l of agentSignalLines(report)) lines.push(`_${l}_`, "");
     }
   }
@@ -629,11 +638,6 @@ export function renderMarkdown(
   lines.push(`- **Passed:** ${report.passed}`);
   lines.push(`- **Warnings:** ${report.warnings}`);
   lines.push(`- **Failed:** ${report.failed}`);
-  // Per-group scores (#626) so agent-experience standing (and the other 3
-  // groups) is visible right in the summary, not just down in category detail.
-  for (const g of report.healthScore?.groups ?? []) {
-    lines.push(`- **${getGroupName(g.group)}:** ${g.score}/100`);
-  }
   // repo#3397: the script weight the audit measured. Report-only, not scored.
   const javascript = javascriptShipped(report);
   if (javascript) {
@@ -670,7 +674,9 @@ export function renderMarkdown(
 
   const categoryIssues = groupIssuesByCategory(
     report.ruleResults,
-    report.checkTallies
+    report.checkTallies,
+    undefined,
+    report.totalPages
   );
 
   if (categoryIssues.length > 0) {
@@ -752,7 +758,7 @@ export function renderMarkdown(
       );
       for (const group of siteResources.groups) {
         lines.push(
-          `**${escapeMarkdownText(siteResourceFixLine(group, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/"))}**`
+          `**${escapeMarkdownText(siteResourceFixLine(group, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/") + pageShareSuffix(group.pageShare))}**`
         );
         lines.push("");
       }
@@ -762,7 +768,7 @@ export function renderMarkdown(
       )) {
         // One actionable line per REPAIR, not per faulty element in a block.
         lines.push(
-          `**${escapeMarkdownText(fixRollupLine(rollup, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/"))}**`
+          `**${escapeMarkdownText(fixRollupLine(rollup, REPORT_SOURCE_PAGES_PREVIEW, (page) => getPathname(page) || "/") + pageShareSuffix(rollup.pageShare))}**`
         );
         lines.push("");
       }

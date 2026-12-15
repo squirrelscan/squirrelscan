@@ -138,6 +138,16 @@ export interface ScriptFetcherOptions {
    * `anyContentType`, whose bodies are not scripts.
    */
   contentCache?: ScriptContentCache;
+  /**
+   * Retries after a network error. Absent: SCRIPT_FETCH_LIMITS.MAX_RETRIES. Zero for a fetch that must stay at one
+   * request per URL (the leaked-secrets sources, #362).
+   */
+  maxRetries?: number;
+  /**
+   * `false`: a 3xx is the answer (read as `HTTP 3xx`), its Location never requested, so each URL costs exactly one
+   * request (#362). Absent: redirects are followed, every hop vetted.
+   */
+  followRedirects?: boolean;
 }
 
 /** The `error` of a script the fetcher dropped for its size (over `maxSizeBytes`). */
@@ -239,7 +249,8 @@ async function fetchScriptAttempt(
       // #2717: undecoded on every hop; readBodyCapped decodes within its cap.
       options.egress
         ? egressGuardedSend(fetchUndecoded, options.egress)
-        : fetchUndecoded
+        : fetchUndecoded,
+      options.followRedirects === false ? () => false : undefined
     );
 
     const contentType = response.headers.get("content-type");
@@ -387,7 +398,7 @@ async function fetchSingleScriptAsync(
     // retry started inside the attempt's `finally` would inherit an expired
     // timer, or keep the spent one alive for the length of the retry.
     if (
-      retryCount < SCRIPT_FETCH_LIMITS.MAX_RETRIES &&
+      retryCount < (options.maxRetries ?? SCRIPT_FETCH_LIMITS.MAX_RETRIES) &&
       (error as Error).name !== "AbortError"
     ) {
       const delay =
@@ -413,17 +424,11 @@ async function fetchSingleScriptAsync(
  * host: a site whose linked manifests 404 is not a tarpit. Slow answers still
  * strike on their latency.
  */
-function scriptOutcome(
-  result: ScriptFetchResult,
-  anyContentType = false
-): FetchOutcome {
+function scriptOutcome(result: ScriptFetchResult): FetchOutcome {
   if (result.error === "timeout") return "timeout";
-  if (
-    anyContentType &&
-    result.status !== null &&
-    result.error?.startsWith("HTTP ")
-  )
-    return "ok";
+  // #2340: an HTTP status answer is a responding host whatever the caller's
+  // content-type policy; only its latency can strike.
+  if (result.status !== null && result.error?.startsWith("HTTP ")) return "ok";
   if (result.error != null) return "error";
   return "ok";
 }
@@ -545,9 +550,7 @@ function fetchSingleScript(
     // A refusal is an answer for the budget: only its latency strikes (see the
     // resource checker).
     const outcome =
-      result.error === ASSET_FETCH_REFUSED_ERROR
-        ? "ok"
-        : scriptOutcome(result, options.anyContentType === true);
+      result.error === ASSET_FETCH_REFUSED_ERROR ? "ok" : scriptOutcome(result);
     const elapsed = Date.now() - startedAt;
     options.budget?.record(url, elapsed, outcome);
     // A hit replays the body with its content type, content-encoding, caching

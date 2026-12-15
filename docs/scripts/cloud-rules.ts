@@ -18,6 +18,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CREDIT_COSTS } from "../../packages/core-contracts/src/credits";
+import { ruleDocsPath } from "../../packages/core-contracts/src/rule-categories";
 import { loadAllRules } from "../../packages/rules/src/loader";
 import type { RuleMeta } from "../../packages/rules/src/types";
 
@@ -51,7 +52,7 @@ export function cloudRules(): CloudMeta[] {
 export function renderTable(rules: CloudMeta[]): string {
   const rows = rules.map(
     (m) =>
-      `| [\`${m.id}\`](/rules/${m.id}) | \`${m.cloud.service}\` | ${UNIT_LABEL[m.cloud.unit]} | ${costText(m)}${m.optIn ? ", opt-in" : ""} |`,
+      `| [\`${m.id}\`](/rules/${ruleDocsPath(m.id)}) | \`${m.cloud.service}\` | ${UNIT_LABEL[m.cloud.unit]} | ${costText(m)}${m.optIn ? ", opt-in" : ""} |`,
   );
   return [TABLE_START, "", "| Rule | Service | Unit | Cost |", "| --- | --- | --- | --- |", ...rows, "", TABLE_END].join("\n");
 }
@@ -114,7 +115,7 @@ function main(): number {
   }
 
   for (const meta of rules) {
-    const rel = `rules/${meta.id}.mdx`;
+    const rel = `rules/${ruleDocsPath(meta.id)}.mdx`;
     const file = join(DOCS, rel);
     const text = read(file);
     if (text === null) {

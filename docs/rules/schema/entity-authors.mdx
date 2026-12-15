@@ -53,7 +53,7 @@ Then reference it from every article by `"author": { "@id": "https://example.com
 | | |
 |---|---|
 | **Rule ID** | `schema/entity-authors` |
-| **Category** | [Structured Data](/rules/schema) |
+| **Category** | [Structured data](/rules/schema) |
 | **Scope** | Site-wide |
 | **Severity** | warning |
 | **Weight** | 4/10 |
@@ -67,7 +67,7 @@ Then reference it from every article by `"author": { "@id": "https://example.com
 disable = ["schema/entity-authors"]
 ```
 
-### Disable all Structured Data rules
+### Disable all Structured data rules
 
 ```toml squirrel.toml
 [rules]
@@ -82,6 +82,20 @@ enable = ["schema/entity-authors"]
 ```
 
 `enable` replaces the default `["*"]`, so this is the only rule selected. Leave `disable` out: a rule that matches any `disable` pattern is skipped even when `enable` names it. Only an `enabled` setting under a rule's own `[rule_options]` table overrides both lists.
+
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `entity-authors` | Problem |  |
+| `entity-authors` | Clean | `entity-authors` |
+| `entity-authors` | Not checked |  |
+
+{/* rule-checks:end */}
 
 ## Related rules
 
@@ -113,6 +127,6 @@ Run `squirrel audit https://nutshop.squirrelscan.com`, then `squirrel entities` 
     One command to install, one to run your first audit.
   </Card>
   <Card title="See a sample report" icon="file-text" href="https://squirrelscan.com/reports/squirrelscan-sample">
-    What the Structured Data section looks like on a real site.
+    What the Structured data section looks like on a real site.
   </Card>
 </CardGroup>

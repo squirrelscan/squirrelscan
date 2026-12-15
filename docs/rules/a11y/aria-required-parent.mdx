@@ -1,6 +1,6 @@
 ---
 title: "ARIA roles that require a particular parent role"
-description: "role=listitem outside a list, or a tab outside a tablist, loses its meaning. squirrel checks explicit roles and native li, tr, td and option."
+description: "A role=listitem outside a list, or a tab outside a tablist, loses its meaning. squirrel checks explicit roles and native li, tr, td and option."
 ---
 
 ## What a required parent role is
@@ -81,6 +81,19 @@ The WCAG success criteria this rule's findings map to. These automated checks co
 
 {/* rule-wcag:end */}
 
+## Check names by outcome
+
+Each check name this rule can emit, by what it means to a tool comparing two audits. A **problem** check is a finding. A **clean** check says the rule ran over what it covers and found nothing; it clears the problem checks listed beside it, so a finding is fixed when the rule ran over the same scope and a clean check took its place. A **not checked** check says the rule did not evaluate, and never clears a finding.
+
+{/* rule-checks:start */}
+
+| Check name | Outcome | Clears |
+| --- | --- | --- |
+| `aria-required-parent` | Problem |  |
+| `aria-required-parent` | Clean | `aria-required-parent` |
+
+{/* rule-checks:end */}
+
 ## Related rules
 
 - [a11y/aria-required-children](/rules/a11y/aria-required-children): the same relationship checked from the container downwards.
@@ -88,7 +101,7 @@ The WCAG success criteria this rule's findings map to. These automated checks co
 - [a11y/dlitem](/rules/a11y/dlitem): the equivalent for `<dt>` and `<dd>`.
 - [a11y/aria-roles](/rules/a11y/aria-roles): whether the roles involved exist at all.
 
-Accessibility findings ship in every audit next to the SEO, performance and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
+Accessibility findings ship in every audit next to the performance, SEO and agent experience rules. See [Website security scan with AI](https://squirrelscan.com/learn/audit-website-security-with-ai) for how an agent works through a report.
 
 {/* glossary:backlinks:start */}
 
