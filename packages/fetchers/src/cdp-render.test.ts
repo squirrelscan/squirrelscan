@@ -162,6 +162,8 @@ function startBrowser(pages: (url: string) => FakePage): {
           if (!page.hang) event("Page.loadEventFired", {});
           return undefined;
         }
+        case "Page.createIsolatedWorld":
+          return reply({ executionContextId: 7 });
         case "Runtime.evaluate": {
           const url = opened.at(-1) ?? "";
           const html = pages(url).html ?? "<html><body>rendered</body></html>";
@@ -493,4 +495,220 @@ describe("cdp-render fetcher (#2306)", () => {
     ).rejects.toThrow();
     await expect(resolveCdpWebSocketUrl("not a url")).rejects.toThrow();
   });
+});
+
+/** A WebSocket endpoint with scripted replies; commands in `silent` never get one. */
+function startRawBrowser(
+  onMessage: (
+    msg: { id: number; method: string },
+    reply: (result: Record<string, unknown>) => void,
+    ws: { send(d: string): unknown }
+  ) => void
+): string {
+  server?.stop(true);
+  server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req, srv) {
+      if (srv.upgrade(req, { data: undefined })) return undefined;
+      return new Response("no", { status: 404 });
+    },
+    websocket: {
+      message(ws, raw) {
+        const msg = JSON.parse(String(raw)) as { id: number; method: string };
+        onMessage(
+          msg,
+          (result) => ws.send(JSON.stringify({ id: msg.id, result })),
+          ws
+        );
+      },
+    },
+  });
+  return `ws://127.0.0.1:${server.port}/devtools/browser/abc`;
+}
+
+describe("cdp-render hostile browsers (#2306)", () => {
+  const quick = {
+    connectTimeoutMs: 500,
+  };
+
+  it("falls back when the browser never answers any command", async () => {
+    const wsUrl = startRawBrowser(() => {});
+    const http = fakeHttp();
+    const reasons: string[] = [];
+    const fetcher = createCdpRenderFetcher({
+      endpoint: wsUrl,
+      fallback: http,
+      onFallback: (r) => reasons.push(r),
+      ...quick,
+    });
+    const started = Date.now();
+    // Setup waits on a never-answered createBrowserContext: bounded by the command deadline.
+    const res = await Promise.race([
+      fetcher.fetch({ url: "https://example.com/x", timeoutMs: 300 }),
+      new Promise<"hung">((r) => setTimeout(r, 25_000, "hung")),
+    ]);
+    expect(res).not.toBe("hung");
+    expect(http.calls).toHaveLength(1);
+    expect(Date.now() - started).toBeLessThan(20_000);
+    await fetcher.close();
+  }, 30_000);
+
+  it("falls back for a page when the browser stops answering after setup, and closes in bounded time", async () => {
+    const wsUrl = startRawBrowser((msg, reply) => {
+      if (msg.method === "Target.createBrowserContext")
+        reply({ browserContextId: "C" });
+      // everything else, including createTarget, is silent
+    });
+    const http = fakeHttp();
+    const fetcher = createCdpRenderFetcher({
+      endpoint: wsUrl,
+      fallback: http,
+      ...quick,
+    });
+    const started = Date.now();
+    const res = await fetcher.fetch({
+      url: "https://example.com/x",
+      timeoutMs: 300,
+    });
+    expect(res.fallbackReason).toBe("render-failed");
+    expect(Date.now() - started).toBeLessThan(5_000);
+    const closeStart = Date.now();
+    await fetcher.close();
+    expect(Date.now() - closeStart).toBeLessThan(5_000);
+  }, 30_000);
+
+  it("honours an abort while a command is unanswered", async () => {
+    const wsUrl = startRawBrowser((msg, reply) => {
+      if (msg.method === "Target.createBrowserContext")
+        reply({ browserContextId: "C" });
+    });
+    const fetcher = createCdpRenderFetcher({
+      endpoint: wsUrl,
+      fallback: fakeHttp(),
+      ...quick,
+    });
+    const controller = new AbortController();
+    const pending = fetcher.fetch({
+      url: "https://example.com/x",
+      signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 150);
+    await expect(pending).rejects.toThrow();
+    await fetcher.close();
+  }, 30_000);
+
+  it("drops the connection on an oversized message and falls back", async () => {
+    const wsUrl = startRawBrowser((_msg, _reply, ws) => {
+      ws.send(
+        JSON.stringify({
+          method: "x",
+          params: { pad: "a".repeat(25 * 1024 * 1024) },
+        })
+      );
+    });
+    const http = fakeHttp();
+    const reasons: string[] = [];
+    const fetcher = createCdpRenderFetcher({
+      endpoint: wsUrl,
+      fallback: http,
+      onFallback: (r) => reasons.push(r),
+      ...quick,
+    });
+    const res = await fetcher.fetch({ url: "https://example.com/x" });
+    expect(http.calls).toHaveLength(1);
+    expect(res.fallbackReason).toBe("render-unavailable");
+    expect(reasons).toHaveLength(1);
+    await fetcher.close();
+  }, 30_000);
+
+  it("falls back when a rendered DOM is over the plain-HTTP size cap", async () => {
+    const { wsUrl } = startBrowser(() => ({
+      html: `<html><body>${"a".repeat(11 * 1024 * 1024)}</body></html>`,
+    }));
+    const http = fakeHttp();
+    const fetcher = createCdpRenderFetcher({
+      endpoint: wsUrl,
+      fallback: http,
+      ...fast,
+    });
+    const res = await fetcher.fetch({ url: "https://example.com/big" });
+    expect(res.fallbackReason).toBe("render-failed");
+    await fetcher.close();
+  }, 30_000);
+
+  it("fails closed when the browser returns no isolated context id", async () => {
+    const created: unknown[] = [];
+    const wsUrl = startRawBrowser((msg, reply) => {
+      if (msg.method === "Target.createTarget") created.push(msg);
+      reply({});
+    });
+    const http = fakeHttp();
+    const fetcher = createCdpRenderFetcher({
+      endpoint: wsUrl,
+      fallback: http,
+      ...quick,
+    });
+    const res = await fetcher.fetch({ url: "https://example.com/x" });
+    expect(created).toHaveLength(0);
+    expect(http.calls).toHaveLength(1);
+    expect(res.fallbackReason).toBe("render-unavailable");
+    await fetcher.close();
+  });
+
+  it("rejects an evaluate result with a forged URL or a non-string body", async () => {
+    for (const value of [
+      JSON.stringify({ href: "javascript:alert(1)", html: "<html></html>" }),
+      JSON.stringify({ href: "https://example.com/x", html: { a: 1 } }),
+    ]) {
+      const wsUrl = startRawBrowser((msg, reply, ws) => {
+        const ev = (method: string, params: Record<string, unknown>) =>
+          ws.send(JSON.stringify({ method, params, sessionId: "S1" }));
+        switch (msg.method) {
+          case "Target.createBrowserContext":
+            return reply({ browserContextId: "C" });
+          case "Target.createTarget":
+            return reply({ targetId: "T1" });
+          case "Target.attachToTarget":
+            return reply({ sessionId: "S1" });
+          case "Page.createIsolatedWorld":
+            return reply({ executionContextId: 1 });
+          case "Runtime.evaluate":
+            return reply({ result: { value } });
+          case "Page.navigate":
+            reply({ frameId: "T1" });
+            ev("Network.requestWillBeSent", {
+              requestId: "R1",
+              type: "Document",
+              frameId: "T1",
+              request: { url: "https://example.com/x" },
+            });
+            ev("Network.responseReceived", {
+              requestId: "R1",
+              type: "Document",
+              response: {
+                url: "https://example.com/x",
+                status: 200,
+                mimeType: "text/html",
+                headers: {},
+              },
+            });
+            ev("Network.loadingFinished", { requestId: "R1" });
+            ev("Page.loadEventFired", {});
+            return;
+          default:
+            return reply({});
+        }
+      });
+      const http = fakeHttp();
+      const fetcher = createCdpRenderFetcher({
+        endpoint: wsUrl,
+        fallback: http,
+        ...fast,
+      });
+      const res = await fetcher.fetch({ url: "https://example.com/x" });
+      expect(res.fallbackReason).toBe("render-failed");
+      await fetcher.close();
+    }
+  }, 30_000);
 });

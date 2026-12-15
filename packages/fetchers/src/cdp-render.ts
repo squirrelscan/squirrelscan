@@ -21,6 +21,12 @@ import type { DocumentFetcher, FetchRequest, FetchResponse } from "./index";
 /** The id the report, the crawler and the controller recognise this fetcher by. */
 export const CDP_RENDER_FETCHER_ID = "cdp-render";
 
+/** Largest WebSocket message taken from the browser, and largest rendered DOM (the plain fetcher's 10 MB cap). */
+const MAX_RENDERED_HTML_BYTES = 10 * 1024 * 1024;
+const MAX_CDP_MESSAGE_BYTES = 24 * 1024 * 1024;
+const COMMAND_TIMEOUT_MS = 15_000;
+const CLEANUP_TIMEOUT_MS = 2_000;
+
 /** Every fallback reason this fetcher gives starts with this, so a report line can name the renderer. */
 export const CDP_REASON_PREFIX = "Chrome";
 
@@ -89,12 +95,33 @@ class CdpConnection {
 
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", (event) => {
+      // A browser (or whatever answers on the port) can send any size: drop the connection past the cap.
+      const data: unknown = event.data;
+      const size =
+        typeof data === "string"
+          ? data.length
+          : data instanceof ArrayBuffer
+            ? data.byteLength
+            : Number.POSITIVE_INFINITY;
+      if (size > MAX_CDP_MESSAGE_BYTES) {
+        this.fail("browser message over the size limit");
+        return;
+      }
       let msg: CdpMessage;
       try {
-        msg = JSON.parse(String(event.data)) as CdpMessage;
+        const parsed: unknown = JSON.parse(String(data));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+          return;
+        msg = parsed as CdpMessage;
       } catch {
         return;
       }
+      if (msg.id !== undefined && typeof msg.id !== "number") return;
+      if (
+        msg.result !== undefined &&
+        (typeof msg.result !== "object" || msg.result === null)
+      )
+        msg.result = {};
       if (msg.id !== undefined) {
         const waiter = this.pending.get(msg.id);
         if (!waiter) return;
@@ -117,6 +144,19 @@ class CdpConnection {
     };
     socket.addEventListener("close", onClose);
     socket.addEventListener("error", onClose);
+    this.onSocketClosed = onClose;
+  }
+
+  private readonly onSocketClosed: () => void;
+
+  /** Marks the connection dead (rejecting every waiter) and closes the socket. */
+  private fail(_why: string): void {
+    this.onSocketClosed();
+    try {
+      this.socket.close();
+    } catch {
+      // already closed
+    }
   }
 
   static connect(url: string, timeoutMs: number): Promise<CdpConnection> {
@@ -152,16 +192,44 @@ class CdpConnection {
     this.closeHandlers.add(handler);
   }
 
+  /** Every command has a deadline (and honours `signal`): a browser that stops answering cannot hang a caller. */
   send(
     method: string,
     params: Record<string, unknown> = {},
-    sessionId?: string
+    sessionId?: string,
+    opts: { timeoutMs?: number; signal?: AbortSignal } = {}
   ): Promise<Record<string, unknown>> {
     if (this.closed)
       return Promise.reject(new Error("browser connection closed"));
+    if (opts.signal?.aborted) return Promise.reject(abortError());
     const id = this.nextId++;
+    const timeoutMs = opts.timeoutMs ?? COMMAND_TIMEOUT_MS;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const finish = () => {
+        clearTimeout(timer);
+        opts.signal?.removeEventListener("abort", onAbort);
+      };
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        finish();
+        reject(new Error(`${method} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      const onAbort = () => {
+        this.pending.delete(id);
+        finish();
+        reject(abortError());
+      };
+      opts.signal?.addEventListener("abort", onAbort, { once: true });
+      this.pending.set(id, {
+        resolve: (v) => {
+          finish();
+          resolve(v);
+        },
+        reject: (e) => {
+          finish();
+          reject(e);
+        },
+      });
       this.socket.send(
         JSON.stringify({
           id,
@@ -175,7 +243,10 @@ class CdpConnection {
 
   on(method: string, listener: Listener): () => void {
     let set = this.listeners.get(method);
-    if (!set) this.listeners.set(method, (set = new Set()));
+    if (!set) {
+      set = new Set();
+      this.listeners.set(method, set);
+    }
     set.add(listener);
     return () => set.delete(listener);
   }
@@ -232,7 +303,7 @@ export async function resolveCdpWebSocketUrl(
 }
 
 function lowerHeaders(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   if (raw && typeof raw === "object") {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>))
       out[k.toLowerCase()] = String(v);
@@ -282,9 +353,20 @@ export function createCdpRenderFetcher(
         opts.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
       );
       try {
-        const ctx = (await conn.send("Target.createBrowserContext", {
-          disposeOnDetach: true,
-        })) as { browserContextId: string };
+        const ctx = await conn.send(
+          "Target.createBrowserContext",
+          {
+            disposeOnDetach: true,
+          },
+          undefined,
+          { timeoutMs: opts.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS }
+        );
+        // Fail closed: without an isolated context a page would open in the browser's own profile.
+        if (
+          typeof ctx.browserContextId !== "string" ||
+          ctx.browserContextId === ""
+        )
+          throw new Error("the browser did not create an isolated context");
         contextId = ctx.browserContextId;
       } catch (err) {
         conn.close();
@@ -304,19 +386,35 @@ export function createCdpRenderFetcher(
   ): Promise<FetchResponse> {
     const timeoutMs = req.timeoutMs ?? DEFAULT_RENDER_TIMEOUT_MS;
     const startedAt = Date.now();
-    const { targetId } = (await conn.send("Target.createTarget", {
-      url: "about:blank",
-      browserContextId: contextId,
-    })) as { targetId: string };
+    if (!contextId) throw new Error("no isolated browser context");
+    const sig = req.signal;
+    const cmdOpts = {
+      timeoutMs: Math.min(timeoutMs, COMMAND_TIMEOUT_MS),
+      signal: sig,
+    };
+    const created = await conn.send(
+      "Target.createTarget",
+      { url: "about:blank", browserContextId: contextId },
+      undefined,
+      cmdOpts
+    );
+    const targetId = created.targetId;
+    if (typeof targetId !== "string" || targetId === "")
+      throw new Error("the browser did not open a tab");
     let sessionId: string | undefined;
     const offs: Array<() => void> = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
     try {
-      ({ sessionId } = (await conn.send("Target.attachToTarget", {
-        targetId,
-        flatten: true,
-      })) as { sessionId: string });
+      const attached = await conn.send(
+        "Target.attachToTarget",
+        { targetId, flatten: true },
+        undefined,
+        cmdOpts
+      );
+      if (typeof attached.sessionId !== "string")
+        throw new Error("the browser did not attach to the tab");
+      sessionId = attached.sessionId;
       const sid = sessionId;
       const forSession =
         (fn: Listener): Listener =>
@@ -411,19 +509,21 @@ export function createCdpRenderFetcher(
       });
 
       await Promise.all([
-        conn.send("Page.enable", {}, sid),
-        conn.send("Network.enable", {}, sid),
+        conn.send("Page.enable", {}, sid, cmdOpts),
+        conn.send("Network.enable", {}, sid, cmdOpts),
         conn.send(
           "Fetch.enable",
           { patterns: [{ resourceType: "Document", requestStage: "Request" }] },
-          sid
+          sid,
+          cmdOpts
         ),
       ]);
       if (req.headers?.["User-Agent"])
         await conn.send(
           "Network.setUserAgentOverride",
           { userAgent: req.headers["User-Agent"] },
-          sid
+          sid,
+          cmdOpts
         );
 
       const deadline = new Promise<never>((_, reject) => {
@@ -440,7 +540,7 @@ export function createCdpRenderFetcher(
       deadline.catch(() => {});
 
       const work = (async () => {
-        await conn.send("Page.navigate", { url: req.url }, sid);
+        await conn.send("Page.navigate", { url: req.url }, sid, cmdOpts);
         // Load event, then a quiet moment (no request in flight) so client code has built the page.
         const loadWaitStart = Date.now();
         for (;;) {
@@ -458,22 +558,52 @@ export function createCdpRenderFetcher(
         }
         if (failed) throw failed;
         if (!mainStatus) throw new Error("no document response observed");
-        if (BLOCK_STATUSES.has(mainStatus)) throw new RenderBlocked();
-        if (!/html/i.test(mainMime)) throw new NotHtml();
-        const evaluated = (await conn.send(
+        if (BLOCK_STATUSES.has(mainStatus)) throw new RenderBlocked("blocked");
+        if (!/html/i.test(mainMime)) throw new NotHtml("not html");
+        // An isolated world: the page's own scripts (which may replace JSON.stringify or the DOM
+        // accessors) cannot forge what we read back.
+        const world = await conn.send(
+          "Page.createIsolatedWorld",
+          { frameId: targetId, worldName: "squirrelscan" },
+          sid,
+          cmdOpts
+        );
+        if (typeof world.executionContextId !== "number")
+          throw new Error("could not read the rendered page");
+        const evaluated = await conn.send(
           "Runtime.evaluate",
           {
             expression:
               "JSON.stringify({href:location.href,html:'<!DOCTYPE html>'+document.documentElement.outerHTML})",
             returnByValue: true,
+            contextId: world.executionContextId,
           },
-          sid
-        )) as { result?: { value?: string } };
-        const parsed = JSON.parse(evaluated.result?.value ?? "{}") as {
-          href?: string;
-          html?: string;
-        };
-        return { href: parsed.href ?? req.url, html: parsed.html ?? "" };
+          sid,
+          cmdOpts
+        );
+        const value = (evaluated.result as { value?: unknown } | undefined)
+          ?.value;
+        if (
+          evaluated.exceptionDetails !== undefined ||
+          typeof value !== "string"
+        )
+          throw new Error("could not read the rendered page");
+        if (value.length > MAX_CDP_MESSAGE_BYTES)
+          throw new Error("rendered page over the size limit");
+        const parsed = JSON.parse(value) as { href?: unknown; html?: unknown };
+        if (typeof parsed.href !== "string" || typeof parsed.html !== "string")
+          throw new Error("could not read the rendered page");
+        let hrefProtocol = "";
+        try {
+          hrefProtocol = new URL(parsed.href).protocol;
+        } catch {
+          // falls through to the refusal
+        }
+        if (hrefProtocol !== "http:" && hrefProtocol !== "https:")
+          throw new Error("rendered page has a non-http URL");
+        if (Buffer.byteLength(parsed.html) > MAX_RENDERED_HTML_BYTES)
+          throw new Error("rendered page over the size limit");
+        return { href: parsed.href, html: parsed.html };
       })();
 
       const { href, html } = await Promise.race([work, deadline]);
@@ -519,7 +649,12 @@ export function createCdpRenderFetcher(
       if (timer) clearTimeout(timer);
       if (onAbort) req.signal?.removeEventListener("abort", onAbort);
       for (const off of offs) off();
-      await conn.send("Target.closeTarget", { targetId }).catch(() => {});
+      // Bounded: a browser that stopped answering must not hold the page open.
+      await conn
+        .send("Target.closeTarget", { targetId }, undefined, {
+          timeoutMs: CLEANUP_TIMEOUT_MS,
+        })
+        .catch(() => {});
     }
   }
 
@@ -530,14 +665,26 @@ export function createCdpRenderFetcher(
       const pending = connection;
       connection = undefined;
       fallbackActive = true;
-      const conn = pending ? await pending.catch(() => undefined) : undefined;
-      if (conn && contextId)
-        await conn
-          .send("Target.disposeBrowserContext", {
-            browserContextId: contextId,
-          })
-          .catch(() => {});
+      const ctxId = contextId;
       contextId = undefined;
+      // A connection attempt that never settles must not hold the audit's teardown.
+      const conn = pending
+        ? await Promise.race([
+            pending.catch(() => undefined),
+            new Promise<undefined>((r) =>
+              setTimeout(r, CLEANUP_TIMEOUT_MS, undefined)
+            ),
+          ])
+        : undefined;
+      if (conn && ctxId)
+        await conn
+          .send(
+            "Target.disposeBrowserContext",
+            { browserContextId: ctxId },
+            undefined,
+            { timeoutMs: CLEANUP_TIMEOUT_MS }
+          )
+          .catch(() => {});
       conn?.close();
     },
     async fetch(req: FetchRequest): Promise<FetchResponse> {
