@@ -2740,6 +2740,25 @@ export async function runAudit(
           limits: localTechBundleLimits(mergedConfig),
         }
       );
+      // Stored so `squirrel report` scores the audit the same way (#2512). Report-only: a failure
+      // here must not fail the audit.
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const meta = yield* sqliteStorage.getCrawl(crawlId);
+          if (!meta?.stats) return;
+          yield* sqliteStorage.updateCrawl(crawlId, {
+            stats: {
+              ...meta.stats,
+              commerceInputs: {
+                siteMetadata: cloudResult?.siteMetadata ?? undefined,
+                technologyIds: [
+                  ...new Set((technologies?.items ?? []).map((t) => t.id)),
+                ],
+              },
+            },
+          });
+        }).pipe(Effect.catchAll(() => Effect.void))
+      );
       const report = await Effect.runPromise(
         reconstructReport(sqliteStorage, crawlId, smartMerge, {
           // Same batch the streamed rules phases used, so one setting describes

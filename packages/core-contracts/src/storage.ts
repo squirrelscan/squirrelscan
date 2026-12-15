@@ -14,6 +14,7 @@ import type {
 import type { JavascriptShipped } from "./javascript-shipped";
 import type { RefusedFetch } from "./refused-fetch";
 import type { UnverifiedReason } from "./services";
+import type { SiteMetadata } from "./site-metadata";
 import type {
   SeedTwinFallback,
   WafBlockedSummary,
@@ -307,6 +308,12 @@ export interface CrawlStats {
   wafBlocked?: WafBlockedSummary;
   /** Set when the crawl was re-seeded from the www/apex twin of a challenged seed host (#2257). */
   seedTwin?: SeedTwinFallback;
+  /**
+   * What decided which display categories applied when the audit was scored (#2512): the Stage-0
+   * site profile and the detected technology ids. Stored so `squirrel report` rebuilds the same
+   * score the audit printed. Absent on crawls written before it was stored.
+   */
+  commerceInputs?: { siteMetadata?: SiteMetadata; technologyIds: string[] };
   /**
    * Stored pages that look like a provider's refusal but carry no block marker (#1258).
    * Audited like any page; recorded so the report can warn. Optional for backward

@@ -1222,11 +1222,17 @@ export function reconstructReport(
     // synthetic-pass count has nowhere to live on a `ReportRuleResult`.
     // The category applicability inputs (site profile, technologies, crawled URLs) go to every path,
     // so the CLI and the cloud decide Commerce from the same evidence (#2512).
+    // Options win; a later `squirrel report` has none, so it reads what the audit stored.
+    const stored = crawl.stats?.commerceInputs;
+    // Only pages that answered with a document: a stored 404 /cart is not a cart (#2512).
     const commerce = {
-      technologies: options?.technologies,
-      urls: coverageInputs.map((c) => c.url),
+      technologies:
+        options?.technologies ?? stored?.technologyIds.map((id) => ({ id })),
+      urls: coverageInputs
+        .filter((c) => c.statusCode >= 200 && c.statusCode < 300)
+        .map((c) => c.url),
     };
-    const siteMetadata = options?.siteMetadata;
+    const siteMetadata = options?.siteMetadata ?? stored?.siteMetadata;
     const healthScore = smartMerge
       ? calculateHealthScore({
           results: scoringResults,
