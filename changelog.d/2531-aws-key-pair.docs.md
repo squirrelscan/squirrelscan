@@ -1,0 +1,1 @@
+- `security/leaked-secrets` docs and tests now pin that an AWS access key id beside its secret access key in a script reports as `leaked-secrets-critical`, and that AWS's documented example keys stay placeholders (#2531)

@@ -2913,3 +2913,56 @@ describe("evidence context round 4: same-line labels, YAML blocks, XML text and 
     ).toContain("slow wheel");
   });
 });
+
+describe("AWS access key id + secret access key pair (#2531)", () => {
+  const keyId = ["AKIA", "2XJQ7LP4RNVD3KEB"].join("");
+  const secret = ["wJalrXUtnFEMI", "/K7MDENG/bPxRfiCYq9Zt4Vb2Lx"].join("");
+  const config = (withId: boolean) =>
+    `window.__UPLOAD_CONFIG__ = { ${withId ? `accessKeyId: "${keyId}", ` : ""}secretAccessKey: "${secret}" };`;
+  const run = async (c: ReturnType<typeof ctx>) =>
+    (await leakedSecretsRule.run(c)).checks;
+  const withScript = (content: string): RuleContext => {
+    const base = ctx(html(`<script src="/_fault/upload-config.js"></script>`));
+    const scriptUrl = "https://squirrelscan.com/_fault/upload-config.js";
+    return {
+      ...base,
+      site: {
+        ...base.site,
+        scripts: [
+          {
+            url: scriptUrl,
+            content,
+            sourcePages: ["https://squirrelscan.com/releases"],
+          },
+        ],
+      },
+    } as unknown as RuleContext;
+  };
+  const critical = (checks: Awaited<ReturnType<typeof run>>) =>
+    checks
+      .filter((c) => c.name === "leaked-secrets-critical")
+      .flatMap((c) => c.items ?? [])
+      .map((i) => i.id);
+
+  test("a pair in one inline script is critical", async () => {
+    const checks = await run(ctx(html(`<script>${config(true)}</script>`)));
+    expect(critical(checks).join("\n")).toContain("AWS Secret Access Key");
+  });
+
+  test("a pair in an external script is critical", async () => {
+    const checks = await run(withScript(config(true)));
+    expect(critical(checks).join("\n")).toContain("AWS Secret Access Key");
+  });
+
+  test("a lone keyed secret keeps its tier (critical in a script)", async () => {
+    const checks = await run(ctx(html(`<script>${config(false)}</script>`)));
+    expect(critical(checks).join("\n")).toContain("AWS Secret Access Key");
+    expect(checks.map((c) => c.name)).not.toContain("leaked-secrets-high");
+  });
+
+  test("AWS's documented example pair stays a placeholder", async () => {
+    const example = `var c = { accessKeyId: "${AWS_SHAPE}", secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCY${"EXAMPLE"}KEY" };`;
+    const checks = await run(ctx(html(`<script>${example}</script>`)));
+    expect(critical(checks)).toEqual([]);
+  });
+});
