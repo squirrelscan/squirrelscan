@@ -7,6 +7,10 @@
 import type { WcagLevel } from "@squirrelscan/core-contracts/wcag";
 
 import {
+  isDisplayCategory,
+  knownDisplayCategoryOf,
+} from "@squirrelscan/core-contracts";
+import {
   filterResolvesToZeroCategories,
   isRuleEnabled,
   loadAllRules,
@@ -43,6 +47,22 @@ function patternTouchesCategory(pattern: string, category: string): boolean {
   if (pattern === "*") return true;
   const slash = pattern.indexOf("/");
   if (slash === -1) return false; // shouldn't occur post-parseRuleFilters
+  // A display code (`crawl/*`) selects by display category (#2515), so it touches a category that
+  // holds a rule shown there, even one whose id prefix names another category.
+  const code = pattern.slice(0, slash);
+  if (
+    pattern.endsWith("/*") &&
+    isDisplayCategory(code) &&
+    [...loadAllRules().values()].some(
+      (r) =>
+        normalizeCategoryCode(r.meta.category) ===
+          normalizeCategoryCode(category) &&
+        !/^(gaps|third-party)\//.test(r.meta.id) &&
+        knownDisplayCategoryOf(r.meta.id) === code
+    )
+  ) {
+    return true;
+  }
   return (
     normalizeCategoryCode(pattern.slice(0, slash)) ===
     normalizeCategoryCode(category)

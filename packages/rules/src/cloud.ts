@@ -72,7 +72,7 @@ export const CLOUD_SITE_KEY = "site";
  * on rendered crawls).
  */
 export const UNWIRED_CLOUD_SERVICES: ReadonlySet<CloudServiceId> =
-  new Set<CloudServiceId>([]);
+  new Set<CloudServiceId>(["page-claims", "runtime-perf"]);
 
 /**
  * Read a single prefetched cloud result from a per-run store. `key` is the page

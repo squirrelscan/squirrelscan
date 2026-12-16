@@ -38,3 +38,14 @@ describe("opt-in rule filtering", () => {
     ).toEqual(["gaps/keywords"]);
   });
 });
+
+describe("display-category patterns and opt-in rules (#2515)", () => {
+  test("content/* never opts into gaps/content", () => {
+    expect(
+      isRuleEnabled("gaps/content", ["content/*"], [], undefined, true)
+    ).toBe(false);
+    expect(isRuleEnabled("gaps/content", ["gaps/*"], [], undefined, true)).toBe(
+      true
+    );
+  });
+});

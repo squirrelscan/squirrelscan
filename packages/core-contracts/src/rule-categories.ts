@@ -506,6 +506,7 @@ const RULES_BY_DISPLAY_CATEGORY: Record<DisplayCategory, readonly string[]> = {
     "content/color-sprawl",
     "content/common-misspellings",
     "content/conversion-path",
+    "content/cross-page-contradictions",
     "content/date-agreement",
     "content/dev-leakage",
     "content/duplicate-content",

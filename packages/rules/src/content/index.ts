@@ -8,6 +8,7 @@ import { brokenHtmlRule } from "./broken-html";
 import { colorSprawlRule } from "./color-sprawl";
 import { commonMisspellingsRule } from "./common-misspellings";
 import { conversionPathRule } from "./conversion-path";
+import { crossPageContradictionsRule } from "./cross-page-contradictions";
 import { dateAgreementRule } from "./date-agreement";
 import { devLeakageRule } from "./dev-leakage";
 import { duplicateContentRule } from "./duplicate-content";
@@ -76,6 +77,7 @@ export const rules: Rule[] = [
   typographyRule,
   nearDuplicateRule,
   conversionPathRule,
+  crossPageContradictionsRule,
 ];
 
 export {
@@ -85,6 +87,7 @@ export {
   commonMisspellingsRule,
   contentQualityRule,
   conversionPathRule,
+  crossPageContradictionsRule,
   dateAgreementRule,
   devLeakageRule,
   duplicateDescriptionRule,
