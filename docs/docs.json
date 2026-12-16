@@ -295,6 +295,7 @@
             "pages": [
               "rules/security/index",
               "rules/security/auth-endpoint-disclosure",
+              "rules/security/card-fields-third-party",
               "rules/security/client-side-authz",
               "rules/security/cookie-flags",
               "rules/security/csp-blocks-own-resources",
@@ -369,13 +370,15 @@
               "rules/perf/lcp-fetchpriority",
               "rules/perf/lcp-hints",
               "rules/perf/legacy-js",
+              "rules/perf/long-tasks",
               "rules/perf/preconnect",
               "rules/perf/render-blocking",
               "rules/perf/source-maps",
               "rules/perf/total-byte-weight",
               "rules/perf/ttfb",
               "rules/perf/unminified-css",
-              "rules/perf/unminified-js"
+              "rules/perf/unminified-js",
+              "rules/perf/unused-javascript"
             ]
           },
           {
@@ -383,6 +386,7 @@
             "pages": [
               "rules/ax/index",
               "rules/ax/agent-blocking",
+              "rules/ax/agent-tasks",
               "rules/ax/agents-md",
               "rules/ax/ai-content",
               "rules/ax/ai-crawlers",

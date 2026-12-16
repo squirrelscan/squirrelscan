@@ -3,6 +3,7 @@
 import type { Rule } from "../types";
 
 import { agentBlockingRule } from "./agent-blocking";
+import { agentTasksRule } from "./agent-tasks";
 import { agentsMdRule } from "./agents-md";
 import { aiCrawlersRule } from "./ai-crawlers";
 import { answerBlocksRule } from "./answer-blocks";
@@ -38,11 +39,13 @@ export const rules: Rule[] = [
   webmcpRule,
   answerBlocksRule,
   commerceReadinessRule,
+  agentTasksRule,
 ];
 
 export {
   answerBlocksRule,
   agentBlockingRule,
+  agentTasksRule,
   agentsMdRule,
   archiveIndexingRule,
   aiCrawlersRule,

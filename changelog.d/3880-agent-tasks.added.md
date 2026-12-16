@@ -1,0 +1,1 @@
+- New rule `ax/agent-tasks`: scripted, deterministic agent task checks (`find-contact`, `reach-form`, `find-price`) that report pass, fail with the failing step, or blocked. No LLM, nothing is submitted, and tasks can be forced on or off per site through `[rule_options."ax/agent-tasks"]`. (#3880)
