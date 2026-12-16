@@ -433,7 +433,11 @@ export const agentTasksRule: Rule = {
     weight: 1,
     optionsSchema,
     checks: [
-      ...TASK_IDS.flatMap((t) => [{ name: t, outcome: "problem" as const }]),
+      ...TASK_IDS.flatMap((t) => [
+        { name: t, outcome: "problem" as const },
+        { name: t, outcome: "clean" as const, clears: [t] },
+        { name: t, outcome: "skipped" as const },
+      ]),
       { name: "agent-tasks", outcome: "clean", clears: [...TASK_IDS] },
       { name: "agent-tasks-skipped", outcome: "skipped" },
     ],

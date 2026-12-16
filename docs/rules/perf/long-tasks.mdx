@@ -3,6 +3,10 @@ title: "Long tasks: main-thread blocking time on sampled pages"
 description: "Main-thread tasks over 50 ms and total blocking time. A cloud audit measures them in a browser on sampled pages and reports the longest task and TBT."
 ---
 
+{/* cloud-note:start */}
+<Note>**Requires cloud.** This rule reads the `runtime-perf` cloud service (per site; included in the audit base charge). An offline or signed-out audit skips it and lists it under Not checked. See [Cloud rules](/cloud/rules#what-offline-audits-skip) for the skip reasons and how to run it.</Note>
+{/* cloud-note:end */}
+
 ## What long tasks are
 
 The browser's main thread runs scripts, style, layout and input handling one task at a time. A task over 50 milliseconds is a long task: input that arrives during it waits. Total blocking time (TBT) adds up how far each long task runs past 50 milliseconds, so one 350 ms task contributes 300 ms.

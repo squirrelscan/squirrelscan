@@ -67,7 +67,7 @@ These carry the highest severity and weight in the category.
 | [Uncompressed CSS and JS: assets served without gzip](/rules/perf/asset-compression) | Large text sub-resources served with no Content-Encoding, while the HTML around them is compressed. squirrel checks every crawled asset. | warning | Site-wide |
 | [Unminified CSS: how squirrel tells minified from formatted](/rules/perf/unminified-css) | Stylesheets that read as source rather than build output. squirrel analyses inline CSS and judges linked files by their filename. | warning | Per-page |
 | [Unminified JavaScript: the signals squirrel reads in a file](/rules/perf/unminified-js) | Scripts that read as source rather than build output. squirrel analyses the content it has and judges the rest by filename. | warning | Per-page |
-| [Unused JavaScript: first-party bytes that never run](/rules/perf/unused-javascript) | First-party scripts that download JavaScript the page never executes. A cloud audit measures coverage in a browser and lists the top scripts by unused bytes. | warning | Site-wide |
+| [Unused JavaScript: first-party bytes that never run](/rules/perf/unused-javascript) | First-party scripts that download JavaScript the page never executes. A cloud audit measures coverage in a browser and lists the top offenders. | warning | Site-wide |
 | [Weak caching across a site: freshness, validators, gzip](/rules/perf/bad-caching) | Most pages missing a freshness lifetime, an ETag, or compression. squirrel measures the share across every crawled HTML response. | warning | Site-wide |
 
 {/* hub:rules:end */}
