@@ -80,8 +80,8 @@ export interface ScoringContext {
   results: Map<string, RuleRunResult>;
   /**
    * The run's resolved Stage-0 site profile. Decides which display categories apply (Commerce is
-   * scored for ecommerce and marketplace sites only). Absent or low confidence: every category is
-   * scored, as before.
+   * scored for ecommerce and marketplace sites only). Absent or low confidence: `commerce` and the
+   * results decide, and Commerce is Not applicable without a signal.
    */
   siteMetadata?: SiteMetadata;
   /**

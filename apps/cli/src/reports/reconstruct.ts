@@ -8,6 +8,7 @@ import type {
   MaxDurationCut,
   PageFeatureRow,
   RedirectRow,
+  SiteMetadata,
 } from "@squirrelscan/core-contracts";
 
 import {
@@ -496,6 +497,16 @@ export interface ReconstructOptions {
    * The CLI never sets it; a cloud runner that bypassed its render cache does.
    */
   freshRender?: boolean;
+  /**
+   * The resolved Stage-0 site profile, when the run has one. It decides which display categories
+   * apply, so the CLI scores a crawl the way the cloud does (#2512).
+   */
+  siteMetadata?: SiteMetadata;
+  /**
+   * Technologies the scan detected. An ecommerce platform makes Commerce applicable when there is no
+   * usable site profile, the same evidence the cloud scores with (#2512).
+   */
+  technologies?: Iterable<{ id: string }>;
 }
 
 /**
@@ -1209,11 +1220,37 @@ export function reconstructReport(
     // so a partial re-audit does not inflate. `scoringResults` is the same rule
     // set and the same checks as `ruleResultsMap`; it exists only because the
     // synthetic-pass count has nowhere to live on a `ReportRuleResult`.
+    // The category applicability inputs (site profile, technologies, crawled URLs) go to every path,
+    // so the CLI and the cloud decide Commerce from the same evidence (#2512).
+    // Options win; a later `squirrel report` has none, so it reads what the audit stored.
+    const stored = crawl.stats?.commerceInputs;
+    // Only pages that answered with a document: a stored 404 /cart is not a cart (#2512).
+    const commerce = {
+      technologies:
+        options?.technologies ?? stored?.technologyIds.map((id) => ({ id })),
+      urls: coverageInputs
+        .filter((c) => c.statusCode >= 200 && c.statusCode < 300)
+        .map((c) => c.url),
+    };
+    const siteMetadata = options?.siteMetadata ?? stored?.siteMetadata;
     const healthScore = smartMerge
-      ? calculateHealthScore({ results: scoringResults })
+      ? calculateHealthScore({
+          results: scoringResults,
+          siteMetadata,
+          commerce,
+        })
       : sampled
-        ? calculateHealthScoreFromTallies(sampledTallies, sampledPenaltyResults)
-        : calculateHealthScore({ results: ruleResultsMap });
+        ? calculateHealthScoreFromTallies(
+            sampledTallies,
+            sampledPenaltyResults,
+            siteMetadata,
+            commerce
+          )
+        : calculateHealthScore({
+            results: ruleResultsMap,
+            siteMetadata,
+            commerce,
+          });
 
     const resourceSizes = {
       css: resourceSizeRecords

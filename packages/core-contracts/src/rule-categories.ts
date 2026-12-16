@@ -813,9 +813,13 @@ export function legacyNameToDisplay(code: string): DisplayCategory | undefined {
 }
 
 /**
- * Does a display category apply to this site? Same contract as rule applicability
- * (packages/rules/src/applicability.ts): no site profile, or a low-confidence one, never
- * makes a category not applicable, so offline and unclassified runs score as before.
+ * Does the site profile alone make a display category apply? Same contract as rule applicability
+ * (packages/rules/src/applicability.ts): this function never makes a category not applicable
+ * without a usable profile, so it answers `applies: true` for no profile or a low-confidence one.
+ * Scoring does not stop there: `categoryVerdict` (audit-engine `scoring.ts`) falls back to the
+ * deterministic commerce signals (ecommerce platform, Product data, cart URLs) in that case, and
+ * marks a gated category Not applicable when it finds none. Call that, not this, to decide what a
+ * score includes.
  */
 export function displayCategoryApplies(
   code: DisplayCategory,

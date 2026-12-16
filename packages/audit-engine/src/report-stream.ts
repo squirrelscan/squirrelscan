@@ -31,6 +31,7 @@ import type {
   SitemapDiscovery,
   SitemapUrlStatusData,
   SiteMetadata,
+  CommerceSignalInput,
   TwitterData,
 } from "@squirrelscan/core-contracts";
 import type {
@@ -467,9 +468,16 @@ export interface RuleExecutionResult {
   javascript?: JavascriptShipped;
   /**
    * The run's resolved Stage-0 site profile. Scoring reads it to decide which display categories
-   * apply (Commerce). Absent: every category is scored.
+   * apply (Commerce). Absent or low confidence: Commerce is decided from `commerce` and the
+   * Product data and cart URLs in the results, and is Not applicable when none is found.
    */
   siteMetadata?: SiteMetadata;
+  /**
+   * Technologies and crawled URLs the scan saw. With no usable `siteMetadata`, an ecommerce platform
+   * or a cart URL here makes Commerce applicable, so a caller without a profile (the CLI, a cloud run
+   * whose profile failed) scores the same as one with it (#2512).
+   */
+  commerce?: CommerceSignalInput;
 }
 
 /** The report's `javascript` field, shared by both builders so v1 and v2 agree. */
@@ -806,6 +814,7 @@ export function buildV1Report(
     const healthScore: HealthScore = calculateHealthScore({
       results: ruleResults.ruleResultsMap,
       siteMetadata: ruleResults.siteMetadata,
+      commerce: ruleResults.commerce,
     });
 
     // After the score: every variant page keeps its own checks, so folding never moves it (#858).
@@ -1364,7 +1373,8 @@ export function buildV2Report(
     const healthScore: HealthScore = calculateHealthScoreFromTallies(
       input.tallies,
       input.ruleResultsMap,
-      input.siteMetadata
+      input.siteMetadata,
+      input.commerce
     );
 
     // Totals from the folded tallies (item-aware advisory logic already applied at

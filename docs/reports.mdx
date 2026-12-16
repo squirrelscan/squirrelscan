@@ -714,6 +714,8 @@ squirrel report --category onpage,links,media
 - `commerce` - Commerce (ecommerce and marketplace sites; Not applicable elsewhere)
 - `domain-trust` - Domain and email trust: TLS certificate, DNS records
 
+Commerce applies when the site profile classifies the site as ecommerce or marketplace. With no usable profile (logged out, or low confidence), it applies when the audit finds an ecommerce platform, Product data or cart and checkout URLs. The CLI and the cloud use the same rule.
+
 The older names still work and select the rules they always did: `core`, `url`, `social`, `local`, `i18n`, `images`, `video`, `eeat`, `legal`, `analytics`, `integrity`, `blocking` (and `adblock`), `ai` and `gaps`. A name that exists in both lists, such as `security` or `links`, takes the new meaning. A report is always shown in the 15 categories, whatever version stored it.
 
 ### Combined filters
