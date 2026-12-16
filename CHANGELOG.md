@@ -17,6 +17,35 @@ How it works:
   `bun run changelog` prints them as the next release's section, and the release bump PR
   assembles them into a new `## vX.Y.Z` section and deletes them.
 
+## v0.0.199 (2026-12-16)
+
+This release adds seven rules, one of them opt-in: rendered reflow, text spacing and text resize checks (`a11y/rendered-layout`), images missing from the sitemap (`images/sitemap-missing`), scripted agent task checks (`ax/agent-tasks`), card fields next to third-party scripts (`security/card-fields-third-party`), two cloud runtime rules (`perf/long-tasks`, `perf/unused-javascript`) and the opt-in `content/cross-page-contradictions`. The CLI now prints a crash reference and sends a scrubbed crash report (opt-outs honoured), and rules can read the language a page is written in. The CLI and the cloud now score the same crawl the same way, and a display category pattern such as `crawl/*` selects the whole category.
+
+### Added
+
+- New opt-in rule `content/cross-page-contradictions` finds claims the site states two ways on different pages: a price, phone number, opening hours or policy. A model only extracts structured claims from a bounded page sample; plain code decides the conflict (same type, subject and context, different normalised value, different pages), and the finding quotes both claims and both URLs verbatim. Cloud only, opt-in per website, 2 credits per page the LLM rules evaluate (`llm_rules_page`). It adds the `page-claims` cloud service contract and stays unwired until the hosted extraction endpoint ships (#1379).
+- New rule `security/card-fields-third-party` warns when a page takes card numbers in its own fields while loading third-party scripts, any of which can read what is typed, and names the fields and the script hosts. Card fields inside a payment provider's hosted iframe, gift card, voucher, loyalty card and search fields are not flagged (#2088)
+- squirrel parses image sitemap entries and the new `images/sitemap-missing` info rule flags an indexable page whose og:image or Product image is not in its sitemap image entries; sites with no image entries are skipped (#2093)
+- Rules can read the language a page is actually written in. `ctx.contentLanguage` gives `{ lang, confidence }` for the main content and for each block, from the MIT-licensed franc trigram detector behind a `LanguageDetector` interface. It abstains (null) on short or low-confidence text, and runs only when a rule asks. No rule reads it yet, and the abstention floor is a placeholder until the corpus benchmark (`benchmarks/harness/content-language.ts`) has run. (#2262)
+- `a11y/rendered-layout`, a cloud rule for rendered reflow, text spacing and text resize (WCAG 1.4.10, 1.4.12, 1.4.4). It reads layout measurements the `render` service takes in the page's own browser render (no second render): horizontal scrolling at 320px wide, text clipped under the text-spacing overrides, and content clipped at 200% text size, each naming the element selector and the measured width or clipped pixels. Offline, or when the render carries no measurements, it reports a skip with the reason. `RenderResultItem` gains an optional `layout` field. See [a11y/rendered-layout](https://docs.squirrelscan.com/rules/a11y/rendered-layout) (squirrelscan/repo#3091).
+- New rule `ax/agent-tasks`: scripted, deterministic agent task checks (`find-contact`, `reach-form`, `find-price`) that report pass, fail with the failing step, or blocked. No LLM, nothing is submitted, and tasks can be forced on or off per site through `[rule_options."ax/agent-tasks"]`. (#3880)
+- New cloud-only rules `perf/unused-javascript` and `perf/long-tasks` (squirrelscan/repo#4681). They read a runtime measurement the hosted cloud runner takes in a browser on sampled pages: first-party unused JavaScript bytes (third-party bytes are listed in the details and kept out of the verdict), and the longest main-thread task and total blocking time. A local CLI audit shows both as skipped, not failed, and credits per run are unchanged. (#2028)
+- Crash reports for the CLI and the local MCP server (#705). An uncaught exception, an unhandled rejection or an unexpected error from a command now prints a short message with a reference such as `cli_3f9a1c0b7d2e` and exits with code 1; `SQUIRREL_LOG_LEVEL=debug` prints the stack. An MCP tool that fails unexpectedly returns a tool error with the same kind of reference instead of a bare message. With telemetry on, the crash goes to the squirrelscan API as an `error` event with the reference, the error class, the subcommand name, OS and architecture, and the crash's code locations (function, file name and line, no directories; token-like function names are replaced). The error message is never sent, the binary carries no third-party error-tracking key, and `--offline` and every telemetry opt-out send nothing. The telemetry notice gains one sentence about crash code locations, so it is shown once more, and stack frames are only sent after it has been seen. See [crash reports](https://docs.squirrelscan.com/cli/self#crash-reports).
+
+### Changed
+
+- A rule pattern that is a display category code (`crawl/*`, `perf/*`, any code `GET /v1/rules` lists) now also selects every rule in that display category whatever its id prefix, so `crawl/*` matches `i18n/hreflang`. It adds to the id-prefix meaning and never selects opt-in rules (`gaps/*`), which still need their own prefix or exact id (#2515)
+
+### Fixed
+
+- `perf/lazy-above-fold` no longer flags lazy images inside `<header>`/`<nav>` (per-breakpoint logos, menu icons). They still take a slot in the first-three-images window, so the rule never judges more images than before. (#2479)
+- Fix the CLI and the cloud scoring the same crawl differently: the CLI now scores with the detected technologies, crawled URLs and site profile, so Commerce is applicable by the same rule in both, for example on a Shopify site with no product data or cart URLs. (#2512)
+
+### Docs
+
+- The rule pages for 29 more accessibility rules (frame-title to zoom-disabled) list the check names each rule emits and which clean check clears which problem check (#2218).
+- The rule pages for the 31 performance rules list the check names each rule emits and which clean check clears which problem check (#2349).
+
 ## v0.0.198 (2026-12-15)
 
 v0.0.196 and v0.0.197 were tagged but never published, because of problems in the release pipeline. v0.0.198 is the first published release with their changes, listed again here in full.
