@@ -548,6 +548,7 @@
               "rules/content/common-misspellings",
               "rules/content/content",
               "rules/content/conversion-path",
+              "rules/content/cross-page-contradictions",
               "rules/content/date-agreement",
               "rules/content/dev-leakage",
               "rules/content/duplicate-content",
