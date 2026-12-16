@@ -8,6 +8,7 @@
 import type { RuntimePerfScript } from "@squirrelscan/core-contracts";
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
 import { readRuntimePerf, RUNNER_NOTE } from "./runtime-perf-signal";
 
 /** First-party unused bytes across the sampled pages above which the check warns. */
@@ -26,16 +27,24 @@ interface Tally {
 
 function tally(
   pages: { url: string; scripts: RuntimePerfScript[] }[],
-  thirdParty: boolean,
+  thirdParty: boolean
 ): Tally[] {
   const byUrl = new Map<string, Tally>();
   for (const page of pages) {
     for (const s of page.scripts) {
       if (s.thirdParty !== thirdParty) continue;
-      const unused = Math.min(Math.max(s.unusedBytes, 0), Math.max(s.totalBytes, 0));
+      const unused = Math.min(
+        Math.max(s.unusedBytes, 0),
+        Math.max(s.totalBytes, 0)
+      );
       const cur = byUrl.get(s.url);
       if (!cur) {
-        byUrl.set(s.url, { url: s.url, totalBytes: s.totalBytes, unusedBytes: unused, pages: [page.url] });
+        byUrl.set(s.url, {
+          url: s.url,
+          totalBytes: s.totalBytes,
+          unusedBytes: unused,
+          pages: [page.url],
+        });
       } else {
         // One bundle on many pages is one bundle: count the worst page, not the sum.
         cur.totalBytes = Math.max(cur.totalBytes, s.totalBytes);
@@ -44,11 +53,14 @@ function tally(
       }
     }
   }
-  return [...byUrl.values()].sort((a, b) => b.unusedBytes - a.unusedBytes || (a.url < b.url ? -1 : 1));
+  return [...byUrl.values()].sort(
+    (a, b) => b.unusedBytes - a.unusedBytes || (a.url < b.url ? -1 : 1)
+  );
 }
 
 const kb = (n: number) => `${Math.round(n / 1024)} KB`;
-const sum = (xs: Tally[], f: (t: Tally) => number) => xs.reduce((n, t) => n + f(t), 0);
+const sum = (xs: Tally[], f: (t: Tally) => number) =>
+  xs.reduce((n, t) => n + f(t), 0);
 
 export const unusedJavascriptRule: Rule = {
   meta: {
@@ -65,10 +77,18 @@ export const unusedJavascriptRule: Rule = {
     weight: 3,
     checks: [
       { name: "unused-javascript", outcome: "problem" },
-      { name: "unused-javascript", outcome: "clean", clears: ["unused-javascript"] },
+      {
+        name: "unused-javascript",
+        outcome: "clean",
+        clears: ["unused-javascript"],
+      },
       { name: "unused-javascript", outcome: "skipped" },
     ],
-    cloud: { service: "runtime-perf", unit: "site", creditFeature: "runtime_perf" },
+    cloud: {
+      service: "runtime-perf",
+      unit: "site",
+      creditFeature: "runtime_perf",
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -83,9 +103,14 @@ export const unusedJavascriptRule: Rule = {
     const thirdUnused = sum(third, (t) => t.unusedBytes);
 
     const status: CheckResult["status"] =
-      firstUnused >= UNUSED_FAIL_BYTES ? "fail" : firstUnused >= UNUSED_WARN_BYTES ? "warn" : "pass";
+      firstUnused >= UNUSED_FAIL_BYTES
+        ? "fail"
+        : firstUnused >= UNUSED_WARN_BYTES
+          ? "warn"
+          : "pass";
     const sampled = `${pages.length}${totalPages ? ` of ${totalPages}` : ""} sampled page${pages.length === 1 ? "" : "s"}`;
-    const percent = firstTotal > 0 ? Math.round((firstUnused / firstTotal) * 100) : 0;
+    const percent =
+      firstTotal > 0 ? Math.round((firstUnused / firstTotal) * 100) : 0;
 
     const check: CheckResult = {
       name: "unused-javascript",

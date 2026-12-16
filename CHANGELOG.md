@@ -34,10 +34,6 @@ This release sorts every rule into 15 categories, gives every report a new top (
 - The console audit output and `squirrel report` list issues under the 15 rule categories instead of the four score groups.
 - The HTML report has one default design: no pixel grid and no tab bar, technology badges with inline SVG logos and proper names, a severity on the left of each ranked issue and no rule chips.
 
-### Added
-
-- New rule `ax/agent-tasks` (squirrelscan/repo#3880): scripted, deterministic agent task checks (`find-contact`, `reach-form`, `find-price`) that report pass, fail with the failing step, or blocked. No LLM, nothing is submitted, and tasks can be forced on or off per site through `[rule_options."ax/agent-tasks"]`.
-
 ### Fixed
 
 - `links/anchor-target-conflict` no longer reports Japanese, Chinese and Thai variants of one label as unrelated anchor texts: words in scripts written without spaces are now found with a word segmenter (#2481)

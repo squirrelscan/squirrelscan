@@ -6,6 +6,7 @@
 // the rule never claims what a visitor's device would see.
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
+
 import { readRuntimePerf, RUNNER_NOTE } from "./runtime-perf-signal";
 
 /** Total blocking time (ms) above which a page warns: the "needs improvement" edge Lighthouse uses. */
@@ -32,7 +33,11 @@ export const longTasksRule: Rule = {
       { name: "long-tasks", outcome: "clean", clears: ["long-tasks"] },
       { name: "long-tasks", outcome: "skipped" },
     ],
-    cloud: { service: "runtime-perf", unit: "site", creditFeature: "runtime_perf" },
+    cloud: {
+      service: "runtime-perf",
+      unit: "site",
+      creditFeature: "runtime_perf",
+    },
   },
 
   run(ctx: RuleContext): RuleResult {
@@ -47,8 +52,10 @@ export const longTasksRule: Rule = {
           {
             name: "long-tasks",
             status: "skipped",
-            message: "long-tasks skipped: the runner recorded no long-task data",
-            skipReason: "The cloud runner could not record long tasks on the sampled pages.",
+            message:
+              "long-tasks skipped: the runner recorded no long-task data",
+            skipReason:
+              "The cloud runner could not record long tasks on the sampled pages.",
           },
         ],
       };
@@ -56,11 +63,20 @@ export const longTasksRule: Rule = {
 
     const rows = measured
       .map((p) => ({ url: p.url, ...p.longTasks! }))
-      .sort((a, b) => b.tbtMs - a.tbtMs || b.longestMs - a.longestMs || (a.url < b.url ? -1 : 1));
+      .sort(
+        (a, b) =>
+          b.tbtMs - a.tbtMs ||
+          b.longestMs - a.longestMs ||
+          (a.url < b.url ? -1 : 1)
+      );
     const worst = rows[0];
     const longest = rows.reduce((m, r) => Math.max(m, r.longestMs), 0);
     const status: CheckResult["status"] =
-      worst.tbtMs > TBT_FAIL_MS ? "fail" : worst.tbtMs > TBT_WARN_MS ? "warn" : "pass";
+      worst.tbtMs > TBT_FAIL_MS
+        ? "fail"
+        : worst.tbtMs > TBT_WARN_MS
+          ? "warn"
+          : "pass";
     const sampled = `${measured.length}${totalPages ? ` of ${totalPages}` : ""} sampled page${measured.length === 1 ? "" : "s"}`;
 
     const check: CheckResult = {

@@ -1,22 +1,36 @@
 // perf/unused-javascript and perf/long-tasks: cloud runtime-perf envelope readers (repo#4681).
 
-import { describe, expect, test } from "bun:test";
-
 import type { RuntimePerfResult } from "@squirrelscan/core-contracts";
 
-import { CLOUD_SITE_KEY, type CloudResultEnvelope, type CloudResultStore } from "../src/cloud";
-import { longTasksRule } from "../src/performance/long-tasks";
-import { unusedJavascriptRule } from "../src/performance/unused-javascript";
+import { describe, expect, test } from "bun:test";
+
 import type { CheckResult, Rule, RuleContext } from "../src/types";
 
-function ctxWith(envelope?: CloudResultEnvelope<RuntimePerfResult>): RuleContext {
+import {
+  CLOUD_SITE_KEY,
+  type CloudResultEnvelope,
+  type CloudResultStore,
+} from "../src/cloud";
+import { longTasksRule } from "../src/performance/long-tasks";
+import { unusedJavascriptRule } from "../src/performance/unused-javascript";
+
+function ctxWith(
+  envelope?: CloudResultEnvelope<RuntimePerfResult>
+): RuleContext {
   const cloudResults: CloudResultStore | undefined = envelope
-    ? new Map([["runtime-perf", new Map([[CLOUD_SITE_KEY, envelope as CloudResultEnvelope]])]])
+    ? new Map([
+        [
+          "runtime-perf",
+          new Map([[CLOUD_SITE_KEY, envelope as CloudResultEnvelope]]),
+        ],
+      ])
     : undefined;
   return { cloudResults, options: {} } as RuleContext;
 }
 
-const ok = (data: RuntimePerfResult): CloudResultEnvelope<RuntimePerfResult> => ({ status: "ok", data });
+const ok = (
+  data: RuntimePerfResult
+): CloudResultEnvelope<RuntimePerfResult> => ({ status: "ok", data });
 
 async function run(rule: Rule, ctx: RuleContext): Promise<CheckResult[]> {
   return ((await rule.run(ctx)) as { checks: CheckResult[] }).checks;
@@ -32,7 +46,10 @@ describe("perf/unused-javascript", () => {
   });
 
   test("skips on a skipped envelope and records the reason", async () => {
-    const [c] = await run(unusedJavascriptRule, ctxWith({ status: "skipped", skipReason: "render-failed" }));
+    const [c] = await run(
+      unusedJavascriptRule,
+      ctxWith({ status: "skipped", skipReason: "render-failed" })
+    );
     expect(c.status).toBe("skipped");
     expect(c.details?.cloudSkipReason).toBe("render-failed");
   });
@@ -49,22 +66,47 @@ describe("perf/unused-javascript", () => {
               url: "https://a.test/",
               longTasks: null,
               scripts: [
-                { url: "https://a.test/app.js", totalBytes: 400 * KB, unusedBytes: 150 * KB, thirdParty: false },
-                { url: "https://a.test/small.js", totalBytes: 10 * KB, unusedBytes: 2 * KB, thirdParty: false },
-                { url: "https://tags.example/t.js", totalBytes: 900 * KB, unusedBytes: 800 * KB, thirdParty: true },
+                {
+                  url: "https://a.test/app.js",
+                  totalBytes: 400 * KB,
+                  unusedBytes: 150 * KB,
+                  thirdParty: false,
+                },
+                {
+                  url: "https://a.test/small.js",
+                  totalBytes: 10 * KB,
+                  unusedBytes: 2 * KB,
+                  thirdParty: false,
+                },
+                {
+                  url: "https://tags.example/t.js",
+                  totalBytes: 900 * KB,
+                  unusedBytes: 800 * KB,
+                  thirdParty: true,
+                },
               ],
             },
             {
               url: "https://a.test/b",
               longTasks: null,
-              scripts: [{ url: "https://a.test/app.js", totalBytes: 400 * KB, unusedBytes: 120 * KB, thirdParty: false }],
+              scripts: [
+                {
+                  url: "https://a.test/app.js",
+                  totalBytes: 400 * KB,
+                  unusedBytes: 120 * KB,
+                  thirdParty: false,
+                },
+              ],
             },
           ],
-        }),
-      ),
+        })
+      )
     );
     expect(c.status).toBe("warn");
-    expect(c.items?.map((i) => i.id)).toEqual(["https://a.test/app.js", "https://a.test/small.js"]);
+    expect(c.items?.map((i) => i.id)).toEqual([
+      "https://a.test/app.js",
+      "https://a.test/small.js",
+    ]);
     expect(c.details?.firstPartyUnusedBytes).toBe(152 * KB);
     expect(c.details?.thirdPartyUnusedBytes).toBe(800 * KB);
     expect(c.message).toContain("cloud runner");
@@ -81,11 +123,18 @@ describe("perf/unused-javascript", () => {
             {
               url: "https://a.test/",
               longTasks: null,
-              scripts: [{ url: "https://t.example/t.js", totalBytes: 900 * KB, unusedBytes: 800 * KB, thirdParty: true }],
+              scripts: [
+                {
+                  url: "https://t.example/t.js",
+                  totalBytes: 900 * KB,
+                  unusedBytes: 800 * KB,
+                  thirdParty: true,
+                },
+              ],
             },
           ],
-        }),
-      ),
+        })
+      )
     );
     expect(c.status).toBe("pass");
     expect(c.items).toBeUndefined();
@@ -106,11 +155,19 @@ describe("perf/long-tasks", () => {
           capturedAt: "x",
           totalPages: 10,
           pages: [
-            { url: "https://a.test/", scripts: [], longTasks: { count: 3, longestMs: 310, tbtMs: 450 } },
-            { url: "https://a.test/b", scripts: [], longTasks: { count: 1, longestMs: 80, tbtMs: 30 } },
+            {
+              url: "https://a.test/",
+              scripts: [],
+              longTasks: { count: 3, longestMs: 310, tbtMs: 450 },
+            },
+            {
+              url: "https://a.test/b",
+              scripts: [],
+              longTasks: { count: 1, longestMs: 80, tbtMs: 30 },
+            },
           ],
-        }),
-      ),
+        })
+      )
     );
     expect(c.status).toBe("warn");
     expect(c.details?.longestTaskMs).toBe(310);
@@ -121,13 +178,32 @@ describe("perf/long-tasks", () => {
 
   test("fails past 600 ms and passes under 200 ms", async () => {
     const mk = (tbtMs: number) =>
-      ctxWith(ok({ capturedAt: "x", pages: [{ url: "u", scripts: [], longTasks: { count: 1, longestMs: 100, tbtMs } }] }));
+      ctxWith(
+        ok({
+          capturedAt: "x",
+          pages: [
+            {
+              url: "u",
+              scripts: [],
+              longTasks: { count: 1, longestMs: 100, tbtMs },
+            },
+          ],
+        })
+      );
     expect((await run(longTasksRule, mk(700)))[0].status).toBe("fail");
     expect((await run(longTasksRule, mk(100)))[0].status).toBe("pass");
   });
 
   test("skips when no sampled page has long-task data", async () => {
-    const [c] = await run(longTasksRule, ctxWith(ok({ capturedAt: "x", pages: [{ url: "u", scripts: [], longTasks: null }] })));
+    const [c] = await run(
+      longTasksRule,
+      ctxWith(
+        ok({
+          capturedAt: "x",
+          pages: [{ url: "u", scripts: [], longTasks: null }],
+        })
+      )
+    );
     expect(c.status).toBe("skipped");
   });
 });

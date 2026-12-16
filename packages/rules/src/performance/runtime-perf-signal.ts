@@ -3,8 +3,9 @@
 
 import type { RuntimePerfResult } from "@squirrelscan/core-contracts";
 
-import { readCloudResult } from "../cloud";
 import type { CheckResult, RuleContext } from "../types";
+
+import { readCloudResult } from "../cloud";
 
 /** The runner that takes the measurement is ours, so the copy never speaks for a visitor's device. */
 export const RUNNER_NOTE =
@@ -16,9 +17,12 @@ const SKIP_REASON =
 /** The sampled measurements, or the skipped check to return when there are none. */
 export function readRuntimePerf(
   ctx: RuleContext,
-  checkName: string,
+  checkName: string
 ): { data: RuntimePerfResult } | { skipped: CheckResult } {
-  const envelope = readCloudResult<RuntimePerfResult>(ctx.cloudResults, "runtime-perf");
+  const envelope = readCloudResult<RuntimePerfResult>(
+    ctx.cloudResults,
+    "runtime-perf"
+  );
   if (!envelope || envelope.status === "skipped" || !envelope.data) {
     return {
       skipped: {
@@ -26,7 +30,9 @@ export function readRuntimePerf(
         status: "skipped",
         message: `${checkName} skipped: no runtime measurement for this run`,
         skipReason: SKIP_REASON,
-        ...(envelope?.skipReason ? { details: { cloudSkipReason: envelope.skipReason } } : {}),
+        ...(envelope?.skipReason
+          ? { details: { cloudSkipReason: envelope.skipReason } }
+          : {}),
       },
     };
   }
