@@ -72,6 +72,7 @@
     "@vue/runtime-dom": "3.5.43",
     "@vue/server-renderer": "3.5.43",
     "@vue/shared": "3.5.43",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "semver": "^7.8.6"
   }
 }
