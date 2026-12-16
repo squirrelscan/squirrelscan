@@ -1,0 +1,1 @@
+- A rule pattern that is a display category code (`crawl/*`, `perf/*`, any code `GET /v1/rules` lists) now also selects every rule in that display category whatever its id prefix, so `crawl/*` matches `i18n/hreflang`. It adds to the id-prefix meaning and never selects opt-in rules (`gaps/*`), which still need their own prefix or exact id (#2515)

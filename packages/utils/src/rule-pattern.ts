@@ -1,7 +1,10 @@
 // Worker-clean rule-id pattern matcher; single source of truth so
 // the matching semantics can never silently diverge.
 
-import { knownDisplayCategoryOf } from "@squirrelscan/core-contracts";
+import {
+  isDisplayCategory,
+  knownDisplayCategoryOf,
+} from "@squirrelscan/core-contracts";
 
 // Legacy category-code aliases (old code → canonical). MIRROR of CATEGORY_ALIASES
 // in packages/core-contracts/src/index.ts (canonical), packages/rules/src/categories.ts,
@@ -23,16 +26,8 @@ function canonicalCategory(code: string): string {
   return Object.hasOwn(CATEGORY_ALIASES, code) ? CATEGORY_ALIASES[code] : code;
 }
 
-// Display categories (rule categories v2) with no legacy id prefix. `trust/*` selects the rules whose
-// display category is trust, wherever their id is filed (`eeat/`, `legal/`). Every other `category/*`
-// pattern keeps its id-prefix meaning, so a config written before v2 selects what it always did.
-const DISPLAY_ONLY_CATEGORIES: ReadonlySet<string> = new Set([
-  "onpage",
-  "trust",
-  "media",
-  "commerce",
-  "domain-trust",
-]);
+// Id prefixes of opt-in rules that a display-category pattern must never select.
+const OPT_IN_PREFIXES = ["gaps/", "third-party/"];
 
 /** Split a rule id / pattern into `{ category, rest }` at the first `/`. */
 function splitCategory(value: string): { category: string; rest: string } {
@@ -46,7 +41,9 @@ function splitCategory(value: string): { category: string; rest: string } {
  *
  * Supported forms:
  * - `"*"` matches every rule
- * - `"category/*"` matches all rules in a category (e.g. `core/*` → `core/meta-title`)
+ * - `"category/*"` matches all rules in a category. When `category` is a display category code
+ *   (`crawl`, `trust`, ...) it is the display category, whatever each rule's id prefix:
+ *   `crawl/*` → `i18n/hreflang`. Any other code is an id prefix (`core/*` → `core/meta-title`).
  * - `"category/rule"` exact match
  *
  * Category matching is **alias-aware**: a pattern's category and the rule id's
@@ -60,8 +57,18 @@ export function matchesRulePattern(ruleId: string, pattern: string): boolean {
 
   if (pattern.endsWith("/*")) {
     const patternCategory = pattern.slice(0, -2);
-    if (DISPLAY_ONLY_CATEGORIES.has(patternCategory)) {
-      return knownDisplayCategoryOf(ruleId) === patternCategory;
+    // A display category code (`crawl`, `trust`, `perf`, any code GET /v1/rules lists) selects every
+    // rule in that display category, whatever the id prefix: `crawl/*` matches `i18n/hreflang`.
+    // A rule no display map knows falls through to the id-prefix meaning below.
+    // Expansion never reaches opt-in/paid rules (`gaps/*`, `third-party/*`): those are selected only
+    // by a pattern naming their own id prefix or exact id. A display match adds to, and never
+    // replaces, the id-prefix meaning, so `perf/*` still covers `perf/js-libraries`.
+    if (
+      isDisplayCategory(patternCategory) &&
+      !OPT_IN_PREFIXES.some((p) => ruleId.startsWith(p)) &&
+      knownDisplayCategoryOf(ruleId) === patternCategory
+    ) {
+      return true;
     }
     const { category: idCategory } = splitCategory(ruleId);
     // A bare id with no child (no `/`) is not a category member.
