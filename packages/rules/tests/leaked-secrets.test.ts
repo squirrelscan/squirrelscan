@@ -2966,3 +2966,40 @@ describe("AWS access key id + secret access key pair (#2531)", () => {
     expect(critical(checks)).toEqual([]);
   });
 });
+
+describe("nutshop upload-config pair, byte-for-byte (#2531)", () => {
+  const dir = new URL("./fixtures/leaked-secrets/", import.meta.url);
+  const read = (n: string) => Bun.file(new URL(n, dir)).text();
+  const names = (checks: { name: string }[]) => checks.map((c) => c.name);
+
+  test("inline script reports critical", async () => {
+    const page = await read("nutshop-about-inline.html");
+    const { checks } = await leakedSecretsRule.run(
+      ctx(page, "https://nutshop.example.com/about")
+    );
+    expect(names(checks)).toContain("leaked-secrets-critical");
+  });
+
+  test("external asset reports critical", async () => {
+    const content = await read("upload-config.js");
+    const base = ctx(
+      html(`<script src="/_fault/upload-config.js"></script>`),
+      "https://nutshop.example.com/about"
+    );
+    const c = {
+      ...base,
+      site: {
+        ...base.site,
+        scripts: [
+          {
+            url: "https://nutshop.example.com/_fault/upload-config.js",
+            content,
+            sourcePages: ["https://nutshop.example.com/about"],
+          },
+        ],
+      },
+    } as unknown as RuleContext;
+    const { checks } = await leakedSecretsRule.run(c);
+    expect(names(checks)).toContain("leaked-secrets-critical");
+  });
+});
