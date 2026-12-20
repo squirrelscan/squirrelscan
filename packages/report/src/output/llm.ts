@@ -1,6 +1,7 @@
 // Compact LLM-optimized report
 
 import { isAuditFailed } from "@squirrelscan/core-contracts";
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 
 import type { AuditReport, CheckItem } from "../types";
 
@@ -193,7 +194,7 @@ function indent(level: number): string {
 
 function truncateText(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength - 1)}…`;
+  return `${clampItemString(text, maxLength - 1)}…`;
 }
 
 function getPathDepth(url: string, baseOrigin: string): number {

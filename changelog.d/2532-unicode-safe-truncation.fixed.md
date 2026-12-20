@@ -1,0 +1,1 @@
+- Prevent lone UTF-16 surrogates when truncating strings containing astral Unicode characters (such as emoji) in audit rule findings and JSON report output (#2532)

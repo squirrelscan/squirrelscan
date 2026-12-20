@@ -1,5 +1,7 @@
 // social/og-image-size - Open Graph image size check
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 const SUPPORTED_IMAGE_EXTENSIONS = new Set([
@@ -134,7 +136,7 @@ export const ogImageSizeRule: Rule = {
         name: "og-image-exists",
         status: "pass",
         message: "og:image is set",
-        value: imageUrl?.substring(0, 60) || undefined,
+        value: (imageUrl ? clampItemString(imageUrl, 60) : "") || undefined,
       });
 
       // Check dimensions if provided

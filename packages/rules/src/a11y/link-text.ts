@@ -3,6 +3,7 @@
 
 import type { LinkSection } from "@squirrelscan/core-contracts";
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { anchorText } from "@squirrelscan/parser";
 import {
@@ -391,7 +392,7 @@ export const linkTextRule: Rule = {
       const { hasContent, contentType } = hasAccessibleContent(link);
 
       if (!hasContent) {
-        const row = { id: href.substring(0, 50), label: contentType };
+        const row = { id: clampItemString(href, 50), label: contentType };
         emptyExtras.set(row, {
           section,
           occurrence: () =>

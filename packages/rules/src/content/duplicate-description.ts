@@ -2,6 +2,7 @@
 
 import type { SiteQuery } from "@squirrelscan/core-contracts";
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 import { crawledPageKeys, redirectedAway } from "@squirrelscan/utils/url";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
@@ -48,8 +49,8 @@ function buildCheck(
       status: "warn",
       message: `${duplicates.length} duplicate description(s) found across ${totalDuplicatePages} pages`,
       items: duplicates.map((d) => ({
-        id: d.desc.substring(0, 60),
-        label: `"${d.desc.substring(0, 40)}..." (${d.urls.length} pages)`,
+        id: clampItemString(d.desc, 60),
+        label: `"${clampItemString(d.desc, 40)}..." (${d.urls.length} pages)`,
         sourcePages: d.urls,
         meta: { pageCount: d.urls.length },
       })),

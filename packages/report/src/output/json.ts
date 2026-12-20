@@ -1323,5 +1323,9 @@ export function renderJson(
     options?.redirects,
     options?.redirectsTotal
   );
-  return JSON.stringify(slim, null, 2);
+  return JSON.stringify(
+    slim,
+    (_key, value) => (typeof value === "string" ? value.toWellFormed() : value),
+    2
+  );
 }

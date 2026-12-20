@@ -1,5 +1,7 @@
 // security/permissions-policy - Permissions-Policy header
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const permissionsPolicyRule: Rule = {
@@ -50,7 +52,7 @@ export const permissionsPolicyRule: Rule = {
         status: "pass",
         message: "Permissions-Policy header present",
         value:
-          permissionsPolicy.substring(0, 100) +
+          clampItemString(permissionsPolicy, 100) +
           (permissionsPolicy.length > 100 ? "..." : ""),
       });
     } else if (featurePolicy) {

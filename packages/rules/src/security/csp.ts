@@ -1,5 +1,7 @@
 // security/csp - Content Security Policy header
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import { headerPages, judgeHeaderPages } from "./header-pages";
@@ -151,7 +153,7 @@ function judgeCsp(ctx: RuleContext, page: SitePage): CheckResult[] {
       name: "csp-present",
       status: "pass",
       message: "CSP header present and enforced",
-      value: policy.substring(0, 100) + (policy.length > 100 ? "..." : ""),
+      value: clampItemString(policy, 100) + (policy.length > 100 ? "..." : ""),
       ...evidence(),
     });
   }

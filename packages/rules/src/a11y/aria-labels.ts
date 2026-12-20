@@ -1,5 +1,6 @@
 // a11y/aria-labels - Interactive elements need accessible names
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 import { CHECK_NOT_APPLICABLE_SKIP_REASON } from "@squirrelscan/core-contracts/resolution";
 import { wcag } from "@squirrelscan/core-contracts/wcag";
 import { hasAttrCI } from "@squirrelscan/utils";
@@ -67,7 +68,7 @@ export const ariaLabelsRule: Rule = {
             button.getAttribute("id") ||
             button.getAttribute("class") ||
             "button";
-          unlabeled.add(button, id.substring(0, 30));
+          unlabeled.add(button, clampItemString(id, 30));
         }
       }
     }
