@@ -1,5 +1,7 @@
 // content/meta-in-body - Detects meta tags incorrectly placed in body
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
 export const metaInBodyRule: Rule = {
@@ -60,7 +62,7 @@ export const metaInBodyRule: Rule = {
         meta.getAttribute("name") || meta.getAttribute("property") || "unknown";
       const content = meta.getAttribute("content") || "";
       const truncated =
-        content.length > 50 ? `${content.slice(0, 50)}...` : content;
+        content.length > 50 ? `${clampItemString(content, 50)}...` : content;
       metaItems.push({
         id: name,
         label: `${name}="${truncated}"`,

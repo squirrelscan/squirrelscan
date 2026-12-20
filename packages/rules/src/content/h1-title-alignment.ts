@@ -23,6 +23,8 @@
 //     is only the brand, heading text that looks like code or whose words are glued together.
 //   * The root, a localized root and generic marketing pages (/pricing, /about) are info too.
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 import { H1_TITLE_STOPWORDS } from "./data/h1-title-stopwords";
@@ -377,7 +379,9 @@ function wordCount(text: string): number {
 }
 
 function clip(text: string): string {
-  return text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}...` : text;
+  return text.length > MAX_SHOWN
+    ? `${clampItemString(text, MAX_SHOWN)}...`
+    : text;
 }
 
 export const h1TitleAlignmentRule: Rule = {

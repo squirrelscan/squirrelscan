@@ -16,6 +16,8 @@
  * overrides, zero-width) removed and fence markers defused.
  */
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { FlatIssue } from "../../grouping";
 
 import { affectedPages } from "../../affected-pages";
@@ -65,7 +67,7 @@ export function line(value: unknown, max: number): string {
     .replace(/\s+/g, " ")
     .trim()
     .replace(FENCE_RUN, "''");
-  const out = s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+  const out = s.length > max ? `${clampItemString(s, max - 1).trimEnd()}…` : s;
   // Fail closed: nothing that could break out of a fence ever leaves here.
   return UNSAFE.test(out) ? "" : out;
 }

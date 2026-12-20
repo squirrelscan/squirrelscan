@@ -1,5 +1,7 @@
 // content/heading-hierarchy - Validates heading structure
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 export const headingHierarchyRule: Rule = {
@@ -69,7 +71,7 @@ export const headingHierarchyRule: Rule = {
         message: `${headings.longHeadings.length} heading(s) over 70 characters`,
         items: headings.longHeadings.map((h) => ({
           id: `H${h.level}`,
-          label: h.text.substring(0, 50),
+          label: clampItemString(h.text, 50),
           meta: { level: h.level, length: h.text.length },
         })),
       });

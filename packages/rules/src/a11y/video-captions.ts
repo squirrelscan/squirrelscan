@@ -1,5 +1,6 @@
 // a11y/video-captions - Videos have captions/transcripts
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
 import { wcag } from "@squirrelscan/core-contracts/wcag";
 
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
@@ -52,7 +53,7 @@ export const videoCaptionsRule: Rule = {
         "";
 
       if (!hasCaptionTrack(video)) {
-        videosWithoutCaptions.push(src.substring(0, 50) || "inline video");
+        videosWithoutCaptions.push(clampItemString(src, 50) || "inline video");
       }
     }
 

@@ -1167,11 +1167,10 @@ function foldGroup(group: CheckResult[], limits: FoldLimits): CheckResult {
         (variants.get(perPageMessage(check)) ?? 0) + weight
       );
   }
-  const message = composeFoldedMessage(
-    variants,
-    occurrences,
-    distinctItems
-  ).slice(0, REPORT_LIMITS.maxMediumString);
+  const message = clampItemString(
+    composeFoldedMessage(variants, occurrences, distinctItems),
+    REPORT_LIMITS.maxMediumString
+  );
   details.pageMessage = perPageMessage(first);
   if (distinctItems > 0) details.distinctItems = distinctItems;
   if (variants.size > 1) {
@@ -1179,7 +1178,7 @@ function foldGroup(group: CheckResult[], limits: FoldLimits): CheckResult {
       .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
       .slice(0, MAX_MESSAGE_VARIANTS)
       .map(([m, count]) => ({
-        message: m.slice(0, REPORT_LIMITS.maxMediumString),
+        message: clampItemString(m, REPORT_LIMITS.maxMediumString),
         count,
       }));
     if (variants.size > MAX_MESSAGE_VARIANTS)
