@@ -118,7 +118,10 @@ describe("large text is held to 3:1 (#2105)", () => {
     const check = big("color:#aaa;font-size:18pt");
     expect(check.status).toBe("warn");
     expect(check.items).toEqual([
-      { id: "p: #aaa on #fff (2.32:1, large text)" },
+      {
+        id: "p: #aaa on #fff (2.32:1, large text) at p[1]",
+        meta: { locator: "p[1]" },
+      },
     ]);
     expect(check.message).toContain("3:1 for large text");
   });
@@ -126,7 +129,9 @@ describe("large text is held to 3:1 (#2105)", () => {
   test("normal text at 3.5:1 fails at 4.5:1", () => {
     const check = big("color:#888;font-size:16px");
     expect(check.status).toBe("warn");
-    expect(check.items).toEqual([{ id: "p: #888 on #fff (3.54:1)" }]);
+    expect(check.items).toEqual([
+      { id: "p: #888 on #fff (3.54:1) at p[1]", meta: { locator: "p[1]" } },
+    ]);
     expect(big("color:#888;font-size:14pt").status).toBe("warn");
   });
 
@@ -154,7 +159,12 @@ describe("measured pairs below 4.5:1 are reported", () => {
     );
     expect(check.status).toBe("warn");
     expect(check.message).toBe("1 color contrast issue(s) below 4.5:1");
-    expect(check.items).toEqual([{ id: "span: #999 on #fff (2.85:1)" }]);
+    expect(check.items).toEqual([
+      {
+        id: "span: #999 on #fff (2.85:1) at span[1]",
+        meta: { locator: "span[1]" },
+      },
+    ]);
     expect(check.details?.measuredPairs).toBe(1);
   });
 
@@ -216,7 +226,9 @@ describe("measured pairs below 4.5:1 are reported", () => {
     ],
   ])("%s", (_label, style, id) => {
     const check = run(page({ body: `<p style="${style}">Text</p>` }));
-    expect(check.items).toEqual([{ id }]);
+    expect(check.items).toEqual([
+      { id: `${id} at p[1]`, meta: { locator: "p[1]" } },
+    ]);
   });
 
   test.each([
@@ -328,7 +340,9 @@ describe("inline color against the computed background (#1752)", () => {
   test("the demo tagline: #b9b9b9 on the browser's white is reported with colors and ratio", () => {
     const check = run(page({ body: `<p style="color:#b9b9b9">Tagline</p>` }));
     expect(check.status).toBe("warn");
-    expect(check.items).toEqual([{ id: "p: #b9b9b9 on white (1.96:1)" }]);
+    expect(check.items).toEqual([
+      { id: "p: #b9b9b9 on white (1.96:1) at p[1]", meta: { locator: "p[1]" } },
+    ]);
     expect(check.details?.measuredPairs).toBe(1);
   });
 
@@ -338,7 +352,9 @@ describe("inline color against the computed background (#1752)", () => {
         body: `<section style="background:#fff"><div><p style="color:#b9b9b9">x</p></div></section>`,
       })
     );
-    expect(check.items).toEqual([{ id: "p: #b9b9b9 on #fff (1.96:1)" }]);
+    expect(check.items).toEqual([
+      { id: "p: #b9b9b9 on #fff (1.96:1) at p[1]", meta: { locator: "p[1]" } },
+    ]);
   });
 
   test("a dark ancestor makes light text pass", () => {
@@ -364,7 +380,9 @@ describe("inline color against the computed background (#1752)", () => {
         body: `<div style="background:#000"><div style="background:#fff"><p style="color:#b9b9b9">x</p></div></div>`,
       })
     );
-    expect(check.items).toEqual([{ id: "p: #b9b9b9 on #fff (1.96:1)" }]);
+    expect(check.items).toEqual([
+      { id: "p: #b9b9b9 on #fff (1.96:1) at p[1]", meta: { locator: "p[1]" } },
+    ]);
   });
 
   test.each([
@@ -398,7 +416,9 @@ describe("inline color against the computed background (#1752)", () => {
       head: `<style>body { background: #fff; margin: 0 }</style>`,
       body: `<p style="color:#b9b9b9">x</p>`,
     });
-    expect(run(light).items).toEqual([{ id: "p: #b9b9b9 on #fff (1.96:1)" }]);
+    expect(run(light).items).toEqual([
+      { id: "p: #b9b9b9 on #fff (1.96:1) at p[1]", meta: { locator: "p[1]" } },
+    ]);
     const dark = page({
       head: `<style>html { background-color: #111 } body{color:#fff}</style>`,
       body: `<p style="color:#b9b9b9">x</p>`,
