@@ -2,11 +2,15 @@ name: CI
 
 # Merge queue only. A pull request is checked by its author's local gates and
 # by review (CONTRIBUTING.md); CI runs once per merge group, not on every push
-# to a pull request. There is deliberately no `push` trigger either: main only
+# to a pull request. The `push` trigger exists ONLY for the docs deploy job
+# (`deploy-docs`): every test job is gated on merge_group, because main only
 # moves through the merge queue, whose group already ran this workflow on the
 # exact commit that lands. A direct push to main (a ruleset bypass) is not
 # tested by this workflow. release.yml still runs its own full gate.
 on:
+  # A push to main runs only `deploy-docs` (every other job is merge_group-only).
+  push:
+    branches: [main]
   # pull_request only so a PR's required checks report and it can enter the
   # queue: GitHub gates queue entry on the PR's own required checks. Every job
   # below is skipped on pull_request (job-level `if` on the event), and a
@@ -419,3 +423,60 @@ jobs:
           echo "Compiled CLI embeds rules version $expected"
       - name: Verify the compiled binary ignores a working-directory bunfig.toml and .env
         run: bun run apps/cli/scripts/check-compiled-autoload.ts apps/cli/build/squirrelscan
+
+  # Deploys docs.squirrelscan.com on a push to main (the merge queue's squash
+  # commit), through Turntable. Replaces deploy-docs.yml, which GitHub Actions
+  # can no longer run (billing lock). Deploys only when the commit touched the
+  # docs inputs; any other push is a no-op. Needs the project secrets
+  # CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (a token scoped to deploying
+  # the squirrelscan-docs Worker only).
+  deploy-docs:
+    name: Deploy docs to Cloudflare
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Same environment the old deploy-docs.yml used. Not `production`: that
+    # environment gates on a manual approval, which is wrong for docs. The
+    # Turntable secrets are scoped to this environment, ref refs/heads/main and
+    # the protected trust class, so pull_request and merge_group runs of this
+    # file can never read them.
+    environment: docs-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: tangly dates each sitemap <lastmod> from git commit
+          # dates and skips them in a shallow clone. Also gives us HEAD^.
+          fetch-depth: 0
+      - id: changed
+        run: |
+          # A squash merge has one parent. No parent (or a diff failure) deploys.
+          if ! changed=$(git -c core.quotepath=false diff --name-only --no-renames HEAD^ HEAD 2>/dev/null); then
+            echo "cannot diff against HEAD^: deploying"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$changed"
+          if printf '%s\n' "$changed" | grep -qE '^(docs/|bun\.lock$|package\.json$|\.github/actions/setup-bun/action\.yml$|\.github/workflows/ci\.yml$)'; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no docs change: nothing to deploy"
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: ./.github/actions/setup-bun
+        if: ${{ steps.changed.outputs.docs == 'true' }}
+      - name: Validate docs
+        if: ${{ steps.changed.outputs.docs == 'true' }}
+        run: bun run docs:check
+      - name: Build docs
+        if: ${{ steps.changed.outputs.docs == 'true' }}
+        run: bun run docs:build
+      - name: Deploy docs
+        if: ${{ steps.changed.outputs.docs == 'true' }}
+        working-directory: docs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          bun x wrangler deploy
