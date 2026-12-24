@@ -105,7 +105,7 @@ At most one `issues.detected` delivery is sent per audit. It always has the audi
 | `websiteId`, `auditId`, `runId`, `domain` | The website and audit the event belongs to |
 | `created`, `updated`, `resolved` | How many issues the audit created, updated and resolved |
 | `source` | Absent on the counts-only delivery. `"triage"` when issue triage filed the audit's issues; only then are `issues` and `moreIssues` present |
-| `issues` | The issues the audit created, reopened or raised in priority: at most 100, ordered by `number` |
+| `issues` | Issues the audit created, reopened or raised in priority, plus critical issues that got worse. The list contains at most 100 issues, ordered by `number` |
 | `moreIssues` | How many further issues are not listed in `issues` |
 
 Each entry in `issues` has:
@@ -117,6 +117,8 @@ Each entry in `issues` has:
 | `priority` | `critical`, `high`, `medium`, `low`, or `null` when unprioritized |
 | `critical` | `true` when the issue is in the critical set, such as a leaked secret, an expiring certificate or critical pages set to noindex |
 | `transition` | Why it is listed: `created`, `reopened` or `priority_raised` |
+
+`priority_raised` usually means the issue's priority increased. If the website already has an open critical issue for leaked secrets, the same transition also applies when an audit finds a new, distinct leaked secret. The issue's `priority` stays `critical`, and the event adds 1 to `updated`.
 
 Handle both forms: check `source` before reading `issues`, and use the envelope `id` to dedupe retries.
 
