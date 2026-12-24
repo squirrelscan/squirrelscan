@@ -1,0 +1,1 @@
+- Clarified why the `issues.detected` webhook reports `priority_raised` when a new leaked secret makes an already critical issue worse. (#2535)
