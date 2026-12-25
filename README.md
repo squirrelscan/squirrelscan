@@ -1,6 +1,8 @@
 ![squirrelscan](docs/logo/light.svg)
 
 # squirrelscan
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-squirrelscan-squirrelscan-137067b4/badge.svg)](https://www.tensorblock.co/mcp/servers/github-squirrelscan-squirrelscan-137067b4)
+
 
 **The website QA tool for your coding agent**
 
