@@ -1,7 +1,8 @@
 // ax/webmcp - report declarative WebMCP tool declarations (<form toolname tooldescription>) found in the raw
 // HTML and flag declarations that cannot become a valid tool. WebMCP is an early browser preview, so everything
 // here is informational: a site without it loses nothing, and a bad declaration is a score-neutral warn.
-// Imperative registration (navigator.modelContext in script) is detected in inline scripts but never validated.
+// Imperative registration (document.modelContext, window.toolManager or the older navigator.modelContext in script)
+// is detected in inline scripts but never validated.
 
 import type {
   CheckItem,
@@ -227,6 +228,12 @@ function hasVisibleControls(form: Element): boolean {
   return paramControls(form).length > 0;
 }
 
+/**
+ * Where a page reaches the imperative API: `document.modelContext` (what Chrome ships), `window.toolManager` (the
+ * spec's current entry point) or `navigator.modelContext` (early previews and polyfills).
+ */
+const IMPERATIVE_ENTRY = /\b(?:document|navigator)\.modelContext\b|\btoolManager\b/;
+
 function isImperativeScript(doc: Document): boolean {
   for (const script of doc.querySelectorAll("script:not([src])")) {
     const type = (script.getAttribute("type") ?? "").trim().toLowerCase();
@@ -237,7 +244,7 @@ function isImperativeScript(doc: Document): boolean {
     )
       continue;
     const text = (script.textContent ?? "").slice(0, MAX_SCRIPT_SCAN);
-    if (!text.includes("navigator.modelContext")) continue;
+    if (!IMPERATIVE_ENTRY.test(text)) continue;
     if (text.includes("registerTool") || text.includes("provideContext"))
       return true;
   }
@@ -310,7 +317,7 @@ export const webmcpRule: Rule = {
     description:
       "Reports declarative WebMCP tools (form toolname and tooldescription) found in the page HTML and flags declarations with an invalid schema. Informational: a site without WebMCP loses no score",
     solution:
-      "WebMCP lets a page offer actions to a browsing agent. Declaratively, a <form> becomes a tool with toolname and tooldescription attributes, and its named controls become the input schema (toolparamtitle and toolparamdescription refine them). Imperatively, script calls navigator.modelContext.registerTool or provideContext. Give every tool form a toolname of 1 to 64 letters, digits, _, . or - (squirrelscan's validity check), a plain-language tooldescription, and a name on every control that belongs in the schema. Agents also need the page to work for them as an accessibility tree: see a11y/button-name, a11y/aria-input-field-name, a11y/aria-required-children, a11y/aria-required-parent, a11y/aria-hidden-focus, a11y/aria-roles and a11y/form-labels, which report those findings, and perf/cls-hints for layout shift. This rule does not repeat them. Keep the abuse protection security/form-captcha asks for, but on a tool form use an invisible or agent-tolerant check: an agent acting for a person cannot solve a visible challenge.",
+      "WebMCP lets a page offer actions to a browsing agent. Declaratively, a <form> becomes a tool with toolname and tooldescription attributes, and its named controls become the input schema (toolparamtitle and toolparamdescription refine them). Imperatively, script calls registerTool on document.modelContext or window.toolManager (navigator.modelContext in early previews and polyfills). Give every tool form a toolname of 1 to 64 letters, digits, _, . or - (squirrelscan's validity check), a plain-language tooldescription, and a name on every control that belongs in the schema. Agents also need the page to work for them as an accessibility tree: see a11y/button-name, a11y/aria-input-field-name, a11y/aria-required-children, a11y/aria-required-parent, a11y/aria-hidden-focus, a11y/aria-roles and a11y/form-labels, which report those findings, and perf/cls-hints for layout shift. This rule does not repeat them. Keep the abuse protection security/form-captcha asks for, but on a tool form use an invisible or agent-tolerant check: an agent acting for a person cannot solve a visible challenge.",
     category: "ax",
     scope: "page",
     findingScope: "page",
@@ -432,7 +439,7 @@ export const webmcpRule: Rule = {
         name: "webmcp-imperative",
         status: "info",
         message:
-          "An inline script registers WebMCP tools through navigator.modelContext. Detected but not validated: external scripts and runtime registration are not checked from the raw HTML",
+          "An inline script registers WebMCP tools through the WebMCP API (document.modelContext, window.toolManager or navigator.modelContext). Detected but not validated: external scripts and runtime registration are not checked from the raw HTML",
       });
     }
 

@@ -310,6 +310,20 @@ describe("ax/webmcp imperative API", () => {
     expect(c?.message).toContain("not validated");
   });
 
+  test("document.modelContext, the surface Chrome ships, is detected", async () => {
+    const checks = await runAll(
+      `<script>document.modelContext.registerTool({name:"x"})</script>`
+    );
+    expect(byName(checks, "webmcp-imperative")?.status).toBe("info");
+  });
+
+  test("window.toolManager, the current spec's entry point, is detected", async () => {
+    const checks = await runAll(
+      `<script>window.toolManager.registerTool({name:"x"})</script>`
+    );
+    expect(byName(checks, "webmcp-imperative")?.status).toBe("info");
+  });
+
   test("an inline provideContext call is detected", async () => {
     const checks = await runAll(
       `<script type="module">navigator.modelContext.provideContext({tools:[]})</script>`
