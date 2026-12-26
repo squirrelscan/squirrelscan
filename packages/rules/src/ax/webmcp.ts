@@ -232,7 +232,7 @@ function hasVisibleControls(form: Element): boolean {
  * Where a page reaches the imperative API: `document.modelContext` (what Chrome ships), `window.toolManager` (the
  * spec's current entry point) or `navigator.modelContext` (early previews and polyfills).
  */
-const IMPERATIVE_ENTRY = /\b(?:document|navigator)\.modelContext\b|\btoolManager\b/;
+const IMPERATIVE_ENTRY = /\b(?:document|navigator)\.modelContext\b|\b(?:window|globalThis|self)\.toolManager\b/;
 
 function isImperativeScript(doc: Document): boolean {
   for (const script of doc.querySelectorAll("script:not([src])")) {

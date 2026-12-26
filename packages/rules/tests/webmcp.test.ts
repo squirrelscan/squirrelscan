@@ -324,6 +324,13 @@ describe("ax/webmcp imperative API", () => {
     expect(byName(checks, "webmcp-imperative")?.status).toBe("info");
   });
 
+  test("an app's own toolManager object is not WebMCP", async () => {
+    const checks = await runAll(
+      `<script>const toolManager = createToolManager(); toolManager.registerTool({name:"x"})</script>`
+    );
+    expect(byName(checks, "webmcp-imperative")).toBeUndefined();
+  });
+
   test("an inline provideContext call is detected", async () => {
     const checks = await runAll(
       `<script type="module">navigator.modelContext.provideContext({tools:[]})</script>`
