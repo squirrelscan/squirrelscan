@@ -353,11 +353,17 @@ describe("ax/webmcp imperative API", () => {
         )
       ).some((c) => c.name === "webmcp-imperative")
     ).toBe(false);
-    expect(
-      (await runAll(`<script>navigator.modelContext</script>`)).some(
-        (c) => c.name === "webmcp-imperative"
-      )
-    ).toBe(false);
+    for (const entry of [
+      "navigator.modelContext",
+      "document.modelContext",
+      "window.toolManager",
+    ]) {
+      expect(
+        (await runAll(`<script>console.log(${entry})</script>`)).some(
+          (c) => c.name === "webmcp-imperative"
+        )
+      ).toBe(false);
+    }
   });
 });
 
