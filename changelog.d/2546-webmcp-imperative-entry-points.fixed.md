@@ -1,0 +1,1 @@
+- `ax/webmcp` now reports inline scripts that register WebMCP tools on `document.modelContext`, the surface Chrome ships, or `window.toolManager`, the current spec entry point. It only recognised `navigator.modelContext` before, so most pages registering tools got no `webmcp-imperative` check (#2546)
