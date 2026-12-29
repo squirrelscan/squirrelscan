@@ -1,0 +1,1 @@
+- Keep emoji intact when shortening duplicate titles, descriptions, URLs and Open Graph image URLs so strict JSON readers can open the audit report (#2532).
