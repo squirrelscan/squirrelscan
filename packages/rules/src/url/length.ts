@@ -1,5 +1,7 @@
 // url/length - URL length check
 
+import { clampItemString } from "@squirrelscan/core-contracts/clamp";
+
 import type { Rule, RuleContext, RuleResult, CheckResult } from "../types";
 
 const RECOMMENDED_MAX = 75;
@@ -36,7 +38,7 @@ export const urlLengthRule: Rule = {
         name: "url-length",
         status: "warn",
         message: `URL is ${fullLength} characters (over ${WARNING_THRESHOLD})`,
-        value: ctx.page.url.substring(0, 60) + "...",
+        value: clampItemString(ctx.page.url, 60) + "...",
       });
     } else if (fullLength > RECOMMENDED_MAX) {
       checks.push({
