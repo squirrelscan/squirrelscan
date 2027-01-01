@@ -38,7 +38,7 @@ function served(names: string[], validTo: Date): TlsProbe {
           ? new Date(Date.now() - DAY_MS)
           : new Date(validTo.getTime() - 90 * DAY_MS),
       validTo,
-      rsaBits: 2048,
+      rsaBits: 3072,
     },
     trusted: validTo.getTime() > Date.now(),
     ...(validTo.getTime() > Date.now()
@@ -249,34 +249,31 @@ describe("key, signature, protocol and counterpart limits through the audit's ru
   const named = (checks: CheckResult[], name: string) =>
     checks.find((check) => check.name === name);
 
-  test("options from the config reach the key, signature and protocol checks", async () => {
+  test.each([
+    { keyType: "rsa", keyBits: 2048, rsaBits: 2048 },
+    { keyType: "ecdsa", keyBits: 256, curve: "P-256", rsaBits: undefined },
+  ])("legacy options clear the $keyType and protocol warnings", async (key) => {
     const probe = probeFor({
       [AUDITED]: withFacts(
-        {
-          rsaBits: 2048,
-          keyType: "rsa",
-          keyBits: 2048,
-          signatureAlgorithm: "sha1WithRSAEncryption",
-        },
+        { ...key, signatureAlgorithm: "sha1WithRSAEncryption" },
         "TLSv1.2"
       ),
-      [WWW]: null,
     }).probe;
     const defaults = await auditStage(`https://${AUDITED}/`, probe);
-    expect(named(defaults, "tls-certificate-key")).toBeUndefined();
+    expect(named(defaults, "tls-certificate-key")?.status).toBe("warn");
     expect(named(defaults, "tls-certificate-signature")?.status).toBe("warn");
-    expect(named(defaults, "tls-certificate-protocol")).toBeUndefined();
+    expect(named(defaults, "tls-certificate-protocol")?.status).toBe("warn");
 
-    const strict = await auditStage(`https://${AUDITED}/`, probe, {
-      rsa_min_bits: 3072,
+    const legacy = await auditStage(`https://${AUDITED}/`, probe, {
+      rsa_min_bits: 2048,
+      ecdsa_min_bits: 256,
       reject_weak_signature: false,
-      min_tls_version: "TLSv1.3",
+      min_tls_version: "TLSv1.2",
     });
-    expect(named(strict, "tls-certificate-key")?.message).toContain(
-      "RSA 2048 bits"
-    );
-    expect(named(strict, "tls-certificate-signature")).toBeUndefined();
-    expect(named(strict, "tls-certificate-protocol")?.value).toBe("TLSv1.2");
+    expect(expiry(legacy)?.status).toBe("pass");
+    expect(named(legacy, "tls-certificate-key")).toBeUndefined();
+    expect(named(legacy, "tls-certificate-signature")).toBeUndefined();
+    expect(named(legacy, "tls-certificate-protocol")).toBeUndefined();
   });
 
   test("check_counterpart = false from the config makes one handshake", async () => {

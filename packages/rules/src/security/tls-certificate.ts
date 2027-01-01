@@ -24,6 +24,13 @@ export { wwwVariant };
 
 import type { CheckResult, Rule, RuleContext, RuleResult } from "../types";
 
+const RSA_FLOOR = 3072;
+const ECDSA_FLOOR = 384;
+const PROTOCOL_FLOOR = "TLSv1.3";
+const ADVISORY = "NSA advisory PP-26-4956";
+const REISSUE =
+  "Reissue the leaf certificate with Certbot (--key-type ecdsa --elliptic-curve secp384r1 or --key-type rsa --rsa-key-size 3072), or upload a custom P-384 or RSA-3072+ certificate to your CDN.";
+
 export const optionsSchema = z
   .object({
     warn_days: z
@@ -54,14 +61,14 @@ export const optionsSchema = z
       .int()
       .min(512)
       .max(16384)
-      .default(2048)
+      .default(RSA_FLOOR)
       .describe("Smallest RSA modulus, in bits, that does not warn"),
     ecdsa_min_bits: z
       .number()
       .int()
       .min(112)
       .max(1024)
-      .default(256)
+      .default(ECDSA_FLOOR)
       .describe(
         "Smallest elliptic curve, in bits (the curve size: 256 for P-256), that does not warn"
       ),
@@ -82,7 +89,7 @@ export const optionsSchema = z
       ),
     min_tls_version: z
       .enum(["TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"])
-      .default("TLSv1.2")
+      .default(PROTOCOL_FLOOR)
       .describe(
         "Warn when the handshake negotiates a lower protocol version. squirrel's runtime refuses below TLS 1.2 (such a server is `not checked`), so only TLSv1.3 against a server that tops out at TLS 1.2 can warn"
       ),
@@ -213,8 +220,7 @@ export const tlsCertificateRule: Rule = {
     name: "TLS Certificate",
     description:
       "Checks the TLS certificate for expiry, hostname coverage, a complete chain and key strength",
-    solution:
-      "A certificate that has expired, does not cover the hostname, is self-signed, is missing its intermediate or uses a short RSA key makes browsers show a full-page warning. Renew the certificate before it expires (automate renewal and alert on failure), issue it for every hostname the site answers on, including www, and serve the full chain with the leaf certificate. Use an RSA key of at least 2048 bits or an ECDSA key. Never deploy a staging or self-signed certificate to production.",
+    solution: `Automate renewal, cover every hostname including www, and serve the full chain with a trusted leaf certificate. ${REISSUE} Enable TLS 1.3 on the endpoint that terminated the audited connection.`,
     category: "security",
     scope: "site",
     findingScope: "page",
@@ -407,12 +413,19 @@ function keyCheck(
           ? options.dsa_min_bits
           : undefined;
   if (minimum !== undefined && bits !== undefined && bits < minimum) {
+    const advisoryFloor =
+      (type === "rsa" && minimum === RSA_FLOOR) ||
+      (type === "ecdsa" && minimum === ECDSA_FLOOR);
+    const policy = advisoryFloor ? ADVISORY : "configured policy";
+    const fix = advisoryFloor
+      ? REISSUE
+      : "Reissue the leaf certificate with a key that meets the configured policy.";
     return {
       name: "tls-certificate-key",
       status: "warn",
-      message: `The certificate's key (${named}) is below the ${minimum}-bit minimum for ${KEY_TYPE_NAMES[type]}`,
+      message: `The certificate's key (${named}) is below the ${minimum}-bit minimum for ${KEY_TYPE_NAMES[type]} (${policy}). ${fix}`,
       value: named,
-      expected: `${minimum} bits or more${type === "rsa" ? ", or an ECDSA key" : ""}`,
+      expected: `${minimum} bits or more`,
       details: { keyType: type, keyBits: bits, minimumBits: minimum },
     };
   }
@@ -453,10 +466,12 @@ function protocolCheck(
   const got = PROTOCOL_ORDER.indexOf(protocol);
   const wanted = PROTOCOL_ORDER.indexOf(options.min_tls_version);
   if (got === -1 || got >= wanted) return undefined;
+  const policy =
+    options.min_tls_version === PROTOCOL_FLOOR ? ADVISORY : "configured policy";
   return {
     name: "tls-certificate-protocol",
     status: "warn",
-    message: `The server negotiated ${protocol}, below the ${options.min_tls_version} minimum`,
+    message: `The server negotiated ${protocol}, below the ${options.min_tls_version} minimum (${policy}). Enable TLS 1.3 on the endpoint that terminated the audited connection.`,
     value: protocol,
     expected: `${options.min_tls_version} or newer`,
   };
