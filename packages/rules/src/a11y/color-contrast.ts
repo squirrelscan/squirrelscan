@@ -86,6 +86,7 @@ export const colorContrastRule: Rule = {
 
     const checks: CheckResult[] = [];
     const lowContrast: Array<{
+      el: Element;
       element: string;
       fg: string;
       bg: string;
@@ -141,21 +142,34 @@ export const colorContrastRule: Rule = {
       const required =
         size === "large" ? CONTRAST_RATIO_LARGE : CONTRAST_RATIO_NORMAL;
       if (ratio < required) {
-        lowContrast.push({ element, fg: color.value, bg: bg.raw, ratio, size });
+        lowContrast.push({
+          el,
+          element,
+          fg: color.value,
+          bg: bg.raw,
+          ratio,
+          size,
+        });
       }
     }
 
     if (lowContrast.length > 0) {
-      const uniqueIssues = [
-        ...new Set(
-          lowContrast.map(
-            (issue) =>
-              `${issue.element}: ${issue.fg} on ${issue.bg} (${issue.ratio.toFixed(2)}:1${
-                issue.size === "large" ? ", large text" : ""
-              })`
-          )
-        ),
-      ];
+      // One item per failing element (#2540): elements with the same tag and
+      // colors stay apart, and the id ends in the element's locator, so a
+      // finding is carried or resolved per element across audits.
+      const locators = elementLocators(
+        doc,
+        new Set(lowContrast.map((issue) => issue.el))
+      );
+      const items = lowContrast.map((issue) => {
+        const locator = locators.get(issue.el) ?? issue.element;
+        return {
+          id: `${issue.element}: ${issue.fg} on ${issue.bg} (${issue.ratio.toFixed(2)}:1${
+            issue.size === "large" ? ", large text" : ""
+          }) at ${locator}`,
+          meta: { locator },
+        };
+      });
       const largeFailures = lowContrast.filter(
         (i) => i.size === "large"
       ).length;
@@ -168,9 +182,9 @@ export const colorContrastRule: Rule = {
         status: "warn",
         message:
           largeFailures > 0
-            ? `${uniqueIssues.length} color contrast issue(s) below the WCAG minimum (4.5:1, or 3:1 for large text)`
-            : `${uniqueIssues.length} color contrast issue(s) below 4.5:1`,
-        items: uniqueIssues.slice(0, 10).map((id) => ({ id })),
+            ? `${items.length} color contrast issue(s) below the WCAG minimum (4.5:1, or 3:1 for large text)`
+            : `${items.length} color contrast issue(s) below 4.5:1`,
+        items: items.slice(0, 10),
         details: {
           note: "WCAG AA requires 4.5:1 for normal text, 3:1 for large text",
           measuredPairs,
@@ -181,9 +195,7 @@ export const colorContrastRule: Rule = {
                   "The text size could not be read from inline styles, so these pairs were held to 4.5:1. Text of 18pt or larger, or 14pt bold, needs only 3:1",
               }
             : {}),
-          ...(uniqueIssues.length > 10
-            ? { additional: uniqueIssues.length - 10 }
-            : {}),
+          ...(items.length > 10 ? { additional: items.length - 10 } : {}),
         },
       });
     } else {
@@ -234,6 +246,29 @@ export const colorContrastRule: Rule = {
 };
 
 const WHITE: Rgb = [255, 255, 255];
+
+/**
+ * Each target's locator, `p[2]`: its tag and its 1-based position among the
+ * page's elements of that tag, in document order (#2540). Every element of the
+ * tag counts, not only failing ones, so fixing one element leaves the others'
+ * locators alone, and an unchanged page gets the same locators on every audit.
+ */
+function elementLocators(
+  doc: Document,
+  targets: ReadonlySet<Element>
+): Map<Element, string> {
+  const positions = new Map<string, number>();
+  const locators = new Map<Element, string>();
+  for (const el of doc.querySelectorAll("*")) {
+    const tag = el.tagName.toLowerCase();
+    const position = (positions.get(tag) ?? 0) + 1;
+    positions.set(tag, position);
+    if (!targets.has(el)) continue;
+    locators.set(el, `${tag}[${position}]`);
+    if (locators.size === targets.size) break;
+  }
+  return locators;
+}
 
 /** WCAG 1.4.3 large text: 18pt (24px), or 14pt (about 18.67px) when bold. */
 const LARGE_PX = (18 * 96) / 72;
