@@ -120,6 +120,16 @@ Use the `fullchain.pem` file, not `cert.pem`, which holds the leaf alone. Test t
 
 Set `warn_days` to override the lifetime-relative default with a fixed number of days, for example to warn earlier if your renewal job runs less often than monthly. `error_days` must not be more than `warn_days` when both are set; an explicit `warn_days` also caps a derived error threshold.
 
+### Configuration example
+
+```toml squirrel.toml
+[rule_options."security/tls-certificate"]
+warn_days = 60
+error_days = 14
+# A site with no www name to check
+check_counterpart = false
+```
+
 ### Restore the previous warning thresholds
 
 ```toml squirrel.toml

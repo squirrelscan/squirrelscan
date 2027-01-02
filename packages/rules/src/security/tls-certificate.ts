@@ -220,7 +220,7 @@ export const tlsCertificateRule: Rule = {
     name: "TLS Certificate",
     description:
       "Checks the TLS certificate for expiry, hostname coverage, a complete chain and key strength",
-    solution: `Automate renewal, cover every hostname including www, and serve the full chain with a trusted leaf certificate. ${REISSUE} Enable TLS 1.3 on the endpoint that terminated the audited connection.`,
+    solution: `Automate renewal, cover every hostname including www, and serve the full chain with a trusted leaf certificate. ${REISSUE} Enable TLS 1.3 on the endpoint that terminated the audited connection. Never deploy a staging or self-signed certificate to production.`,
     category: "security",
     scope: "site",
     findingScope: "page",

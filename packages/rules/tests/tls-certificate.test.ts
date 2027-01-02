@@ -747,6 +747,16 @@ describe("key and certificate limits (#1259)", () => {
     expect(custom?.message).not.toContain("PP-26-4956");
   });
 
+  test("lowered minimums accept keys below the defaults", async () => {
+    expect(await keyOf(RSA(2048), { rsa_min_bits: 2048 })).toBeUndefined();
+    expect((await keyOf(RSA(1024), { rsa_min_bits: 2048 }))?.message).toContain(
+      "below the 2048-bit minimum for RSA"
+    );
+    expect(
+      await keyOf(EC("P-256", 256), { ecdsa_min_bits: 256 })
+    ).toBeUndefined();
+  });
+
   test("a key type outside key_types warns even when its size is fine", async () => {
     expect(
       (await keyOf(RSA(4096), { key_types: ["ecdsa", "ed25519"] }))?.message
