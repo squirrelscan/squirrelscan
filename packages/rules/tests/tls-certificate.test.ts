@@ -49,7 +49,7 @@ function cert(
       issuer: "squirrel test intermediate",
       validFrom: validFrom ?? defaultFrom,
       validTo: validTo ?? new Date(NOW.getTime() + 365 * DAY_MS),
-      ...(rsaBits !== undefined ? { rsaBits } : { rsaBits: 2048 }),
+      ...(rsaBits !== undefined ? { rsaBits } : { rsaBits: 3072 }),
     },
     trusted,
     ...(trustError !== undefined ? { trustError } : {}),
@@ -308,11 +308,11 @@ describe("expiry thresholds", () => {
   test("the options default to lifetime-relative windows", () => {
     expect(DEFAULTS).toEqual({
       key_types: ["rsa", "ecdsa", "ed25519"],
-      rsa_min_bits: 2048,
-      ecdsa_min_bits: 256,
+      rsa_min_bits: 3072,
+      ecdsa_min_bits: 384,
       dsa_min_bits: 2048,
       reject_weak_signature: true,
-      min_tls_version: "TLSv1.2",
+      min_tls_version: "TLSv1.3",
       check_counterpart: true,
     });
     expect(DEFAULTS.warn_days).toBeUndefined();
@@ -705,8 +705,8 @@ describe("key and certificate limits (#1259)", () => {
   });
 
   test("RSA, ECDSA and Ed25519 at or above their minimums do not warn", async () => {
-    expect(await keyOf(RSA(2048))).toBeUndefined();
-    expect(await keyOf(EC("P-256", 256))).toBeUndefined();
+    expect(await keyOf(RSA(3072))).toBeUndefined();
+    expect(await keyOf(EC("P-384", 384))).toBeUndefined();
     expect(await keyOf(withKey({ keyType: "ed25519" }))).toBeUndefined();
   });
 
@@ -727,14 +727,34 @@ describe("key and certificate limits (#1259)", () => {
     ).toContain("below the 2048-bit minimum for DSA");
   });
 
-  test("the minimums are options", async () => {
-    expect((await keyOf(RSA(2048), { rsa_min_bits: 3072 }))?.message).toContain(
-      "below the 3072-bit minimum for RSA"
+  test("default key warnings name the advisory floor and how to reissue the leaf", async () => {
+    for (const [served, value, minimum] of [
+      [RSA(2048), "RSA 2048 bits", 3072],
+      [EC("P-256", 256), "ECDSA P-256", 384],
+    ] as const) {
+      const key = await keyOf(served);
+      expect(key).toMatchObject({ status: "warn", value });
+      expect(key?.message).toContain(`${minimum}-bit minimum`);
+      expect(key?.message).toContain("NSA advisory PP-26-4956");
+      expect(key?.message).toContain(
+        "--key-type ecdsa --elliptic-curve secp384r1"
+      );
+      expect(key?.message).toContain("--key-type rsa --rsa-key-size 3072");
+      expect(key?.message).toContain("CDN");
+    }
+    const custom = await keyOf(RSA(3072), { rsa_min_bits: 4096 });
+    expect(custom?.message).toContain("configured policy");
+    expect(custom?.message).not.toContain("PP-26-4956");
+  });
+
+  test("lowered minimums accept keys below the defaults", async () => {
+    expect(await keyOf(RSA(2048), { rsa_min_bits: 2048 })).toBeUndefined();
+    expect((await keyOf(RSA(1024), { rsa_min_bits: 2048 }))?.message).toContain(
+      "below the 2048-bit minimum for RSA"
     );
-    expect(await keyOf(RSA(1024), { rsa_min_bits: 1024 })).toBeUndefined();
     expect(
-      (await keyOf(EC("P-256", 256), { ecdsa_min_bits: 384 }))?.message
-    ).toContain("below the 384-bit minimum for ECDSA");
+      await keyOf(EC("P-256", 256), { ecdsa_min_bits: 256 })
+    ).toBeUndefined();
   });
 
   test("a key type outside key_types warns even when its size is fine", async () => {
@@ -804,12 +824,19 @@ describe("key and certificate limits (#1259)", () => {
       "tls-certificate-protocol"
     );
 
-  test("a negotiated protocol below min_tls_version warns; the default minimum is TLS 1.2", async () => {
-    expect((await proto("TLSv1.1"))?.message).toContain(
-      "TLSv1.1, below the TLSv1.2 minimum"
-    );
-    expect((await proto("TLSv1"))?.status).toBe("warn");
-    expect(await proto("TLSv1.2")).toBeUndefined();
+  test("TLS 1.2 warns against the default negotiated protocol floor", async () => {
+    const warning = await proto("TLSv1.2");
+    expect(warning).toMatchObject({
+      status: "warn",
+      value: "TLSv1.2",
+      expected: "TLSv1.3 or newer",
+    });
+    expect(warning?.message).toContain("NSA advisory PP-26-4956");
+    expect(warning?.message).toContain("Enable TLS 1.3");
+    expect(warning?.message).toContain("endpoint");
+    const custom = await proto("TLSv1.1", { min_tls_version: "TLSv1.2" });
+    expect(custom?.message).toContain("configured policy");
+    expect(custom?.message).not.toContain("PP-26-4956");
     expect(await proto("TLSv1.3")).toBeUndefined();
     expect(await proto(undefined)).toBeUndefined();
     expect(

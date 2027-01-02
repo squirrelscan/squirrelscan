@@ -1,0 +1,1 @@
+- An unchanged website can now warn and score lower because the TLS certificate rule raises its default minimums to RSA-3072, ECDSA P-384 and negotiated TLS 1.3 in line with NSA advisory PP-26-4956. (#2470)
